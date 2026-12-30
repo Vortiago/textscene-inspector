@@ -69,12 +69,13 @@ function collectVisibleProbes(
 }
 
 /** An interior capture draws with no environment (`render_forward_clustered.cpp:1819`). */
-function countSkyRealTimeProbes(probes: readonly ReflectionProbeObject[]): number {
+function collectRealTimeSkyMasks(probes: readonly ReflectionProbeObject[], into: number[]): void {
   let count = 0;
-  for (let index = 0; index < probes.length; index++) {
-    if (isRealTimeProbe(probes[index]!) && !probes[index]!.probe.interior) count++;
+  for (let index = probes.length - 1; index >= 0; index--) {
+    const { probe } = probes[index]!;
+    if (isRealTimeProbe(probes[index]!) && !probe.interior) into[count++] = probe.cullMask;
   }
-  return count;
+  truncate(into, count);
 }
 
 /** What the project and the viewport set for a frame's captures. */
@@ -131,6 +132,8 @@ export class SceneProbes {
   private readonly releaseSceneRows: () => void;
   /** The probes the rows hold, written only by `pack`. */
   private packed: readonly ReflectionProbeObject[] = [];
+  /** The cull masks of the frame's ALWAYS probes that draw the sky, written only by `update`. */
+  private readonly realTimeSkyMasks: number[] = [];
   private readonly settle = new SettledFrames();
   /** Whether content arrived since the probes last captured, so each captures again once it settles. */
   private hasNewContent = true;
@@ -199,7 +202,8 @@ export class SceneProbes {
     if (isWorking) this.hasNewContent = true;
     const probes = this.visibleProbes;
     collectVisibleProbes(this.probes.current(), probes);
-    noteRealTimeProbes(this.scene, countSkyRealTimeProbes(probes));
+    collectRealTimeSkyMasks(probes, this.realTimeSkyMasks);
+    noteRealTimeProbes(this.scene, this.realTimeSkyMasks);
     const atlas = this.atlasFor(probes);
     const bake = frame.bakeAtlasLayers;
     if (!this.settle.hasSettled || !bake) return;
@@ -334,7 +338,7 @@ export class SceneProbes {
 
   dispose(): void {
     for (const stop of this.stopObserving) stop();
-    noteRealTimeProbes(this.scene, 0);
+    noteRealTimeProbes(this.scene, []);
     this.probes.dispose();
     this.leaveSlots();
     this.atlas?.target.dispose();

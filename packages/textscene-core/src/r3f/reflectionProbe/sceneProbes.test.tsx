@@ -11,7 +11,7 @@ import { renderUnderWay } from '../viewportRender/worldRender';
 import { mipmapBiasUniform } from '../testing/mipmapBiasUniform';
 import type { ViewportShadowAtlas } from '../../shaders/shadows/positional/viewportShadowAtlas';
 import { ReflectionProbeObject } from './reflectionProbeObject';
-import { noteRealTimeSkyState, takeRealTimeCaptureRenders } from './realTimeCaptures';
+import { noteRealTimeSkyState, takeNextRealTimeCapture } from './realTimeCaptures';
 import { SceneProbes, type ProbeFrame } from './sceneProbes';
 import { rootViewportDescription } from '../viewportRender/viewportDescription';
 import { shownProbes } from './probeSlots';
@@ -430,11 +430,22 @@ describe('SceneProbes.framesToCapture', () => {
 });
 
 describe('SceneProbes ALWAYS renders', () => {
-  it("counts the six faces of each ALWAYS probe for the sky's radiance update", async () => {
-    const { scene, facesDrawn } = await sceneWith(probeObject({ update_mode: '1' }));
+  /** The cull mask of each capture render that the frame's first view steps the sky for. */
+  function pendingMasks(scene: THREE.Scene): number[] {
+    const masks: number[] = [];
+    for (let mask = takeNextRealTimeCapture(scene); mask !== undefined; mask = takeNextRealTimeCapture(scene))
+      masks.push(mask);
+    return masks;
+  }
+
+  it("notes six faces on the mask of each ALWAYS probe for the sky's radiance update", async () => {
+    const { scene, facesDrawn } = await sceneWith(
+      probeObject({ update_mode: '1', cull_mask: '2' }),
+      probeObject({ update_mode: '1', cull_mask: '1' })
+    );
     facesDrawn();
 
-    expect(takeRealTimeCaptureRenders(scene)).toBe(6);
+    expect(pendingMasks(scene).sort()).toEqual([...Array<number>(6).fill(1), ...Array<number>(6).fill(2)]);
   });
 
   it('captures every ALWAYS probe in a frame and one ONCE probe (renderer_scene_cull.cpp:3739-3763)', async () => {
@@ -493,7 +504,7 @@ describe('SceneProbes ALWAYS renders', () => {
     const { scene, facesDrawn } = await sceneWith(probeObject({ update_mode: '1', interior: 'true' }));
     facesDrawn();
 
-    expect(takeRealTimeCaptureRenders(scene)).toBe(0);
+    expect(pendingMasks(scene)).toEqual([]);
   });
 });
 

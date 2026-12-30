@@ -52,8 +52,8 @@ import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
 import { renderUnderWay } from '../viewportRender/worldRender';
 import {
   noteRealTimeSkyState,
-  takeRealTimeCaptureRender,
-  takeRealTimeCaptureRenders,
+  takeNextRealTimeCapture,
+  takeRealTimeCapture,
 } from '../reflectionProbe/realTimeCaptures';
 import { ENVIRONMENT_SWITCH } from './environmentSwitch';
 import { observeSceneRenderEnd } from '../sceneRenderCamera';
@@ -243,6 +243,7 @@ export function SkyLayer({
     const stepRadiance = (render: SkyRender, cullMask: number, camera?: THREE.Camera) => {
       const sceneRead = lightsRead.current!;
       const read = sceneRead.seenBy(cullMask);
+      bake.followLights(read);
       const lightData = lightDataAt(read, render.exposure);
       const isLightDirtied = noteSkyLights(gl, lightData.lights, lightData.exposure);
       if (shaderTime.jumps !== seenJumps) {
@@ -284,11 +285,14 @@ export function SkyLayer({
       if (capture?.isInterior) return;
       const cullMask = cameraCullMask(camera);
       bake.followLights(lightsRead.current!.seenBy(cullMask));
-      if (capture?.isRealTime && takeRealTimeCaptureRender(scene)) stepRadiance(render, cullMask);
+      if (capture?.isRealTime && takeRealTimeCapture(scene, cullMask)) stepRadiance(render, cullMask);
       if (!capture) {
-        const captureRenders = takeRealTimeCaptureRenders(scene);
         const world = renderAt(worldExposureOfScene(scene) ?? 1);
-        for (let replayed = 0; replayed < captureRenders; replayed += 1) stepRadiance(world, cullMask);
+        let captureMask = takeNextRealTimeCapture(scene);
+        while (captureMask !== undefined) {
+          stepRadiance(world, captureMask);
+          captureMask = takeNextRealTimeCapture(scene);
+        }
         stepRadiance(render, cullMask, camera);
       }
       scene.environmentIntensity = render.brightness;

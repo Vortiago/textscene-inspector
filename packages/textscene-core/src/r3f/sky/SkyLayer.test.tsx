@@ -16,7 +16,7 @@ import { withProject } from '../testing/ProjectFixture';
 import { SkyLayer } from './SkyLayer';
 import { ownEnvironmentChanges, ShownEnvironment, useOwnEnvironment } from '../environment/sceneEnvironment';
 import { skyLightUserData } from './skyLight';
-import { visualLayersUserData } from '../visualLayers';
+import { cameraCullMask, setCameraCullMask, visualLayersUserData } from '../visualLayers';
 import { observeSceneCamera } from '../sceneRenderCamera';
 import { renderedSky, skyEnergies, skyRotation } from './skyRadiance';
 import { REFLECTION_SLOT, shownValues, skyLayersSlot } from './skyRadiance.testkit';
@@ -716,6 +716,8 @@ describe('SkyLayer under an exposure', () => {
    */
   describe('drawn by a reflection probe capture', () => {
     const view = new THREE.PerspectiveCamera();
+    /** The cull masks of one ALWAYS probe that sees what `view` sees. */
+    const ONE_PROBE = [cameraCullMask(view)];
     const skyLight = (
       <directionalLight userData={skyLightUserData({ drawsInSky: true, energy: 2, size: 0 })} />
     );
@@ -747,8 +749,8 @@ describe('SkyLayer under an exposure', () => {
       });
     /** The ambient energy the view reads in the frame after `scene` notes one ALWAYS probe. */
     function viewAmbientOverRealTimeProbe(scene: THREE.Scene) {
-      noteRealTimeProbes(scene, 1);
-      onTestFinished(() => noteRealTimeProbes(scene, 0));
+      noteRealTimeProbes(scene, ONE_PROBE);
+      onTestFinished(() => noteRealTimeProbes(scene, []));
       fireSceneRender(scene, view);
       return ambientRead(scene);
     }
@@ -815,8 +817,8 @@ describe('SkyLayer under an exposure', () => {
 
     it('bakes layer 0 at the world exposure in the first face of an ALWAYS capture, before the face draws', async () => {
       const { scene } = await viewedAtFour();
-      noteRealTimeProbes(scene, 1);
-      onTestFinished(() => noteRealTimeProbes(scene, 0));
+      noteRealTimeProbes(scene, ONE_PROBE);
+      onTestFinished(() => noteRealTimeProbes(scene, []));
       const faceLayers = drawAtExposure(scene, 1, () => {
         drawAsProbeCapture(
           { isInterior: false, hasShadows: true, isRealTime: true, meshLodThreshold: 1 },
@@ -830,8 +832,8 @@ describe('SkyLayer under an exposure', () => {
 
     it('bakes the sky it finds dirty in a face of an ALWAYS capture, which Godot draws as a render', async () => {
       const { scene } = await viewedAtFour();
-      noteRealTimeProbes(scene, 1);
-      onTestFinished(() => noteRealTimeProbes(scene, 0));
+      noteRealTimeProbes(scene, ONE_PROBE);
+      onTestFinished(() => noteRealTimeProbes(scene, []));
       // An Incremental sky's first face bakes layer 0 only: the sharpest reflection reads it.
       const sharpRead = drawAtExposure(scene, 1, () => {
         drawAsProbeCapture(
@@ -847,7 +849,7 @@ describe('SkyLayer under an exposure', () => {
     it("reads the view's own bake again once the ALWAYS probe leaves", async () => {
       const { scene } = await viewedAtFour();
       viewAmbientOverRealTimeProbe(scene);
-      noteRealTimeProbes(scene, 0);
+      noteRealTimeProbes(scene, []);
       for (let render = 0; render < 10; render += 1) fireSceneRender(scene, view);
 
       expect(ambientRead(scene)).toBeCloseTo(ENERGY * 4 * ENERGY * 4, 10);
@@ -1207,7 +1209,7 @@ describe('SkyLayer under a change of its lights', () => {
   });
 
   /** The light counts the bake drew in renders through cameras of `masks`, over suns on layers 1 and 2. */
-  async function lightCountsSeenBy(masks: readonly number[]) {
+  async function lightCountsSeenBy(masks: readonly number[], probeMasks: readonly number[] = []) {
     const recorded = recordedEnvironment();
     built.next = recorded.build;
     const mounted = await mount(
@@ -1219,17 +1221,23 @@ describe('SkyLayer under a change of its lights', () => {
       </>
     );
     const changes = ownEnvironmentChanges(mounted.scene);
+    recorded.lightCounts.length = 0;
+    noteRealTimeProbes(mounted.scene, probeMasks);
     const counts = masks.map((cullMask) => {
       const masked = new THREE.PerspectiveCamera();
-      masked.userData = { cullMask };
+      setCameraCullMask(masked, cullMask);
       fireSceneRender(mounted.scene, masked);
       return recorded.lightCounts.at(-1);
     });
-    return { counts, changes: ownEnvironmentChanges(mounted.scene) - changes };
+    return { counts, shown: recorded.lightCounts, changes: ownEnvironmentChanges(mounted.scene) - changes };
   }
 
   it("draws the suns on each camera's cull mask", async () => {
     expect((await lightCountsSeenBy([1, 3, 0, 2])).counts).toEqual([1, 2, 0, 1]);
+  });
+
+  it('draws the suns of the probe in each capture render that a view stands in for', async () => {
+    expect((await lightCountsSeenBy([3], [2])).shown).toEqual([1, 2]);
   });
 
   it('asks no probe to capture again for two cameras of other masks over still suns', async () => {
@@ -1292,7 +1300,7 @@ describe('SkyLayer under a change of its lights', () => {
     );
     const views = masks.map((cullMask) => {
       const view = new THREE.PerspectiveCamera();
-      view.userData = { cullMask };
+      setCameraCullMask(view, cullMask);
       return view;
     });
     const { scene, update, advanceFrames } = await mount(layeredSun([1, 2, 3]));
