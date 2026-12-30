@@ -385,6 +385,19 @@ const RAW_GL_BUFFER_COPY = {
     'Upload the words again with bufferSubData, or add a buffer beside the full one (BlockArena): an Adreno driver loses a copy from a buffer that a draw of the frame reads.',
 };
 
+// A host can name optional and readonly fields. A logical expression can return a record.
+const PASS_CONDITION = {
+  selector: [
+    'PropertyDefinition:not([accessibility="private"])[computed=false][key.name=/^[a-z]+$/][value.raw=/^(true|false)$/]',
+    'TSPropertySignature[readonly=false][optional=false][computed=false]' +
+      '[key.name=/^[a-z]+$/][typeAnnotation.typeAnnotation.type="TSBooleanKeyword"]',
+    'VariableDeclaration[kind="const"] > VariableDeclarator[id.name=/^[a-z]+$/]' +
+      ':matches([init.operator="==="], [init.operator="!=="], ' +
+      '[init.type="CallExpression"][init.callee.computed=false][init.callee.property.name="has"])',
+  ].join(', '),
+  message: 'Name a pass flag as a condition. Use isPacked for the flag and packed for the data.',
+};
+
 const RENDERER_NAME = '/^(gl|webgl|renderer)$/';
 
 // Restoring a renderer captured before canvas setup can drop every draw scope in a worker.
@@ -748,6 +761,13 @@ export default [
     ignores: ['**/*.test.ts', '**/pipeline/drawScope.ts'],
     rules: {
       'no-restricted-syntax': ['error', ...RENDER_GUARDS, MODULE_EXPRESSION_CACHE],
+    },
+  },
+  {
+    files: ['packages/textscene-core/src/shaders/{pipeline,spatial}/**/*.ts'],
+    ignores: ['**/*.test.ts', '**/pipeline/drawScope.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...RENDER_GUARDS, MODULE_EXPRESSION_CACHE, PASS_CONDITION],
     },
   },
   // The GLSL parser and the passes before compute share its scope rules.

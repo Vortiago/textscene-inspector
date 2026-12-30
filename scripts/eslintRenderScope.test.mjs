@@ -35,3 +35,42 @@ describe('render scopes', () => {
     expect(await reportedOn(code, timer)).toEqual([]);
   });
 });
+
+describe('shader pass flags', () => {
+  const pass = `${core}/shaders/spatial/spatialPass.ts`;
+  const scene = `${core}/shaders/pipeline/scenePass.ts`;
+
+  it('distinguishes a mutable flag from the data that it describes', async () => {
+    const code = 'class PassList { rendering = false; } interface Block { packed: boolean }';
+    expect(await reportedOn(code, scene)).toEqual(['no-restricted-syntax', 'no-restricted-syntax']);
+  });
+
+  it('requires conditions for local comparisons and membership tests', async () => {
+    const code = [
+      'const shared = scene.shareWithinPass === true;',
+      'const changed = material.current !== link;',
+      'const added = uniforms.has(name);',
+    ].join('\n');
+    expect(await reportedOn(code, pass)).toEqual(Array(3).fill('no-restricted-syntax'));
+  });
+
+  it('allows host records, private fields and keys selected by the caller', async () => {
+    const code = [
+      'const mesh = material as THREE.Material & { wireframe?: boolean };',
+      'interface Sampler { readonly repeats: boolean; [key]: boolean }',
+      'class Rows { private spot = false; [binding] = false; }',
+      'const value = bindings[has](name); const first = inputs.get(key) || fallback;',
+    ].join('\n');
+    expect(await reportedOn(code, scene)).toEqual([]);
+  });
+
+  it('allows named conditions and the objects and counts that the flags guard', async () => {
+    const code = [
+      'class PassList { isRendering = false; } interface Block { isPacked: boolean }',
+      'const isShared = scene.shareWithinPass === true; const hasSecondSun = uniforms.has(name);',
+      'const shared = blocks.get(key); const added = rows.length - start;',
+      'const first = hasSecondSun ? rows[1] : rows[0];',
+    ].join('\n');
+    expect(await reportedOn(code, pass)).toEqual([]);
+  });
+});
