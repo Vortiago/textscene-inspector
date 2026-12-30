@@ -1,13 +1,5 @@
-import type { Plane } from '../math/plane.js';
-import {
-  normalizedVector3,
-  vector3Add,
-  vector3Cross,
-  vector3Dot,
-  vector3Scaled,
-  vector3Sub,
-  type Vector3,
-} from '../math/vector.js';
+import { anyPerpendicularNormal, type Plane } from '../math/plane.js';
+import { normalizedVector3, vector3Add, vector3Cross, vector3Scaled, type Vector3 } from '../math/vector.js';
 
 /** Half the side of the drawn square (`world_boundary_shape_3d.cpp:45-48`). */
 const WORLD_BOUNDARY_SHAPE_3D_SQUARE_HALF_SIDE = 10;
@@ -22,18 +14,6 @@ export const WORLD_BOUNDARY_SHAPE_2D_HALF_LENGTH = 100;
 /** The length of the normal arrow in `get_rect` and a click. */
 // world_boundary_shape_2d.cpp:48, :133
 export const WORLD_BOUNDARY_SHAPE_2D_NORMAL_LENGTH = 30;
-
-/** The cosine to the x axis above which a normal is too close to it to seed its perpendicular. */
-const NEAR_X_AXIS = 0.99;
-
-// plane.cpp:56-71
-function anyPerpendicularNormal(normal: Vector3): Vector3 {
-  const seed = Math.abs(normal.x) > NEAR_X_AXIS ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
-  const along = vector3Dot([seed.x, seed.y, seed.z], [normal.x, normal.y, normal.z]);
-  const perpendicular = vector3Sub(seed, vector3Scaled(normal, along));
-  const [x, y, z] = normalizedVector3(perpendicular.x, perpendicular.y, perpendicular.z);
-  return { x, y, z };
-}
 
 // world_boundary_shape_3d.cpp:36-49, :66-76
 /** The corners of the drawn square, clockwise seen from the side the normal points to. */

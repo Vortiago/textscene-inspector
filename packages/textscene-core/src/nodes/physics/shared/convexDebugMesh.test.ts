@@ -10,6 +10,15 @@ import {
 } from './godotDebugLines.testkit';
 import { decodeConvexPolygonShape3D } from '../../../resources/shapes/convexpolygonshape3d';
 
+/** `count` points in a box of `sides`, from a multiplicative generator, so each run draws the same clouds. */
+function cloudOf(count: number, sides: readonly number[], seed: number): Float32Array {
+  let state = seed;
+  return Float32Array.from({ length: count * 3 }, (_, index) => {
+    state = (state * 48271) % 2147483647;
+    return (state / 2147483647) * sides[index % 3]!;
+  });
+}
+
 describe('convexDebugMesh', () => {
   it.each(godotDebugLinesFor('ConvexPolygonShape3D'))(
     'draws the hull edges Godot draws for $name',
@@ -40,4 +49,17 @@ describe('convexDebugMesh', () => {
       undirectedEdges([0, 0, 0, 1, 0, 0])
     );
   });
+
+  it.each([1e-2, 1e-4, 1e-5, 1e-6, 1e-7])(
+    'hands three no cloud of a relative thickness of %d that it throws on',
+    (thickness) => {
+      for (let seed = 1; seed <= 200; seed += 1) {
+        const slab = cloudOf(4 + (seed % 12), [1, thickness, 1], seed);
+        const needle = cloudOf(4 + (seed % 12), [1, thickness, thickness], seed);
+        for (const points of [slab, needle]) {
+          expect(convexDebugMesh(points, ConvexGeometry).lines.length).toBeGreaterThan(0);
+        }
+      }
+    }
+  );
 });
