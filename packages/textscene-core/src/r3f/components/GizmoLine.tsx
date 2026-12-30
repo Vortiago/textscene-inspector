@@ -6,12 +6,14 @@
  */
 
 import { useMemo } from 'react';
-import * as THREE from 'three';
+import type * as THREE from 'three';
+import { FLOATS_PER_SEGMENT } from '../../godot/math/vector.js';
 import { materialProgramInputs } from '../materialProgramInputs';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { useGizmoLook } from '../gizmo/useGizmoLook';
 import { GIZMO_RENDER_ORDER, GizmoGroup } from './GizmoGroup';
 import { useKeptProgramsRef } from '../keptPrograms/keptPrograms';
+import { finiteGeometry } from './finiteGeometry';
 
 interface GizmoLineProps {
   /** Flat line-segment vertex positions `[x0,y0,z0, x1,y1,z1, …]`. */
@@ -26,58 +28,15 @@ interface GizmoLineProps {
   order?: number;
 }
 
-const FLOATS_PER_SEGMENT = 6;
-
-/** Whether the segment starting at `start` has an `inf` or `nan` vertex. */
-function hasNonFiniteVertex(positions: Float32Array, start: number): boolean {
-  for (let i = start; i < start + FLOATS_PER_SEGMENT; i++) {
-    if (!Number.isFinite(positions[i])) return true;
-  }
-  return false;
-}
-
-/** The segments that have no `inf` or `nan` vertex. The same arrays when every segment has none. */
-function finiteSegments(positions: Float32Array, colors: Float32Array | undefined) {
-  if (positions.every(Number.isFinite)) return { positions, colors };
-  const segmentCount = Math.floor(positions.length / FLOATS_PER_SEGMENT);
-  const keptStarts: number[] = [];
-  for (let segment = 0; segment < segmentCount; segment++) {
-    const start = segment * FLOATS_PER_SEGMENT;
-    if (!hasNonFiniteVertex(positions, start)) keptStarts.push(start);
-  }
-  const onlyKept = (array: Float32Array) => {
-    const kept = new Float32Array(keptStarts.length * FLOATS_PER_SEGMENT);
-    keptStarts.forEach((start, index) =>
-      kept.set(array.subarray(start, start + FLOATS_PER_SEGMENT), index * FLOATS_PER_SEGMENT)
-    );
-    return kept;
-  };
-  return { positions: onlyKept(positions), colors: colors && onlyKept(colors) };
-}
-
-/**
- * Draws each segment that has no `inf` or `nan` vertex. Godot draws no pixel for a line with
- * one, and its finite neighbours still draw. three.js warns about a NaN bounding sphere.
- */
 export function GizmoLine({
-  positions: allPositions,
-  colors: allColors,
+  positions,
+  colors,
   color: ownColor,
   opacity: ownOpacity = 1,
   order = 0,
 }: GizmoLineProps) {
   const { color, opacity } = useGizmoLook(ownColor ?? 0xffffff, ownOpacity);
-  const { positions, colors } = useMemo(
-    () => finiteSegments(allPositions, allColors),
-    [allPositions, allColors]
-  );
-  const geometry = useMemo(() => {
-    if (positions.length === 0) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    if (colors) g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    return g;
-  }, [positions, colors]);
+  const geometry = useMemo(() => finiteGeometry(positions, FLOATS_PER_SEGMENT, colors), [positions, colors]);
   useDisposeOnRelease(geometry);
   const hasColors = colors !== undefined;
   const keepPrograms = useKeptProgramsRef();

@@ -32,6 +32,32 @@ describe('live frame steps in perf:compare', () => {
   const host = { processors: 8, available: 4, wallMs: 2000, busyPercent: 10 };
   const measured = (extra) => ({ ...live([scene]), host: { ...host, ...extra } });
 
+  function timedView(medianMs) {
+    const run = live([{ ...copy(2), gpuSpread }]);
+    run.views[0].gpuSpread = { lowMs: 3, medianMs, highMs: 12 };
+    return run;
+  }
+
+  it('compares whole-frame percentiles separately from those of each step', () => {
+    const { results } = compareReports([timedView(8), timedView(6)], steps);
+    const median = (label) => results.find((row) => row.label === label && row.metric === 'medianMs');
+    expect(median('world.tscn view 1')).toMatchObject({ before: 8, after: 6, percent: -25 });
+    expect(median('world.tscn view 1 Step Canvas copy')).toMatchObject({ before: 2, after: 2, percent: 0 });
+  });
+
+  it('keeps the common metrics for older reports without frame percentiles', () => {
+    const { results } = compareReports([timedView(8), live([scene])]);
+    expect(results.some((row) => row.metric === 'gpuMs')).toBe(true);
+    expect(results.some((row) => row.metric === 'medianMs')).toBe(false);
+  });
+
+  it('rejects an inconsistent whole-frame GPU spread', () => {
+    expect(() => compareReports([timedView(8), timedView(13)])).toThrow(/inconsistent GPU spread/);
+    const untimed = timedView(6);
+    untimed.views[0].timings.gpuMs = null;
+    expect(() => compareReports([untimed, untimed])).toThrow(/without GPU frame time/);
+  });
+
   it('reports machine activity for each recording outside the frame metrics', () => {
     const busy = measured({ busyPercent: 83, pressurePercent: 34, wallMs: 2500 });
     const { coverage, results } = compareReports([measured(), busy], steps);

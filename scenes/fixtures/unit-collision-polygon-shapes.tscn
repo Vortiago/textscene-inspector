@@ -1,8 +1,8 @@
 [gd_scene load_steps=4 format=3 uid="uid://unitcollisionpolygonshapes"]
 
 ; The one variable against `unit-collision-shapes`: ConvexPolygonShape3D and ConcavePolygonShape3D,
-; which Godot draws as the edges of the hull and of the triangle soup (convex_polygon_shape_3d.cpp:
-; 36-56, concave_polygon_shape_3d.cpp:36-55), not as a wireframe mesh. The prism has coplanar faces
+; which Godot draws as the edges and the filled faces of the hull and of the triangle soup
+; (convex_polygon_shape_3d.cpp:36-93, concave_polygon_shape_3d.cpp:36-78), not as a wireframe mesh. The prism has coplanar faces
 ; that must not show a diagonal, and the soup shares edges that must draw once.
 
 [sub_resource type="ConvexPolygonShape3D" id="Prism"]

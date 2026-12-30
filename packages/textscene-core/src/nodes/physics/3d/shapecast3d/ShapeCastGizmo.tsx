@@ -12,7 +12,7 @@ import type { Vector3 } from '../../../../godot/math/vector.js';
 import { castTargetLine } from '../../shared/castTarget';
 import { useCastGizmoLook, type CastGizmoLook } from '../../shared/castGizmoLook';
 import { shapeDebugLines } from '../../shared/shapeDebugLines';
-import { useConvexDebugLines } from '../../shared/useConvexDebugLines';
+import { useConvexDebugMesh } from '../../shared/useConvexDebugMesh';
 
 interface ShapeCastGizmoProps {
   /** The effective `target_position`, Godot's default when unauthored. */
@@ -31,61 +31,34 @@ export function ShapeCastGizmo({ target, shape, customColor, enabled }: ShapeCas
   return (
     <>
       {line && <GizmoLine positions={line} color={look.color} opacity={look.opacity} />}
-      {shape && <ShapeWireframe shape={shape} target={target} look={look} />}
+      {/* shape_cast_3d.cpp:502-507 */}
+      <group position={[target.x, target.y, target.z]}>
+        {shape && <ShapeWireframe shape={shape} look={look} />}
+      </group>
     </>
   );
 }
 
 interface ShapeWireframeProps {
   shape: Shape3DResource;
-  target: Vector3;
   look: CastGizmoLook;
 }
 
-/** The shape's wireframe beside the sweep line, from Godot's `get_debug_mesh_lines` port. */
-function ShapeWireframe({ shape, target, look }: ShapeWireframeProps) {
-  return shape.type === 'ConvexPolygonShape3D' ? (
-    <ConvexHullWireframe shape={shape} target={target} look={look} />
+function ShapeWireframe(props: ShapeWireframeProps) {
+  return props.shape.type === 'ConvexPolygonShape3D' ? (
+    <ConvexHullWireframe {...props} />
   ) : (
-    <SyncWireframe shape={shape} target={target} look={look} />
+    <SyncWireframe {...props} />
   );
 }
 
-interface WireframeGizmoProps {
-  target: Vector3;
-  look: CastGizmoLook;
-}
-
-/** The wireframe Godot's sync debug-line ports draw. */
-function SyncWireframe({ shape, target, look }: WireframeGizmoProps & { shape: Shape3DResource }) {
-  const wire = useMemo(() => shapeDebugLines(shape), [shape]);
-  return <Wireframe wire={wire} target={target} look={look} />;
+function SyncWireframe({ shape, look }: ShapeWireframeProps) {
+  const lines = useMemo(() => shapeDebugLines(shape), [shape]);
+  return lines && <GizmoLine positions={lines} color={look.color} opacity={look.opacity} />;
 }
 
 /** The wireframe of a convex shape, which draws once the lazy hull builder loads. */
-function ConvexHullWireframe({ shape, target, look }: WireframeGizmoProps & { shape: Shape3DResource }) {
-  return <Wireframe wire={useConvexDebugLines(shape)} target={target} look={look} />;
-}
-
-/** The built wireframe at the sweep's end: each vertex plus the whole target. */
-function Wireframe({ wire, target, look }: WireframeGizmoProps & { wire: Float32Array | null }) {
-  const offset = useMemo(() => {
-    // The wireframe sits at the sweep's end, where the editor pose's safe fraction of 1 puts it
-    // (shape_cast_3d.cpp:502-507).
-    if (!wire) return null;
-    return offsetByTarget(wire, target);
-  }, [wire, target]);
-  if (!offset) return null;
-  return <GizmoLine positions={offset} color={look.color} opacity={look.opacity} />;
-}
-
-/** Each wireframe vertex plus the target, the offset Godot's loop applies componentwise. */
-function offsetByTarget(lines: Float32Array, { x, y, z }: Vector3): Float32Array {
-  const offset = new Float32Array(lines.length);
-  for (let i = 0; i < lines.length; i += 3) {
-    offset[i] = lines[i]! + x;
-    offset[i + 1] = lines[i + 1]! + y;
-    offset[i + 2] = lines[i + 2]! + z;
-  }
-  return offset;
+function ConvexHullWireframe({ shape, look }: ShapeWireframeProps) {
+  const hull = useConvexDebugMesh(shape);
+  return hull && <GizmoLine positions={hull.lines} color={look.color} opacity={look.opacity} />;
 }

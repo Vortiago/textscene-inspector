@@ -242,17 +242,6 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'compositor is the scene-wide post-process stack, declared identically to Camera3D.compositor and unimplemented in the same way.',
   },
 
-  CollisionShape3D: {
-    renderGap: [
-      // Filled or wireframe on the gizmo whose `debug_color` `parser.ts` reads.
-      // Godot's runtime frame has collision debug draw off, but this previewer
-      // draws the gizmo, so the flag is a gap.
-      'debug_fill',
-    ],
-    reason:
-      'CollisionShape3D.debug_fill switches the collision gizmo between filled and wireframe; the parser reads debug_color for that same gizmo but not this.',
-  },
-
   NavigationAgent3D: {
     linterOnly: [
       // Pathfinding and avoidance state handed to NavigationServer3D, run

@@ -11,7 +11,6 @@ import { settlePendingLoads } from '../../../../r3f/testing/settleLoads';
 import { ResourceLoaderProvider } from '../../../../resources/ResourceLoaderContext';
 import { createPendingProbe } from '../../../../resources/testing/pendingProbe';
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
-import { DEFAULT_COLLISION_DEBUG_COLOR } from '../../shared/debugColor';
 
 const boxShape: TscnInternalResource = {
   id: 'BoxShape3D_1',
@@ -38,6 +37,8 @@ function makeNode(properties: Partial<CollisionShape3DProperties> = {}): TscnNod
   const props: CollisionShape3DProperties = {
     name: 'Col',
     shape: 'SubResource("BoxShape3D_1")',
+    debugLook: {},
+    debugLookWrites: [],
     ...properties,
   };
   return { rawProperties: {}, name: 'Col', type: 'CollisionShape3D', children: [], properties: props };
@@ -93,7 +94,34 @@ describe('<CollisionShape3D> gizmo', () => {
     const renderer = await render(true);
     expect(renderer.scene.findAllByType('LineSegments')).toHaveLength(1);
     expect(linePositions(renderer)).toHaveLength(24 * 3);
+  });
+
+  it('fills its shape', async () => {
+    const renderer = await render(true);
+    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(1);
+  });
+
+  it('draws the lines alone with debug_fill off', async () => {
+    const renderer = await render(true, { debugLook: { isFilled: false } });
+    expect(renderer.scene.findAllByType('LineSegments')).toHaveLength(1);
     expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+  });
+
+  it('draws the nodes on one shape from one geometry', async () => {
+    const renderer = await ReactThreeTestRenderer.create(
+      <ViewShowProvider show={{ collisions: true }}>
+        <SceneResourcesProvider internalResources={[boxShape]}>
+          <CollisionShape3D node={makeNode()} />
+          <CollisionShape3D node={makeNode({ debugLook: { isFilled: true } })} />
+        </SceneResourcesProvider>
+      </ViewShowProvider>
+    );
+    for (const type of ['LineSegments', 'Mesh']) {
+      const [first, second] = renderer.scene
+        .findAllByType(type)
+        .map(({ instance }) => (instance as THREE.Mesh).geometry);
+      expect(second).toBe(first);
+    }
   });
 
   it('renders the 12 hull edges of a cube for ConvexPolygonShape3D (lazy ConvexGeometry)', async () => {
@@ -127,17 +155,17 @@ describe('<CollisionShape3D> gizmo', () => {
 
   it('draws its lines at the alpha of the project collision colour by default', async () => {
     const renderer = await render(true);
-    expect(lineOpacities(renderer)).toEqual([DEFAULT_COLLISION_DEBUG_COLOR.a]);
+    expect(lineOpacities(renderer)).toEqual([107 / 255]);
   });
 
   it('draws its lines at the alpha of its debug_color', async () => {
-    const renderer = await render(true, { debugColor: HALF_RED });
-    expect(lineOpacities(renderer)).toEqual([HALF_RED.a]);
+    const renderer = await render(true, { debugLook: { color: HALF_RED } });
+    expect(lineOpacities(renderer)).toEqual([127 / 255]);
   });
 
   it('draws the hull edges of a convex shape at the alpha of its debug_color', async () => {
-    const renderer = await renderConvexHull({ debugColor: HALF_RED });
-    expect(lineOpacities(renderer)).toEqual([HALF_RED.a]);
+    const renderer = await renderConvexHull({ debugLook: { color: HALF_RED } });
+    expect(lineOpacities(renderer)).toEqual([127 / 255]);
   });
 
   it('applies the node transform to the gizmo group', async () => {

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { closestPointToSegment, isNearSegment, isPointInPolygon, segmentIntersection } from './geometry2d';
+import {
+  closestPointToSegment,
+  convexHull,
+  isNearSegment,
+  isPointInPolygon,
+  segmentIntersection,
+} from './geometry2d';
 
 const SQUARE = [
   { x: 0, y: 0 },
@@ -75,5 +81,25 @@ describe('isPointInPolygon', () => {
       { x: 0, y: 10 },
     ];
     expect(isPointInPolygon({ x: 5, y: 8 }, notched)).toBe(false);
+  });
+});
+
+describe('convexHull', () => {
+  it('gives the corners counter-clockwise and closed, without an inner point', () => {
+    const [a, b, c, d] = SQUARE;
+    expect(convexHull([{ x: 5, y: 5 }, c!, a!, d!, b!])).toEqual([a, b, c, d, a]);
+  });
+
+  it('drops a point on an edge', () => {
+    const [a, b, c, d] = SQUARE;
+    expect(convexHull([...SQUARE, { x: 5, y: 0 }, { x: 10, y: 5 }])).toEqual([a, b, c, d, a]);
+  });
+
+  it('gives the two ends of collinear points, closed', () => {
+    expect(convexHull([1, 0, 2].map((x) => ({ x, y: x })))).toEqual([0, 2, 0].map((x) => ({ x, y: x })));
+  });
+
+  it('gives nothing for no point', () => {
+    expect(convexHull([])).toEqual([]);
   });
 });

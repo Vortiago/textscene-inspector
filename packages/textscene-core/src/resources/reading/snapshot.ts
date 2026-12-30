@@ -317,7 +317,7 @@ function heldOf(
     type,
     properties,
     address,
-    isLocalToScene: isLocalToScene({ id: '', type, data: properties }),
+    isLocalToScene: isLocalToScene({ type, data: properties }),
     isHeldLocally,
   };
 }

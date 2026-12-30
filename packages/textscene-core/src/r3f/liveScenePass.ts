@@ -58,20 +58,17 @@ export function liveScenePassResults<Result>(
   return liveTreeResult(pass, tree, snapshot);
 }
 
-/**
- * What `pass` binds at the live path `path` of the shared live tree, or undefined. A null path
- * watches no load. A load runs the pass again, and the reader re-renders only where its own result
- * changed identity, so `pass` and a result it keeps for an unchanged input must be stable.
- */
+/** What `pass` binds at the live path. A null path watches no load. `pass` and `isSame` must be stable. */
 export function useLiveScenePass<Result>(
   pass: LiveScenePass<Result>,
-  path: string | null
+  path: string | null,
+  isSame: (a: Result | undefined, b: Result | undefined) => boolean = Object.is
 ): Result | undefined {
   const select = useMemo(
     () => (path === null ? null : (results: ReadonlyMap<string, Result>) => results.get(path)),
     [path]
   );
-  return useLiveScenePassSelection(pass, select, Object.is);
+  return useLiveScenePassSelection(pass, select, isSame);
 }
 
 /**
