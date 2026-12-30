@@ -440,6 +440,45 @@ describe('a reused canvas material', () => {
 });
 
 describe('CanvasShaderSlot', () => {
+  it('holds frame writers off the old sheet while the new normal map loads', async () => {
+    await loadCanvasShaderDraw();
+    const { loader, textures } = createFakeResourceLoader();
+    textures.seed('res://a.png', TEXTURE);
+    const drawRef = { current: null as CanvasShaderDraw | null };
+    const props = slotOf(shaderOf(COMPILED)).props;
+    const render = (sheet: THREE.Texture, normal: string) => {
+      const canvas = loadedValue(
+        TEXTURE_2D,
+        'SubResource("canvas")',
+        `[ext_resource type="Texture2D" path="res://${normal}.png" id="map"]
+[sub_resource type="CanvasTexture" id="canvas"]
+normal_texture = ExtResource("map")`
+      );
+      if (canvas.form !== 'canvas') throw new Error(`expected a CanvasTexture, got ${canvas.form}`);
+      return (
+        <ResourceLoaderProvider loader={loader}>
+          <CanvasShaderSlot
+            {...props}
+            texture={sheet}
+            canvasTexture={{ sampler: SAMPLER, slot: canvas.canvasTexture }}
+            drawRef={drawRef}
+          />
+        </ResourceLoaderProvider>
+      );
+    };
+    const renderer = await ReactThreeTestRenderer.create(render(TEXTURE, 'a'));
+    const original = drawRef.current;
+    expect(original?.source).toBe(topDownTexture(TEXTURE));
+    const next = TEXTURE.clone();
+    await renderer.update(render(next, 'b'));
+    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(1);
+    expect(original?.source).toBe(topDownTexture(TEXTURE));
+    expect(drawRef.current).toBeNull();
+    await act(async () => textures._resolve('res://b.png', TEXTURE.clone()));
+    expect(drawRef.current?.source).toBe(topDownTexture(next));
+    await renderer.unmount();
+  });
+
   it('holds frame writers off a retained sheet until the replacement upload completes', async () => {
     const { wrapper: Uploads, pending } = fakeTiledUploads();
     const drawRef = { current: null as CanvasShaderDraw | null };
@@ -846,12 +885,13 @@ noise = SubResource("field")`);
   );
 
   it.each(['normal', 'specular', 'red', 'green', 'blue', 'shininess'])(
-    'keeps a held upload across equivalent CanvasTexture maps until the %s changes',
+    'keeps the last draw with its own sheet and maps while an edit of the %s uploads',
     async (change) => {
       resetProceduralTextures();
       await loadWorkerJobs();
       const { wrapper: Uploads, queue, pending } = fakeTiledUploads();
       queue.needsTiling = (texture) => (texture.image as { width: number }).width === 8;
+      const bind = vi.spyOn(CanvasTextureBinding.prototype, 'bind');
       const shader = parseShader('maps');
       const render = (sheet: THREE.Texture, edit = '') => {
         const canvas = loadedValue(
@@ -888,10 +928,19 @@ specular_shininess = ${edit === 'shininess' ? 0.5 : 1}
       expect(renderer.scene.children[0]?.instance).toBe(first);
       expect(pending).toHaveLength(count);
       expect(upload.cancelled).toBe(false);
+      const shownMaps = bind.mock.lastCall![2]!;
+      bind.mockClear();
       await renderer.update(render(next, change));
       await finishLinks();
       expect(upload.cancelled).toBe(true);
-      expect(drawn(renderer)).toEqual([]);
+      expect(drawn(renderer)).toEqual(['Object3D:']);
+      expect(renderer.scene.children[0]!.instance).toBe(first);
+      expect(bind).not.toHaveBeenCalled();
+      await act(async () => pending.at(-1)!.finish(true));
+      expect(drawn(renderer)).toEqual(['Object3D:']);
+      expect(renderer.scene.children[0]!.instance).not.toBe(first);
+      expect(bind).toHaveBeenLastCalledWith(topDownTexture(next), expect.anything(), expect.anything(), null);
+      expect(bind.mock.lastCall![2]).not.toEqual(shownMaps);
       await renderer.unmount();
       expect(pending.every((entry) => entry.cancelled)).toBe(true);
       resetProceduralTextures();

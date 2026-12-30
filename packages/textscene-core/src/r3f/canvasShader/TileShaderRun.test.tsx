@@ -1,5 +1,4 @@
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DrawableCell } from '../../resources/tileset/drawableCell';
@@ -19,8 +18,7 @@ import type { AtlasPixels } from '../../resources/tileset/paddedAtlas';
 import { canvasColorSpaceOf } from '../canvasColorSpace';
 import { publishLiveTargets } from '../liveTargets';
 import { createCanvasTarget } from '../offscreen/targets';
-import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
-import { CanvasFrameStepsProvider, createCanvasFrameSteps } from '../world2D/canvasFrameSequence';
+import { tilePlayback } from './tilePlayback.testkit';
 
 /** What the mocked texture hook returns, set by each test and reset after it. */
 const sampled = vi.hoisted(() => ({
@@ -128,15 +126,9 @@ afterEach(() => {
 });
 
 async function mountTimedRun(cells: DrawableCell[]) {
-  const steps = createCanvasFrameSteps();
-  let clock: ReturnType<typeof canvasShaderTime>;
-  function Clock() {
-    clock = canvasShaderTime(useThree((state) => state.gl));
-    return null;
-  }
+  const { Playback, steps, writeAt } = tilePlayback();
   const renderer = await ReactThreeTestRenderer.create(
-    <CanvasFrameStepsProvider steps={steps}>
-      <Clock />
+    <Playback>
       <TileShaderRun
         shader={SHADER}
         source={cells[0]!.source}
@@ -147,11 +139,10 @@ async function mountTimedRun(cells: DrawableCell[]) {
         renderOrder={0}
         itemOrigin={{ x: 16, y: 0 }}
       />
-    </CanvasFrameStepsProvider>
+    </Playback>
   );
   const at = (time: number) => {
-    clock.set(clock.frame + 1, time, 3600);
-    for (const write of steps.recordWriters) write();
+    writeAt(time);
     return slotCommands.last!;
   };
   return { at, steps, renderer };

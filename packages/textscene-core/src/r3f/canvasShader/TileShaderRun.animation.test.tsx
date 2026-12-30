@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { useThree } from '@react-three/fiber';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -14,13 +13,12 @@ import { variantHash } from '../../godot/variant/variantHash';
 import { NodeDispatcher } from '../NodeDispatcher';
 import { ClipMaskProvider } from '../canvasGroup/ClipMaskContext';
 import { createClipMasking } from '../canvasGroup/clipMask';
-import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
 import { SceneStack } from '../testing/SceneStack';
 import { seedAtlasTexture } from '../testing/seedAtlasTexture';
 import { settleLoads } from '../testing/settleLoads';
-import { CanvasFrameStepsProvider, createCanvasFrameSteps } from '../world2D/canvasFrameSequence';
 import { DEFAULT_SHADER } from './defaultShaders';
 import { loadCanvasShaderDraw } from './loadCanvasShaderDraw';
+import { tilePlayback } from './tilePlayback.testkit';
 import { TileShaderRun } from './TileShaderRun';
 import '../nodes/index';
 
@@ -65,28 +63,21 @@ async function mountDraw(scene: TscnScene, draw: ReactNode, mask?: boolean) {
   const fake = createFakeResourceLoader();
   seedAtlasTexture(fake);
   fake.textures.seed('res://tiles.png', new THREE.DataTexture(new Uint8Array(64 * 64 * 4), 64, 64));
-  const steps = createCanvasFrameSteps();
-  let clock: ReturnType<typeof canvasShaderTime>;
-  function Clock() {
-    clock = canvasShaderTime(useThree((state) => state.gl));
-    return null;
-  }
+  const { Playback, writeAt } = tilePlayback();
   await loadCanvasShaderDraw();
   const clip = mask ? createClipMasking().maskOf('clipAndDraw', new THREE.Texture()) : null;
   const renderer = await ReactThreeTestRenderer.create(
     <SceneStack scene={scene} loader={fake.loader} workspace="2d">
-      <CanvasFrameStepsProvider steps={steps}>
-        <Clock />
+      <Playback>
         <ClipMaskProvider value={clip}>{draw}</ClipMaskProvider>
-      </CanvasFrameStepsProvider>
+      </Playback>
     </SceneStack>
   );
   onTestFinished(() => renderer.unmount());
   await settleLoads();
   await vi.waitFor(() => expect(renderer.scene.findAllByType('Mesh').length).toBeGreaterThan(0));
   return (time: number) => {
-    clock.set(clock.frame + 1, time, 3600);
-    for (const write of steps.recordWriters) write();
+    writeAt(time);
     const batches: THREE.InstancedBufferGeometry[] = [];
     renderer.scene.instance.traverse((object) => {
       if (object instanceof THREE.Mesh && object.geometry instanceof THREE.InstancedBufferGeometry) {
