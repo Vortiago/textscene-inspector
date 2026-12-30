@@ -85,3 +85,8 @@ function appendSkyLight(object: THREE.Object3D, lights: LayeredSkyLight[]): void
 function skyLightKey({ direction: d, color: c, energy, size }: SkyLight): string {
   return `${d.x},${d.y},${d.z},${c.r},${c.g},${c.b},${energy},${size}`;
 }
+
+/** @canonical The sky lights of a render at an exposure (`sky.cpp:1086`) */
+export function exposedSkyLights(lights: readonly SkyLight[], exposure: number): SkyLight[] {
+  return lights.map((light) => ({ ...light, energy: light.energy * exposure }));
+}

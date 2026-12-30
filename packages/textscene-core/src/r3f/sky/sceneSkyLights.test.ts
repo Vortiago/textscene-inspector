@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { visualLayersUserData } from '../visualLayers';
-import { readSkyLights } from './sceneSkyLights';
+import { exposedSkyLights, readSkyLights } from './sceneSkyLights';
 
 /** A scene with one sun on each of `layers`, whose energies are their tree order from 1. */
 function sunsOn(...layers: number[]): THREE.Scene {
@@ -47,5 +47,29 @@ describe('readSkyLights', () => {
     scene.children[0]!.userData = visualLayersUserData(2);
 
     expect(readSkyLights(scene, first).seenBy(1).lights).toEqual([]);
+  });
+});
+
+describe('exposedSkyLights', () => {
+  const energiesAt = (exposure: number, ...energies: number[]) => {
+    const suns = energies.map((energy) => ({
+      direction: new THREE.Vector3(0, 0, 1),
+      color: new THREE.Color(),
+      energy,
+      size: 0,
+    }));
+    return exposedSkyLights(suns, exposure).map(({ energy }) => energy);
+  };
+
+  it('scales the energy of each light by the exposure, a negative one included', () => {
+    expect(energiesAt(2, 1, -3)).toEqual([2, -6]);
+  });
+
+  it('gives no light for a scene with none (error case)', () => {
+    expect(energiesAt(2)).toEqual([]);
+  });
+
+  it('gives lights with no energy at an exposure of 0 (edge case)', () => {
+    expect(energiesAt(0, 1)).toEqual([0]);
   });
 });

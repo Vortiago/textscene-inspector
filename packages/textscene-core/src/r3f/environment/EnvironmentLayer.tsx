@@ -84,6 +84,7 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
   // One value decides the fog programs, the fogged colour background and the fog passes.
   const hasFog = draws3D && showFog && (!!settings.fog || !!settings.volumetricFog);
   const scatters = useScatters();
+  const fogScattersSun = hasFog && (settings.fog?.sunScatter ?? 0) > FOG_SUN_SCATTER_MIN;
   const environment = useEnvironmentKey();
   useColorBackground(settings, !!sky, hasFog);
   useFlatAmbient(settings.ambient);
@@ -96,6 +97,7 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
           color={settings.background.color}
           energyMultiplier={settings.background.energyMultiplier * (settings.background.intensity ?? 1)}
           ignoresExposure={settings.background.ignoresExposure === true}
+          fogScattersSun={fogScattersSun}
           isClearColor={settings.background.mode === BackgroundMode.BG_CLEAR_COLOR}
           rotation={settings.skyRotation}
         />
@@ -114,7 +116,7 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
             contribution={skyAmbient ? skyAmbient.contribution : 0}
             isAmbientSource={skyAmbient?.isAmbientSource ?? false}
             reflects={reflectsSky}
-            fogScattersSun={hasFog && (settings.fog?.sunScatter ?? 0) > FOG_SUN_SCATTER_MIN}
+            fogScattersSun={fogScattersSun}
             toneMapping={settings.toneMapping}
           />
         </AtHolder>

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
+import type * as THREE from 'three';
 import type { Rgba } from '../../godot/math/math';
 import type { Vector3 } from '../../godot/math/vector';
 import { scaledRgb } from '../../utils/colorParser';
@@ -7,6 +8,8 @@ import { registerEnvironmentPart, useEnvironmentKey } from '../environment/scene
 import { followSceneExposure } from '../exposure/sceneExposure';
 import { useShaderErrorReport } from '../viewStatus/shaderErrorReport';
 import { renderClearsBlack, renderUnderWay } from '../viewportRender/worldRender';
+import { cameraCullMask } from '../visualLayers';
+import { exposedSkyLights, readSkyLights, type SceneSkyLights } from './sceneSkyLights';
 import { showSkyBackground } from './skyBackground';
 import { skyEuler } from './skyRotation';
 import { useSkyTranslator } from './skyTranspiler';
@@ -18,6 +21,8 @@ interface FogOnlySkyProps {
   ignoresExposure: boolean;
   /** BG_CLEAR_COLOR, whose viewport may clear to black and so draws no fog over it. */
   isClearColor: boolean;
+  /** `sky.cpp:1053` */
+  fogScattersSun: boolean;
   rotation: Vector3;
 }
 
@@ -27,6 +32,7 @@ export function FogOnlySky({
   energyMultiplier,
   ignoresExposure,
   isClearColor,
+  fogScattersSun,
   rotation,
 }: FogOnlySkyProps) {
   const gl = useThree((state) => state.gl);
@@ -47,12 +53,25 @@ export function FogOnlySky({
       shownFactor = factor;
       sky.background.drawIn(scene, energyMultiplier * factor, skyRotation);
     };
+    let sceneSuns: SceneSkyLights | null = null;
+    let shownKey: string | null = null;
+    let shownExposure = 0;
+    /** @perFrame */
+    const showSuns = (camera: THREE.Camera, exposure: number) => {
+      sceneSuns = readSkyLights(scene, sceneSuns);
+      const { lights, key } = sceneSuns.seenBy(cameraCullMask(camera));
+      if (key === shownKey && exposure === shownExposure) return;
+      shownKey = key;
+      shownExposure = exposure;
+      sky.background.setLights(exposedSkyLights(lights, exposure));
+    };
     const stopRegistering = registerEnvironmentPart(scene, environment, () => {
       const stopShowing = showSkyBackground(scene);
-      const stopFollowing = followSceneExposure(scene, (drawn) => {
+      const stopFollowing = followSceneExposure(scene, (drawn, camera) => {
         // An interior capture keeps the clear colour its stage drew (`captureStage.ts`).
         if (renderUnderWay()?.probeCapture?.isInterior) return;
         if (isClearColor && renderClearsBlack()) return;
+        if (fogScattersSun) showSuns(camera, drawn ?? 1);
         drawAt(ignoresExposure ? 1 : (drawn ?? 1));
       });
       return () => {
@@ -73,6 +92,7 @@ export function FogOnlySky({
     energyMultiplier,
     ignoresExposure,
     isClearColor,
+    fogScattersSun,
     rotationX,
     rotationY,
     rotationZ,

@@ -17,16 +17,18 @@ import { textureTexel } from '../testing/backgroundTexel';
 import { LIGHT_INTENSITY_SCALE } from '../lightConstants';
 import { sRGBToLinearRGB } from '../../utils/colorSpace';
 import { shownAmbientLights } from '../testing/ambientLights';
+import { skyLightUserData } from '../sky/skyLight';
+import { visualLayersUserData } from '../visualLayers';
 import { drawAsProbeCapture } from '../testing/worldRenders';
 
 vi.mock('../fog/FogLayer', () => ({ FogLayer: () => <group name="FogLayer" /> }));
 
-const fogSky = vi.hoisted(() => ({ drawIn: vi.fn(), setClearColor: vi.fn() }));
+const fogSky = vi.hoisted(() => ({ drawIn: vi.fn(), setClearColor: vi.fn(), setLights: vi.fn() }));
 vi.mock('../sky/skyTranspiler', () => ({
   useSkyTranslator: () => ({
     transpiler: {
       buildFogOnlySky: () => ({
-        background: { drawIn: fogSky.drawIn, dispose: () => {} },
+        background: { drawIn: fogSky.drawIn, setLights: fogSky.setLights, dispose: () => {} },
         setClearColor: fogSky.setClearColor,
       }),
     },
@@ -169,6 +171,40 @@ describe('<EnvironmentLayer> colour background under an exposure', () => {
     expect(fogSky.setClearColor).toHaveBeenLastCalledWith({ r: 0.8, g: 0.8, b: 0.8, a: 1 });
     expect(fogSky.drawIn).toHaveBeenLastCalledWith(scene, 4, expect.any(THREE.Euler));
     expect(scene.background).toBeNull();
+  });
+});
+
+describe('<EnvironmentLayer> fogged colour background under a sun', () => {
+  /** The energies the fog sky's lights hold in a render at an exposure of 2, or null for none set. */
+  async function sunEnergies(fog: Record<string, string>, cullMask: number): Promise<number[] | null> {
+    fogSky.setLights.mockClear();
+    fogSky.drawIn.mockClear();
+    const { scene } = await mount({ ...BACKGROUND_COLOR, fog_enabled: 'true', ...fog }, 2);
+    [1, 2].forEach((energy) => {
+      const sun = new THREE.DirectionalLight();
+      sun.userData = {
+        ...visualLayersUserData(energy),
+        ...skyLightUserData({ drawsInSky: true, energy, size: 0 }),
+      };
+      scene.add(sun);
+    });
+    const view = new THREE.PerspectiveCamera();
+    view.userData.cullMask = cullMask;
+    await vi.waitFor(() => {
+      drawAtExposure(scene, 2, () => fireSceneRender(scene, view));
+      expect(fogSky.drawIn).toHaveBeenCalled();
+    });
+    const lights = fogSky.setLights.mock.lastCall?.[0] as { energy: number }[] | undefined;
+    return lights?.map(({ energy }) => energy) ?? null;
+  }
+
+  it('scatters the suns on the mask of the camera, each at its exposed energy (sky.cpp:1059-1087)', async () => {
+    expect(await sunEnergies({ fog_sun_scatter: '0.5' }, 3)).toEqual([2, 4]);
+    expect(await sunEnergies({ fog_sun_scatter: '0.5' }, 2)).toEqual([4]);
+  });
+
+  it('reads no sun at a sun scatter of 0', async () => {
+    expect(await sunEnergies({ fog_sun_scatter: '0' }, 3)).toBeNull();
   });
 });
 
