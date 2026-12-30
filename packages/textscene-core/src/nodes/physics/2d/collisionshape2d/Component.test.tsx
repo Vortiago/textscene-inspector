@@ -169,7 +169,7 @@ describe('<CollisionShape2D> shape layers', () => {
     expect(colour.r).toBeCloseTo(colour.g, 6);
   });
 
-  it('follows the `disabled` an animation drives', async () => {
+  it.each(['false', 'true'])('follows a driven `disabled` over the authored %s', async (disabled) => {
     let animated: AnimatedValueRegistry;
     function Observer() {
       animated = useAnimatedValueRegistry()!;
@@ -181,15 +181,15 @@ describe('<CollisionShape2D> shape layers', () => {
           <AnimatedValueProvider>
             <Observer />
             <NodePathProvider path="Body/Col">
-              <CollisionShape2D node={makeNode('SubResource("RectangleShape2D_1")')} />
+              <CollisionShape2D node={makeNode('SubResource("RectangleShape2D_1")', { disabled })} />
             </NodePathProvider>
           </AnimatedValueProvider>
         </SceneResourcesProvider>
       </ViewShowProvider>
     );
-    const alphaAt = async (disabled: number) => {
+    const alphaAt = async (driven: number) => {
       await ReactThreeTestRenderer.act(async () =>
-        animated.set(animatedValueKey('Body/Col', 'disabled'), [disabled])
+        animated.set(animatedValueKey('Body/Col', 'disabled'), [driven])
       );
       await settleSlots();
       return fills()[0]!.arrays.colors[0]!.a;

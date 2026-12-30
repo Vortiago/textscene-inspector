@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { OverlaySeat, SpaceAnchoredObject } from '../SpaceAnchoredObject.js';
+import { seatOf } from '../SpaceAnchoredObject.js';
 
 /** The path of the innermost node around `object`. An overlay belongs to the node of its seat. */
 export function resolvePathFromObject(
@@ -14,6 +14,3 @@ export function resolvePathFromObject(
   }
   return null;
 }
-
-const seatOf = (object: THREE.Object3D) =>
-  object instanceof SpaceAnchoredObject && object.space instanceof OverlaySeat ? object.space : null;

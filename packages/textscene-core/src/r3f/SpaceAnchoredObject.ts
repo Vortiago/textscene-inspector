@@ -30,7 +30,7 @@ export class OverlaySeat extends THREE.Object3D {
   readonly overlay = new SpaceAnchoredObject(this);
 }
 
-/** Whether `object` is the overlay of a seat, which hangs outside the node it belongs to. */
-export function isSeatedOverlay(object: THREE.Object3D): boolean {
-  return object instanceof SpaceAnchoredObject && object.space instanceof OverlaySeat;
+/** The seat of the overlay `object`, or null for any other object. */
+export function seatOf(object: THREE.Object3D): OverlaySeat | null {
+  return object instanceof SpaceAnchoredObject && object.space instanceof OverlaySeat ? object.space : null;
 }
