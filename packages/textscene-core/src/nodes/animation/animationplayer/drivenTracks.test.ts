@@ -235,6 +235,12 @@ describe('splitTracks', () => {
     }
   );
 
+  it('gives the array of a held key where the property needs no cast', () => {
+    const [fade] = splitTracks(clip(FADE({ interp: AnimationInterpolation.NEAREST })), SCENE).values;
+
+    expect(fade!.sample(0.2, false)).toBe(fade!.sample(0.3, false));
+  });
+
   it('keys each value by its node and property, once', () => {
     const [fade] = splitTracks(clip(FADE()), SCENE).values;
 

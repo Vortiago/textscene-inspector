@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import * as THREE from 'three';
 import { visibleInTree } from './visibleInTree';
-import { OverlaySeat, SpaceAnchoredObject } from './SpaceAnchoredObject';
+import { isSeatedOverlay, OverlaySeat, SpaceAnchoredObject } from './SpaceAnchoredObject';
 
 it('composes descendants from the current viewport root', () => {
   const space = new THREE.Object3D();
@@ -55,4 +55,12 @@ it('stands an overlay of a detached seat in world space', () => {
   overlay.position.x = 2;
   overlay.updateWorldMatrix(true, false);
   expect(overlay.matrixWorld.elements[12]).toBe(2);
+});
+
+it.each([
+  ['the overlay of a seat', () => new OverlaySeat().overlay, true],
+  ['the seat itself', () => new OverlaySeat(), false],
+  ['a node anchored to the world root', () => new SpaceAnchoredObject(new THREE.Object3D()), false],
+])('tells a seated overlay: %s', (_name, build, isSeated) => {
+  expect(isSeatedOverlay(build())).toBe(isSeated);
 });

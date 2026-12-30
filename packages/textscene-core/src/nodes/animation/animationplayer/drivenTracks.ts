@@ -5,8 +5,7 @@
  * mixer's clip builder, which warns and drops it.
  */
 
-import { round } from '../../../godot/math/math.js';
-import { AnimationUpdateMode } from '../../../godot/scene/animation.js';
+import { AnimationUpdateMode, castFromBlendwise } from '../../../godot/scene/animation.js';
 import { sampleCrossedBackward, sampleTupleTrack } from '../../../godot/scene/animationTrackSampler.js';
 import type { GodotAnimation } from './animationResolver';
 import type { PushedClip } from '../../../r3f/animation/usePushedWrites';
@@ -17,24 +16,15 @@ import { boneTracksOf, sampleBonePoses, type BoneTrack, type BoneTrackSource } f
 import type { GodotTrack } from './trackParser';
 import { componentsOf, sampleSetupOf, trackKeyOf } from './trackSampling';
 
-/** Pushed properties (ADR-0016, ADR-0017), by how a value between two keys takes the type of the property. */
-const VALUE_PUSH_PROPERTIES: Record<string, (blended: number) => number> = {
-  frame: round,
-  visible: blendedBool,
-  disabled: blendedBool,
-  modulate: unchanged,
-  self_modulate: unchanged,
-  size: unchanged,
+/** Pushed properties (ADR-0016, ADR-0017), by the type a blend of two keys is cast to. Null needs no cast. */
+const VALUE_PUSH_PROPERTIES: Record<string, 'BOOL' | 'INT' | null> = {
+  frame: 'INT',
+  visible: 'BOOL',
+  disabled: 'BOOL',
+  modulate: null,
+  self_modulate: null,
+  size: null,
 };
-
-// animation.cpp:5765-5767
-function blendedBool(blended: number): number {
-  return blended >= 0.5 ? 1 : 0;
-}
-
-function unchanged(blended: number): number {
-  return blended;
-}
 
 /** A property of a node that a clip pushes through the AnimatedValue registry. */
 export interface ValueTarget {
@@ -114,8 +104,8 @@ function valueTargetOf(track: GodotTrack, path: string, animation: GodotAnimatio
   const { property } = track;
   const keys = track.keys.map((key) => trackKeyOf(key, componentsOf));
   const setup = sampleSetupOf(track, animation);
-  const typed = VALUE_PUSH_PROPERTIES[property]!;
   const isDiscrete = track.updateMode === AnimationUpdateMode.DISCRETE;
+  const castType = isDiscrete ? null : VALUE_PUSH_PROPERTIES[property]!;
   return {
     path,
     property,
@@ -123,7 +113,7 @@ function valueTargetOf(track: GodotTrack, path: string, animation: GodotAnimatio
     sample: (time, isMovingBack) => {
       if (isDiscrete && isMovingBack) return sampleCrossedBackward(keys, time, setup.length);
       const sampled = sampleTupleTrack(keys, time, setup);
-      return isDiscrete || sampled === null ? sampled : sampled.map(typed);
+      return castType && sampled ? sampled.map((value) => castFromBlendwise(value, castType)) : sampled;
     },
   };
 }
