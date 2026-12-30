@@ -30,7 +30,7 @@ import { DEFAULT_SHADER } from './defaultShaders';
 import { loadCanvasShaderDraw } from './loadCanvasShaderDraw';
 import { useCanvasLinks } from './useCanvasLinks';
 import { topDownTexture } from '../../resources/textures/topDownTexture';
-import { useCanvasShaderMaps } from './useCanvasShaderMaps';
+import { useCanvasShaderMaps, type LackingMaps } from './useCanvasShaderMaps';
 import { useTiledUploads } from '../tiledUpload/useTiledUploads';
 import { TiledUploadContext } from '../tiledUpload/TiledUploadContext';
 import type { CanvasItemTexture } from '../canvasItemTexture';
@@ -127,7 +127,7 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
     () => canvasTextureState(sampler, usesLinearColors),
     [sampler, usesLinearColors]
   );
-  const { maps, isArriving } = useCanvasShaderMaps(canvasTexture);
+  const { maps, lacking } = useCanvasShaderMaps(canvasTexture);
   // A new frame of an animation keeps its draw: only a new layout builds new batches.
   const layout = useCommandLayout(commands);
   const { sdf } = useCanvasLighting2D();
@@ -177,10 +177,11 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
   }, [plan, otherMaps, queue, drawnTexture]);
   const isUploaded = useTiledUploads(upload?.sources ?? NO_SOURCES, upload?.holdViews);
   // The layout effect below writes each plan it binds, and clears it when `slot` changes.
-  const shown = useRef<{ slot: typeof slot; plan: typeof plan; isArriving: boolean } | null>(null);
+  const shown = useRef<{ slot: typeof slot; plan: typeof plan; lacking: LackingMaps } | null>(null);
   const last = slot && shown.current?.slot === slot ? shown.current : null;
-  // A draw that lacks a map itself gives way to an edit before that map comes.
-  const kept = last && (!isUploaded || (isArriving && !last.isArriving)) ? last.plan : null;
+  const losesMap =
+    last && ((lacking.normal && !last.lacking.normal) || (lacking.specular && !last.lacking.specular));
+  const kept = last && (!isUploaded || losesMap) ? last.plan : null;
   const drawnPlan = kept ?? plan;
   const isBindable = isUploaded && drawnPlan === plan;
   const tiled = upload !== null;
@@ -251,11 +252,11 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
     if (!draw) return;
     if (isBindable) {
       draw.setSource(drawnTexture, commands);
-      shown.current = { slot, plan, isArriving };
+      shown.current = { slot, plan, lacking };
     } else if (draw.source === drawnTexture) draw.setCommands(commands);
     else return;
     invalidate();
-  }, [draw, drawnTexture, commands, invalidate, slot, plan, isArriving, isBindable]);
+  }, [draw, drawnTexture, commands, invalidate, slot, plan, lacking, isBindable]);
 
   const jobs = useOptionalHierarchy()?.jobs;
   const visible = isUploaded || kept !== null;
