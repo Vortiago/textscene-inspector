@@ -27,8 +27,10 @@ const propertiesAt = (x: number) =>
     { texture: 'SubResource("canvas")', offset: `Vector2(${x}, 0)` }
   );
 
-/** A CanvasTexture on one sheet, with `normal` as the file of its normal map. */
-const canvasOf = (normal?: string) =>
+type MapSlot = 'normal' | 'specular';
+
+/** A CanvasTexture on one sheet, with `file` as its one map. */
+const canvasOf = (slot: MapSlot, file?: string) =>
   sceneTables(`
 [ext_resource type="Texture2D" path="res://sheet.png" id="sheet"]
 [ext_resource type="Texture2D" path="res://a.png" id="a"]
@@ -36,7 +38,7 @@ const canvasOf = (normal?: string) =>
 
 [sub_resource type="CanvasTexture" id="canvas"]
 diffuse_texture = ExtResource("sheet")
-${normal ? `normal_texture = ExtResource("${normal}")` : ''}
+${file ? `${slot}_texture = ExtResource("${file}")` : ''}
 `);
 
 function image(width: number): THREE.DataTexture {
@@ -46,7 +48,7 @@ function image(width: number): THREE.DataTexture {
 }
 
 /** A sprite whose sheet and first map have loaded, over an upload queue that tiles the large map alone. */
-async function mountSprite(normal?: string) {
+async function mountSprite(slot: MapSlot, first?: string) {
   await loadCanvasShaderDraw();
   const { loader, textures } = createFakeResourceLoader();
   textures.seed('res://sheet.png', image(8));
@@ -55,7 +57,7 @@ async function mountSprite(normal?: string) {
   queue.needsTiling = (texture) => (texture.image as { width: number }).width === LARGE;
   const bind = vi.spyOn(CanvasTextureBinding.prototype, 'bind');
   const view = (map?: string, x = 0) => (
-    <SceneStack scene={canvasOf(map)} loader={loader} workspace="2d">
+    <SceneStack scene={canvasOf(slot, map)} loader={loader} workspace="2d">
       <Uploads>
         <Sprite2D
           node={{ rawProperties: {}, name: 'S', type: 'Sprite2D', children: [], properties: propertiesAt(x) }}
@@ -63,7 +65,7 @@ async function mountSprite(normal?: string) {
       </Uploads>
     </SceneStack>
   );
-  const renderer = await ReactThreeTestRenderer.create(view(normal));
+  const renderer = await ReactThreeTestRenderer.create(view(first));
   return {
     pending,
     bind,
@@ -84,12 +86,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('an edit that names another normal map', () => {
+describe('an edit that names another map', () => {
   it.each([
-    ['replaces one', 'a'],
-    ['adds the first', undefined],
-  ])('keeps the last draw while the map loads and uploads when it %s', async (_, first) => {
-    const { bind, meshes, edit, load, pending, unmount } = await mountSprite(first);
+    ['replaces the normal map', 'normal', 'a'],
+    ['adds the first normal map', 'normal', undefined],
+    ['replaces the specular map', 'specular', 'a'],
+  ] as const)('keeps the last draw while the map loads and uploads when it %s', async (_, slot, first) => {
+    const { bind, meshes, edit, load, pending, unmount } = await mountSprite(slot, first);
     expect(meshes()).toBe(1);
     const boundMaps = () => bind.mock.lastCall![2]!;
     const lastMaps = boundMaps();
@@ -103,12 +106,12 @@ describe('an edit that names another normal map', () => {
     expect(boundMaps()).toBe(lastMaps);
     await act(async () => pending.at(-1)!.finish(true));
     expect(meshes()).toBe(1);
-    expect(boundMaps().normal).toBe(topDownTexture(map));
+    expect(boundMaps()[slot]).toBe(topDownTexture(map));
     await unmount();
   });
 
   it('moves with an edit of the item while the map uploads', async () => {
-    const { left, edit, load, unmount } = await mountSprite('a');
+    const { left, edit, load, unmount } = await mountSprite('normal', 'a');
     const start = left();
     await edit('b');
     await load('res://b.png', image(LARGE));
@@ -120,7 +123,7 @@ describe('an edit that names another normal map', () => {
   });
 
   it('draws with no map once the file fails to load', async () => {
-    const { bind, meshes, edit, fail, unmount } = await mountSprite('a');
+    const { bind, meshes, edit, fail, unmount } = await mountSprite('normal', 'a');
 
     await edit('b');
     await fail('res://b.png');

@@ -172,7 +172,7 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
     return { sources: diffuse ? [diffuse, ...otherMaps] : otherMaps, holdViews };
   }, [plan, otherMaps, queue, drawnTexture]);
   const isUploaded = useTiledUploads(upload?.sources ?? NO_SOURCES, upload?.holdViews);
-  // Written by the layout effect that binds a complete draw.
+  // The layout effect below writes each plan it binds, and clears it when `slot` changes.
   const shown = useRef<{ slot: typeof slot; plan: typeof plan } | null>(null);
   const isComplete = isUploaded && !isArriving;
   const kept = slot && !isComplete && shown.current?.slot === slot ? shown.current.plan : null;
