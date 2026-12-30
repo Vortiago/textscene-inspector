@@ -1,14 +1,15 @@
-/**
- * <Path3D> draws a white polyline gizmo from its Curve3D for every node, faint while unselected
- * (`path_3d_editor_plugin.cpp:320`), and degrades to nothing when the curve is absent.
- */
 import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { TscnNode, TscnInternalResource } from '../../../parser/types';
 import { Path3D } from './Component';
 import { parsePath3D } from './parser';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
-import { GizmoScene, lineOpacities } from '../../../r3f/testing/GizmoScene';
+import { GizmoScene, lineMaterials, linePositions } from '../../../r3f/testing/GizmoScene';
+import { godotColorToLinear } from '../../../r3f/godotColor';
+import { bakeCurve3D } from '../../../resources/curves/curve3d/bake';
+import { CURVE_3D } from '../../../resources/curves/curve3d/decode';
+import { decodedResource } from '../../../resources/reading/decodedResource.testkit';
+import { pathGizmoSegments } from './pathGizmoSegments';
 import {
   describeGizmoToggle,
   describeSelectionBox,
@@ -40,6 +41,11 @@ function pathNode(name = 'MyPath', props: Record<string, string> = {}): TscnNode
     children: [],
     properties: parsePath3D({ type: 'node', attributes: { type: 'Path3D', name } }, props),
   };
+}
+
+async function gizmoLook(selectedPath: string | null, props: Record<string, string>) {
+  const [material] = lineMaterials(await renderPath(selectedPath, props));
+  return { color: material!.color.toArray(), opacity: material!.opacity };
 }
 
 async function renderPath(
@@ -89,17 +95,49 @@ describeInstantiatedGizmo('<Path3D>', GIZMO_CASE);
 describeSelectionBox('<Path3D>', GIZMO_CASE, null);
 
 describe('<Path3D>', () => {
-  it('draws the curve polyline gizmo in full colour when selected and a curve is present', async () => {
-    const renderer = await renderPath('MyPath', { curve: 'SubResource("Curve3D_1")' });
-    expect(lineOpacities(renderer)).toEqual([1]);
+  // path_3d_editor_plugin.cpp:308-327, node_3d_editor_gizmos.cpp:299,919
+  it.each([
+    ['the project path colour', undefined, [0.1, 1, 0.7], 0.4, 0.12],
+    ['the project path colour for an opaque black', 'Color(0, 0, 0, 1)', [0.1, 1, 0.7], 0.4, 0.12],
+    ['a custom colour', 'Color(1, 0.5, 0, 0.5)', [1, 0.5, 0], 0.4, 0.1],
+    ['a black that is not opaque', 'Color(0, 0, 0, 0.5)', [0, 0, 0], 0.4, 0.1],
+  ] as const)('draws %s', async (_label, debug_custom_color, [r, g, b], selected, unselected) => {
+    const props = { curve: 'SubResource("Curve3D_1")', ...(debug_custom_color && { debug_custom_color }) };
+    const looks = await Promise.all(['MyPath', 'Other', null].map((path) => gizmoLook(path, props)));
+    const color = godotColorToLinear({ r, g, b }).toArray();
+    expect(looks).toEqual([
+      { color, opacity: expect.closeTo(selected, 6) },
+      { color, opacity: expect.closeTo(unselected, 6) },
+      { color, opacity: expect.closeTo(unselected, 6) },
+    ]);
   });
 
-  it.each([
-    ['nothing is selected', null],
-    ['another node is selected', 'Other'],
-  ])('draws the curve faintly, at 0.3, when %s', async (_label, selectedPath) => {
-    const renderer = await renderPath(selectedPath, { curve: 'SubResource("Curve3D_1")' });
-    expect(lineOpacities(renderer)).toEqual([0.3]);
+  it.each(['Color(1, 0.5, 0, 0)', 'Color(0, 0, 0, 0)', 'Color(1, 0.5, 0, -1)'])(
+    'draws no line in %s, which has no alpha',
+    async (debug_custom_color) => {
+      const renderer = await renderPath('MyPath', { curve: 'SubResource("Curve3D_1")', debug_custom_color });
+      expect(lineMaterials(renderer)).toHaveLength(0);
+    }
+  );
+
+  it('keeps a custom colour inside an instance the edited scene does not own', async () => {
+    const props = { curve: 'SubResource("Curve3D_1")', debug_custom_color: 'Color(1, 0.5, 0, 1)' };
+    const [material] = lineMaterials(await renderPath('MyPath', props, [CURVE], true, true));
+    expect([material!.color.toArray(), material!.opacity]).toEqual([
+      godotColorToLinear({ r: 1, g: 0.5, b: 0 }).toArray(),
+      0.8,
+    ]);
+  });
+
+  it('draws no custom colour with the Gizmos toggle off', async () => {
+    const props = { curve: 'SubResource("Curve3D_1")', debug_custom_color: 'Color(1, 0.5, 0, 1)' };
+    expect(lineMaterials(await renderPath('MyPath', props, [CURVE], false))).toHaveLength(0);
+  });
+
+  it('draws the segments of the baked curve', async () => {
+    const renderer = await renderPath('MyPath', { curve: 'SubResource("Curve3D_1")' });
+    const curve = decodedResource(CURVE_3D, CURVE.data)!;
+    expect(linePositions(renderer)).toEqual(pathGizmoSegments(bakeCurve3D(curve)));
   });
 
   it('draws no curve with the Gizmos toggle off, yet still provides it to a PathFollow3D child', async () => {
@@ -157,6 +195,6 @@ describe('<Path3D> with its curve in a file', () => {
 
   it('draws the curve once the file loads', async () => {
     const renderer = await renderPathFromFile();
-    expect(lineOpacities(renderer)).toEqual([1]);
+    expect(lineMaterials(renderer)).toHaveLength(1);
   });
 });
