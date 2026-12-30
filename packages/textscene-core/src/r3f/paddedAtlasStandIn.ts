@@ -11,27 +11,36 @@ import { HOLD_TEXTURE, type HoldableTexture } from '../resources/textures/textur
 import { texture2DPlaceholder } from '../resources/textures/texture2DPlaceholder';
 import type { Texture2DResult } from '../resources/useTexture2D';
 
-/**
- * The stand-in `source` samples at its padded regions in place of `slot`'s texture, or null for a
- * texture the source samples itself. The caller never disposes the stand-in.
- */
+interface AtlasStandIn {
+  texture: THREE.Texture;
+  needsPadding: boolean;
+}
+
+// The same player can supply several maps through different AtlasTexture crops.
+const snapshotOwner = perObject((_source: AtlasSourceModel) => perObject((_texture: THREE.Texture) => ({})));
+
+/** Null leaves the slot unchanged. The hook holds the stand-in until the last reader releases it. */
 export function usePaddedAtlasStandIn(
   slot: Pick<Texture2DResult, 'texture' | 'hasNoImage' | 'animated' | 'getImage'>,
   source: AtlasSourceModel,
   gridSize: ImageSize | undefined
-): THREE.Texture | null {
+): AtlasStandIn | null {
   const { texture, animated, getImage } = slot;
   const isPadded = source.usesTexturePadding && texture !== null;
   const isUnrenderedTarget = isPadded && isLiveTarget(texture);
   const snapshot = useMemo(() => {
-    if (isPadded && animated)
-      return holdable(animated.snapshot(source, getImage ?? (() => animated.getImage())));
+    if (isPadded && animated) {
+      const owner = snapshotOwner(source)(texture);
+      return holdable(animated.snapshot(owner, getImage ?? (() => animated.getImage())));
+    }
     return isUnrenderedTarget && gridSize ? sharedSnapshot(texture, source, gridSize) : null;
   }, [isPadded, animated, getImage, source, isUnrenderedTarget, texture, gridSize]);
   useDisposeOnRelease(snapshot);
-  // Godot pads no image, so the draw samples the empty texture's placeholder (`tile_set.cpp:5626-5629`).
-  if (isPadded && (slot.hasNoImage || (animated && !snapshot))) return texture2DPlaceholder();
-  return snapshot;
+  // tile_set.cpp:5625-5629
+  if (isPadded && (slot.hasNoImage || (animated && !snapshot))) {
+    return { texture: texture2DPlaceholder(), needsPadding: false };
+  }
+  return snapshot && { texture: snapshot, needsPadding: !!animated };
 }
 
 function holdable<T extends HoldableTexture | null>(snapshot: T): T {

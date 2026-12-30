@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as imagePixels from '../../resources/formats/image/imagePixels';
 import { nodeReference } from '../../resources/reading/scopedReference';
 import { sceneTables } from '../../resources/reading/reading.testkit';
+import { AnimatedTextureContext } from '../../resources/textures/animatedtexture/context';
+import { AnimatedTextureFrameSources } from '../../resources/textures/animatedtexture/FrameSources';
+import { AnimatedTexturePlayers } from '../../resources/textures/animatedtexture/players';
 import { resetProceduralTextures } from '../../resources/textures/proceduralBuilds';
 import { texture2DPlaceholder } from '../../resources/textures/texture2DPlaceholder';
 import type { AtlasSourceModel } from '../../resources/tileset/types';
@@ -17,6 +20,7 @@ import { useRuntimeCanvasTexture } from './runtimeCanvasTexture';
 
 const LAYER_SAMPLER = { filter: 0, repeat: 0 };
 const TILE = { sizeInAtlas: { x: 1, y: 1 }, animation: null, alternatives: new Map() };
+const TWO_FRAMES = { columns: 0, separation: { x: 0, y: 0 }, speed: 1, mode: 0, durations: [1, 2] };
 /** Two 2 px tiles at x 1 and x 4 of an 8 x 4 image, which pad to an 8 x 4 atlas. */
 const GAPPED: Omit<AtlasSourceModel, 'texture'> = {
   margins: { x: 1, y: 1 },
@@ -129,8 +133,7 @@ describe('useRuntimeCanvasTexture', () => {
     await waitFor(() => expect(result.current.runtime).not.toBeNull());
     expect(redRow(result.current.runtime!.texture)).toEqual(Array(8).fill(0));
     const held = heldJobs('padded-atlas');
-    const animation = { columns: 0, separation: { x: 0, y: 0 }, speed: 1, mode: 0, durations: [1, 2] };
-    const tiles = new Map([['0:0', { ...TILE, animation }]]);
+    const tiles = new Map([['0:0', { ...TILE, animation: TWO_FRAMES }]]);
 
     rerender(sourceOf(MAPPED, { tiles }));
     await waitFor(() => expect(held).toHaveLength(3));
@@ -191,29 +194,45 @@ describe('useRuntimeCanvasTexture', () => {
     expect(imagePixels.imageSize(bound?.paddedMaps?.normal?.image)).toEqual({ width: 12, height: 4 });
   });
 
-  it('copies both frames from each AtlasTexture image on the reported diffuse grid', async () => {
-    const cell = (id: string, x: number, width: number) => `
+  it.each(['GradientTexture2D', 'AnimatedTexture'])(
+    'copies both frames from separate AtlasTexture regions of one %s on the reported diffuse grid',
+    async (sheet) => {
+      const cell = (id: string, x: number, width: number) => `
 [sub_resource type="AtlasTexture" id="${id}"]
 atlas = SubResource("sheet")
 region = Rect2(${x}, 0, ${width}, 4)
 margin = Rect2(2, 2, 3, 0)
 `;
-    const text = [
-      bands('sheet', 12, 4),
-      cell('diffuse', 2, 6),
-      cell('normal', 1, 6),
-      cell('specular', 5, 5),
-      canvasTexture(BOTH_MAPS),
-    ].join('');
-    const animation = { columns: 0, separation: { x: 0, y: 0 }, speed: 1, mode: 0, durations: [1, 2] };
-    const tiles = new Map([['0:0', { ...TILE, animation }]]);
-    const { drawn, texture, canvasTexture: bound } = await settled(sourceOf(text, { tiles }));
+      const paused = `
+[sub_resource type="AnimatedTexture" id="sheet"]
+pause = true
+frame_0/texture = SubResource("frame")
+`;
+      const text = [
+        sheet === 'AnimatedTexture' ? bands('frame', 12, 4) + paused : bands('sheet', 12, 4),
+        cell('diffuse', 2, 6),
+        cell('normal', 1, 6),
+        cell('specular', 5, 5),
+        canvasTexture(BOTH_MAPS),
+      ].join('');
+      const tiles = new Map([['0:0', { ...TILE, animation: TWO_FRAMES }]]);
+      const players = new AnimatedTexturePlayers();
+      const { result } = mount(sourceOf(text, { tiles }), ({ children }) => (
+        <AnimatedTextureContext.Provider value={players}>
+          <AnimatedTextureFrameSources players={players} />
+          {children}
+        </AnimatedTextureContext.Provider>
+      ));
+      await waitFor(() => expect(result.current.runtime).not.toBeNull());
+      const { texture, canvasTexture: bound } = result.current.runtime!;
 
-    expect(drawn.size).toEqual({ width: 9, height: 4 });
-    expect(redRow(texture)).toEqual([0, 0, 0, 0, 255, 255, 255, 255, 0, 0, 0, 0]);
-    expect(redRow(bound?.paddedMaps?.normal)).toEqual([0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0]);
-    expect(redRow(bound?.paddedMaps?.specular)).toEqual([255, 255, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0]);
-  });
+      expect(players.mounted.get()).toHaveLength(sheet === 'AnimatedTexture' ? 1 : 0);
+      expect(result.current.drawn.size).toEqual({ width: 9, height: 4 });
+      expect(redRow(texture)).toEqual([0, 0, 0, 0, 255, 255, 255, 255, 0, 0, 0, 0]);
+      expect(redRow(bound?.paddedMaps?.normal)).toEqual([0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0]);
+      expect(redRow(bound?.paddedMaps?.specular)).toEqual([255, 255, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0]);
+    }
+  );
 
   it.each([
     ['unset', ''],

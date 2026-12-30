@@ -41,7 +41,7 @@ function animatedSlot() {
 type Slot = { texture: THREE.Texture; animated?: AnimatedTexturePlayer };
 
 const usePaddedAtlasStandIn = (slot: Slot, source: AtlasSourceModel) =>
-  useStandIn(slot, source, imageSize(slot.texture.image));
+  useStandIn(slot, source, imageSize(slot.texture.image))?.texture;
 
 describe('usePaddedAtlasStandIn', () => {
   it('gives every run of a source over an unrendered target one stand-in', () => {
