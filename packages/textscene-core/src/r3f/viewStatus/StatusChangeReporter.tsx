@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { sameData } from '../../utils/sameData.js';
 import { useViewStatusSource } from './ViewStatusContext.js';
 import { EMPTY_VIEW_STATUS, type ViewStatus } from './viewStatus.js';
 import { isSamePendingWork } from '../sceneWork.js';
@@ -35,14 +36,15 @@ function tell(onStatusChange: (status: ViewStatus) => void, status: ViewStatus):
   }
 }
 
-// The frame numbers change twice a second, so a host polls `status()` for them.
+// A worker copies every field when it sends new frame numbers. Only a change in value matters.
 function changesBeyondFrame(heard: ViewStatus, now: ViewStatus): boolean {
   return (
-    heard.settled !== now.settled ||
-    heard.loading?.framesToConverge !== now.loading?.framesToConverge ||
-    !isSamePendingWork(heard.pending, now.pending) ||
-    heard.undrawn !== now.undrawn ||
+    heard.loadMs !== now.loadMs ||
     heard.isSoftwareRendering !== now.isSoftwareRendering ||
-    heard.freelook !== now.freelook
+    !isSamePendingWork(heard.pending, now.pending) ||
+    !sameData(heard.loading, now.loading) ||
+    !sameData(heard.settled, now.settled) ||
+    !sameData(heard.freelook, now.freelook) ||
+    !sameData(heard.undrawn, now.undrawn)
   );
 }
