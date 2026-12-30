@@ -141,7 +141,7 @@ export function viewportAspect(size: Vector2): number {
 }
 
 /** An orthographic frustum and camera position framing exactly `size` pixels. */
-interface OrthoFrame {
+export interface OrthoFrame {
   left: number;
   right: number;
   top: number;
@@ -171,8 +171,11 @@ export function orthoFrameForSize(size: Vector2): OrthoFrame {
   };
 }
 
-/** A zero or negative extent frames as one pixel, so a frame never collapses. */
-function framedExtent(extent: number): number {
+/**
+ * A zero or negative extent frames as one pixel, so a frame never collapses.
+ * @perFrame
+ */
+export function framedExtent(extent: number): number {
   return extent > 0 ? extent : 1;
 }
 

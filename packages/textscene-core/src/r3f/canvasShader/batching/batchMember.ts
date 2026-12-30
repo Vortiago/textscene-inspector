@@ -4,7 +4,7 @@ import type { CanvasLightRows } from '../../lighting2d/lightRows';
 import { perObject } from '@textscene/utils/perObject';
 import { sameElements } from '../../../utils/sameElements';
 import { canvasFrameOf } from '../../canvasFrame';
-import { sameColors, type CanvasColors } from '../canvasFrameBlocks';
+import { sameSettings, type CanvasSettings } from '../canvasFrameBlocks';
 import { CANVAS_DATA_INSTANCE_NAME } from '../../../godot/rendering/canvasRenderer';
 
 /** The lights a lit member reads: one `light_array` for each layer of one pass's rows. */
@@ -19,7 +19,7 @@ export interface BatchMember {
   readonly draw: CanvasDraw;
   /** The item's shader text, one for each ShaderMaterial and one for each CanvasItemMaterial text. */
   readonly material: unknown;
-  readonly canvas: CanvasColors;
+  readonly canvas: CanvasSettings;
   readonly lighting: () => MemberLighting | null;
 }
 
@@ -48,7 +48,7 @@ export function joinsBatch(
     program !== undefined &&
     program === programOf(before.draw.material) &&
     frameOf(before.object) === frameOf(member.object) &&
-    sameColors(before.canvas, member.canvas) &&
+    sameSettings(before.canvas, member.canvas) &&
     sameLighting(before.lighting(), member.lighting()) &&
     sameTextures(before.draw, member.draw) &&
     sameBlocks(before.draw, member.draw)

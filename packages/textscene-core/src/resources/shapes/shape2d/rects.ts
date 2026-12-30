@@ -1,5 +1,5 @@
 import { storedReal } from '../../../godot/math/real';
-import { rect2ExpandTo, rect2Grow, ZERO_RECT, type Rect2 } from '../../../godot/math/rect2';
+import { rect2ExpandTo, rect2Grow, storedRect, ZERO_RECT, type Rect2 } from '../../../godot/math/rect2';
 import {
   vector2Add,
   vector2Orthogonal,
@@ -32,10 +32,6 @@ export function worldBoundaryLines(boundary: WorldBoundaryShape2DProperties): [L
 
 export function centredRect({ x: w, y: h }: Vector2): Rect2 {
   return storedRect({ x: -w / 2, y: -h / 2, w, h });
-}
-
-function storedRect({ x, y, w, h }: Rect2): Rect2 {
-  return { x: storedReal(x), y: storedReal(y), w: storedReal(w), h: storedReal(h) };
 }
 
 /** Grows point by point, as each `Rect2::expand_to` rounds the size again. */

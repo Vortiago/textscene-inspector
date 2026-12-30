@@ -10,7 +10,6 @@
 import { themedIconSize } from '../../../../../r3f/controls/native/scaledSvgIcon';
 import { useMemo } from 'react';
 import { CanvasItemGroup } from '../../../../../r3f/components/CanvasItemGroup';
-import { ControlQuad } from '../../../../../r3f/controls/native/controlQuad';
 import { useNodeIcon } from '../../../../../r3f/controls/native/useIconTexture';
 import { PositionedIcon } from '../../../../../r3f/controls/native/PositionedIcon';
 import { painterView, type SolveNode } from '../../../../../r3f/controls/native/solveTree';
@@ -21,8 +20,7 @@ import {
   COLOR_PICKER_CURSOR_ICON,
   COLOR_PICKER_CURSOR_SIZE,
 } from '../../../../../r3f/controls/native/themeIcons';
-import { hairlineQuadStartPx } from '../../../../../r3f/controls/native/hairline';
-import { CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX } from '../../../../../godot/rendering/canvasPolyline';
+import { HairlineQuad } from '../../../../../r3f/controls/native/HairlineQuad';
 import {
   multiplyModulate,
   useItemLinearColor,
@@ -30,6 +28,7 @@ import {
 } from '../../../../../r3f/canvasItemModulate';
 import type { Rgba } from '../../../../../godot/math/math';
 import { TintedGradient } from '../GradientMesh';
+import { GradientRasterQuad } from '../GradientRasterQuad';
 import { svSquareBaseLayer, svSquareHueLayer, verticalStripGeometry } from '../svGradient';
 import { ShapeShaderQuad } from './ShapeShaderQuad';
 import type { PickerShapeColor, ShapeCursor, ShapeDraw, ShapeSlider, SvSquare } from './shapeDrawing';
@@ -158,21 +157,47 @@ function Slider({
   renderOrder: number;
 }) {
   const { w, h } = slider.rect;
-  const strip = useMemo(() => verticalStripGeometry(w, h, slider.stops), [w, h, slider.stops]);
   const line = useMemo(() => multiplyModulate(tint.own, slider.lineColor), [tint.own, slider.lineColor]);
   const lineColor = useItemLinearColor(line);
   return (
     <CanvasItemGroup position={[slider.rect.x, -slider.rect.y, 0]}>
-      <TintedGradient layer={strip} tint={tint} renderOrder={renderOrder} />
-      <CanvasItemGroup position={[0, -hairlineQuadStartPx(slider.lineY), 0]}>
-        <ControlQuad
+      {'texture' in slider.strip ? (
+        <GradientRasterQuad
+          raster={slider.strip}
           width={w}
-          height={CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX}
-          color={lineColor}
-          opacity={line.a}
+          height={h}
+          tint={tint}
           renderOrder={renderOrder}
         />
-      </CanvasItemGroup>
+      ) : (
+        <PolygonStrip stops={slider.strip} width={w} height={h} tint={tint} renderOrder={renderOrder} />
+      )}
+      <HairlineQuad
+        axis="horizontal"
+        atPx={slider.lineY}
+        lengthPx={w}
+        color={lineColor}
+        opacity={line.a}
+        renderOrder={renderOrder}
+      />
     </CanvasItemGroup>
   );
+}
+
+/** `draw_polygon` of `stops` evenly spaced from top to bottom. */
+function PolygonStrip({
+  stops,
+  width,
+  height,
+  tint,
+  renderOrder,
+}: {
+  stops: readonly Rgba[];
+  width: number;
+  height: number;
+  tint: OwnPixelTint;
+  renderOrder: number;
+}) {
+  const strip = useMemo(() => verticalStripGeometry(width, height, stops), [width, height, stops]);
+  return <TintedGradient layer={strip} tint={tint} renderOrder={renderOrder} />;
 }

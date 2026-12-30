@@ -122,7 +122,7 @@ function ViewportSurfaceNative({
       node: viewport,
       children: [],
       // A SubViewport draws into its own render target, so no ancestor canvas item reaches in.
-      skippedTransform: null,
+      skippedItems: null,
       inheritance: CHAIN_START_INHERITANCE,
       // A SubViewport draws into its own target, so this root orders nothing
       // against the enclosing canvas: it starts a fresh range.

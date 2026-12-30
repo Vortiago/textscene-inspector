@@ -1,7 +1,7 @@
 import {
   drawnExtentPx,
   glyphSpanReader,
-  MAX_RASTER_WIDTH_PX,
+  MAX_RASTER_SIDE_PX,
   rasterPadsPx,
   type PxSpan,
 } from './canvasTextPainter';
@@ -23,7 +23,7 @@ export function rasterLayouts(
 ): readonly TextLayoutResult[] {
   const skew = layout.fontMetrics.skew ?? 0;
   const padsPx = 2 * rasterPadsPx(layout, skew, strokeWidthPx).x + RASTER_ROUNDING_PX + blockPx - 1;
-  const maxSpanPx = MAX_RASTER_WIDTH_PX - padsPx;
+  const maxSpanPx = MAX_RASTER_SIDE_PX - padsPx;
   const { startPx, endPx } = drawnExtentPx(layout, skew);
   // Most runs fit one raster, which their extent tells without a sorted list of their glyphs.
   if (endPx - startPx <= maxSpanPx) return [layout];

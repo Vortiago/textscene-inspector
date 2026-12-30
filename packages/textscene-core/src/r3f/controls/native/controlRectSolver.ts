@@ -10,7 +10,8 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { ZERO_RECT, type Rect2 } from '../../../godot/math/rect2';
+import { storedReal, storedVector2 } from '../../../godot/math/real';
+import { storedRect, ZERO_RECT, type Rect2 } from '../../../godot/math/rect2';
 import type { LiveNode } from '../../../resources/liveNode';
 import {
   controlLayoutOrder,
@@ -33,7 +34,7 @@ import type { SealedHandoff } from './solveHandoff';
 import { askedMinimums } from './askedMinimums';
 import { atFirstMeasure, outOfTree, withProjectTheme } from './outOfTree';
 import { internalControlsOf, placeInternalControls } from './internalControls';
-import { resolveControlLayout, type ControlLayoutOrder } from '../controlAnchors.js';
+import { anchoredRect, resolveControlLayout, type ControlLayoutOrder } from '../controlAnchors.js';
 import { type Vector2, VECTOR2_ZERO, vector2Max } from '../../../godot/math/vector.js';
 import { perObject } from '@textscene/utils/perObject';
 import { GrowDirection } from '../../../godot/scene/control.js';
@@ -68,28 +69,6 @@ export function childRectsOf(
 // --- Anchors ---------------------------------------------------------------
 
 /**
- * `Control::_size_changed`'s anchor arm (`control.cpp:1760-1771`):
- * `edge_pos[i] = offset[i] + anchor[i] * area`. Only `parentRect`'s size enters,
- * since `get_anchorable_rect` (`:1563-1566`) is `Rect2(Point2(), size)`, so every
- * rect is parent-relative. {@link mirrorRectRtl} is the RTL arm, after the floor.
- */
-function computeAnchoredRect(
-  anchors: [number, number, number, number],
-  offsets: [number, number, number, number],
-  parentRect: Rect2
-): Rect2 {
-  const [al, at, ar, ab] = anchors;
-  const [offsetLeft, offsetTop, offsetRight, offsetBottom] = offsets;
-
-  const left = offsetLeft + al * parentRect.w;
-  const top = offsetTop + at * parentRect.h;
-  const right = offsetRight + ar * parentRect.w;
-  const bottom = offsetBottom + ab * parentRect.h;
-
-  return { x: left, y: top, w: right - left, h: bottom - top };
-}
-
-/**
  * Resolves `n`'s anchors, offsets and grow direction once (`resolveControlLayout`,
  * ADR-0035), so `presetTimeMinimumSize`, an unmemoised `MinimumSizeFn` run per
  * applied preset or `layout_mode` reset, never runs twice for one node.
@@ -121,20 +100,18 @@ function floorAtMinimumSize(
   growHorizontal: number,
   growVertical: number
 ): Rect2 {
-  let { x, y, w, h } = rect;
-
-  if (minSize.x > w) {
-    if (growHorizontal === GrowDirection.GROW_DIRECTION_BEGIN) x += w - minSize.x;
-    else if (growHorizontal === GrowDirection.GROW_DIRECTION_BOTH) x += 0.5 * (w - minSize.x);
-    w = minSize.x;
-  }
-  if (minSize.y > h) {
-    if (growVertical === GrowDirection.GROW_DIRECTION_BEGIN) y += h - minSize.y;
-    else if (growVertical === GrowDirection.GROW_DIRECTION_BOTH) y += 0.5 * (h - minSize.y);
-    h = minSize.y;
-  }
-
+  const [x, w] = floorSpanAtMinimum(rect.x, rect.w, minSize.x, growHorizontal);
+  const [y, h] = floorSpanAtMinimum(rect.y, rect.h, minSize.y, growVertical);
   return { x, y, w, h };
+}
+
+/** One axis of `floorAtMinimumSize`, as the start and the length of the span. */
+function floorSpanAtMinimum(start: number, length: number, minimum: number, grow: number): [number, number] {
+  if (minimum <= length) return [start, length];
+  const shortfall = storedReal(length - minimum);
+  if (grow === GrowDirection.GROW_DIRECTION_BEGIN) return [storedReal(start + shortfall), minimum];
+  if (grow === GrowDirection.GROW_DIRECTION_BOTH) return [storedReal(start + 0.5 * shortfall), minimum];
+  return [start, minimum];
 }
 
 /**
@@ -149,7 +126,7 @@ export function mirrorRectRtl(rect: Rect2, parentWidth: number): Rect2 {
 
 /** The left edge of a span of `width` at `x`, mirrored inside a parent `parentWidth` wide. */
 export function mirrorX(x: number, width: number, parentWidth: number): number {
-  return parentWidth - x - width;
+  return storedReal(storedReal(parentWidth - x) - width);
 }
 
 /**
@@ -166,7 +143,7 @@ function canvasBoundaryRect(originX: number, originY: number, viewport: Rect2): 
 function parentAnchorableRect(n: SolveNode, parentRect: Rect2): Rect2 {
   // `Control::get_anchorable_rect` is `Rect2(Point2(), get_size())`
   // (`control.cpp:1563-1566`); the position never enters the anchor formula.
-  return n.skippedTransform ? ZERO_RECT : parentRect;
+  return n.skippedItems ? ZERO_RECT : parentRect;
 }
 
 // --- Phase 1: combined minimum size ------------------------------------------
@@ -202,7 +179,7 @@ export function combinedMinimumSize(n: SolveNode, ctx: SolveContext): Vector2 {
   const typeFn = controlSolverRegistry.minimumSize(n.node.type);
   const typeMin = typeFn ? typeFn(sortableView(n), ctx) : { x: 0, y: 0 };
   const custom = controlProps(n).customMinimumSize ?? { x: 0, y: 0 };
-  return vector2Max(typeMin, custom);
+  return storedVector2(vector2Max(typeMin, custom));
 }
 
 /** `get_minimum_size()` at the `anchors_preset`: the load sets the properties before it parents the node. */
@@ -288,7 +265,7 @@ function solveFree(
     const layout = resolveNodeLayout(n, ctx, controlLayoutOrder(n));
     const anchorable = parentAnchorableRect(n, parentRect);
     rect = floorAtMinimumSize(
-      computeAnchoredRect(layout.anchors, layout.offsets, anchorable),
+      anchoredRect(layout.anchors, layout.offsets, anchorable),
       minSize,
       layout.growHorizontal,
       layout.growVertical
@@ -401,7 +378,8 @@ function setRect(
   ctx: SolveContext
 ): Rect2 {
   const layout = resolveNodeLayout(child, ctx, controlLayoutOrder(child));
-  const unmirrored = child.rtl ? mirrorRectRtl(assigned, parentWidth) : assigned;
+  const stored = storedRect(assigned);
+  const unmirrored = child.rtl ? mirrorRectRtl(stored, parentWidth) : stored;
   const floored = floorAtMinimumSize(unmirrored, minSize, layout.growHorizontal, layout.growVertical);
   return child.rtl ? mirrorRectRtl(floored, parentWidth) : floored;
 }
@@ -493,7 +471,7 @@ function anchoredExtent(n: SolveNode, parentRect: () => Rect2, viewport: Rect2, 
   const [left, top, right, bottom] = anchors;
   const isStretched = left !== right || top !== bottom;
   const anchorable = isStretched ? parentAnchorableRect(n, parentRect()) : ZERO_RECT;
-  const { w, h } = computeAnchoredRect(anchors, offsets, anchorable);
+  const { w, h } = anchoredRect(anchors, offsets, anchorable);
   return { x: w, y: h };
 }
 

@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { createClipMasking, maskedInjection } from './clipMask';
+import { composeInjections } from '../materialProgramInputs';
+import { createClipMasking } from './clipMask';
 import { canvasItemLightingProps } from '../lighting2d/canvasItemLighting';
 import { lightUniforms } from '../lighting2d/testing/lightUniforms';
 import { canvasItemBlendState } from '../../resources/materials/canvasitemmaterial/build';
@@ -70,10 +71,8 @@ describe('a clip mask over a lit owner', () => {
       uniforms: {},
     };
 
-    maskedInjection(lit, createClipMasking().maskOf('clipOnly', new THREE.Texture())).onBeforeCompile.call(
-      new THREE.MeshBasicMaterial(),
-      shader
-    );
+    const { injection } = createClipMasking().maskOf('clipOnly', new THREE.Texture());
+    composeInjections([lit, injection])!.onBeforeCompile.call(new THREE.MeshBasicMaterial(), shader);
 
     const lightWrite = shader.fragmentShader.indexOf('gl_FragColor.rgb = canvasShaded(');
     const maskWrite = shader.fragmentShader.indexOf('gl_FragColor.rgb = texelFetch(uClipBuffer');

@@ -30,7 +30,7 @@ import { fractionOfAtlas } from '../../../../r3f/textureAtlas/atlasFraction';
 import { canvasRegionUvWindow, FULL_UV_WINDOW, regionUvWindow } from '../../../../r3f/uvWindow';
 import { useUvWindow } from '../../../../r3f/useUvWindow';
 import { rangeRatio } from '../shared/range';
-import { ninePatchGeometry } from '../../../../r3f/controls/native/ninePatchGeometry';
+import { ninePatchMesh, texturedGeometry } from '../../../../r3f/controls/native/ninePatchMesh';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
 import { drawNinePatchStretched, type NinePatchMargin } from './ninePatchProgress';
 import { linearProgressDraw } from './linearFill';
@@ -49,6 +49,7 @@ import { imageSize } from '../../../../resources/formats/image/imagePixels';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import { sizeWithArea } from '../../../../resources/textures/textureSize';
 import { AxisStretchMode, TextureProgressBarFillMode } from '../../../../godot/scene/gui';
+import { useSnaps2DVerticesToPixel } from '../../../../r3f/contexts/PixelSnapContext';
 import { useCanvasColorSpace } from '../../../../r3f/canvasColorSpace';
 import { useByValue } from '../../../../r3f/hooks/useByValue';
 import { sameData } from '../../../../utils/sameData';
@@ -142,6 +143,7 @@ function useNinePatch(
   controlSize: Vector2,
   offset: Vector2 | null
 ) {
+  const snapsVertices = useSnaps2DVerticesToPixel();
   return useMemo(() => {
     const { textureSize, sourceSize, sheetCell } = layer;
     if (!enabled || !textureSize || !sourceSize) return null;
@@ -156,20 +158,19 @@ function useNinePatch(
         },
         sheetCell
       );
-    return {
-      offset: placed?.offset ?? draw.dstOffset,
-      geometry: ninePatchGeometry({
-        rectSize: placed?.size ?? draw.dstSize,
-        textureSize,
-        regionOffset: placed?.region ?? draw.srcOffset,
-        regionSize: placed ? { x: placed.region.w, y: placed.region.h } : draw.srcSize,
-        margin: draw.margin,
-        axisH: AxisStretchMode.STRETCH,
-        axisV: AxisStretchMode.STRETCH,
-        drawCenter: true,
-      }),
-    };
-  }, [layer, enabled, margin, fillMode, ratio, controlSize, offset]);
+    const mesh = ninePatchMesh({
+      rectSize: placed?.size ?? draw.dstSize,
+      textureSize,
+      regionOffset: placed?.region ?? draw.srcOffset,
+      regionSize: placed ? { x: placed.region.w, y: placed.region.h } : draw.srcSize,
+      margin: draw.margin,
+      axisH: AxisStretchMode.STRETCH,
+      axisV: AxisStretchMode.STRETCH,
+      drawCenter: true,
+      snapsVertices,
+    });
+    return mesh && { offset: placed?.offset ?? draw.dstOffset, mesh };
+  }, [layer, enabled, margin, fillMode, ratio, controlSize, offset, snapsVertices]);
 }
 
 function useCroppedTexture(layer: Layer, region: Rect2 | undefined): THREE.Texture | null {
@@ -344,7 +345,7 @@ export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: Nativ
   const radialInitialAngle = normalizeRadialInitialAngle(props.radialInitialAngle);
   const radialGeometry = useMemo(() => {
     if (!drawPolygon || !radialSize || !radialCenter) return null;
-    return radialFillGeometry(
+    const polygon = radialFillGeometry(
       fillMode,
       radialVal,
       radialInitialAngle,
@@ -353,6 +354,7 @@ export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: Nativ
       ZERO,
       progress.polygonRegion
     );
+    return polygon && texturedGeometry(polygon);
   }, [
     drawPolygon,
     radialVal,
@@ -400,7 +402,7 @@ export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: Nativ
       {underNinePatch && (
         <CanvasItemGroup position={[underNinePatch.offset.x, -underNinePatch.offset.y, 0]}>
           <TexturedFillMesh
-            geometry={underNinePatch.geometry}
+            {...underNinePatch.mesh}
             texture={under.texture!}
             color={underColor}
             opacity={underColorSrgb.a}
@@ -412,7 +414,7 @@ export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: Nativ
       {progressNinePatch && (
         <CanvasItemGroup position={[progressNinePatch.offset.x, -progressNinePatch.offset.y, 0]}>
           <TexturedFillMesh
-            geometry={progressNinePatch.geometry}
+            {...progressNinePatch.mesh}
             texture={progressTexture!}
             color={progressColor}
             opacity={progressColorSrgb.a}
@@ -454,7 +456,7 @@ export function TextureProgressBar({ solveNode, tint, rect, renderOrder }: Nativ
       {overNinePatch && (
         <CanvasItemGroup position={[overNinePatch.offset.x, -overNinePatch.offset.y, 0]}>
           <TexturedFillMesh
-            geometry={overNinePatch.geometry}
+            {...overNinePatch.mesh}
             texture={over.texture!}
             color={overColor}
             opacity={overColorSrgb.a}

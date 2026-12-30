@@ -29,6 +29,7 @@ import {
 import { scaledIconSize } from '../../../../r3f/controls/native/scaledSvgIcon';
 import { requiredThemeItem, type InternalThemeItems } from '../../../../r3f/controls/native/themeItems';
 import type { Rect2 } from '../../../../godot/math/rect2';
+import { BuiltControlItem } from '../shared/BuiltControlItem';
 import type { ResolvedConnection } from './connectionEndpoints';
 import type { MinimapTransform, GraphScrollBounds, MinimapElement } from './minimap';
 import { minimapCameraRect, minimapNodeRect } from './minimap';
@@ -142,6 +143,7 @@ interface GraphEditMinimapProps {
   theme: NativeControlComponentProps['theme'];
   tint: NativeControlComponentProps['tint'];
   slot: CanvasSlot;
+  snapToPixels: boolean;
 }
 
 /** What `GraphEdit::_minimap_draw` draws after its panel, in order (`graph_edit.cpp:1807-1892`). */
@@ -164,6 +166,7 @@ export function GraphEditMinimapChrome({
   theme,
   tint,
   slot,
+  snapToPixels,
 }: GraphEditMinimapProps) {
   const pieces = canvasSubOrders(slot, MINIMAP_PIECES);
   const { scale } = theme;
@@ -189,7 +192,7 @@ export function GraphEditMinimapChrome({
   const cameraRect = minimapCameraRect(transform, bounds, scrollOffset, graphEditSize);
 
   return (
-    <CanvasItemGroup position={[rect.x, -rect.y, 0]} renderOrder={slot.key}>
+    <BuiltControlItem position={rect} renderOrder={slot.key} snapToPixels={snapToPixels}>
       <StyleBoxQuad
         styleBox={panelStyle}
         color={modulated}
@@ -245,6 +248,6 @@ export function GraphEditMinimapChrome({
         renderOrder={pieces.resizer.key}
         canvasKey={pieces.resizer.key}
       />
-    </CanvasItemGroup>
+    </BuiltControlItem>
   );
 }

@@ -580,6 +580,10 @@ The **Live scene pass** that gives each canvas item its parent item and the **Ca
 A chain starts where the parent is no CanvasItem, at a `top_level` item and below a CanvasLayer. The pass holds no solved Control rect: a caller composes it.
 _Avoid_: folding a chain of ancestors by hand. Reading a CanvasItem field outside `canvasItemFieldsOf`.
 
+**Pixel snap** (`CanvasItemPixels` in `r3f/canvasItemPixels.ts`, `vertexSnapInjection` in `r3f/vertexSnap.ts`, ADR-0129):
+The rounding a viewport does under `snap_2d_transforms_to_pixel`, of the origin of each canvas item, or under `snap_2d_vertices_to_pixel`, of each drawn vertex. It moves what an item draws, never the item its lights, occluders and children read.
+_Avoid_: "snap" alone, which can also mean `snap_controls_to_pixels` or an editor grid.
+
 **Modulate cull** (`isCanvasItemCulled`, `r3f/canvasItemPass/canvasItemPass.ts`):
 A canvas item whose `modulate` product has an alpha under 0.007 draws nothing, and nor does its subtree, as `_cull_canvas_item` returns before both.
 A light below a culled item still lights: a canvas light is no item of the walk.

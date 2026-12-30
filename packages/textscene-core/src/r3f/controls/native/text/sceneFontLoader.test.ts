@@ -568,7 +568,13 @@ describe('peekSettledSceneFontMetrics — the glyph outlines an emboldened canva
       fonts: { add: () => {} },
       createElement: () => ({
         getContext: () => ({
-          measureText: () => ({ width: 500, actualBoundingBoxLeft: 30, actualBoundingBoxRight: 470 }),
+          measureText: () => ({
+            width: 500,
+            actualBoundingBoxLeft: 30,
+            actualBoundingBoxRight: 470,
+            actualBoundingBoxAscent: 720,
+            actualBoundingBoxDescent: 10,
+          }),
         }),
       }),
     });
@@ -612,7 +618,7 @@ describe('peekSettledSceneFontMetrics — the glyph outlines an emboldened canva
     await vi.waitFor(() => expect(peek(fonts, font, 'Root/Ink')).not.toBeNull(), OUTLINE_LOAD_TIMEOUT_MS);
 
     const face = peek(fonts, font, 'Root/Ink') as CanvasFontMetrics;
-    expect(face.getGlyphInkUnits?.('A')).toEqual({ left: 30, right: 470 });
+    expect(face.getGlyphInkUnits?.('A')).toEqual({ left: 30, right: 470, above: 720, below: 10 });
   });
 
   /** Recursive's face under a `FontVariation` at `MONO` = `mono`, once its outlines settle. */

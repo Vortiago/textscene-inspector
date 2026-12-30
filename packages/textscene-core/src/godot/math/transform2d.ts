@@ -219,6 +219,7 @@ export function affineInverseTransform2D(t: Transform2DColumns): Transform2DColu
  * be `t`. A singular `t` writes the identity.
  *
  * @canonical A Transform2D inverse in float32, written in place
+ * @perFrame
  */
 export function affineInverseTransform2DInto(
   out: MutableTransform2D,

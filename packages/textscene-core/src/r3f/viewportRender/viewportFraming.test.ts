@@ -10,6 +10,7 @@ import {
   applyOrthoFrame,
   godotCanvasPlacement,
   orthoFrameForCamera2D,
+  framedExtent,
   orthoFrameForSize,
   cameraAtPath,
   camera2DAtPath,
@@ -286,6 +287,16 @@ describe('viewportAspect', () => {
   it('falls back to 1 for a degenerate size rather than dividing by zero', () => {
     expect(viewportAspect({ x: 256, y: 0 })).toBe(1);
     expect(viewportAspect({ x: 0, y: 0 })).toBe(1);
+  });
+});
+
+describe('framedExtent', () => {
+  it.each([
+    [648, 648],
+    [0, 1],
+    [-2, 1],
+  ])('frames an extent of %s as %s', (extent, framed) => {
+    expect(framedExtent(extent)).toBe(framed);
   });
 });
 

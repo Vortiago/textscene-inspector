@@ -11,6 +11,7 @@ import {
   TRANSFORM2D_IDENTITY,
   type Transform2DColumns,
 } from '../../godot/math/transform2d';
+import { withSnappedOrigin } from '../../godot/rendering/pixelSnap';
 import { parentPathOf } from '../../utils/nodePath';
 import { packPaintRanges, type PaintRange } from '../canvasPaintOrder';
 import { inSortOrder } from '../ySortOrder';
@@ -23,7 +24,7 @@ export type SortOrigins = ReadonlyMap<string, Transform2DColumns>;
 /** A piece a node draws that the tree does not list, such as a tile row or a ScrollContainer's bar. */
 export interface ExtraSortItem {
   readonly id: string;
-  /** The point it sorts on, in the space of the node that draws it. */
+  /** The point it sorts on, in the space of the node that draws it, rounded where its own item rounds. */
   readonly origin: Vector2;
   readonly size: number;
   /**
@@ -48,6 +49,8 @@ export interface SortInputs {
   readonly extras: ExtraSortItems;
   /** The live y of an entry, by live path or extra id, over the y the tree gives. */
   readonly liveYs: ReadonlyMap<string, LiveSortY>;
+  // renderer_canvas_cull.cpp:125-127
+  readonly snapsToPixel: boolean;
 }
 
 /** What the sort reads of a canvas item: its parent item, whether it is visible, and its fields. */
@@ -225,7 +228,8 @@ class SortTree {
   }
 
   private localOf(path: string, result: SortItem): Transform2DColumns {
-    return this.inputs.origins.get(path) ?? result.fields.local ?? TRANSFORM2D_IDENTITY;
+    const local = this.inputs.origins.get(path) ?? result.fields.local ?? TRANSFORM2D_IDENTITY;
+    return this.inputs.snapsToPixel ? withSnappedOrigin(local) : local;
   }
 
   /**

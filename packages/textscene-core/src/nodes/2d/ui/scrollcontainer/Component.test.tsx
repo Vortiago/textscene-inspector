@@ -414,15 +414,15 @@ describe('<ScrollContainer> — scroll hints', () => {
     props: Partial<ScrollContainerProperties>,
     minSize: { x: number; y: number },
     colors?: SolveNode['colors'],
-    tints?: Partial<ReturnType<typeof painterEnv>>
+    painterProps?: Partial<ReturnType<typeof painterEnv> & { rect: Rect2 }>
   ) {
     const content = leaf('Scroll/Content', { customMinimumSize: minSize });
     return ReactThreeTestRenderer.create(
       <ScrollContainer
         {...painterEnv()}
-        {...tints}
-        solveNode={scrollNode(props, [content], colors)}
         rect={HINT_RECT}
+        {...painterProps}
+        solveNode={scrollNode(props, [content], colors)}
         renderOrder={10}
       />
     );
@@ -450,6 +450,14 @@ describe('<ScrollContainer> — scroll hints', () => {
     expect(box.max.x).toBeCloseTo(600, 3);
     expect(box.max.y).toBeCloseTo(-176, 3);
     expect(box.min.y).toBeCloseTo(-200, 3);
+  });
+
+  it('makes the hint an item of its own at its whole pixel (control.cpp:731-734)', async () => {
+    const rect = { ...HINT_RECT, h: 200.4 };
+    const [mesh] = hintMeshes(await mount({ scrollHintMode: 1 }, TALL_CONTENT, undefined, { rect }));
+    let item: THREE.Object3D = mesh!;
+    while (!('canvasStep' in item.userData)) item = item.parent!;
+    expect(item.position.y).toBe(-176);
   });
 
   it('modulates the hint by scroll_hint_vertical_color — black (default_theme.cpp:669)', async () => {

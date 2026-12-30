@@ -2,7 +2,7 @@
 
 ; One variable: `scroll_ignore_camera_zoom` under a Camera2D at zoom 2 in a sub-viewport. Godot
 ; divides the zoom out of the scroll and draws the layer at scale 1 (`parallax_background.cpp:104`),
-; so Bar keeps its authored 80x30 size while Band doubles. No other scene zooms a parallax camera.
+; so Bar keeps its authored 80x30 size while Band doubles. No other scene sets the flag under a zoom.
 
 [node name="Root" type="Control"]
 anchors_preset = 15

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   rect2ExpandTo,
+  rect2Equals,
   rect2HasPoint,
   rect2FromCornersInto,
   rect2Grow,
@@ -9,10 +10,33 @@ import {
   rect2SetInto,
   rect2Merge,
   rect2MergeInto,
+  rect2IntersectionInto,
   rect2Touches,
+  storedRect,
 } from './rect2';
 
 const SQUARE = { x: 0, y: 0, w: 10, h: 10 };
+
+describe('storedRect', () => {
+  it('keeps a rect that single precision holds', () => {
+    expect(storedRect({ x: 0.5, y: -3, w: 10, h: 0.25 })).toEqual({ x: 0.5, y: -3, w: 10, h: 0.25 });
+  });
+
+  it('rounds each component to single precision', () => {
+    const tenth = Math.fround(0.1);
+    expect(storedRect({ x: 0.1, y: 0.1, w: 0.1, h: 0.1 })).toEqual({
+      x: tenth,
+      y: tenth,
+      w: tenth,
+      h: tenth,
+    });
+  });
+
+  it('keeps the infinities of an empty bounding box', () => {
+    const inverted = { x: Infinity, y: Infinity, w: -Infinity, h: -Infinity };
+    expect(storedRect(inverted)).toEqual(inverted);
+  });
+});
 
 describe('rect2HasPoint', () => {
   const rect = { x: 0, y: 0, w: 10, h: 5 };
@@ -28,6 +52,22 @@ describe('rect2HasPoint', () => {
   it('refuses a point on the far edges', () => {
     expect(rect2HasPoint(rect, 10, 2)).toBe(false);
     expect(rect2HasPoint(rect, 5, 5)).toBe(false);
+  });
+});
+
+describe('rect2Equals', () => {
+  const rect = { x: 1, y: 2, w: 3, h: 4 };
+
+  it('holds for two rects of the same numbers', () => {
+    expect(rect2Equals(rect, { ...rect })).toBe(true);
+  });
+
+  it.each(['x', 'y', 'w', 'h'] as const)('fails where only %s differs', (key) => {
+    expect(rect2Equals(rect, { ...rect, [key]: 9 })).toBe(false);
+  });
+
+  it('takes -0 as 0', () => {
+    expect(rect2Equals({ ...rect, x: 0 }, { ...rect, x: -0 })).toBe(true);
   });
 });
 
@@ -74,6 +114,27 @@ describe('rect2Merge', () => {
 
   it('returns the outer rect when one holds the other', () => {
     expect(rect2Merge(SQUARE, { x: 2, y: 3, w: 4, h: 5 })).toEqual(SQUARE);
+  });
+});
+
+describe('rect2IntersectionInto', () => {
+  it('writes the overlap into out', () => {
+    const out = { x: 9, y: 9, w: 9, h: 9 };
+    expect(rect2IntersectionInto(out, { x: 0, y: 0, w: 10, h: 10 }, { x: 4, y: 6, w: 20, h: 2 })).toBe(out);
+    expect(out).toEqual({ x: 4, y: 6, w: 6, h: 2 });
+  });
+
+  it('writes the zero rect for rects that miss', () => {
+    const out = { x: 9, y: 9, w: 9, h: 9 };
+    rect2IntersectionInto(out, { x: 0, y: 0, w: 1, h: 1 }, { x: 5, y: 5, w: 1, h: 1 });
+    expect(out).toEqual({ x: 0, y: 0, w: 0, h: 0 });
+  });
+
+  it.each(['a', 'b'])('writes over the rect it reads (edge: out is %s)', (name) => {
+    const into = { x: 0, y: 0, w: 10, h: 10 };
+    const other = { x: 4, y: 6, w: 20, h: 2 };
+    rect2IntersectionInto(into, name === 'a' ? into : other, name === 'a' ? other : into);
+    expect(into).toEqual({ x: 4, y: 6, w: 6, h: 2 });
   });
 });
 

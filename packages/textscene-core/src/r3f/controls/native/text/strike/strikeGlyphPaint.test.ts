@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AutowrapMode } from '../../../../../godot/text/textServerEnums';
 import { TRIANGLE_CONTOURS } from '../../testing/triangleOutlines';
-import { canvasGlyphRects, paintSceneFontCanvas } from '../canvasTextPainter';
+import { canvasGlyphRects, paintWholeRun } from '../canvasTextPainter';
 import { plainCanvasLayout } from '../canvasTextPainter.testkit';
 import { getFontAscentPx, getFontLinePitchPx, getFontRunGlyphAdvancePx, withVariation } from '../fontMetrics';
 import { createRuntimeFontMetrics } from '../runtimeFontMetrics';
@@ -86,7 +86,7 @@ function layoutFor(text: string, face: StrikeFace, fontSizePx: number) {
 function paint(text: string, face: StrikeFace, fontSizePx: number, strokeWidthPx = 0): ImageData {
   const layout = layoutFor(text, face, fontSizePx);
   const canvasLayout = plainCanvasLayout(layout, 0, strokeWidthPx);
-  return paintSceneFontCanvas(layout, fontSizePx, TEAL, 0, canvasLayout, { strokeWidthPx })!;
+  return paintWholeRun(layout, fontSizePx, TEAL, 0, canvasLayout, { strokeWidthPx }).raster!;
 }
 
 /** The red, green and blue of every pixel at alpha 255, once each. */
@@ -127,7 +127,7 @@ function offsetLayout(text: string, face: StrikeFace, fontSizePx: number, xOffse
 function label3DInkCentreX(text: string, face: StrikeFace, fontSizePx: number, xOffset: number): number {
   const layout = offsetLayout(text, face, fontSizePx, xOffset);
   const canvasLayout = plainCanvasLayout(layout, 0, 0);
-  const raster = paintSceneFontCanvas(layout, fontSizePx, TEAL, 0, canvasLayout, { glyphDrawer: 'label3D' })!;
+  const raster = paintWholeRun(layout, fontSizePx, TEAL, 0, canvasLayout, { glyphDrawer: 'label3D' }).raster!;
   let weighted = 0;
   let total = 0;
   for (let at = 3; at < raster.data.length; at += 4) {
@@ -176,12 +176,15 @@ describe('a strike glyph in the canvas paint', () => {
     const glyphs = line!.glyphs.map((glyph) => ({ ...glyph, xOffset: 0.4 }));
     const layout = { ...shaped, lines: [{ ...line!, glyphs }] };
     const canvasLayout = plainCanvasLayout(layout, 0, 0);
-    const raster = paintSceneFontCanvas(layout, 20, TEAL, 0, canvasLayout, { glyphDrawer: 'label3D' })!;
-    expect(inkedPixelCount(raster)).toBeGreaterThan(0);
+    const raster = paintWholeRun(layout, 20, TEAL, 0, canvasLayout, { glyphDrawer: 'label3D' }).raster!;
+    expect(opaqueColours(raster)).toEqual(['0,128,128']);
+    expect(inkedPixelCount(raster)).toBe(6);
   });
 
   it('paints a 1-bit bitmap in the font colour', () => {
-    expect(inkedPixelCount(paint('A', strikeFace({ pixelMode: 'mono' }), 20))).toBe(4);
+    const raster = paint('A', strikeFace({ pixelMode: 'mono' }), 20);
+    expect(opaqueColours(raster)).toEqual(['0,128,128']);
+    expect(inkedPixelCount(raster)).toBe(4);
   });
 
   it('paints nothing for a 2-bit or a 4-bit bitmap, which Godot does not copy', () => {
@@ -214,6 +217,7 @@ describe('a strike glyph in the canvas paint', () => {
     const face = strikeFace({ isScalable: true });
     const movedPx = label3DInkCentreX('b', face, 16, 0.25) - label3DInkCentreX('b', face, 16, 0);
     // A quarter pixel moved by its origin, sampled through a filtered quad; a subpixel step would double it.
+    expect(movedPx).toBeGreaterThan(0.1);
     expect(movedPx).toBeLessThan(0.4);
   });
 

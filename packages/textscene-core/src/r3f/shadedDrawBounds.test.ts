@@ -48,6 +48,7 @@ const SAMPLING = {
   textureState: GODOT_CANVAS_TEXTURE_STATE,
   sampling: GODOT_SAMPLING,
   sdf: { texture: null, oversize: 1 },
+  snapsVerticesToPixel: false,
 };
 const TEXTURE = new THREE.DataTexture(new Uint8Array(8 * 4 * 4), 8, 4);
 
