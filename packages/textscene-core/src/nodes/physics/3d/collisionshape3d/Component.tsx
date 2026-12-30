@@ -10,7 +10,7 @@ import { useViewShow } from '../../../../r3f/viewShow/ViewShowContext';
 import { sameData } from '../../../../utils/sameData';
 import { DEFAULT_COLLISION_DEBUG_COLOR } from '../../shared/debugColor';
 import { CollisionGizmo } from './CollisionGizmo';
-import { debugLooks, type DebugLook } from './debugLook';
+import { debugLooks, storedLook, type DebugLook } from './debugLook';
 
 export function CollisionShape3D({ node, children }: NodeComponentProps) {
   const properties = node.properties as CollisionShape3DProperties;
@@ -34,8 +34,8 @@ interface VisibleShapeProps {
 }
 
 function VisibleShape({ shape, properties }: VisibleShapeProps) {
-  const own: DebugLook = { color: properties.debugColor, isFilled: properties.debugFill };
-  const { color = DEFAULT_COLLISION_DEBUG_COLOR, isFilled = true } = useSharedDebugLook() ?? own;
+  const { color = DEFAULT_COLLISION_DEBUG_COLOR, isFilled = true } =
+    useSharedDebugLook() ?? storedLook(properties);
   return <CollisionGizmo shape={shape} color={color} isFilled={isFilled} />;
 }
 

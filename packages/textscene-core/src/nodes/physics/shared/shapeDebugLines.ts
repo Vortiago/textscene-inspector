@@ -8,7 +8,13 @@ import { aabbEdges, centredAabb } from '../../../godot/math/aabb.js';
 import type { Plane } from '../../../godot/math/plane.js';
 import { degToRadf } from '../../../godot/math/math.js';
 import { storedReal } from '../../../godot/math/real.js';
-import { FLOATS_PER_VERTEX, vector3Add, vector3Scaled, type Vector3 } from '../../../godot/math/vector.js';
+import {
+  FLOATS_PER_SEGMENT,
+  FLOATS_PER_VERTEX,
+  vector3Add,
+  vector3Scaled,
+  type Vector3,
+} from '../../../godot/math/vector.js';
 import { decodeBoxShape3D } from '../../../resources/shapes/boxshape3d';
 import { decodeCapsuleShape3D } from '../../../resources/shapes/capsuleshape3d';
 import { decodeConcavePolygonShape3D } from '../../../resources/shapes/concavepolygonshape3d';
@@ -148,9 +154,6 @@ function worldBoundaryDebugLines(plane: Plane): Float32Array {
   return vertices;
 }
 
-/** Two ends of three floats each. */
-const SEGMENT_FLOATS = 6;
-
 /**
  * `HeightMapShape3D::get_debug_mesh_lines` (`height_map_shape_3d.cpp:37-83`): the grid centred on the
  * origin, one unit between samples. Each sample draws the edge to its +x neighbour, the edge to its
@@ -158,11 +161,11 @@ const SEGMENT_FLOATS = 6;
  */
 function heightMapDebugLines({ width, depth, heights }: HeightMapShape3DProperties): Float32Array {
   const segments = (width - 1) * depth + width * (depth - 1) + (width - 1) * (depth - 1);
-  const points = new Float32Array(segments * SEGMENT_FLOATS);
+  const points = new Float32Array(segments * FLOATS_PER_SEGMENT);
   let written = 0;
   const segment = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
     points.set([x0, y0, z0, x1, y1, z1], written);
-    written += SEGMENT_FLOATS;
+    written += FLOATS_PER_SEGMENT;
   };
   let z = storedReal((depth - 1) * -0.5);
   for (let row = 0; row < depth; row += 1) {

@@ -1,6 +1,6 @@
 import type { Plane } from '../../../godot/math/plane.js';
 import { storedReal } from '../../../godot/math/real.js';
-import { FLOATS_PER_VERTEX } from '../../../godot/math/vector.js';
+import { FLOATS_PER_TRIANGLE, FLOATS_PER_VERTEX } from '../../../godot/math/vector.js';
 import { worldBoundarySquare } from '../../../godot/scene/worldBoundaryShape.js';
 import { buildBoxMeshSurface } from '../../../resources/meshes/boxmesh/build';
 import { buildCapsuleMeshSurface } from '../../../resources/meshes/capsulemesh/build';
@@ -18,8 +18,6 @@ import {
 import type { Shape3DResource } from '../../../resources/shapes/shape3d';
 import { decodeSphereShape3D } from '../../../resources/shapes/sphereshape3d';
 import { decodeWorldBoundaryShape3D } from '../../../resources/shapes/worldboundaryshape3d';
-
-export const FLOATS_PER_TRIANGLE = 3 * FLOATS_PER_VERTEX;
 
 const NO_FACES = new Float32Array(0);
 

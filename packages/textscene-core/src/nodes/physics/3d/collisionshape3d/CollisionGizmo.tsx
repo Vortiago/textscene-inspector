@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { perObject } from '@textscene/utils/perObject';
 import type { Rgba } from '../../../../godot/math/math';
 import type { Shape3DResource } from '../../../../resources/shapes/shape3d';
 import { ShapeDebugMesh } from '../../shared/ShapeDebugMesh';
@@ -14,14 +14,17 @@ interface CollisionGizmoProps {
   isFilled: boolean;
 }
 
+// shape_3d.cpp:100-103
+const linesOf = perObject(shapeDebugLines);
+const facesOf = perObject(shapeDebugFaces);
+
 export function CollisionGizmo(props: CollisionGizmoProps) {
   return props.shape.type === 'ConvexPolygonShape3D' ? <HullMesh {...props} /> : <ShapeMesh {...props} />;
 }
 
 function ShapeMesh({ shape, color, isFilled }: CollisionGizmoProps) {
-  const lines = useMemo(() => shapeDebugLines(shape), [shape]);
-  const faces = useMemo(() => (isFilled ? shapeDebugFaces(shape) : null), [shape, isFilled]);
-  return lines && <ShapeDebugMesh lines={lines} faces={faces} color={color} />;
+  const lines = linesOf(shape);
+  return lines && <ShapeDebugMesh lines={lines} faces={isFilled ? facesOf(shape) : null} color={color} />;
 }
 
 /** The mesh of a convex shape, which draws once the lazy hull builder loads. */

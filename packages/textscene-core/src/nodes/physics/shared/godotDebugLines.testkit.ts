@@ -1,16 +1,12 @@
-/**
- * Shapes and the debug-line vertices Godot 4.6.3 gives for each, read back from `get_debug_mesh()`.
- * The shape tests and the CollisionShape3D gizmo tests share them. A ConvexPolygonShape3D case keeps
- * Godot's edge order, so compare its edges as a set.
- */
-
 import type { Shape3DClass, Shape3DResource } from '../../../resources/shapes/shape3d';
+import { FLOATS_PER_TRIANGLE } from '../../../godot/math/vector.js';
 import fixture from './godotDebugLines.fixture.json';
 
+/** A shape with the debug mesh that Godot 4.6.3 gives it, read back from `get_debug_mesh()`. */
 export interface GodotDebugLinesCase {
   name: string;
   shape: Shape3DResource;
-  /** Flat `x, y, z` vertices, two per segment, in Godot's order. */
+  /** Two ends per line, in Godot's order, so compare a hull's edges as a set. */
   lines: number[];
   /** Three corners per triangle, in Godot's winding. Absent where the mesh is too large to list. */
   faces?: number[];
@@ -67,7 +63,7 @@ function areaVector(faces: ArrayLike<number>, start: number): [number, number, n
 /** The area drawn towards each direction, sorted, so a test ignores how a flat face is split. */
 export function areaByFacing(faces: ArrayLike<number>): string[] {
   const areas = new Map<string, number>();
-  for (let start = 0; start < faces.length; start += 9) {
+  for (let start = 0; start < faces.length; start += FLOATS_PER_TRIANGLE) {
     const vector = areaVector(faces, start);
     const area = Math.hypot(...vector);
     if (area === 0) continue;
@@ -81,10 +77,10 @@ export function areaByFacing(faces: ArrayLike<number>): string[] {
 export function solidOf(faces: ArrayLike<number>): { triangles: number; area: number; volume: number } {
   let area = 0;
   let volume = 0;
-  for (let start = 0; start < faces.length; start += 9) {
+  for (let start = 0; start < faces.length; start += FLOATS_PER_TRIANGLE) {
     const vector = areaVector(faces, start);
     area += Math.hypot(...vector);
     volume += vector.reduce((sum, axis, index) => sum + (axis * faces[start + index]!) / 3, 0);
   }
-  return { triangles: faces.length / 9, area, volume };
+  return { triangles: faces.length / FLOATS_PER_TRIANGLE, area, volume };
 }

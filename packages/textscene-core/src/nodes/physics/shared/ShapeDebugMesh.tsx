@@ -1,10 +1,10 @@
+import { perObject } from '@textscene/utils/perObject';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Rgba } from '../../../godot/math/math.js';
-import { FLOATS_PER_VERTEX } from '../../../godot/math/vector.js';
+import { FLOATS_PER_SEGMENT, FLOATS_PER_TRIANGLE, FLOATS_PER_VERTEX } from '../../../godot/math/vector.js';
 import { quantizeVertexColor } from '../../../godot/rendering/vertexColorQuantize.js';
 import { SHAPE_3D_DEBUG_RENDER_PRIORITY } from '../../../godot/scene/shape3d.js';
-import { FLOATS_PER_SEGMENT } from '../../../r3f/components/GizmoLine';
 import { finitePrimitives } from '../../../r3f/components/finitePrimitives';
 import { editorHelperUserData } from '../../../r3f/editorHelpers';
 import { useGodotLinearColor } from '../../../r3f/godotColor';
@@ -16,7 +16,6 @@ import { NO_RAYCAST } from '../../../shaders/pipeline/noRaycast';
 import { setRepeatInstance } from '../../../shaders/pipeline/repeats/repeatSources';
 import { transformBox } from '../../../shaders/pipeline/transformBox';
 import { debugFillColour } from './debugColor';
-import { FLOATS_PER_TRIANGLE } from './shapeDebugFaces';
 
 // shape_3d.cpp:110-132
 const placeLines = (lines: THREE.Object3D | null) => setDrawPlace(lines, { pass: 0, surfaceIndices: [0] });
@@ -37,15 +36,17 @@ interface ShapeDebugMeshProps {
  */
 export function ShapeDebugMesh({ lines, faces, color }: ShapeDebugMeshProps) {
   const helperUserData = useMemo(editorHelperUserData, []);
-  const lineGeometry = usePrimitiveGeometry(lines, FLOATS_PER_SEGMENT);
-  const faceGeometry = usePrimitiveGeometry(faces, FLOATS_PER_TRIANGLE);
+  const lineGeometry = lineGeometryOf(lines);
+  const faceGeometry = faces && faceGeometryOf(faces);
+  useDisposeOnRelease(lineGeometry);
+  useDisposeOnRelease(faceGeometry);
   const group = useRef<THREE.Group>(null);
   const instanceHook = useMemo(
     () => debugInstanceHook(group, [lineGeometry, faceGeometry]),
     [lineGeometry, faceGeometry]
   );
-  const lineProgram = useDebugMaterial(quantizeVertexColor(color));
-  const faceProgram = useDebugMaterial(debugFillColour(color));
+  const lineProgram = useDebugProgram(quantizeVertexColor(color));
+  const faceProgram = useDebugProgram(debugFillColour(color));
   const keepPrograms = useKeptProgramsRef();
   if (!lineGeometry) return null;
 
@@ -80,26 +81,22 @@ export function ShapeDebugMesh({ lines, faces, color }: ShapeDebugMeshProps) {
   );
 }
 
+// shape_3d.cpp:100-103
+const lineGeometryOf = perObject((lines: Float32Array) => finiteGeometry(lines, FLOATS_PER_SEGMENT));
+const faceGeometryOf = perObject((faces: Float32Array) => finiteGeometry(faces, FLOATS_PER_TRIANGLE));
+
 /** The geometry of the finite primitives, or null for none. */
-function usePrimitiveGeometry(
-  vertices: Float32Array | null,
-  floatsPerPrimitive: number
-): THREE.BufferGeometry | null {
-  const geometry = useMemo(() => {
-    if (!vertices) return null;
-    const { positions } = finitePrimitives({ positions: vertices }, floatsPerPrimitive);
-    if (positions.length === 0) return null;
-    const built = new THREE.BufferGeometry();
-    built.setAttribute('position', new THREE.BufferAttribute(positions, FLOATS_PER_VERTEX));
-    built.computeBoundingBox();
-    return built;
-  }, [vertices, floatsPerPrimitive]);
-  useDisposeOnRelease(geometry);
+function finiteGeometry(vertices: Float32Array, floatsPerPrimitive: number): THREE.BufferGeometry | null {
+  const { positions } = finitePrimitives({ positions: vertices }, floatsPerPrimitive);
+  if (positions.length === 0) return null;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, FLOATS_PER_VERTEX));
+  geometry.computeBoundingBox();
   return geometry;
 }
 
 // scene_tree.cpp:1019-1038
-function useDebugMaterial(stored: Rgba) {
+function useDebugProgram(stored: Rgba) {
   const color = useGodotLinearColor(stored);
   return useMemo(
     () =>
@@ -115,15 +112,15 @@ function debugInstanceHook(
   group: { readonly current: THREE.Group | null },
   geometries: readonly (THREE.BufferGeometry | null)[]
 ): THREE.Object3D['onBeforeRender'] {
+  const box = new THREE.Box3();
+  for (const geometry of geometries) if (geometry) box.union(geometry.boundingBox!);
   const hook = () => {};
   setRepeatInstance(hook, {
     isDrawn: () => true,
     lodIndex: () => 0,
     worldBox: (target) => {
-      target.makeEmpty();
-      if (!group.current) return;
-      for (const geometry of geometries) if (geometry) target.union(geometry.boundingBox!);
-      transformBox(target, group.current.matrixWorld);
+      if (group.current) transformBox(target.copy(box), group.current.matrixWorld);
+      else target.makeEmpty();
     },
   });
   return hook;

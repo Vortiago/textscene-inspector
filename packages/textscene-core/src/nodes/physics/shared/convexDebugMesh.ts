@@ -1,7 +1,7 @@
 import { maxOf, minOf } from '../../../godot/math/extremes.js';
 import * as THREE from 'three';
-import { FLOATS_PER_TRIANGLE } from './shapeDebugFaces';
 import {
+  FLOATS_PER_TRIANGLE,
   FLOATS_PER_VERTEX,
   normalizedVector3,
   vector3Cross,
@@ -125,24 +125,21 @@ function lineEnds(points: Float32Array): [Vector3, Vector3] | null {
   return [at(Math.min(0, minOf(offsets))), at(Math.max(0, maxOf(offsets)))];
 }
 
-/** The floats of the three segments round one triangle. */
-const TRIANGLE_SIDES = 6 * FLOATS_PER_VERTEX;
-
-function triangleSides(points: Float32Array): Float32Array {
-  const sides = [0, 1, 1, 2, 2, 0].flatMap((corner) => tuple(vertexAt(points, corner)));
-  return Float32Array.from(sides);
+function pointsAt(points: Float32Array, indices: readonly number[]): Float32Array {
+  return Float32Array.from(indices.flatMap((index) => tuple(vertexAt(points, index))));
 }
 
-/**
- * Godot draws a hull of collinear points as the line between the ends, and of three other points
- * as their triangle. A volume hull builder returns no triangles for either.
- */
-function degenerateHullLines(points: Float32Array): Float32Array {
+const EMPTY_MESH: ConvexDebugMesh = { lines: new Float32Array(0), faces: new Float32Array(0) };
+
+/** Godot's mesh of collinear points or of a triangle, for which a volume hull builder returns nothing. */
+function flatHullMesh(points: Float32Array): ConvexDebugMesh {
   const count = points.length / FLOATS_PER_VERTEX;
-  if (count < 2) return new Float32Array(0);
+  if (count < 2) return EMPTY_MESH;
   const ends = lineEnds(points);
-  if (ends) return Float32Array.from(ends.flatMap(tuple));
-  return count === 3 ? triangleSides(points) : new Float32Array(0);
+  if (ends) return { ...EMPTY_MESH, lines: Float32Array.from(ends.flatMap(tuple)) };
+  if (count !== 3) return EMPTY_MESH;
+  // One front to each side.
+  return { lines: pointsAt(points, [0, 1, 1, 2, 2, 0]), faces: pointsAt(points, [0, 1, 2, 2, 1, 0]) };
 }
 
 /** The finite points once each: a builder throws on a repeated or non-finite point. */
@@ -179,11 +176,6 @@ function hullTriangles(points: Float32Array, Builder: HullBuilder): ArrayLike<nu
   }
 }
 
-/** The fan of a flat hull of three points, one front to each side. */
-function doubledTriangle(points: Float32Array): Float32Array {
-  return Float32Array.from([0, 1, 2, 2, 1, 0].flatMap((corner) => tuple(vertexAt(points, corner))));
-}
-
 /** `triangles` with each front turned from counter-clockwise, as a builder winds it, to clockwise. */
 function clockwise(triangles: ArrayLike<number>): Float32Array {
   const turned = Float32Array.from(triangles);
@@ -208,9 +200,6 @@ export interface ConvexDebugMesh {
 export function convexDebugMesh(points: Float32Array, Builder: HullBuilder): ConvexDebugMesh {
   const distinct = distinctFinitePoints(points);
   const triangles = hullTriangles(distinct, Builder);
-  if (triangles.length >= FLOATS_PER_TRIANGLE) {
-    return { lines: solidHullLines(triangles), faces: clockwise(triangles) };
-  }
-  const lines = degenerateHullLines(distinct);
-  return { lines, faces: lines.length === TRIANGLE_SIDES ? doubledTriangle(distinct) : new Float32Array(0) };
+  if (triangles.length < FLOATS_PER_TRIANGLE) return flatHullMesh(distinct);
+  return { lines: solidHullLines(triangles), faces: clockwise(triangles) };
 }

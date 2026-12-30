@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { FLOATS_PER_TRIANGLE } from '../../godot/math/vector.js';
 import { finitePrimitives } from './finitePrimitives';
 
-const FLOATS_PER_TRIANGLE = 9;
 const FINITE = [0, 0, 0, 1, 0, 0, 0, 1, 0];
 const SPOILT = [0, 0, 0, 1, NaN, 0, 0, 1, 0];
 const FAR = [5, 5, 5, 6, 5, 5, 5, 6, 5];

@@ -7,6 +7,7 @@
 
 import { useMemo } from 'react';
 import * as THREE from 'three';
+import { FLOATS_PER_SEGMENT } from '../../godot/math/vector.js';
 import { materialProgramInputs } from '../materialProgramInputs';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { useGizmoLook } from '../gizmo/useGizmoLook';
@@ -26,8 +27,6 @@ interface GizmoLineProps {
   /** Added to the gizmo render order, so a line draws after another at a lesser value. Keep it below 1. */
   order?: number;
 }
-
-export const FLOATS_PER_SEGMENT = 6;
 
 export function GizmoLine({
   positions: allPositions,

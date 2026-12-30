@@ -105,6 +105,23 @@ describe('<CollisionShape3D> gizmo', () => {
     expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
   });
 
+  it('draws the nodes on one shape from one geometry', async () => {
+    const renderer = await ReactThreeTestRenderer.create(
+      <ViewShowProvider show={{ collisions: true }}>
+        <SceneResourcesProvider internalResources={[boxShape]}>
+          <CollisionShape3D node={makeNode()} />
+          <CollisionShape3D node={makeNode({ debugFill: true })} />
+        </SceneResourcesProvider>
+      </ViewShowProvider>
+    );
+    for (const type of ['LineSegments', 'Mesh']) {
+      const [first, second] = renderer.scene
+        .findAllByType(type)
+        .map(({ instance }) => (instance as THREE.Mesh).geometry);
+      expect(second).toBe(first);
+    }
+  });
+
   it('renders the 12 hull edges of a cube for ConvexPolygonShape3D (lazy ConvexGeometry)', async () => {
     const renderer = await renderConvexHull();
     expect(renderer.scene.findAllByType('LineSegments')).toHaveLength(1);
