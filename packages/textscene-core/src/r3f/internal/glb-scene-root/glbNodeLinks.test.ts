@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import '../../../nodes/node/index';
 import { makeNode } from '../../../parser/testing/parserKit';
-import { stampMeshInstanceLayers } from '../../../resources/formats/glb/meshInstances';
+import { isMeshInstance, stampMeshInstanceLayers } from '../../../resources/formats/glb/meshInstances';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
@@ -51,6 +51,20 @@ describe('glbNodeLinks', () => {
 
   it('places a bone after the BoneAttachment3D with the same name', () => {
     expect(placePaths()['Armature/Hip']).toBe('Model/Armature/Skeleton3D/Hip@1');
+  });
+});
+
+describe('glbNodeLinks of a node with a mesh and a camera', () => {
+  it('gives the properties of the override to the mesh', async () => {
+    const glb = nodesGlb([{ name: 'Viewer', mesh: 0, camera: 0 }], {
+      cameras: [{ type: 'perspective', perspective: { yfov: 1, znear: 0.1 } }],
+    });
+    const entries = flattenGlbObjects(await createGLBMesh(glb, NO_SIDECAR));
+    const overrides = [makeNode('Viewer', '', { rawProperties: { transparency: '0.5' } })];
+    const mesh = glbNodeLinks(entries, { ...ROOT, overrides }, undefined).find(({ entry }) =>
+      isMeshInstance(entry.object)
+    );
+    expect(mesh?.properties.transparency).toBe(0.5);
   });
 });
 

@@ -9,6 +9,7 @@ import { parseGeometryInstance3D } from '../../../nodes/3d/geometryinstance3d/pa
 import type { GeometryInstance3DProperties } from '../../../nodes/3d/geometryinstance3d/types';
 import { visibilityParentOf } from '../../../godot/scene/visibilityParent';
 import { visualLayersOf } from '../../visualLayers';
+import { importedMeshInstance } from '../../../resources/formats/glb/meshInstances';
 import { parentPathOf, pathUnder } from '../../../utils/nodePath';
 import type { NodePlace } from '../../visibilityRange/visibilityScene';
 import { glbRows, glbObjectName, type GlbObjectEntry } from './glbHierarchy';
@@ -89,7 +90,10 @@ function overridesByTarget(
   for (const override of overrides) {
     if (!isApplicableGlbOverride(override)) continue;
     const target = resolveGlbOverrideTarget(entries, override);
-    if (target && !byTarget.has(target)) byTarget.set(target, override);
+    if (!target || byTarget.has(target)) continue;
+    byTarget.set(target, override);
+    const mesh = importedMeshInstance(target);
+    if (mesh) byTarget.set(mesh, override);
   }
   return byTarget;
 }

@@ -43,9 +43,6 @@ place unless the light needs a different slot. Directional splits still draw for
   fills the entire map. If two cameras see the light in one frame it uses full draws while
   that continues and for 60 frames after (`renderer_scene_cull.h:711-756`).
 - A camera with another `cull_mask` shows other casters, so its first render draws the map again.
-  Godot keeps the old map until the light or one of its casters changes, also when a game changes
-  its camera. The previewer then shows what a new Godot run with that camera shows. It also moves
-  from the editor's camera to the game's in one viewport, where Godot starts the game with new maps.
 - Each slot records the version that was actually drawn. A new or reassigned slot needs a draw.
   A missed light or a map that exceeds the remaining budget keeps its update pending. A frame
   can draw 512 shadow views including the directional splits. A spot or area costs one, a pair
@@ -213,6 +210,10 @@ Every lit Forward+ or Mobile program that receives shadows reads the atlas depth
 
 ## Where it differs from Godot
 
+- **Camera mask.** The first render of a camera with another `cull_mask` draws the map again. Godot
+  keeps the old map until the light or one of its casters changes. The previewer then shows what a
+  new Godot run with that camera shows, as it moves from the editor's camera to the game's in one
+  viewport.
 - **Shared texture.** A PCF tap at a slot's edge can read the neighbouring slot. In Godot that slot
   holds a light of the same viewport. Here it can hold another viewport's light.
 - **Memory.** At 4096 the atlas takes 64 MiB, where Godot's takes 32 MiB, because the colour
