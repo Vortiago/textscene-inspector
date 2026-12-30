@@ -45,6 +45,14 @@ function program(source = DEFAULT_UNSHADED, options: SpatialOptions = {}) {
 }
 
 describe('transpileSpatial', () => {
+  it('builds a shader whose helper writes a local named after a sky built-in', () => {
+    const source = `shader_type spatial;
+float one() { float EYEDIR = 0.5; EYEDIR += 0.5; return EYEDIR; }
+void fragment() { ALBEDO = vec3(one()); }`;
+
+    expect(program(source).fragment).toBe(program(source.replaceAll('EYEDIR', 'value')).fragment);
+  });
+
   it('casts no shadow from a surface that draws only in the alpha pass', () => {
     const alpha = 'shader_type spatial;\nrender_mode unshaded;\nvoid fragment() {\n\tALPHA = 0.5;\n}\n';
 

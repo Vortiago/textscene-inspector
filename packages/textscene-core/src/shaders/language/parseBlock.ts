@@ -1,8 +1,8 @@
 import { godotIntegerConstant } from './godotNumber.js';
-import { builtInInstruction, keywordInstruction } from './instructions.js';
+import { keywordInstruction } from './instructions.js';
 import type { ExpressionParser } from './parseExpression.js';
 import { arraySizeOf, typeName } from './treeWalk.js';
-import { parseDeclaration } from './parseDeclaration.js';
+import { parseDeclaration, type DeclarationNames } from './parseDeclaration.js';
 import { type BlockKind, BlockScope, type GlobalNames } from './scope.js';
 import type { Argument, BlockNode, ControlFlowNode, Expression, Flow, Statement } from './shaderTree.js';
 import type { SourcePosition } from './shadingLanguageError.js';
@@ -33,7 +33,7 @@ export class StatementParser {
     private readonly tokens: TokenCursor,
     private readonly expressions: ExpressionParser,
     private readonly holder: ScopeHolder,
-    private readonly isStruct: (name: string) => boolean,
+    private readonly names: DeclarationNames,
     private readonly returnType: () => { readonly returnType: string; readonly returnArraySize: number },
     private readonly stages: StageRules
   ) {}
@@ -90,10 +90,7 @@ export class StatementParser {
   private statement(token: Token, mark: number, rules: BlockRules, statements: Statement[]): Outcome {
     if (this.startsDeclaration(token)) {
       statements.push(
-        parseDeclaration(token, this.tokens, this.expressions, this.holder.current, {
-          isStruct: this.isStruct,
-          isTaken: (name) => builtInInstruction(name) !== undefined,
-        })
+        parseDeclaration(token, this.tokens, this.expressions, this.holder.current, this.names)
       );
       return 'goes on';
     }
@@ -141,7 +138,7 @@ export class StatementParser {
   /** `const`, a precision, a value type or a struct's name starts a declaration. */
   private startsDeclaration(token: Token): boolean {
     if (token.type === 'TK_CONST' || isPrecisionToken(token)) return true;
-    if (token.type === 'TK_IDENTIFIER') return this.isStruct(token.text!);
+    if (token.type === 'TK_IDENTIFIER') return this.names.isStruct(token.text!);
     return keywordInstruction(token.type)?.family === 'data type' && token.type !== 'TK_TYPE_VOID';
   }
 

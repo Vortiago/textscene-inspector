@@ -15,18 +15,6 @@ export function signatureInstruction(name: string, types: readonly string[]): In
   return ROWS_BY_ID.get(`${name}(${types.join(',')})`);
 }
 
-/** The first built-in variable row of each name, in the table's order. */
-const BUILT_INS_BY_NAME: ReadonlyMap<string, InstructionRow> = new Map(
-  INSTRUCTION_TABLE.filter((row) => row.family.startsWith('built-in'))
-    .reverse()
-    .map((row) => [row.id.slice(row.id.lastIndexOf('.') + 1), row])
-);
-
-/** The first built-in variable named `name` in any stage, `canvas_item.fragment.TIME` for `TIME`. */
-export function builtInInstruction(name: string): InstructionRow | undefined {
-  return BUILT_INS_BY_NAME.get(name);
-}
-
 /** The built-in names of each shader type, from every stage: `TIME` and `EYEDIR` under `sky`. */
 const BUILT_IN_NAMES_BY_TYPE = new Map<string, Set<string>>();
 for (const row of INSTRUCTION_TABLE.filter((each) => each.family.startsWith('built-in'))) {

@@ -5,13 +5,7 @@ import { godotIntegerConstant, godotLiteralScalar, godotUintScalar } from './god
 import { stringNum } from '../../godot/string/stringNumber.js';
 import { stringToDouble } from '../../godot/string/strtod.js';
 import { doubleToInt32 } from '../../godot/variant/cInteger.js';
-import {
-  builtInInstruction,
-  instruction,
-  keywordInstruction,
-  notTranspiled,
-  signatureInstruction,
-} from './instructions.js';
+import { instruction, keywordInstruction, signatureInstruction } from './instructions.js';
 import { assignmentRefusal } from './assignment.js';
 import { BINARY_OPERATOR_OF_TOKEN, OPERATOR_TOKENS, UNARY_OPERATOR_OF_TOKEN } from './operators.js';
 import { type Entry, reducedEntries } from './reduction.js';
@@ -243,8 +237,6 @@ export class ExpressionParser {
     if (this.arrayOfCall) this.tokens.fail(`Unknown identifier in expression: '${name}'.`);
     const found = this.scope.identifier(name);
     if (!found) {
-      const builtIn = builtInInstruction(name);
-      if (builtIn) throw notTranspiled(builtIn, token.position, name);
       if (REMOVED_TEXTURES.has(name)) this.tokens.fail(removedTextureMessage(name));
       this.tokens.fail(`Unknown identifier in expression: '${name}'.`);
     }
