@@ -3,6 +3,7 @@ import { EDITOR_CAMERA_FOV, editorCameraDirection } from './godotEditorCamera.js
 import { computeWorldBoundingBox, frameBoxOf } from '../bounds.js';
 import { isDrawable } from '../../shaders/pipeline/drawable.js';
 import { isUnderEditorHelper } from '../editorHelpers.js';
+import { writePosedBox } from '../../shaders/spatial/posedBox.js';
 import { degToRad } from '../../godot/math/math.js';
 
 /**
@@ -68,6 +69,8 @@ export function frameSceneBounds(
     // A gizmo fill is a mesh, but editor chrome does not frame as meshes do: Godot's gizmo draws
     // no frame, so a chrome mesh joins the gizmo box of the scene's own gizmos (ADR-0056).
     if (isUnderEditorHelper(obj) || (obj as THREE.Line).isLine) {
+      // The bones of a skeleton draw at their pose, and a mesh frames on its rest.
+      writePosedBox(obj, objBox);
       gizmoBox.union(objBox);
       hasGizmo = true;
     } else {

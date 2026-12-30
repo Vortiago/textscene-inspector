@@ -17,6 +17,7 @@ import { nodesGlb } from '../../../../resources/formats/glb/testing/nodesGlb';
 import { NO_SIDECAR } from '../../../../resources/formats/glb/testing/noSidecar';
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
 import type { TestRenderer } from '../../../../r3f/testing/GizmoScene';
+import { drawSkeleton } from '../../../../shaders/pipeline/drawable';
 import './index';
 import '../../../3d/skeleton3d/index';
 import '../../../3d/skeleton/physicalbonesimulator3d/index';
@@ -29,16 +30,21 @@ const nodePath = 'Root/Skeleton/Simulator/lower';
 const lower = 'bone_name = "lower"';
 const joint = 'joint_type = 2';
 
-/** What `renderer` draws in the body `lower` alone, without the bones of the skeleton. */
-function ofLowerBody(renderer: TestRenderer): TestRenderer {
-  return { ...renderer, scene: renderer.scene.findByProps({ name: 'lower' }) };
+/** `renderer` without the bone gizmo of the skeleton, whose lines are no part of a joint. */
+function withoutBones(renderer: TestRenderer): TestRenderer {
+  const { scene } = renderer;
+  const findAllByType: typeof scene.findAllByType = (type, options) =>
+    scene
+      .findAllByType(type, options)
+      .filter(({ instance }) => drawSkeleton(instance as LineSegments) === null);
+  return { ...renderer, scene: Object.assign(Object.create(scene) as typeof scene, { findAllByType }) };
 }
 
 const gizmo: GizmoNodeCase = {
   nodePath,
   drawnFor: 'every-node',
   mount: async ({ selectedPath, showGizmos, instantiated }) =>
-    ofLowerBody(
+    withoutBones(
       await mountJointScene(
         instantiated
           ? {
@@ -58,7 +64,7 @@ describeGizmoToggle('<PhysicalBone3D>', gizmo);
 describeInstantiatedGizmo('<PhysicalBone3D>', gizmo);
 
 async function lines(header: string) {
-  return drawnLines(ofLowerBody(await mountJointScene({ header, nodes: [], selectedPath: nodePath })));
+  return drawnLines(withoutBones(await mountJointScene({ header, nodes: [], selectedPath: nodePath })));
 }
 
 async function points(text: string) {

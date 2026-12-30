@@ -811,7 +811,7 @@ describe('posedSkeletons', () => {
   };
 
   it('poses each Skeleton3D of the scene, with a mesh or without one', () => {
-    const posed = posedIn(`${scene('')}
+    const posed = posedIn(`${scene('skeleton = NodePath("../Skeleton3D")')}
 [node name="Other" type="Skeleton3D" parent="Mesh"]
 bones/0/name = "alone"
 `);

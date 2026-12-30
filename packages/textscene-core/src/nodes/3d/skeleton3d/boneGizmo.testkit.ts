@@ -3,7 +3,7 @@ import { instanceAs } from '../testing/reactThreeTestInstance';
 import type { TestRenderer } from '../../../r3f/testing/GizmoScene';
 import { drawSkeleton } from '../../../shaders/pipeline/drawable';
 
-/** The material of each skeleton gizmo and the world position of each vertex, as the GPU skins it. */
+/** Each skeleton gizmo, its material and the world position of each vertex, as the GPU skins it. */
 export function drawnBoneGizmos(renderer: TestRenderer) {
   const lines = renderer.scene
     .findAllByType('LineSegments')
@@ -12,6 +12,7 @@ export function drawnBoneGizmos(renderer: TestRenderer) {
   return [...new Set(lines)]
     .filter((line) => drawSkeleton(line) !== null)
     .map((gizmo) => ({
+      lines: gizmo,
       material: gizmo.material as THREE.Material,
       ends: drawnEnds(gizmo),
     }));

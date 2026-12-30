@@ -40,10 +40,12 @@ interface BoneGizmoProps {
   lines: BoneGizmoLines;
   /** One bone for each bone of the Skeleton3D, whose matrix moves a vertex from its rest to its pose. */
   skeleton: THREE.Skeleton;
+  /** The space the bones pose in: that of the parent, or the world for the joints of a GLB clone. */
+  posedIn?: 'parent' | 'world';
   variant: GizmoVariant;
 }
 
-export function BoneGizmo({ lines, skeleton, variant }: BoneGizmoProps) {
+export function BoneGizmo({ lines, skeleton, posedIn = 'parent', variant }: BoneGizmoProps) {
   const geometry = useMemo(() => boneGeometry(lines), [lines]);
   useDisposeOnRelease(geometry);
   const { Drawn, skin } = drawnElementOf('lines', skeleton);
@@ -54,6 +56,7 @@ export function BoneGizmo({ lines, skeleton, variant }: BoneGizmoProps) {
         {...skin}
         // skeleton_3d_editor_plugin.cpp:1781
         raycast={NO_RAYCAST}
+        matrixWorldAutoUpdate={posedIn === 'parent'}
         onBeforeRender={() => skeleton.update()}
         frustumCulled={false}
         renderOrder={GIZMO_RENDER_ORDER}

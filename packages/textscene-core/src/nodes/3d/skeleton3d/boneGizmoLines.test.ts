@@ -87,6 +87,18 @@ describe('boneGizmoLines', () => {
     expect(endAxes.map(([from]) => from)).toEqual(Array(AXES_SEGMENTS).fill({ at: [0, 1, 0], bone: 2 }));
   });
 
+  it('draws the children of a bone before their own children', () => {
+    const lines = linesOf([
+      { parent: -1, rest: at(0, 0, 0) },
+      { parent: 0, rest: at(1, 0, 0) },
+      { parent: 1, rest: at(1, 0, 0) },
+      { parent: 0, rest: at(0, 1, 0) },
+      { parent: 3, rest: at(0, 1, 0) },
+    ])!;
+    const tips = segments(lines).flatMap(([from, to]) => (from.bone === to.bone ? [] : [to.bone]));
+    expect([...new Set(tips.filter((bone) => bone > 0))]).toEqual([1, 3, 2, 4]);
+  });
+
   it('takes the next basis row where the bone runs along the first', () => {
     const lines = linesOf([
       { parent: -1, rest: at(0, 0, 0) },

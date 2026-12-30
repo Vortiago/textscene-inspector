@@ -27,8 +27,8 @@ accident of a missing registration:
 2. **Known non-visual types**, whose runtime output is empty by nature: physics bodies (`StaticBody3D`,
    `RigidBody3D`, `CharacterBody3D`, `Area3D`), `Skeleton3D`, `Path3D` and `PathFollow3D`. They render
    as transform-only groups that reuse the Node3D transform parse (per ADR-0005), beside
-   `Node3D`/`Node2D`. The physics bodies and `Skeleton3D` register `renderIntent: 'transform-only'`
-   (see the render-intent split amendment). `Path3D` and `PathFollow3D` have gizmos
+   `Node3D`/`Node2D`. The physics bodies register `renderIntent: 'transform-only'`
+   (see the render-intent split amendment). `Skeleton3D`, `Path3D` and `PathFollow3D` have gizmos
    (ADR-0056).
 3. **Not-implemented types** also render as invisible transform-only groups: children still show, and
    the node itself draws nothing. Where Godot draws something at runtime that the previewer does not
@@ -128,7 +128,7 @@ omission.
 > `XROrigin3D`, `XRAnchor3D`) stay in the first: a session updates only their own transform, and
 > children ride the rendered hierarchy.
 
-> **Amendment (skinned draw):** `Skeleton3D` registers `transform-only` with a **Live scene pass** (ADR-0060) that binds each
+> **Amendment (skinned draw):** `Skeleton3D` registers a **Live scene pass** (ADR-0060) that binds each
 > MeshInstance3D naming it to the **Automatic skin**. That is an implemented drive (ADR-0045), so its
 > sheet status is `limitation`.
 

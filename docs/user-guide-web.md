@@ -57,7 +57,7 @@ Lights, cameras and particle emitters have no geometry, so they show a wireframe
 
 ### Inspect a physical bone joint
 
-Turn on **Display → Gizmos** and select a `PhysicalBone3D` in the scene tree. Its joint brightens when selected. In this example the orange spheres mark the two bodies. The blue cones show the limits of their joint. The orange lines draw the bone between them.
+Turn on **Display → Gizmos** and select a `PhysicalBone3D` in the scene tree. Its joint brightens when selected. In this example the orange spheres mark the two bodies. The blue cones show the limits of their joint. The orange lines draw the bone that ends at the joint.
 
 ![Two blue wireframe cones meet at the joint between the orange markers, over the orange lines of a bone](screenshots/web/physical-bone-after.png)
 

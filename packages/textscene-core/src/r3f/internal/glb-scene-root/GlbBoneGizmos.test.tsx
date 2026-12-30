@@ -15,6 +15,7 @@ import {
   SELECTED_DEPTH_PULL,
 } from '../../../nodes/3d/skeleton3d/boneGizmo.testkit';
 import { mountWithPlayer, play, sceneRoot } from '../../testing/animationPlayback';
+import { writePosedBox } from '../../../shaders/spatial/posedBox';
 import { settleLoads } from '../../testing/settleLoads';
 import { worldPosition } from './glbGraph.testkit';
 
@@ -99,6 +100,28 @@ describe('the bone gizmo of a Skeleton3D in an instanced GLB', () => {
     const [gizmo] = drawnBoneGizmos(renderer);
     // A tenth of the thigh, which the bake makes 4 long.
     expect(gizmo!.ends[FIRST_AXIS_END + 1]).toEqual([5.4, 2, 0]);
+  });
+
+  it.each([undefined, 2])(
+    'sorts on the box round the bones it draws, with a root scale of %s',
+    async (bake) => {
+      const [gizmo] = drawnBoneGizmos(await mountLeg({ bake }));
+      const box = new THREE.Box3();
+      expect(writePosedBox(gizmo!.lines, box)).toBe(true);
+      const drawn = new THREE.Box3().setFromPoints(gizmo!.ends.map((end) => new THREE.Vector3(...end)));
+      expect(box.min.distanceTo(drawn.min)).toBeCloseTo(0, 3);
+      expect(box.max.distanceTo(drawn.max)).toBeCloseTo(0, 3);
+    }
+  );
+
+  it('draws to a bone that the scene adds', async () => {
+    const nodes = `[node name="Skeleton3D" parent="Model"]
+bones/3/name = "Toe"
+bones/3/parent = 2
+bones/3/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)
+bones/3/position = Vector3(0, 0, 2)`;
+    const [gizmo] = drawnBoneGizmos(await mountLeg({ nodes }));
+    expect(gizmo!.ends.at(-2)).toEqual([5, 3, 3]);
   });
 
   it('follows a pose that the scene writes on the skeleton', async () => {
