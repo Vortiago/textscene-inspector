@@ -35,18 +35,22 @@ describe('useClipRig', () => {
     expect(result.current).toBe(rig);
   });
 
-  it('binds the clips less another track once it is given one', () => {
+  it('is a new rig that binds less the new track for another track', () => {
     const driver = driverOf();
     const { result, rerender } = renderRig(driver, 'Box');
+    const rig = result.current;
     rerender({ driver, track: 'Box/Lid' });
+    expect(result.current).not.toBe(rig);
     result.current!.bind();
     expect(driver.bind).toHaveBeenCalledExactlyOnceWith('Box/Lid');
   });
 
-  it('binds the clips of another driver once it is given one', () => {
+  it('is a new rig that binds the new driver for another driver', () => {
     const [first, second] = [driverOf(), driverOf()];
     const { result, rerender } = renderRig(first, 'Box');
+    const rig = result.current;
     rerender({ driver: second, track: 'Box' });
+    expect(result.current).not.toBe(rig);
     result.current!.bind();
     expect(second.bind).toHaveBeenCalledExactlyOnceWith('Box');
     expect(first.bind).not.toHaveBeenCalled();

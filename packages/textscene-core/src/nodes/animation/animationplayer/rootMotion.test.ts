@@ -42,7 +42,7 @@ describe('withoutRootMotion', () => {
   });
 
   it.each([
-    ['Box', 'Box/'],
+    ['Box/', 'Box'],
     ['Skeleton3D:Hip', 'Skeleton3D:Hip'],
   ])('leaves out a track at "%s" for "%s"', (path, rootMotionTrack) => {
     expect(playedTypes(withoutRootMotion(animationOf(['position_3d', path]), rootMotionTrack))).toEqual([]);
@@ -72,6 +72,8 @@ describe('rootMotionTrackOf', () => {
   it.each([
     ['NodePath("Rig/Skeleton3D:Hip")', 'Rig/Skeleton3D:Hip'],
     ['"Box"', 'Box'],
+    ['NodePath("Rig//Box/")', 'Rig/Box'],
+    ['NodePath("Box::x")', ''],
     ['NodePath("")', ''],
     ['42', ''],
     [undefined, ''],

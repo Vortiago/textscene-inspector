@@ -31,9 +31,3 @@ export function nodePathFromParts({ absolute, names, subnames }: NodePathParts):
 export function storedNodePath(path: string): string {
   return nodePathFromParts(nodePathParts(path) ?? EMPTY_NODE_PATH);
 }
-
-// node_path.cpp:102
-/** @canonical Whether two texts give one NodePath. `./Box` is not `Box` */
-export function sameNodePath(a: string, b: string): boolean {
-  return storedNodePath(a) === storedNodePath(b);
-}
