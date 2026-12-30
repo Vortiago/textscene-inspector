@@ -73,9 +73,16 @@ describe('ExposedSkyLights', () => {
     expect(energiesAt(0, 1)).toEqual([0]);
   });
 
-  it('takes the direction, the colour and the size of each light', () => {
-    const sun = { ...sunsOf(1)[0]!, size: 0.5 };
-    expect(new ExposedSkyLights().at([sun], 1)).toEqual([sun]);
+  it('takes the direction, the colour and the size of each light, over those of a render before', () => {
+    const exposed = new ExposedSkyLights();
+    exposed.at(sunsOf(1), 1);
+    const sun = {
+      direction: new THREE.Vector3(1, 0, 0),
+      color: new THREE.Color(1, 0, 0),
+      energy: 1,
+      size: 0.5,
+    };
+    expect(exposed.at([sun], 1)).toEqual([sun]);
   });
 
   it('writes renders of two masks and exposures into the same lights, which builds no garbage', () => {

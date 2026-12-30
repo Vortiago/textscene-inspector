@@ -3,11 +3,10 @@ import { truncate } from '@textscene/utils/truncate';
 import { MAX_SKY_LIGHTS } from '../../godot/rendering/environment/skyShader';
 import type { SkyLight } from '../../resources/sky/build';
 import { sceneLights } from '../../shaders/shadows/directional/lightLists';
+import type { Writable } from '../../utils/writable';
 import { visualLayersOf } from '../visualLayers';
 import type { SkyLightsRead } from './skyBake';
 import { skyLightEnergy, skyLightSize } from './skyLight';
-
-type Writable<T> = { -readonly [Key in keyof T]: T[Key] };
 
 interface LayeredSkyLight {
   readonly light: SkyLight;
