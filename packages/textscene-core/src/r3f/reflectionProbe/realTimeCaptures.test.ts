@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {
   noteRealTimeProbes,
   realTimeSkyState,
+  registerCapturedSky,
   stepSkippedCaptures,
   takeRealTimeCapture,
 } from './realTimeCaptures';
@@ -95,14 +96,28 @@ describe('realTimeSkyState', () => {
     recordedSky(scene, CAMERA, 'camera');
     expect(realTimeSkyState(scene)).toBe('');
   });
+});
 
-  it('is the state of the sky that replaced another, whose cleanup runs late (edge case)', async () => {
+describe('registerCapturedSky', () => {
+  const skyIn = (state: string) => ({ step: () => undefined, state: () => state });
+
+  it('names the sky an ALWAYS probe captures', async () => {
     const scene = await worldScene(WORLD);
-    const old = recordedSky(scene, WORLD, 'old');
-    const next = recordedSky(scene, WORLD, 'new');
-    old.unregister();
-    const states = [realTimeSkyState(scene)];
-    next.unregister();
-    expect([...states, realTimeSkyState(scene)]).toEqual(['new', '']);
+    registerCapturedSky(scene, WORLD, skyIn('sky'));
+    expect(realTimeSkyState(scene)).toBe('sky');
+  });
+
+  it('names no sky once its cleanup runs', async () => {
+    const scene = await worldScene(WORLD);
+    registerCapturedSky(scene, WORLD, skyIn('sky'))();
+    expect(realTimeSkyState(scene)).toBe('');
+  });
+
+  it('keeps the sky that replaced another, whose cleanup runs late (edge case)', async () => {
+    const scene = await worldScene(WORLD);
+    const removeOld = registerCapturedSky(scene, WORLD, skyIn('old'));
+    registerCapturedSky(scene, WORLD, skyIn('new'));
+    removeOld();
+    expect(realTimeSkyState(scene)).toBe('new');
   });
 });

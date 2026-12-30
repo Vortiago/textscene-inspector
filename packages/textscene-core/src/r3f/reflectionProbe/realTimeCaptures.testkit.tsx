@@ -7,7 +7,8 @@ import { registerCapturedSky } from './realTimeCaptures';
 export function recordedSky(scene: THREE.Scene, environment: Environment, state = '') {
   const steps: number[] = [];
   const sky = { step: (cullMask: number) => void steps.push(cullMask), state: () => recorded.state };
-  const recorded = { steps, state, unregister: registerCapturedSky(scene, environment, sky) };
+  const recorded = { steps, state };
+  registerCapturedSky(scene, environment, sky);
   return recorded;
 }
 
