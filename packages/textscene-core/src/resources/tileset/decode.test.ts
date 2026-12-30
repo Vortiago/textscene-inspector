@@ -1007,6 +1007,18 @@ margins = Vector2i(0, 0)`,
     expect(cells).toHaveLength(0);
     expect(layout?.frameReservation).toBe('refused');
   });
+
+  it('keeps negative atlas coordinates out of the padded copy', () => {
+    const source = atlas(`-1:0/1 = 1
+-1:0/animation_frames_count = 2
+0:-1/1 = 1
+0:-1/animation_frames_count = 2`).sources.get(0)!;
+    const image = { width: 64, height: 64, data: new Uint8Array(64 * 64 * 4).fill(255) };
+    const layout = paddedAtlasLayout(source, image);
+    expect(layout.tiles.get('-1:0')?.frameReservation).toBe('refused');
+    expect(layout.tiles.get('0:-1')?.frameReservation).toBe('refused');
+    expect(paddedAtlasPixels(image, layout).data.every((byte) => byte === 0)).toBe(true);
+  });
 });
 
 describe('repeated resource property writes in authored order (issue #2288)', () => {

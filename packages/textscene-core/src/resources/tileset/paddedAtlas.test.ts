@@ -331,6 +331,40 @@ describe('paddedAtlasPixels of a map with another size than the diffuse', () => 
 
     expect(redRows(padded)).toEqual(Array(4).fill([1, 1, 2, 2, 3, 3, 4, 4]));
   });
+
+  function fourFrameGrid(frameSize: number, diffuseSize: number) {
+    const atlas = atlasOf([['0:0', { x: frameSize, y: frameSize }]], 2);
+    atlas.tiles.get('0:0')!.animation = {
+      columns: 2,
+      separation: { x: 0, y: 0 },
+      speed: 1,
+      mode: 0,
+      durations: [1, 1, 1, 1],
+    };
+    return paddedAtlasLayout(atlas, { width: diffuseSize, height: diffuseSize });
+  }
+
+  it('leaves the missing sides and corners of clipped frames transparent', () => {
+    const grid = fourFrameGrid(1, 4);
+    const padded = paddedAtlasPixels(redImage(3, [1, 2, 3, 4, 5, 6, 7, 8, 9]), grid);
+    const top = [1, 1, 2, 2, 3, 3, 0, 0];
+    const middle = [4, 4, 5, 5, 6, 6, 0, 0];
+    const bottom = [7, 7, 8, 8, 9, 9, 0, 0];
+    const blank = Array(8).fill(0);
+    const rows = [top, top, middle, middle, bottom, bottom, blank, blank];
+    expect(Array.from(padded.data)).toEqual(rows.flat().flatMap((red) => [red, 0, 0, red === 0 ? 0 : 255]));
+  });
+
+  it('clips multi-cell frames at both edges of a smaller padded grid', () => {
+    const grid = fourFrameGrid(2, 6);
+    const map = redImage(
+      8,
+      Array.from({ length: 64 }, (_, index) => index + 1)
+    );
+    const texels = [1, 1, 2, 3, 4, 4, 0, 0, 5, 5, 6, 7];
+    const rows = texels.map((y) => texels.map((x) => (x && y ? (y - 1) * map.width + x : 0)));
+    expect(redRows(paddedAtlasPixels(map, grid))).toEqual(rows);
+  });
 });
 
 describe('paddedAtlasLayout', () => {
