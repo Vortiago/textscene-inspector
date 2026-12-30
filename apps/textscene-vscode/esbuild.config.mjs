@@ -76,7 +76,8 @@ const webviewOptions = {
   // One file, not chunks: a preview closed during its load holds each open request for 30 s (ADR-0090).
   splitting: false,
   platform: 'browser',
-  target: 'es2020',
+  // Lowering class fields adds a helper call for each field of each new instance.
+  target: 'es2022',
   sourcemap: !production,
   minify: production,
   logLevel: 'info',
