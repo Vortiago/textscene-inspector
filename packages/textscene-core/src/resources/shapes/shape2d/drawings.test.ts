@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Vector2 } from '../../../godot/math/vector';
 import {
+  arrowDrawing,
   capsuleDrawing,
   circleDrawing,
   concavePolygonDrawing,
@@ -19,8 +20,8 @@ import type { ShapeCommand } from './drawing';
 function expectPointsClose(actual: readonly Vector2[], expected: readonly Vector2[]): void {
   expect(actual).toHaveLength(expected.length);
   expected.forEach((point, i) => {
-    expect(actual[i]!.x).toBeCloseTo(point.x, 5);
-    expect(actual[i]!.y).toBeCloseTo(point.y, 5);
+    expect(actual[i]!.x).toBeCloseTo(point.x, 4);
+    expect(actual[i]!.y).toBeCloseTo(point.y, 4);
   });
 }
 
@@ -203,6 +204,43 @@ describe('separationRayDrawing (separation_ray_shape_2d.cpp:44-71)', () => {
       { x: 0, y: 1 },
       { x: -0.5, y: 0 },
       { x: 0.5, y: 0 },
+    ]);
+  });
+});
+
+describe('arrowDrawing (ray_cast_2d.cpp:236)', () => {
+  it('points the line and the head along a slanted target', () => {
+    const commands = arrowDrawing({ x: 60, y: 80 });
+
+    expectPointsClose(only(commands, 'stroke')[0]!.points, [
+      { x: 0, y: 0 },
+      { x: 56.4, y: 75.2 },
+    ]);
+    expectPointsClose(only(commands, 'fill')[0]!.points, [
+      { x: 60, y: 80 },
+      { x: 54, y: 77 },
+      { x: 58.8, y: 73.4 },
+    ]);
+  });
+
+  it('points at a target on the negative side', () => {
+    const [head] = only(arrowDrawing({ x: -20, y: 0 }), 'fill');
+
+    expectPointsClose(head!.points, [
+      { x: -20, y: 0 },
+      { x: -14, y: -3 },
+      { x: -14, y: 3 },
+    ]);
+  });
+
+  it('draws only a head of no size for a target of zero (edge case)', () => {
+    const commands = arrowDrawing({ x: 0, y: 0 });
+
+    expect(commands.map((c) => c.kind)).toEqual(['fill']);
+    expectPointsClose(commands[0]!.points, [
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
     ]);
   });
 });

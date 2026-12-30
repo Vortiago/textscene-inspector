@@ -5,12 +5,12 @@ status: limitation
 fixture: unit-groove-joint-2d.tscn
 # image: unit-groove-joint-2d
 visual: false
-renders_as: a transform group with an editor marker for every node
+renders_as: a toggle-gated marker
 ---
 
 # GrooveJoint2D
 
-Restricts body B to sliding along a fixed axis from the joint's origin. Godot draws the groove and its offset in the editor, and the previewer draws the same marker.
+Restricts body B to sliding along a fixed axis from the joint's origin. Godot draws the groove and its offset in the editor and under "Visible Collision Shapes", and the previewer draws the same marker as the node's own pixels.
 
 ## Linting
 
@@ -39,5 +39,5 @@ Every node draws a 20 px bar at 0 and at `length` and the line between them, in 
 
 ## Known limitations
 
-- **Editor only** The marker draws for every joint while the Gizmos toggle is on, which a capture keeps off.
+- **Editor only** The marker draws only while the Gizmos or the collision-shape toggle is on.
 - **Needs runtime** Only a running game holds the second body in the groove.

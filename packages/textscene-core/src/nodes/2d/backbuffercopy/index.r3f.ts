@@ -1,5 +1,4 @@
 import { nodeComponentRegistry } from '../../../r3f/NodeComponentRegistry';
-import { backBufferCopyEditRect } from './editRect';
 import { BackBufferCopy } from './Component';
 
 nodeComponentRegistry.register({
@@ -7,5 +6,4 @@ nodeComponentRegistry.register({
   Component: BackBufferCopy,
   canvasItem: true,
   renderIntent: 'transform-only',
-  editRect: backBufferCopyEditRect,
 });

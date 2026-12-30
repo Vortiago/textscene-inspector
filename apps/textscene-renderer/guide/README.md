@@ -645,8 +645,8 @@ view.update({ show: { grid: true, collisions: true } });
 | Key                  | Default | What it draws                                                                 | Godot                             |
 | -------------------- | ------- | ----------------------------------------------------------------------------- | --------------------------------- |
 | `grid`               | `false` | A ground-plane grid in 3D                                                     | View Grid, on by default in Godot |
-| `gizmos`             | `true`  | The editor gizmos and node icons. Collision shapes follow `collisions` alone. | View Gizmos                       |
-| `collisions`         | `false` | The CollisionShape3D, CollisionShape2D, TouchScreenButton and tile shapes     | Debug > Visible Collision Shapes  |
+| `gizmos`             | `true`  | The editor gizmos and node icons, with RayCast2D, ShapeCast2D and the 2D joints. Collision shapes follow `collisions` alone. | View Gizmos                       |
+| `collisions`         | `false` | The CollisionShape3D, CollisionShape2D, CollisionPolygon2D, TouchScreenButton and tile shapes, with RayCast2D, ShapeCast2D and the 2D joints   | Debug > Visible Collision Shapes  |
 | `labels`             | `true`  | The Label3D text                                                              | none, Godot always draws it       |
 | `navigation`         | `true`  | The NavigationRegion3D and NavigationRegion2D meshes                          | Debug > Visible Navigation        |
 | `previewSun`         | `true`  | The editor preview sun, while the scene has no DirectionalLight3D             | The preview sunlight button       |

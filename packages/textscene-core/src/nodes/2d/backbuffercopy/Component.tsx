@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type * as THREE from 'three';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { CanvasItem2D } from '../../../r3f/components/CanvasItem2D';
+import { usePublishEditRect } from '../../../r3f/editRect/editRects';
 import { useBackBufferCopy } from '../../../r3f/canvasBackBuffer/canvasScreen';
 import type { TargetRect } from '../../../r3f/canvasBackBuffer/copyPlan';
 import { BackBufferCopyMode } from '../../../godot/scene/canvasNodes';
@@ -11,6 +12,7 @@ import type { BackBufferCopyProperties } from './types';
 /** Copies the canvas drawn so far at its place in the draw order (`back_buffer_copy.cpp:32-45`). */
 export function BackBufferCopy({ node, children }: NodeComponentProps) {
   const props = node.properties as BackBufferCopyProperties;
+  usePublishEditRect(props.rect);
   const copied = useMemo(() => copiedRectOf(props.copy_mode, props.rect), [props.copy_mode, props.rect]);
   return (
     <CanvasItem2D node={node} props={props} isDrawn={false} body={() => <CopyPoint rect={copied} />}>
