@@ -94,6 +94,8 @@ export function captureGi(index: number): InstanceGi {
 }
 
 const LIGHTMAP_TEXTURES = 'lightmap_textures';
+const COLOUR = `${LIGHTMAP_TEXTURES}[0]`;
+const SHADOW = `${LIGHTMAP_TEXTURES}[${MAX_LIGHTMAPS}]`;
 
 /** Godot's `lightmap_textures[ofs]` and `[MAX_LIGHTMAP_TEXTURES + ofs]`. */
 export interface LightmapTextures {
@@ -121,13 +123,29 @@ function unmergedLayers(): TextureNode {
   return node;
 }
 
+/**
+ * All slots for lightmaps share one sampler. All slots for shadow masks share the other.
+ * @canonical Visit the two lightmap samplers of the current draw
+ * @perFrame
+ */
+export function visitLightmapTextures(
+  textures: ReadonlyMap<string, TextureNode>,
+  visit: (node: TextureNode) => void
+): void {
+  const light = textures.get(COLOUR);
+  const mask = textures.get(SHADOW);
+  if (light) visit(light);
+  if (mask) visit(mask);
+}
+
 /** @perFrame */
 export function bindLightmapTextures(
   textures: ReadonlyMap<string, TextureNode>,
-  drawn?: LightmapTextures
+  lightmap: LightmapTextures['lightmap'] | undefined,
+  shadowmask: LightmapTextures['shadowmask'] | undefined
 ): void {
-  const lightmap = textures.get(`${LIGHTMAP_TEXTURES}[0]`);
-  if (lightmap) lightmap.value = drawn?.lightmap ?? NO_LAYERS();
-  const shadowmask = textures.get(`${LIGHTMAP_TEXTURES}[${MAX_LIGHTMAPS}]`);
-  if (shadowmask) shadowmask.value = drawn?.shadowmask ?? NO_LAYERS();
+  const light = textures.get(COLOUR);
+  if (light) light.value = lightmap ?? NO_LAYERS();
+  const mask = textures.get(SHADOW);
+  if (mask) mask.value = shadowmask ?? NO_LAYERS();
 }

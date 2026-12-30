@@ -6,6 +6,7 @@ import {
   parseWorkCounts,
   particleWorkMismatch,
   positionalShadowMismatch,
+  spatialPassMismatch,
   staticSceneMismatch,
   renderCountsOf,
 } from './workCounts.mjs';
@@ -28,6 +29,30 @@ describe('shadow atlas budgets', () => {
     const expected = { depth: 1, colour: 0 };
     expect(atlasMismatch([view(0, 0)], 30, expected)).toMatch(/depthOnlyShadowPasses/);
     expect(atlasMismatch([view(1, 0)], 60, expected)).toMatch(/incomplete/);
+  });
+});
+
+describe('scene reads by translated materials', () => {
+  const expected = { reads: 6, packs: 18 };
+  const view = (reads, packs) => ({
+    frames: 30,
+    timings: { spatialSceneReadsPerFrame: reads, spatialBlockPacksPerFrame: packs },
+  });
+
+  it('counts one read and three blocks per translated pass across all views', () => {
+    expect(spatialPassMismatch([view(4, 12), view(2, 6)], 30, expected)).toBeNull();
+  });
+
+  it('rejects one extra read or pack over the window and a missing pass', () => {
+    for (const reads of [6 + 1 / 30, 5])
+      expect(spatialPassMismatch([view(reads, 18)], 30, expected)).toMatch(/spatialSceneReadsPerFrame/);
+    for (const packs of [18 + 1 / 30, 17, undefined])
+      expect(spatialPassMismatch([view(6, packs)], 30, expected)).toMatch(/spatialBlockPacksPerFrame/);
+  });
+
+  it('rejects a short recording and a missing counter', () => {
+    expect(spatialPassMismatch([view(6, 18)], 60, expected)).toMatch(/incomplete/);
+    expect(spatialPassMismatch([{ frames: 30 }], 30, expected)).toMatch(/spatialSceneReadsPerFrame/);
   });
 });
 

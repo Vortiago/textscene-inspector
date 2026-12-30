@@ -89,6 +89,20 @@ describe('timeSceneDraws', () => {
     ]);
   });
 
+  it('keeps a second camera timer when the first one stops, then removes both', () => {
+    const { renderer, scene, canvasCamera, draw, stop, window } = setup(false);
+    const other = new THREE.PerspectiveCamera();
+    const stopOther = timeSceneDraws(renderer, scene, () => other, false);
+    stop();
+    expect(stepCpuMs(window(() => draw(other)))).toEqual([
+      ['Scene draw', 2],
+      ['Other', 0],
+    ]);
+    stopOther();
+    expect(stepCpuMs(window(() => draw(other)))).toEqual([['Other', 2]]);
+    expect(stepCpuMs(window(() => draw(canvasCamera)))).toEqual([['Other', 2]]);
+  });
+
   it('times nothing once stopped (error case)', () => {
     const { canvasCamera, draw, stop, window } = setup();
     stop();

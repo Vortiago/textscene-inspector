@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { NodeFrame, type Node } from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 import { scopeToDraw } from './drawScope';
-import { NodeFrameScope } from './nodeFrameScope';
+import { scenePassesOf } from './scenePass.js';
+import { PassView } from '../../testing/spatialPass.testkit.js';
+import { nestedRenderDepth, NodeFrameScope, releaseAfterNestedRender } from './nodeFrameScope';
 
 /** The node frame of a renderer whose render runs `draw`, with what three keeps of the renders under way. */
 function frameAround(draw: () => void) {
@@ -47,6 +49,101 @@ function drawnAfter(outer: ReturnType<typeof drawOf>, inside: () => void) {
 }
 
 describe('NodeFrameScope', () => {
+  it('uses the same level for preparation and the outer render', () => {
+    const view = new PassView();
+    expect(nestedRenderDepth()).toBe(0);
+    view.render(() => expect(nestedRenderDepth()).toBe(0));
+    expect(nestedRenderDepth()).toBe(0);
+  });
+
+  it('counts calls on the same renderer and on another renderer', () => {
+    const outer = new PassView();
+    const inner = new PassView();
+    outer.render(() => {
+      outer.render(() => {
+        expect(nestedRenderDepth()).toBe(1);
+        inner.render(() => expect(nestedRenderDepth()).toBe(2));
+        expect(nestedRenderDepth()).toBe(1);
+      });
+      expect(nestedRenderDepth()).toBe(0);
+    });
+  });
+
+  it('restores the level of the outer render after an exception', () => {
+    const view = new PassView();
+    const failure = new Error('The host stopped the render');
+    view.render(() => {
+      expect(() =>
+        view.render(() => {
+          throw failure;
+        })
+      ).toThrow(failure);
+      expect(nestedRenderDepth()).toBe(0);
+    });
+  });
+
+  it('keeps the sources of an outer view for later draws', () => {
+    const view = new PassView();
+    const retained = new Set(['lights']);
+    view.render(() => releaseAfterNestedRender({ releaseSources: () => retained.clear() }));
+    expect(retained.has('lights')).toBe(true);
+  });
+
+  it('releases each source once when the inner view ends', () => {
+    const view = new PassView();
+    const inner = new PassView();
+    const released: number[] = [];
+    const rows = { releaseSources: () => released.push(nestedRenderDepth()) };
+    view.render(() => {
+      inner.render(() => {
+        releaseAfterNestedRender(rows);
+        releaseAfterNestedRender(rows);
+        inner.render(() => {});
+        expect(released).toEqual([]);
+      });
+      expect(released).toEqual([0]);
+      inner.render(() => {});
+      expect(released).toHaveLength(1);
+    });
+  });
+
+  it('also releases the sources when a nested render fails', () => {
+    const view = new PassView();
+    const held = new Set(['decals']);
+    const failure = new Error('The inner view stopped');
+    view.render(() => {
+      expect(() =>
+        view.render(() => {
+          releaseAfterNestedRender({ releaseSources: () => held.clear() });
+          throw failure;
+        })
+      ).toThrow(failure);
+      expect(held.size).toBe(0);
+    });
+  });
+
+  it('restores the outer view and releases inner rows even if three fails to end the inner render', () => {
+    const view = new PassView();
+    const scene = new THREE.Scene();
+    const inner = new NodeFrameScope(view.handler, { render: { frame: 0 } });
+    const held = new Set(['lights']);
+    view.render(() => {
+      const camera = view.frame.camera;
+      const pass = scenePassesOf(view.frame).current();
+      inner.leaveDraw();
+      view.handler.renderStart(scene, new THREE.Camera());
+      releaseAfterNestedRender({ releaseSources: () => held.clear() });
+      // three r187 Lighting.js:139-143 restores the lights after the handler pops its stack.
+      Object.freeze(view.handler.renderer.lighting.getNode(scene));
+      expect(() => inner.returnToDraw()).toThrow(TypeError);
+      expect(scenePassesOf(view.frame).current()).toBe(pass);
+      expect(view.frame.camera).toBe(camera);
+      expect(view.frame.scene).toBe(view.world);
+      expect(held.size).toBe(0);
+    });
+    expect(scenePassesOf(view.frame).current()).toBeNull();
+  });
+
   it('gives the draw its object, material, camera and scene back', () => {
     const outer = drawOf();
     expect(drawnAfter(outer, () => {}).after).toMatchObject(outer);

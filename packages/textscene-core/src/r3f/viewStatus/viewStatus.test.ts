@@ -10,40 +10,17 @@ import { createExternalStore } from '@textscene/utils/externalStore';
 import type { PendingSceneWork } from '../sceneWork';
 import type { FrameStats } from '../frameProfile/frameStats';
 import { projectBootSplash } from '../../parser/projectBootSplash';
+import { FACTS, NO_PENDING_WORK, frameOf, sceneAt } from './drawnFrame.testkit';
 
 /** One step, then one frame for each of Godot's 16 jitters. */
 const STILL_FOG_FRAMES = 17;
 /** Ten frames that settle a load, then one capture a frame of the 64 probes an atlas holds. */
 const PROBE_CAPTURE_FRAMES = 73;
-const NO_PENDING_WORK: PendingSceneWork = { resources: 0, textures: 0, fonts: 0, modules: 0 };
-
-const FACTS: ViewSettled = { scriptedNodeCount: 2, hasCurrentCamera: true };
-
 const SPLASH = { ...projectBootSplash(null), image: 'res://splash.png' };
-
-function frameOf(revision: number, work: PendingSceneWork = NO_PENDING_WORK): DrawnFrame {
-  return {
-    revision,
-    isFullSize: true,
-    awaitedCamera: null,
-    isAwaitingYield: false,
-    isAwaitingProbes: false,
-    isAwaitingSky: false,
-    isAwaitingRestore: false,
-    framesToConverge: 0,
-    work,
-    facts: FACTS,
-  };
-}
 
 /** A frame that leaves a still view `framesToConverge` frames to draw. A playing view repeats one count. */
 function convergingFrame(framesToConverge = 16, revision = 1): DrawnFrame {
   return { ...frameOf(revision), framesToConverge };
-}
-
-/** A scene at `revision()` that never tells of a change. */
-function sceneAt(revision: () => number): LiveScene {
-  return { revision, subscribe: () => () => {} };
 }
 
 /** A status with a view attached whose scene is now at `live()`. */
@@ -119,6 +96,85 @@ describe('the loading state of a view', () => {
 
   it('has no splash until the project file loads', () => {
     expect(attachedStatus().status().loading).toEqual({ splash: null });
+  });
+
+  it('reports only changes in the frames left while the first reflections draw', () => {
+    const store = attachedStatus();
+    const reports: number[] = [];
+    store.subscribe(() => reports.push(store.status().loading?.framesToConverge ?? 0));
+    const frame = { ...convergingFrame(7), isAwaitingProbes: true };
+    store.frameDrawn(frame);
+    const first = store.status().loading;
+    store.frameDrawn(frame);
+    frame.framesToConverge = 6;
+    store.frameDrawn(frame);
+    expect(reports).toEqual([7, 6]);
+    expect(first?.framesToConverge).toBe(7);
+    expect(store.settled()).toBeNull();
+    store.splashChanged(SPLASH);
+    expect(store.status().loading).toEqual({ splash: SPLASH, framesToConverge: 6 });
+    frame.framesToConverge = 0;
+    store.frameDrawn(frame);
+    expect(store.status().loading).toEqual({ splash: SPLASH });
+    drawFrame(store);
+    expect(store.status().loading).toBeNull();
+  });
+
+  it('reports the queue and the estimate from the same frame, together', () => {
+    const store = attachedStatus();
+    const reports: [number, number | undefined][] = [];
+    store.subscribe(() => {
+      const { pending, loading } = store.status();
+      reports.push([pending.resources, loading?.framesToConverge]);
+    });
+    const waiting = { ...convergingFrame(7), isAwaitingProbes: true };
+    const work = { ...NO_PENDING_WORK, resources: 1 };
+    store.frameDrawn({ ...waiting, work });
+    store.workChanged(NO_PENDING_WORK);
+    store.frameDrawn({ ...waiting, framesToConverge: 6 });
+    store.frameDrawn({ ...waiting, work, framesToConverge: 5 });
+    store.frameDrawn({ ...waiting, framesToConverge: 4 });
+    expect(reports).toEqual([
+      [1, undefined],
+      [0, undefined],
+      [0, 6],
+      [1, undefined],
+      [0, 4],
+    ]);
+  });
+
+  it('drops an old estimate as soon as the revision changes, before a notice', () => {
+    let revision = 1;
+    const store = attachedStatus(() => revision);
+    const frame = { ...convergingFrame(4), isAwaitingProbes: true };
+    store.frameDrawn(frame);
+    expect(store.status().loading?.framesToConverge).toBe(4);
+    revision++;
+    expect(store.status().loading).toEqual({ splash: null });
+    store.frameDrawn({ ...frame, framesToConverge: 3 });
+    expect(store.status().loading).toEqual({ splash: null });
+  });
+
+  it('drops the frame estimate on an edit or remount and keeps a loaded view quiet', () => {
+    const scene = editableScene();
+    const store = createViewStatusStore();
+    const detach = store.attach(scene)!;
+    store.frameDrawn({ ...convergingFrame(4), isAwaitingProbes: true });
+    scene.edit();
+    expect(store.status().loading).toEqual({ splash: null });
+    const waiting = { ...convergingFrame(3, 2), isAwaitingProbes: true };
+    store.frameDrawn(waiting);
+    expect(store.status().loading?.framesToConverge).toBe(3);
+    detach();
+    store.attach(sceneAt(() => 2));
+    expect(store.status().loading).toEqual({ splash: null });
+    drawFrame(store, 2);
+    store.frameDrawn(waiting);
+    let notices = 0;
+    store.subscribe(() => notices++);
+    store.frameDrawn({ ...waiting, framesToConverge: 2 });
+    expect(notices).toBe(0);
+    expect(store.status().loading).toBeNull();
   });
 
   it('stays loaded through an edit that leaves the view pending again', () => {

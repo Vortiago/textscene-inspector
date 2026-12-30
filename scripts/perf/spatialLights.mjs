@@ -35,6 +35,23 @@ function lightAt(THREE, index) {
   };
 }
 
+function mixedLights(THREE, count) {
+  const start = (lightCount - count) / 2;
+  return Array.from({ length: count }, (_, i) => ({
+    ...lightAt(THREE, start + i),
+    isSpot: i % 2 === 1,
+  }));
+}
+
+function surfaceBoxes(THREE) {
+  return Array.from({ length: surfaceCount }, (_, i) =>
+    new THREE.Box3().setFromCenterAndSize(
+      new THREE.Vector3((i % 16) - 8, 0, -3 - Math.floor(i / 16)),
+      new THREE.Vector3(1, 1, 1)
+    )
+  );
+}
+
 function workload(name, step, observe) {
   return { name, step, observe };
 }
@@ -66,13 +83,7 @@ function measure(name, step, observe) {
 /** Consume each workload before advancing. The next one can change the same lights or camera. */
 function* lighting(THREE, pairing, showSceneElements, elements) {
   const lights = Array.from({ length: lightCount }, (_, index) => lightAt(THREE, index));
-  const surfaces = Array.from({ length: surfaceCount }, (_, i) =>
-    new THREE.Box3().setFromCenterAndSize(
-      new THREE.Vector3((i % 16) - 8, 0, -3 - Math.floor(i / 16)),
-      new THREE.Vector3(1, 1, 1)
-    )
-  );
-  yield* lightPairSteps(THREE, pairing, lights, surfaces);
+  yield* lightPairSteps(THREE, pairing, lights, surfaceBoxes(THREE));
   const camera = new THREE.PerspectiveCamera(60, width / height, 0.05, 100);
   const frame = {};
   const buffers = new Map([
@@ -105,11 +116,7 @@ function* lighting(THREE, pairing, showSceneElements, elements) {
   }
   // FrameRows retains its largest texture. Measure eligible views before the first full-sized cluster.
   for (const count of [8, lightCount]) {
-    const start = (lightCount - count) / 2;
-    const active = Array.from({ length: count }, (_, i) => ({
-      ...lightAt(THREE, start + i),
-      isSpot: i % 2 === 1,
-    }));
+    const active = mixedLights(THREE, count);
     const label = `${count / 2} omni and ${count / 2} spot lights`;
     const depth = -active[0].transform.elements[14];
     const slice = Math.floor((depth / camera.far) * elements.CLUSTER_Z_SLICES);
@@ -296,15 +303,21 @@ function* bindProgram(
   { specialiseSpatial, writeSpatialBindings },
   renderingMethod
 ) {
-  const shader = transpileSpatial('shader_type spatial; void fragment() { ALBEDO = vec3(0.5); }', {
-    renderingMethod,
-  });
-  try {
+  const shaders = [];
+  function material() {
+    const shader = transpileSpatial('shader_type spatial; void fragment() { ALBEDO = vec3(0.5); }', {
+      renderingMethod,
+    });
+    shaders.push(shader);
     specialiseSpatial(shader, {
       drawsDirectionalSoftShadows: false,
       directionalLights: [],
       holdsReflectionProbes: false,
     });
+    return shader;
+  }
+  try {
+    const shader = material();
     const inverse = shader.uniforms.get('scene_data_block.data.inv_projection_matrix');
     const name = renderingMethod === 'gl_compatibility' ? 'Compatibility' : 'Forward+';
     // The Forward+ cluster belongs to a view, so bind each viewport's draws together.
@@ -319,9 +332,75 @@ function* bindProgram(
       },
       perView
     );
+    if (renderingMethod === 'gl_compatibility') {
+      while (shaders.length < 8) material();
+      yield* bindPositional(THREE, shaders, writeSpatialBindings);
+    }
   } finally {
-    disposeSpatial(shader);
+    for (const shader of shaders) disposeSpatial(shader);
   }
+}
+
+function recordPositional(shaders) {
+  const digest = createHash('sha256');
+  function record({ blocks, uniforms }, block, type) {
+    const count = uniforms.get(type + '_light_count').value;
+    const indices = uniforms.get(type + '_light_indices').array;
+    digest.update(blocks.get(block).node.wordsOf({}).words);
+    digest.update(Uint32Array.of(count, ...indices.slice(0, count)));
+  }
+  return {
+    sample() {
+      for (const shader of shaders) {
+        record(shader, 'OmniLightData', 'omni');
+        record(shader, 'SpotLightData', 'spot');
+      }
+    },
+    summary() {
+      return { packedSha256: digest.digest('hex') };
+    },
+  };
+}
+
+function bindPositional(THREE, shaders, writeSpatialBindings) {
+  const scene = sceneWithCamera(THREE);
+  // Keep all 32 lights of each type in view so every row in both blocks is active.
+  scene.camera.position.z = 8;
+  scene.camera.updateMatrixWorld();
+  const lights = mixedLights(THREE, lightCount);
+  scene.positionalLights = lights;
+  const objects = surfaceBoxes(THREE).map((box) => ({ box, layers: 1, lightsBefore: 0 }));
+  const moving = { box: new THREE.Box3(), layers: 1, lightsBefore: 0 };
+  const materials = shaders.map((shader) => ({
+    shader,
+    omni: shader.uniforms.get('omni_light_count'),
+    spot: shader.uniforms.get('spot_light_count'),
+  }));
+  function step(frame, edit, move = false) {
+    if (edit) {
+      lights[0].energy = lights[1].energy = 1 + (frame % 10) * 0.1;
+      // Some source checkouts use the list identity to detect edits between batches.
+      scene.positionalLights = lights.slice();
+    }
+    let checksum = 0;
+    // Rotate the final eight draws so every surface reaches the digest.
+    const offset = frame * materials.length;
+    for (let draw = 0; draw < surfaceCount; draw++) {
+      const { shader, omni, spot } = materials[draw % materials.length];
+      const object = objects[(draw + offset) % surfaceCount];
+      if (move) moving.box.copy(object.box);
+      scene.pairedObject = move ? moving : object;
+      writeSpatialBindings(shader, scene);
+      checksum = checksumOf(checksumOf(checksum, omni.value), spot.value);
+    }
+    return checksum;
+  }
+  const observe = () => recordPositional(shaders);
+  return [
+    workload('bind unchanged Compatibility lights', (frame) => step(frame, false), observe),
+    workload('bind moving objects to Compatibility lights', (frame) => step(frame, false, true), observe),
+    workload('bind edited Compatibility lights', (frame) => step(frame, true), observe),
+  ];
 }
 
 function recordPacked(block) {

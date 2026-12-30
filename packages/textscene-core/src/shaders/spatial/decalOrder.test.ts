@@ -1,45 +1,11 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import {
-  DecalOrder,
-  decalExtents,
-  hasDrawnMap,
-  viewToDecalBox,
-  type DecalLook,
-  type DecalMap,
-  type DecalSource,
-} from './decalOrder.js';
+import { DecalOrder, decalExtents, hasDrawnMap, viewToDecalBox, type DecalSource } from './decalOrder.js';
 import { MAX_DECALS } from '../../godot/rendering/decalAtlas.js';
+import { decalAt } from './decalOrder.testkit.js';
+import { collectGarbage } from '../../utils/collectGarbage.testkit.js';
 
-const RECT = { x: 0, y: 0, width: 1, height: 1 };
-
-const LOOK: DecalLook = {
-  size: { x: 2, y: 4, z: 2 },
-  modulate: { r: 1, g: 1, b: 1, a: 1 },
-  albedo_mix: 1,
-  emission_energy: 1,
-  normal_fade: 0,
-  upper_fade: 0,
-  lower_fade: 0,
-  cull_mask: 0xfffff,
-  distance_fade_enabled: false,
-  distance_fade_begin: 40,
-  distance_fade_length: 10,
-  sorting_offset: 0,
-};
-
-function decalAt(
-  z: number,
-  look: Partial<DecalLook> = {},
-  maps: readonly DecalMap[] = ['albedo']
-): DecalSource {
-  return {
-    matrixWorld: new THREE.Matrix4().makeTranslation(0, 0, z),
-    look: { ...LOOK, ...look },
-    mapRect: (map) => (maps.includes(map) ? RECT : null),
-  };
-}
-
+const LOOK = decalAt(0).look;
 const CAMERA = new THREE.Matrix4();
 
 function sortedOrder(decals: readonly DecalSource[]): DecalOrder<DecalSource> {
@@ -49,6 +15,38 @@ function sortedOrder(decals: readonly DecalSource[]): DecalOrder<DecalSource> {
 }
 
 describe('DecalOrder', () => {
+  it('drops a discarded view before sorting the next one', async () => {
+    const order = sortedOrder([decalAt(-4), decalAt(-1)]);
+    const previous = order.order.map((index) => new WeakRef(order.decal(index)));
+    expect(previous).toHaveLength(2);
+    order.clear();
+    expect(order.order).toEqual([]);
+    await collectGarbage(previous);
+    for (const source of previous) expect(source.deref()).toBeUndefined();
+    const next = decalAt(-8);
+    order.sort([next], new THREE.Matrix4());
+    expect(order.order.map((index) => order.decal(index))).toEqual([next]);
+  });
+
+  it('uses the outer camera for every decal after a nested sort', () => {
+    const first = decalAt(-4);
+    const near = decalAt(-1);
+    const inner = new DecalOrder<DecalSource>();
+    const moved = new THREE.Matrix4().makeTranslation(0, 0, -100);
+    let sorted = false;
+    const far = {
+      ...first,
+      get look() {
+        sorted = true;
+        inner.sort([], moved);
+        return first.look;
+      },
+    };
+    const order = sortedOrder([far, near]);
+    expect(sorted).toBe(true);
+    expect(order.decal(order.order[0]!)).toBe(near);
+  });
+
   it('sorts the nearest decal first', () => {
     const [far, near, middle] = [decalAt(-30), decalAt(-5), decalAt(-10)];
     const order = sortedOrder([far!, near!, middle!]);

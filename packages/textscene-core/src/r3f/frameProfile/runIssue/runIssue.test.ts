@@ -44,6 +44,8 @@ const RECORDING: FrameRecording = {
     sceneRendersPerFrame: 0,
     positionalShadowUpdatesPerFrame: 2,
     positionalShadowReusesPerFrame: 4.5,
+    spatialSceneReadsPerFrame: 2,
+    spatialBlockPacksPerFrame: 6,
     worldTransformsPerFrame: 0,
     boundsUpdatesPerFrame: 0,
     boundsTestedPerFrame: 0,
@@ -128,6 +130,7 @@ describe('runIssueUrl', () => {
     expect(body).toContain('https://preview.example/?fixture=dungeon.tscn');
     expect(body).toContain('0 texture uploads a frame (0 texels)');
     expect(body).toContain('2.5 uniform buffer uploads a frame (6.0 KiB)');
+    expect(body).toContain('2 shader scene reads, 6 blocks packed');
     expect(body).toContain('3.5 GPU particle steps, 2 pose readbacks a frame');
     expect(body).toContain('Positional shadows · 2 updated (1 tightly culled), 4.5 reused a frame');
     expect(body).toContain('Shadow atlases · 1 depth only, 0 with colour a frame');

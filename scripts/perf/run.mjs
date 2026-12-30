@@ -40,6 +40,7 @@ import {
   parseWorkCounts,
   particleWorkMismatch,
   positionalShadowMismatch,
+  spatialPassMismatch,
   staticSceneMismatch,
   renderCountsOf,
 } from './workCounts.mjs';
@@ -184,13 +185,18 @@ async function measureScene({ page, diagnostics }, baseUrl, scene, renderThread)
     return { work: null, reason: `console error(s): ${errorReport(diagnostics)}` };
   }
   if (!work) return { work, reason: unsteady };
-  if (scene.buildOnce || scene.atlases) {
-    const frames = scene.atlases ? STEADY_FRAMES : BUILD_CHECK_FRAMES;
+  if (scene.buildOnce || scene.atlases || scene.spatialPasses) {
+    const frames = scene.atlases || scene.spatialPasses ? STEADY_FRAMES : BUILD_CHECK_FRAMES;
     const views = await profiledViews(page, frames);
     if (scene.buildOnce) {
       const mismatch = nodeBuildMismatch(views, frames, scene.buildOnce);
       if (mismatch) return { work: null, reason: mismatch };
       console.log(`[perf]   One ${scene.buildOnce} node build per material`);
+    }
+    if (scene.spatialPasses) {
+      const mismatch = spatialPassMismatch(views, frames, scene.spatialPasses);
+      if (mismatch) return { work: null, reason: mismatch };
+      console.log(`[perf]   Shader scene reads and blocks packed over ${frames} frames`, scene.spatialPasses);
     }
     if (scene.atlases) {
       const mismatch = atlasMismatch(views, frames, scene.atlases);

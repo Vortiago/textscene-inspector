@@ -1,10 +1,41 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { MAX_DIRECTIONAL_LIGHTS } from '../../godot/rendering/lights/directionalShadow.js';
+import { SUN } from './sceneFeatures.testkit.js';
 import {
   directionalAtlasSideOf,
   hasDirectionalSoftShadowAngle,
+  sunColour,
   type DirectionalLight,
 } from './directionalLights.js';
+
+describe('sunColour', () => {
+  it('refreshes the same slot after a live colour edit', () => {
+    const owner = {};
+    const light = { ...SUN, color: SUN.color.clone() };
+    const colour = sunColour(light, 0, owner);
+    light.color.setRGB(1, 0.75, 0);
+    expect(colour).toEqual(SUN.color);
+    expect(sunColour(light, 0, owner)).toBe(colour);
+    expect(colour).toEqual(new THREE.Color(1, 0.75, 0));
+  });
+
+  it('keeps the colour another material bound before the edit', () => {
+    const light = { ...SUN, color: SUN.color.clone() };
+    const first = sunColour(light, 0, {});
+    light.color.setRGB(0, 1, 0);
+    expect(sunColour(light, 0, {})).toEqual(new THREE.Color(0, 1, 0));
+    expect(first).toEqual(SUN.color);
+  });
+
+  it('holds the first and last colours separately for one material', () => {
+    const owner = {};
+    const first = sunColour(SUN, 0, owner);
+    const last = { ...SUN, color: new THREE.Color(0, 0, 0) };
+    expect(sunColour(last, MAX_DIRECTIONAL_LIGHTS - 1, owner)).toEqual(last.color);
+    expect(first).toEqual(SUN.color);
+  });
+});
 
 /** A light that only `hasDirectionalSoftShadowAngle` reads: its shadow's angle, or no shadow. */
 const sun = (softShadowAngle?: number) =>

@@ -47,6 +47,7 @@ import { NATIVE_POINT_SIZE, vertexAttributes, type ClipStep } from '../template/
 import { declaresInvariantPosition, setPosition, type EmittedStages } from './emittedStages.js';
 import type { Stacked, Vec4 } from '../tslTypes.js';
 import { heldInVariable } from '../language/heldInVariable.js';
+import { linkSpatialBlocks } from './spatialPass.js';
 import { VIEWPORT_SIZE } from './spatialBindings.js';
 import { setPrepassDraw } from '../pipeline/depthPrepass.js';
 import { setNormalRoughnessDraw } from '../pipeline/normalRoughnessDraws.js';
@@ -90,7 +91,8 @@ import { skeletonWords } from './skeletonWords.js';
 /** The scene template of each renderer. Mobile draws with Forward+'s. */
 const TEMPLATES: Readonly<Record<Renderer, SpatialTemplate>> = {
   forward_plus: FORWARD_TEMPLATE,
-  mobile: FORWARD_TEMPLATE,
+  // Mobile always stores full light lists. Forward+ can pack masks into the same block.
+  mobile: { ...FORWARD_TEMPLATE, bindings: { ...FORWARD_TEMPLATE.bindings } },
   gl_compatibility: COMPATIBILITY_TEMPLATE,
 };
 
@@ -222,6 +224,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     parameters: [...parameters.values()],
     source: shaderSource(parsed, options.file ?? ''),
     specialisations: renderer === 'mobile' ? depthConstants : specialisations,
+    afterStages: () => resources.uniforms.drawHooks.refreshBlocks(),
   };
   const material = new BoundNodeMaterial(shader);
   material.codeKey = codeKeyOf(parsed, options, resources.textures, parameters);
@@ -309,6 +312,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     bindings: template.bindings,
     ...(addedPassMaterial && { addedPassMaterial }),
   };
+  linkSpatialBlocks(resources.uniforms, spatial);
   const { fit } = template.bindings;
   if (fit) material.onOverTextureUnits = (samplers, limit, rebuild) => fit(spatial, samplers, limit, rebuild);
   return spatial;

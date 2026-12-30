@@ -55,7 +55,11 @@ export function createRemoteViewStatus({ capture }: { capture(): Promise<RgbaIma
 
   function status(): ViewStatus {
     if (!isCurrent(latest)) return EMPTY_VIEW_STATUS;
-    shown ??= isSceneDrawn() ? latest.status : { ...latest.status, settled: null };
+    if (shown) return shown;
+    const report = latest.status;
+    shown = isSceneDrawn()
+      ? report
+      : { ...report, settled: null, loading: report.loading && { splash: report.loading.splash } };
     return shown;
   }
 

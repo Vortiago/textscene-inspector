@@ -40,6 +40,59 @@ function rowOf(words: Uint32Array, index: number) {
 const f = Math.fround;
 
 describe('the rows of omni and spot lights', () => {
+  it('uses the outer camera when a colour getter packs an empty view', () => {
+    const other = new THREE.Matrix4().makeTranslation(100, 0, 0);
+    const source = lightAt(1, 0, -10);
+    const light = {
+      ...source,
+      get color() {
+        positionalLightWords([], other);
+        return source.color;
+      },
+    };
+    const { omni } = positionalLightWords([light], AT_ORIGIN);
+    expect(rowOf(omni, 0).floats[0]).toBe(1);
+  });
+
+  it.each(['transform', 'range', 'shadow'])(
+    'keeps the outer rows and cluster boxes during a nested %s read',
+    (when) => {
+      const other = new THREE.Matrix4().makeRotationY(0.4).setPosition(100, 0, 0);
+      const inside = [lightAt(7, 2, -3, { shadow: shadowOf() }), areaLightAt(-6)];
+      const render = () => positionalLightWords(inside, other);
+      const shadow = shadowOf();
+      const near = lightAt(1, 0, -10, { shadow });
+      const far = lightAt(9, 0, -10);
+      const spot = lightAt(0, 1, -8, { isSpot: true });
+      const area = areaLightAt(-4);
+      const expected = positionalLightWords([far, near, spot, area], AT_ORIGIN);
+      const nested = {
+        ...near,
+        get transform() {
+          if (when === 'transform') render();
+          return near.transform;
+        },
+        get range() {
+          if (when === 'range') render();
+          return near.range;
+        },
+        shadow: {
+          ...shadow,
+          get blur() {
+            if (when === 'shadow') render();
+            return shadow.blur;
+          },
+        },
+      };
+      const actual = positionalLightWords([far, nested, spot, area], AT_ORIGIN);
+      expect(actual.boxes).toEqual(expected.boxes);
+      expect(actual.omni).toEqual(expected.omni);
+      expect(actual.spot).toEqual(expected.spot);
+      expect(actual.area).toEqual(expected.area);
+      expect(positionalLightWords([far, nested, spot, area], AT_ORIGIN, actual).coverageChanged).toBe(false);
+    }
+  );
+
   it('reuses storage while clearing optional fields and checking coverage separately from colour', () => {
     const light = lightAt(2, 1, -4);
     const projected = {
@@ -530,6 +583,68 @@ describe('RenderLightPairs', () => {
 
     expect(pairs.flagsForBox(box, 1)).toBe(PAIRED_SOFT_SHADOWS | PAIRED_PROJECTOR);
   });
+
+  it('reads the object bounds once for many lights and again after a move', () => {
+    const pairs = new RenderLightPairs();
+    const lights = Array.from({ length: 32 }, (_, index) => lightAt(index + 10, 0, 0, { size: 1, range: 1 }));
+    pairs.update(lights);
+    const moving = box.clone();
+    const min = moving.min;
+    let reads = 0;
+    Object.defineProperty(moving, 'min', {
+      get() {
+        reads++;
+        return min;
+      },
+    });
+    expect(pairs.flagsForBox(moving, 2)).toBe(0);
+    expect(reads).toBe(1);
+    moving.translate(new THREE.Vector3(10, 0, 0));
+    reads = 0;
+    expect(pairs.flagsForBox(moving, 2)).toBe(PAIRED_SOFT_SHADOWS);
+    expect(reads).toBe(1);
+  });
+
+  it.each(['a new box', 'the same box'])('keeps the outer flags while a nested query uses %s', (reuse) => {
+    const near = lightAt(0, 0, 0, { size: 1 });
+    const object = box.clone();
+    const inner = reuse === 'the same box' ? object : box.clone();
+    const project = {
+      ...lightAt(0, 0, 0, { projectorRect: new THREE.Vector4(0, 0, 1, 1) }),
+      get cullMask() {
+        inner.translate(new THREE.Vector3(100, 0, 0));
+        expect(pairedLightsOf([near], inner, 1).hasSoftShadows).toBe(false);
+        inner.copy(box);
+        return 1;
+      },
+    };
+    const lights = [near, project];
+    expect(pairedLightsOf(lights, object, 1)).toEqual({ hasSoftShadows: true, hasProjector: true });
+    const pairs = new RenderLightPairs();
+    pairs.update(lights);
+    expect(pairs.flagsForBox(object, 1)).toBe(PAIRED_SOFT_SHADOWS | PAIRED_PROJECTOR);
+  });
+
+  it.each(['render', 'query'])(
+    'keeps the light bounds through a nested %s in the transform getter',
+    (kind) => {
+      const far = [lightAt(100, 0, 0, { size: 1 })];
+      const inner = new RenderLightPairs();
+      const origin = new THREE.Matrix4();
+      const light = {
+        ...lightAt(0, 0, 0, { size: 1 }),
+        get transform() {
+          if (kind === 'render') inner.update(far);
+          else expect(pairedLightsOf(far, box, 1).hasSoftShadows).toBe(false);
+          return origin;
+        },
+      };
+      expect(pairedLightsOf([light], box, 1).hasSoftShadows).toBe(true);
+      const outer = new RenderLightPairs();
+      outer.update([light]);
+      expect(outer.flagsForBox(box, 1)).toBe(PAIRED_SOFT_SHADOWS);
+    }
+  );
 
   it('measures a qualifying light once across draws and skips irrelevant layers', () => {
     const pairs = new RenderLightPairs();

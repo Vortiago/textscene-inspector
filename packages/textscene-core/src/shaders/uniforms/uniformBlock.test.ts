@@ -1,23 +1,15 @@
-import { setFlagsFromString } from 'node:v8';
-import { runInNewContext } from 'node:vm';
 import { EventDispatcher } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { add, Break, Fn, If, Loop, float, int, uint, uintBitsToFloat, vec4 } from 'three/tsl';
+import { collectGarbage } from '../../utils/collectGarbage.testkit.js';
 import { generatedProgram } from '../generatedShader.testkit.js';
+import { PassView } from '../../testing/spatialPass.testkit.js';
 import { bindBlocks, BlockWords, UniformBlockNode } from './uniformBlock.js';
 
 const INVALID_INDEX = 0xffffffff;
 
 /** A material as the block sees it: something that sends `dispose`. */
 const materialOf = () => new EventDispatcher<{ dispose: object }>();
-
-/** Collects what nothing reaches. A turn first ends the job in which a `WeakRef` keeps its target. */
-async function collectGarbage(): Promise<void> {
-  setFlagsFromString('--expose-gc');
-  const collect = runInNewContext('gc') as () => void;
-  await new Promise((resolve) => setTimeout(resolve));
-  collect();
-}
 
 /** A WebGL 2 context of 24 binding points that records the uniform block calls and the words uploaded. */
 function contextOf(dropped: readonly string[] = []) {
@@ -366,6 +358,35 @@ describe('UniformBlockNode', () => {
     expect([gl.createBuffer, gl.bindBufferBase].map((call) => call.mock.calls.length)).toEqual([2, 2]);
   });
 
+  it('restores one copy of a shared scene for both programs until the last material goes', () => {
+    const view = new PassView();
+    const gl = contextOf();
+    const first = view.surface();
+    const second = view.surface('shader_type spatial; render_mode unshaded;');
+    const drawPass = () =>
+      view.render(() => {
+        for (const spatial of [first, second]) {
+          view.draw(spatial);
+          const program = {} as WebGLProgram;
+          const block = spatial.blocks.get('scene_data_block')!.node;
+          block.namesIn.set(program, ['SceneData']);
+          const renderer = rendererOf(gl, spatial.material, program);
+          bindBlocks(renderer as never, view.frame, [block]);
+        }
+      });
+
+    drawPass();
+    expect(gl.uploads).toHaveLength(1);
+    gl.canvas.dispatchEvent(new Event('webglcontextrestored'));
+    drawPass();
+    expect(gl.uploads).toHaveLength(2);
+    expect(gl.uploads[1]).toEqual(gl.uploads[0]);
+    first.material.dispose();
+    expect(gl.deleteBuffer).not.toHaveBeenCalled();
+    second.material.dispose();
+    expect(gl.deleteBuffer).toHaveBeenCalledTimes(1);
+  });
+
   it('deletes no buffer of a lost context, which the restored context does not own', () => {
     const gl = contextOf();
     const [material, program] = [materialOf(), {} as WebGLProgram];
@@ -465,7 +486,7 @@ describe('UniformBlockNode', () => {
       return new WeakRef(material);
     })();
 
-    await collectGarbage();
+    await collectGarbage([dropped]);
 
     expect(dropped.deref()).toBeUndefined();
   });
@@ -474,13 +495,14 @@ describe('UniformBlockNode', () => {
     const gl = contextOf();
     const [kept, program] = [materialOf(), {} as WebGLProgram];
     const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1));
-    (() => {
+    const previous = (() => {
       const dropped = materialOf();
       draw(node, rendererOf(gl, dropped, program), dropped);
+      return new WeakRef(dropped);
     })();
     draw(node, rendererOf(gl, kept, program), kept);
 
-    await collectGarbage();
+    await collectGarbage([previous]);
     kept.dispatchEvent({ type: 'dispose' });
 
     expect(gl.deleteBuffer).toHaveBeenCalledTimes(1);

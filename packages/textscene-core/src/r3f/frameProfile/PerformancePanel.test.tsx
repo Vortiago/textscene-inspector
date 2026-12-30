@@ -29,6 +29,8 @@ const TIMINGS: FrameTimings = {
   sceneRendersPerFrame: 0.5,
   positionalShadowUpdatesPerFrame: 2,
   positionalShadowReusesPerFrame: 4.5,
+  spatialSceneReadsPerFrame: 2,
+  spatialBlockPacksPerFrame: 6,
   worldTransformsPerFrame: 0,
   boundsUpdatesPerFrame: 0,
   boundsTestedPerFrame: 0,
@@ -208,6 +210,7 @@ describe('PerformancePanel', () => {
     expect(screen.getByText('1.5 texture uploads')).toBeTruthy();
     expect(screen.getByText('122880 texels')).toBeTruthy();
     expect(screen.getByText('2.5 uniform buffer uploads')).toBeTruthy();
+    expect(screen.getByText(/2 shader scene reads, 6 blocks packed/)).toBeTruthy();
     expect(screen.getByText('6.0 KiB uniform data')).toBeTruthy();
     expect(screen.getByText('3.5 GPU particle steps, 2 pose readbacks')).toBeTruthy();
     expect(screen.getByText('Positional shadows · 2 updated (1 tightly culled), 4.5 reused')).toBeTruthy();

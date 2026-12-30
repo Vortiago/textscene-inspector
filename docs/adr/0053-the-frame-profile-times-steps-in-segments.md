@@ -48,6 +48,11 @@ window.
   frame and query count. The capture command and the editor's separate draw pass request
   `waitForGpu` to collect late results for up to ten seconds, without blocking the view. The
   editor ends its CPU sample at the last measured frame. It reports coverage for both passes.
+- The editor and `perf:record --draws` use `draws: 'only'` for the second recording.
+  It skips GPU queries between draws and clears. This leaves more space for late results.
+  Keep one query per frame to count frames without draws. The overlay excludes these
+  partial GPU times. Concurrent requests for whole frames and requests with `draws: true`
+  include the gaps.
 - A recording can request `cpuFrames` to retain each measured frame's start and duration on the
   `performance.now()` clock. They use the same boundaries as the CPU mean, including each
   extra draw in a saturated run. The CLI matches DevTools samples to these intervals. Ordinary

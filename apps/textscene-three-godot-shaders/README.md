@@ -95,9 +95,25 @@ const mesh = new THREE.Mesh(geometry, spatial.material);
 - `textToVariant` reads a value as a `.tscn` file writes it.
 - `withGodotAttributes` gives a geometry the attributes that a Godot shader reads.
 
-Before each draw, a material reads the camera, the lights, the sky and the fog with
-`beforeEachDraw`, `sceneOfDraw` and `writeSpatialBindings`. The
-[example page](https://github.com/Vortiago/textscene-inspector/blob/main/apps/textscene-three-godot-shaders/tests/e2e/page/meshPage.js)
+Call `writeSpatialBindings` in `beforeEachDraw`. Use `sceneOfDraw` to set the
+camera and pass of the current draw. By default, each call reads the scene
+again, so you can edit the same object between draws. Give each render
+a new `positionalLights` array. If you edit these lights during a Forward+
+render, supply another array before the next draw. Outside a draw hook,
+`writeSpatialBindings` writes to the material's own scene blocks.
+
+To share camera, lighting and fog buffers across materials, set
+`shareWithinPass: true` on the scene object. Reuse that object for each
+draw in the pass. If a shared value changes during the pass, supply a new
+scene object. Examples include `time` and light direction. Each new pass
+reads the scene again. Each draw still selects its own lightmap and paired lights.
+
+If you override a scene value in the hook, the change applies to that draw.
+Fields outside the scene bindings keep their values across draws. For example,
+each material can set its own `scene_data_block.data.eye_offset`. The pass
+supplies the camera position.
+
+The [example page](https://github.com/Vortiago/textscene-inspector/blob/main/apps/textscene-three-godot-shaders/tests/e2e/page/meshPage.js)
 draws each scene of the images above, and shows each of these calls.
 
 ### Draw a StandardMaterial3D

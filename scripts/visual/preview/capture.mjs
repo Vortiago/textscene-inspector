@@ -195,17 +195,30 @@ export function viewStillDrawing(page) {
   return statusesStillAttached(page, [WORKER_DRAWING_SELECTOR]);
 }
 
-// A software worker spent 93 s drawing one sky program. Allow a second opening interval for progress.
-function remainingOpenMs(elapsedMs, idleMs) {
+// A still view can spend several frames capturing reflections after the last program compiles.
+function remainingOpenMs(elapsedMs, { idleMs, frameIdleMs, fewestFrames }) {
   if (!Number.isFinite(idleMs) || idleMs < 0) return 0;
-  const remaining = Math.min(SCENE_LOAD_WAIT_MS * 2 - elapsedMs, SCENE_LOAD_WAIT_MS - idleMs);
-  return Math.max(0, Math.floor(remaining));
+  const wait = SCENE_LOAD_WAIT_MS;
+  let deadline = 2 * wait;
+  if (Number.isFinite(frameIdleMs) && frameIdleMs >= 0) {
+    const lastDrop = elapsedMs - frameIdleMs;
+    const limit = 3 * wait;
+    // Only the first drop to one can extend the wait beyond three intervals.
+    const isLastFrame = fewestFrames === 1 && lastDrop < limit;
+    const frameDeadline = isLastFrame ? lastDrop + wait : Math.min(limit, lastDrop + wait);
+    deadline = Math.max(deadline, frameDeadline);
+  }
+  return Math.max(0, Math.floor(Math.min(deadline - elapsedMs, wait - idleMs)));
 }
 
 /** The last status can disappear between Playwright's timeout and the snapshot. */
-export function openingAfterTimeout(elapsedMs, { attached, idleMs }) {
+export function openingAfterTimeout(elapsedMs, state) {
+  const { attached, hasSettled } = state;
   if (attached?.length === 0) return { timeout: 0, reason: null };
-  const timeout = remainingOpenMs(elapsedMs, idleMs);
+  const isOpening = hasSettled
+    ? attached?.length === 1 && attached[0] === WORKER_DRAWING_SELECTOR
+    : attached?.includes(byTestId(LOADING_SCREEN_TESTID));
+  const timeout = isOpening ? remainingOpenMs(elapsedMs, state) : 0;
   const reason = timeout
     ? null
     : `scene still loading after ${elapsedMs}ms: ${attached?.join(', ') ?? 'unknown'}`;
@@ -240,16 +253,8 @@ export async function waitForOpening(wait) {
     if (!state) return null;
     const { elapsed } = state;
     const next = openingAfterTimeout(elapsed, state);
-    if (process.env.TEXTSCENE_LOAD_TIMING === '1') {
-      const { idleMs, programs, finishedWork, attached } = state;
-      console.log('[load-timing] opening', {
-        elapsed,
-        idleMs,
-        programs,
-        finishedWork,
-        attached,
-        nextWaitMs: next.timeout,
-      });
+    if (next.reason || process.env.TEXTSCENE_LOAD_TIMING === '1') {
+      console.log('[load-timing] opening', { ...state, nextWaitMs: next.timeout });
     }
     if (!next.timeout) return next.reason;
     timeout = next.timeout;
@@ -262,13 +267,9 @@ async function openingState(page, selectors) {
       ({ selectors, key, screen }) => {
         const attached = selectors.filter((selector) => document.querySelector(selector));
         const fixture = new URLSearchParams(document.location.search).get('fixture');
-        const opening = attached.includes(screen) && document.defaultView[key];
-        return {
-          attached,
-          idleMs: opening ? opening.idleMs(fixture, performance.now()) : null,
-          programs: opening?.programs,
-          finishedWork: opening?.finishedWork,
-        };
+        // A wait for a later camera move checks only the canvas.
+        const opening = selectors.includes(screen) && document.defaultView[key];
+        return opening ? { attached, ...opening.progress(fixture, performance.now()) } : { attached };
       },
       { selectors, key: OPENING, screen: byTestId(LOADING_SCREEN_TESTID) },
       { timeout: 2000 }

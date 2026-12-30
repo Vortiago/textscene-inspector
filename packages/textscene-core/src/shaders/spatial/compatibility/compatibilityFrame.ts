@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
+import type { SceneWrite } from '../spatialTemplate.js';
 import { compatibilityDepthCorrection } from '../../../godot/math/projection.js';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
 import type { DirectionalLight } from '../directionalLights.js';
@@ -19,21 +21,33 @@ export interface CompatibilityFrame extends Pick<
   | 'sky'
   | 'emissiveExposure'
   | 'directionalShadowAtlas'
+  | 'directionalLights'
 > {
   readonly projection: THREE.Matrix4;
   readonly inverseProjection: THREE.Matrix4;
-  /** Each slot's sun: the base pass's from the start, the shadowed ones from the end. */
-  readonly sunSlots: readonly (DirectionalLight | undefined)[];
+  /** Slots count from the start for the base pass and from the end for shadowed suns. */
+  readonly sunIndices: Int32Array;
+  /** The revision of this set of slots. A new scene or view replaces its directions and shadow inputs. */
+  readonly revision: number;
   /** Each slot's sun direction in view space. */
   readonly viewDirections: readonly THREE.Vector3[];
   readonly baseSunCount: number;
   readonly shadowedSunCount: number;
 }
 
-/** Written by each `compatibilityFrame`, which the next draw overwrites. */
-const sunSlots = new Array<DirectionalLight | undefined>(MAX_DIRECTIONAL_LIGHTS);
-const viewDirections = Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, () => new THREE.Vector3());
-const viewBasis = new THREE.Matrix3();
+// A slot can outlive the scene. Keep only indices in it so a retired light can release its scene.
+/** @perFrame */
+export function sunAt(frame: CompatibilityFrame, slot: number): DirectionalLight | undefined {
+  const index = frame.sunIndices[slot]!;
+  return index < 0 ? undefined : frame.directionalLights[index];
+}
+
+// The base draw and each later light pass read the same directions through a nested render.
+const sunsOf = perObject((_slot: object) => ({
+  revision: 0,
+  sunIndices: new Int32Array(MAX_DIRECTIONAL_LIGHTS),
+  viewDirections: Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, () => new THREE.Vector3()),
+}));
 
 const DEPTH_CORRECTION: Readonly<THREE.Matrix4> = new THREE.Matrix4().fromArray(
   compatibilityDepthCorrection(true)
@@ -62,14 +76,26 @@ const projectionOf = matrixResult((source: THREE.Matrix4) => {
  * `scene` with its suns in the slots `_setup_lights` gives them (`rasterizer_scene_gles3.cpp:1690-1708`).
  * @perFrame
  */
-export function compatibilityFrame(scene: SpatialScene): CompatibilityFrame {
+export function compatibilityFrame(
+  scene: SpatialScene,
+  pass?: SceneWrite,
+  owner: object = scene
+): CompatibilityFrame {
+  return pass ? frameOf(pass) : readFrame(scene, owner);
+}
+
+const frameOf = perObject(({ scene, slot }: SceneWrite) => readFrame(scene, slot));
+
+/** @perFrame */
+function readFrame(scene: SpatialScene, owner: object): CompatibilityFrame {
   scene.camera.updateWorldMatrix(true, false);
   const { projection, inverseProjection } = projectionOf(
     scene.camera,
     uprightProjection(scene.camera, upright)
   );
-  sunSlots.fill(undefined);
-  viewBasis.setFromMatrix4(scene.camera.matrixWorldInverse);
+  const slots = sunsOf(owner);
+  const { sunIndices, viewDirections } = slots;
+  sunIndices.fill(-1);
   let baseSunCount = 0;
   let shadowedCount = 0;
   const suns = scene.directionalLights;
@@ -77,8 +103,8 @@ export function compatibilityFrame(scene: SpatialScene): CompatibilityFrame {
   for (let index = 0; index < count; index++) {
     const sun = suns[index]!;
     const slot = sun.shadow ? sunSlotOf(shadowedCount++) : baseSunCount++;
-    sunSlots[slot] = sun;
-    viewDirections[slot]!.copy(sun.direction).applyMatrix3(viewBasis).normalize();
+    sunIndices[slot] = index;
+    viewDirections[slot]!.copy(sun.direction).transformDirection(scene.camera.matrixWorldInverse);
   }
   return {
     camera: scene.camera,
@@ -92,7 +118,9 @@ export function compatibilityFrame(scene: SpatialScene): CompatibilityFrame {
     directionalShadowAtlas: scene.directionalShadowAtlas,
     projection,
     inverseProjection,
-    sunSlots,
+    directionalLights: suns,
+    sunIndices,
+    revision: ++slots.revision,
     viewDirections,
     baseSunCount,
     shadowedSunCount: shadowedCount,

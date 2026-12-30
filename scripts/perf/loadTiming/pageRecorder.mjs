@@ -35,6 +35,7 @@ export function installPageRecorder(prefix, watchDraws = installDrawRecorder, in
   };
   if (!isFrame) emit({ kind: 'navigate', label: window.location.search });
 
+  if (isFrame) window.__recordPreviewCapture = (state) => emit({ kind: 'capture', state });
   watchDraws({ emit });
   if (inWorkers && typeof globalThis.Worker === 'function') {
     inWorkers([sourceFor([watchDraws, { prefix, frame, pageOrigin: performance.timeOrigin }])]);
