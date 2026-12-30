@@ -51,6 +51,10 @@ export const GIZMO_SCENES = [
   // The Generic6DOFJoint3D travel of its three axes and a circle around each toward its bodies.
   { name: 'generic-6dof-joint-3d-selected', file: 'unit-joint-3d-gizmos-6dof.tscn', gizmos: true, select: 'Root/Joint' },
   { name: 'joint-3d-gizmos-unselected', file: 'unit-joint-3d-gizmos-pin-cone.tscn', gizmos: true },
+  // The one variable: the Skeleton3D bone gizmo, whose lines draw over the box while it is selected.
+  { name: 'skeleton-3d-selected', file: 'unit-skeleton-3d-gizmo.tscn', camera: 'Root/Camera3D', gizmos: true, select: 'Root/Skeleton3D' },
+  // The one variable: the Skeleton3D bone gizmo, whose lines the box hides while it is not selected.
+  { name: 'skeleton-3d-unselected', file: 'unit-skeleton-3d-gizmo.tscn', camera: 'Root/Camera3D', gizmos: true },
   // The one variable: the PhysicalBone3D joint gizmo.
   { name: 'physical-bone-3d-selected', file: 'unit-physical-bone-3d-joint.tscn', gizmos: true, select: 'Root/Skeleton/Simulator/lower' },
   { name: 'physical-bone-3d-unselected', file: 'unit-physical-bone-3d-joint.tscn', gizmos: true },

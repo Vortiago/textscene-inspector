@@ -17,7 +17,12 @@ import { contextOver, runPass, treeSnapshot } from '../../../r3f/liveSceneTree.t
 import { identityTransform3D, multiplyTransform3D, type Transform3D } from '../../../godot/math/transform3d';
 import type { SkinBind } from '../../../resources/skin/types';
 import * as logger from '@textscene/utils/logger';
-import { bindMeshesToSkeletons, posedSkeletonOf, type AutomaticSkin } from './skeletonBindings';
+import {
+  bindMeshesToSkeletons,
+  posedSkeletonOf,
+  posedSkeletons,
+  type AutomaticSkin,
+} from './skeletonBindings';
 import { BonePoses } from './skeletonPose';
 import { globalPoseAtSimulator } from '../skeleton/physicalbonesimulator3d/simulatorPose';
 import './index';
@@ -796,5 +801,35 @@ ${SIMULATOR}${HELD_BODY}${COPY}`);
     } finally {
       copy.mockRestore();
     }
+  });
+});
+
+describe('posedSkeletons', () => {
+  const posedIn = (content: string) => {
+    const main = parse(content);
+    return runPass(posedSkeletons, liveTreeOf(main.nodes, contextOver(main, {})));
+  };
+
+  it('poses each Skeleton3D of the scene, with a mesh or without one', () => {
+    const posed = posedIn(`${scene('')}
+[node name="Other" type="Skeleton3D" parent="Mesh"]
+bones/0/name = "alone"
+`);
+    expect([...posed.keys()]).toEqual(['Root/Skeleton3D', 'Root/Mesh/Other']);
+    expect(posed.get('Root/Skeleton3D')!.posesUnder(null).rig.bones).toHaveLength(3);
+  });
+
+  it('holds the skin that moves a vertex from the rest to the pose', () => {
+    const { skin } = posedIn(scene('')).get('Root/Skeleton3D')!;
+    expectOrigin(multiplyTransform3D(skin.matrices[2]!, translation(0, 0, 0)), 0.0866025, 0.05, 0);
+  });
+
+  it('is empty for a scene with no Skeleton3D', () => {
+    expect(posedIn('[gd_scene format=3]\n[node name="Root" type="Node3D"]\n').size).toBe(0);
+  });
+
+  it('gives a skeleton with no bone an empty rig', () => {
+    const posed = posedIn(scene('', ''));
+    expect(posed.get('Root/Skeleton3D')!.posesUnder(null).rig.bones).toHaveLength(0);
   });
 });

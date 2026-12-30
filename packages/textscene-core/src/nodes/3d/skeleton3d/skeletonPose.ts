@@ -13,6 +13,7 @@ import {
   interpolateTransform3D,
   multiplyTransform3D,
   sameTransform3D,
+  storedTransform3D,
   relativeTransform3D,
   transform3DFromQuaternionScale,
   type Transform3D,
@@ -217,6 +218,8 @@ interface DecomposedRest {
   scale: Vector3;
 }
 
+const NO_BONES: readonly number[] = [];
+
 /**
  * What the bones of a Skeleton3D fix for good, whatever the poses do: the order the parents come
  * in, the global rests and their inverses, the bone names and the rests taken apart. The
@@ -231,12 +234,14 @@ class SkeletonRig {
    * its global rest (`skeleton_3d.cpp:975-1014`). A mesh with no `skin` binds to it.
    */
   readonly automaticBindings: SkinBinding[];
+  private readonly children: ReadonlyMap<number, readonly number[]>;
   private readonly boneIndexByName = new Map<string, number>();
   /** Written only by `decomposedRest`, which fills an entry the first time a bone asks. */
   private readonly decomposedRests: (DecomposedRest | undefined)[];
 
   constructor(readonly bones: readonly Bone[]) {
-    this.order = boneOrder(bones);
+    this.children = childrenByParent(bones);
+    this.order = boneOrder((parent) => this.childrenOf(parent));
     this.globalRests = bones.map(identityTransform3D);
     for (const index of this.order) {
       const parent = parentOf(bones[index]!, bones.length);
@@ -251,6 +256,11 @@ class SkeletonRig {
       if (!this.boneIndexByName.has(name)) this.boneIndexByName.set(name, index);
     });
     this.decomposedRests = bones.map(() => undefined);
+  }
+
+  /** `get_bone_children`, or `get_parentless_bones` for -1. */
+  childrenOf(parent: number): readonly number[] {
+    return this.children.get(parent) ?? NO_BONES;
   }
 
   /** `Skeleton3D::find_bone`: the first bone called `name`, else -1. */
@@ -538,7 +548,7 @@ function poseOf({ rotation, scale, position }: Bone): Transform3D {
 
 /** `local` under `parentGlobal`, or on the identity for a bone with no parent. */
 function standOn(parentGlobal: Transform3D | null, local: Transform3D): Transform3D {
-  return parentGlobal ? multiplyTransform3D(parentGlobal, local) : local;
+  return parentGlobal ? multiplyTransform3D(parentGlobal, local) : storedTransform3D(local);
 }
 
 /** `_update_process_order` (`:223-226`) turns a parent past the last bone into none. */
@@ -546,8 +556,8 @@ function parentOf(bone: Bone, boneCount: number): number {
   return bone.parent >= boneCount ? -1 : bone.parent;
 }
 
-/** The bone indices with every parent before its children: each root, then its subtree. */
-function boneOrder(bones: readonly Bone[]): number[] {
+/** The child bones of each bone in table order, by the parent index, where -1 holds the roots. */
+function childrenByParent(bones: readonly Bone[]): ReadonlyMap<number, readonly number[]> {
   const children = new Map<number, number[]>();
   bones.forEach((bone, index) => {
     const parent = parentOf(bone, bones.length);
@@ -555,11 +565,16 @@ function boneOrder(bones: readonly Bone[]): number[] {
     if (siblings) siblings.push(index);
     else children.set(parent, [index]);
   });
+  return children;
+}
+
+/** The bone indices with every parent before its children: each root, then its subtree. */
+function boneOrder(childrenOf: (parent: number) => readonly number[]): number[] {
   const order: number[] = [];
-  const pending = (children.get(-1) ?? []).slice().reverse();
+  const pending = childrenOf(-1).slice().reverse();
   for (let index = pending.pop(); index !== undefined; index = pending.pop()) {
     order.push(index);
-    pending.push(...(children.get(index) ?? []).slice().reverse());
+    pending.push(...childrenOf(index).slice().reverse());
   }
   return order;
 }
