@@ -179,9 +179,9 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
   // The layout effect below writes each plan it binds, and clears it when `slot` changes.
   const shown = useRef<{ slot: typeof slot; plan: typeof plan; lacking: LackingMaps } | null>(null);
   const last = slot && shown.current?.slot === slot ? shown.current : null;
-  const losesMap =
+  const lacksNewMap =
     last && ((lacking.normal && !last.lacking.normal) || (lacking.specular && !last.lacking.specular));
-  const kept = last && (!isUploaded || losesMap) ? last.plan : null;
+  const kept = last && (!isUploaded || lacksNewMap) ? last.plan : null;
   const drawnPlan = kept ?? plan;
   const isBindable = isUploaded && drawnPlan === plan;
   const tiled = upload !== null;

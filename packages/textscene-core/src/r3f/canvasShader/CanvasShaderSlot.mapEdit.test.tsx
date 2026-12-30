@@ -27,14 +27,14 @@ const propertiesAt = (x: number) =>
     { texture: 'SubResource("canvas")', offset: `Vector2(${x}, 0)` }
   );
 
-interface MapFiles {
+interface CanvasMapSettings {
   readonly normal?: string;
   readonly specular?: string;
   readonly shininess?: number;
 }
 
-/** A CanvasTexture on one sheet, with the maps that `files` names. */
-const canvasOf = ({ normal, specular, shininess = 1 }: MapFiles) =>
+/** A CanvasTexture on one sheet, with these settings of its maps. */
+const canvasOf = ({ normal, specular, shininess = 1 }: CanvasMapSettings) =>
   sceneTables(`
 [ext_resource type="Texture2D" path="res://sheet.png" id="sheet"]
 [ext_resource type="Texture2D" path="res://a.png" id="a"]
@@ -55,7 +55,7 @@ function image(width: number): THREE.DataTexture {
 }
 
 /** A sprite whose sheet and `a.png` have loaded, over an upload queue that tiles a large map alone. */
-async function mountSprite(first: MapFiles) {
+async function mountSprite(first: CanvasMapSettings) {
   await loadCanvasShaderDraw();
   const { loader, textures } = createFakeResourceLoader();
   textures.seed('res://sheet.png', image(8));
@@ -63,8 +63,8 @@ async function mountSprite(first: MapFiles) {
   const { wrapper: Uploads, queue, pending } = fakeTiledUploads();
   queue.needsTiling = (texture) => (texture.image as { width: number }).width === LARGE;
   const bind = vi.spyOn(CanvasTextureBinding.prototype, 'bind');
-  const view = (files: MapFiles, x = 0) => (
-    <SceneStack scene={canvasOf(files)} loader={loader} workspace="2d">
+  const view = (settings: CanvasMapSettings, x = 0) => (
+    <SceneStack scene={canvasOf(settings)} loader={loader} workspace="2d">
       <Uploads>
         <Sprite2D
           node={{ rawProperties: {}, name: 'S', type: 'Sprite2D', children: [], properties: propertiesAt(x) }}
@@ -82,7 +82,7 @@ async function mountSprite(first: MapFiles) {
       return geometry.boundingBox!.min.x;
     },
     meshes: () => renderer.scene.findAllByType('Mesh').length,
-    edit: (files: MapFiles, x?: number) => renderer.update(view(files, x)),
+    edit: (settings: CanvasMapSettings, x?: number) => renderer.update(view(settings, x)),
     load: (path: string, texture: THREE.Texture) => act(async () => textures._resolve(path, texture)),
     fail: (path: string) => act(async () => textures._fail(path, 'no file')),
     unmount: () => renderer.unmount(),
@@ -105,6 +105,7 @@ describe('an edit that names another map', () => {
     const lastMaps = boundMaps();
 
     await edit({ [slot]: 'b' });
+    expect(meshes()).toBe(1);
     expect(boundMaps()).toBe(lastMaps);
     const map = image(LARGE);
     await load('res://b.png', map);
@@ -130,12 +131,13 @@ describe('an edit that names another map', () => {
   });
 
   it('keeps a replaced map while the other map still loads for the first time', async () => {
-    const { bind, edit, unmount } = await mountSprite({ normal: 'a', specular: 'c' });
+    const { bind, meshes, edit, unmount } = await mountSprite({ normal: 'a', specular: 'c' });
     const { normal } = bind.mock.lastCall![2]!;
     expect(normal).not.toBeNull();
 
     await edit({ normal: 'b', specular: 'c' });
 
+    expect(meshes()).toBe(1);
     expect(bind.mock.lastCall![2]!.normal).toBe(normal);
     await unmount();
   });
@@ -153,10 +155,10 @@ describe('an edit that names another map', () => {
 });
 
 describe('an edit while the first map of an item still loads', () => {
-  it('shows the new shininess at once', async () => {
-    const { bind, meshes, edit, unmount } = await mountSprite({ normal: 'b' });
+  it.each(['normal', 'specular'])('shows the new shininess at once when it is the %s map', async (slot) => {
+    const { bind, meshes, edit, unmount } = await mountSprite({ [slot]: 'b' });
 
-    await edit({ normal: 'b', shininess: 0.25 });
+    await edit({ [slot]: 'b', shininess: 0.25 });
 
     expect(meshes()).toBe(1);
     expect(bind.mock.lastCall![2]!.specularShininess.a).toBe(0.25);
