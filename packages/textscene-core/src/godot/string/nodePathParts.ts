@@ -25,3 +25,9 @@ export function nodePathFromParts({ absolute, names, subnames }: NodePathParts):
   const subpath = subnames.join(':');
   return `${absolute ? '/' : ''}${names.join('/')}${subpath === '' ? '' : `:${subpath}`}`;
 }
+
+// node_path.cpp:394-456
+/** @canonical The text of the NodePath that a text gives, empty where Godot refuses the text */
+export function storedNodePath(path: string): string {
+  return nodePathFromParts(nodePathParts(path) ?? EMPTY_NODE_PATH);
+}

@@ -50,6 +50,9 @@ export interface AnimationPlayerProperties extends NodeProperties {
   /** Node path to the root node whose descendants are animatable. */
   root_node: string;
 
+  /** The path of the transform tracks that move nothing (empty = none). */
+  root_motion_track: string;
+
   /** AnimationLibrary references captured from `libraries/<name>` keys. */
   libraries: AnimationLibraryRef[];
 }
