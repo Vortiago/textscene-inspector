@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flipDisplayToggle } from '../e2e/displayMenu.mjs';
-import { openTimedFixture } from '../e2e/performanceRunScenario.mjs';
+import { openTimedFixture, RECORD_TIMEOUT_MS } from '../e2e/performanceRunScenario.mjs';
 import { IN_GAME_BUTTON } from '../e2e/inGameScenario.mjs';
-import { viewStillOpening } from '../visual/previewServer.mjs';
-import { recordFrameProfile } from './recordFrameProfile.mjs';
+import { PERFORMANCE_TESTIDS, viewStillOpening } from '../visual/previewServer.mjs';
+import { recordFrameProfile, slowestPanelMs } from './recordFrameProfile.mjs';
 import { STEADY_FRAMES } from './steadyWork.mjs';
 
 vi.mock('../visual/previewServer.mjs', async (original) => ({
@@ -20,11 +20,20 @@ const browser = { version: () => 'test' };
 const fixture = 'dir/particles.tscn';
 const frames = 90;
 
-function preview(views, pressed = 'true') {
+function preview(views, pressed = 'true', intervals = ['16 ms']) {
   const click = vi.fn();
   const close = vi.fn();
+  const waits = [];
+  const panels = intervals.map((interval) => {
+    const textContent = ({ timeout } = {}) => {
+      waits.push(timeout);
+      return interval;
+    };
+    return { getByTestId: (id) => (id === PERFORMANCE_TESTIDS.frameMs ? { textContent } : null) };
+  });
   const page = {
-    getByTestId: () => ({ waitFor: vi.fn() }),
+    getByTestId: (id) =>
+      id === PERFORMANCE_TESTIDS.overlay ? { first: () => ({ waitFor: vi.fn() }), all: () => panels } : null,
     getByRole: vi.fn(() => ({ click, getAttribute: (name) => (name === 'aria-pressed' ? pressed : null) })),
     evaluate: (read, arg) => read(arg),
   };
@@ -35,7 +44,7 @@ function preview(views, pressed = 'true') {
     .mockResolvedValueOnce([{ frames: STEADY_FRAMES }])
     .mockResolvedValue(views);
   vi.stubGlobal('textscene', { profile });
-  return { click, close, page, profile, diagnostics };
+  return { click, close, page, profile, diagnostics, waits };
 }
 
 afterEach(() => {
@@ -43,7 +52,68 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+describe('slowestPanelMs', () => {
+  it('uses the longest interval across the views of a work budget', async () => {
+    const { page } = preview([], 'true', ['16 ms', '3516.5 ms', '28 ms']);
+    expect(await slowestPanelMs(page)).toBe(3516.5);
+  });
+});
+
 describe('recordFrameProfile', () => {
+  it('allows each panel a full recording window to publish its first interval', async () => {
+    const { waits } = preview([{ frames }, { frames }], 'true', ['16 ms', '3516.5 ms']);
+    await recordFrameProfile(browser, 'url', { fixture, frames });
+    expect(waits).toEqual([RECORD_TIMEOUT_MS, RECORD_TIMEOUT_MS]);
+  });
+
+  it.each(['first', 'last'])(
+    'paces warm-up, frames and draws when the slowest view comes %s',
+    async (order) => {
+      vi.useFakeTimers();
+      try {
+        const views = (slow, fast) => (order === 'first' ? [slow, fast] : [fast, slow]);
+        const { profile } = preview([], 'true', views('1900 ms', '16 ms'));
+        const frames = 120;
+        const slowViews =
+          (frameMs) =>
+          ({ frames, draws }) => {
+            const view = { frames, ...(draws && { draws: [] }) };
+            const result = views({ ...view, frameMs }, { ...view, frameMs: 16 });
+            return new Promise((resolve) => setTimeout(resolve, frameMs * frames, result));
+          };
+        profile
+          .mockReset()
+          .mockImplementationOnce(slowViews(3516.5))
+          .mockImplementationOnce(slowViews(5500))
+          .mockImplementationOnce(slowViews(14_500));
+        const run = recordFrameProfile(browser, 'url', { fixture, frames, draws: true });
+        const completed = expect(run).resolves.toMatchObject({
+          views: [{ frames }, { frames }],
+          drawViews: [{ frames }, { frames }],
+        });
+        await Promise.all([vi.runAllTimersAsync(), completed]);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('closes the browser context when a page stops responding after warm-up', async () => {
+    vi.useFakeTimers();
+    try {
+      const { profile, close } = preview([]);
+      profile.mockReturnValueOnce(new Promise(() => {}));
+      const run = recordFrameProfile(browser, 'url', { fixture, frames });
+      const failed = expect(run).rejects.toThrow(`Timed out recording ${frames} frames`);
+      await Promise.all([vi.runAllTimersAsync(), failed]);
+      expect(close).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('records the draws after the frame window at the requested size', async () => {
     const views = [{ frames, fps: 60 }];
     const { profile } = preview(views);

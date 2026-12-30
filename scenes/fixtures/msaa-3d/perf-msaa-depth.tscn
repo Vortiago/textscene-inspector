@@ -1,0 +1,74 @@
+[gd_scene format=3]
+
+; Stripes write the stencil. A transparent shader reads opaque depth.
+; Its tint appears only on the right half of the screen.
+; Depth of field needs depth after that draw. Nothing reads the stencil after it.
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.01, 0.025, 0.045, 1)
+
+[sub_resource type="CameraAttributesPractical" id="Lens"]
+dof_blur_far_enabled = true
+dof_blur_far_distance = 2.5
+dof_blur_far_transition = 4.0
+dof_blur_amount = 0.2
+
+[sub_resource type="Shader" id="Paint"]
+code = "shader_type spatial;
+render_mode unshaded;
+stencil_mode write, 2;
+void fragment() {
+	ALBEDO = mix(vec3(1.0, 0.35, 0.12), vec3(0.16, 0.4, 0.68), step(0.5, fract(UV.y * 5.0)));
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Stripes"]
+shader = SubResource("Paint")
+
+[sub_resource type="BoxMesh" id="Box"]
+size = Vector3(1.25, 1.7, 1)
+material = SubResource("Stripes")
+
+[sub_resource type="Shader" id="Depth"]
+code = "shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled;
+stencil_mode read, compare_equal, 2;
+
+uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
+
+void vertex() {
+	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
+}
+
+void fragment() {
+	float red = textureLod(scene_depth, SCREEN_UV, 0.0).r;
+	ALBEDO = vec3(0.0, clamp(red * 80.0, 0.0, 1.0), 0.35);
+	ALPHA = 0.6 * step(0.5, SCREEN_UV.x);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Wash"]
+shader = SubResource("Depth")
+
+[sub_resource type="QuadMesh" id="Quad"]
+size = Vector2(2, 2)
+material = SubResource("Wash")
+
+[node name="Root" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+camera_attributes = SubResource("Lens")
+
+[node name="Front" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.866025, -0.25, 0.433013, 0.5, 0.433013, -0.75, 0, 0.866025, 0.5, -0.6, 0, 0.6)
+mesh = SubResource("Box")
+
+[node name="Back" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.939693, -0.34202, 0, 0.34202, 0.939693, 0, 0, 0, 1, 0.65, 0, -0.8)
+mesh = SubResource("Box")
+
+[node name="ReadDepth" type="MeshInstance3D" parent="."]
+extra_cull_margin = 16384.0
+mesh = SubResource("Quad")

@@ -196,14 +196,19 @@ describe('runIssueUrl', () => {
 
   it('says the draws were timed over frames of their own', () => {
     const { body } = issueOf(urlOf([{ ...RECORDING, draws: [draw('Floor', 4.5)] }]));
-    expect(body).toContain('A second recording of 120 frames timed each draw');
+    expect(body).toContain('A second recording of 120 frames timed each draw, clear and blit');
   });
 
   it('reports missing draw samples independently of the frame timing window', () => {
     const drawCoverage = { hasGpuTimer: true, gpuSamples: 1, gpuPending: 110, gpuDropped: 9 };
     const { body } = issueOf(urlOf([{ ...RECORDING, drawCoverage, draws: [draw('Floor', 4.5)] }]));
-    expect(body).toContain('117 GPU samples, 2 pending, 1 dropped');
-    expect(body).toContain('timed each draw (1 GPU sample, 110 pending, 9 dropped)');
+    const lines = body.split('\n');
+    expect(lines.find((line) => line.startsWith('- GPU '))).toContain(
+      '117 GPU samples, 2 pending, 1 dropped'
+    );
+    expect(lines.find((line) => line.startsWith('A second recording'))).toContain(
+      '1 GPU sample, 110 pending, 9 dropped'
+    );
   });
 
   it('leaves out the fastest draws that do not fit a URL, and counts them (edge case)', () => {
@@ -211,9 +216,11 @@ describe('runIssueUrl', () => {
     const url = urlOf([{ ...RECORDING, draws }]);
     const { body } = issueOf(url);
     expect(url.length).toBeLessThanOrEqual(MAX_ISSUE_URL_LENGTH);
-    expect(body).toContain('| Tile0 |');
-    expect(body).not.toContain('| Tile399 |');
-    expect(body).toMatch(/\n\d+ more draws left out\./);
+    const shown = body.match(/\bTile\d+\b/g) ?? [];
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.length).toBeLessThan(draws.length);
+    expect(shown).toEqual(draws.slice(0, shown.length).map((row) => row.object));
+    expect(body.split('\n')).toContain(`${draws.length - shown.length} more rows left out.`);
   });
 
   it('lists the draws by calls alone, most first, when the browser offers no GPU timer (edge case)', () => {
@@ -226,10 +233,20 @@ describe('runIssueUrl', () => {
     });
     const draws = [untimed('Clear', 1), untimed('Light2D2', 79)];
     const { body } = issueOf(urlOf([{ ...RECORDING, timings, gpuSpread: null, draws }]));
-    expect(body).toContain('| Draw step | Object | Material | Calls |');
-    expect(body.indexOf('| 2D lights | Light2D2 | ShaderMaterial | 79 |')).toBeLessThan(
-      body.indexOf('| 2D lights | Clear | ShaderMaterial | 1 |')
-    );
+    expect(body).toContain('| Step | Object or call | Material or buffers | Calls |');
+    const rows = body
+      .split('\n')
+      .filter((line) => line.includes('ShaderMaterial'))
+      .map((line) =>
+        line
+          .split('|')
+          .slice(1, -1)
+          .map((cell) => cell.trim())
+      );
+    expect(rows).toEqual([
+      ['2D lights', 'Light2D2', 'ShaderMaterial', '79'],
+      ['2D lights', 'Clear', 'ShaderMaterial', '1'],
+    ]);
   });
 
   it('keeps a draw whose names hold a table border or a line break in its own row (edge case)', () => {
