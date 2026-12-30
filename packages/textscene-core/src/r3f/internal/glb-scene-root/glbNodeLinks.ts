@@ -8,7 +8,6 @@ import type { LiveNode } from '../../../resources/liveNode';
 import { parseGeometryInstance3D } from '../../../nodes/3d/geometryinstance3d/parser';
 import type { GeometryInstance3DProperties } from '../../../nodes/3d/geometryinstance3d/types';
 import { visibilityParentOf } from '../../../godot/scene/visibilityParent';
-import { parseOptionalInt } from '../../../parser/valueParsers';
 import { visualLayersOf } from '../../visualLayers';
 import { parentPathOf, pathUnder } from '../../../utils/nodePath';
 import type { NodePlace } from '../../visibilityRange/visibilityScene';
@@ -72,14 +71,13 @@ export function glbNodeLinks(
   });
 }
 
-/** @canonical The node data of a GLB mesh, on the layers its import gives it unless `rawProperties` does */
+/** @canonical The node data of a GLB mesh, on the layers that `applyGlbNodeOverrides` leaves it */
 export function glbGeometryProperties(
   object: THREE.Object3D,
   rawProperties: Readonly<Record<string, string>>
 ): GeometryInstance3DProperties {
   const heading = { type: 'node', attributes: { name: glbObjectName(object) } } as const;
-  const layers = parseOptionalInt(rawProperties.layers, 'uint32') ?? visualLayersOf(object);
-  return { ...parseGeometryInstance3D(heading, rawProperties), layers };
+  return { ...parseGeometryInstance3D(heading, rawProperties), layers: visualLayersOf(object) };
 }
 
 /** Each GLB object an override node applies to, with the first override that names it. */

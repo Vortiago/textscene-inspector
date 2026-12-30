@@ -55,23 +55,18 @@ describe('glbNodeLinks', () => {
 });
 
 describe('glbGeometryProperties', () => {
-  /** The layers of a GLB mesh whose import sidecar gives it `imported`, under `rawProperties`. */
-  function layersOf(imported: number | null, rawProperties: Record<string, string>): number {
+  it('takes the layers the mesh draws on, which the shadow and decal masks test too', () => {
     const mesh = new THREE.Mesh();
-    if (imported !== null) stampMeshInstanceLayers(mesh, imported);
-    return glbGeometryProperties(mesh, rawProperties).layers;
-  }
-
-  it('takes the layers the import gave the mesh, which a camera mask tests', () => {
-    expect(layersOf(2, {})).toBe(2);
+    stampMeshInstanceLayers(mesh, 2);
+    expect(glbGeometryProperties(mesh, { layers: '4' }).layers).toBe(2);
   });
 
-  it('takes the layers of an override over them', () => {
-    expect(layersOf(2, { layers: '4' })).toBe(4);
+  it('takes layer 1 for a mesh that nothing gives any (edge case)', () => {
+    expect(glbGeometryProperties(new THREE.Mesh(), {}).layers).toBe(1);
   });
 
-  it('takes layer 1 where neither gives any (edge case)', () => {
-    expect(layersOf(null, {})).toBe(1);
+  it('takes the other properties of the node data', () => {
+    expect(glbGeometryProperties(new THREE.Mesh(), { transparency: '0.5' }).transparency).toBe(0.5);
   });
 
   it('reaches the link of a node with no override', () => {

@@ -5,11 +5,14 @@ import type { TscnNode } from '../../../parser/types';
 import type { LiveNode } from '../../../resources/liveNode';
 import type { Node3DProperties } from '../../../nodes/base/node3d/types';
 import { resetAuthoredBlendShapes, writeAuthoredBlendShape } from '../../animation/authoredBlendShapes';
+import { perObject } from '@textscene/utils/perObject';
+import { visualLayersOf } from '../../visualLayers';
 import { parseOptionalInt } from '../../../parser/valueParsers';
 import {
   blendShapeMeshInstance,
   importedBlendShapeIndices,
   meshInstanceSurfaces,
+  isMeshInstance,
   stampMeshInstanceLayers,
 } from '../../../resources/formats/glb/meshInstances';
 import { importedPlayerPath } from '../../../resources/formats/glb/godotNodes';
@@ -155,11 +158,24 @@ export function applyGlbNodeOverrides(
 ): void {
   applyGlbSkeletonOverrides(root, entries, overrides, scene, worldRoot);
   resetAuthoredBlendShapes(root);
+  resetToImportedLayers(root, entries);
+  const rootLayers = parseOptionalInt(rootProperties?.layers, 'uint32');
+  if (rootLayers !== undefined && isMeshInstance(root)) stampMeshInstanceLayers(root, rootLayers);
   const rootMesh = rootProperties && blendShapeMeshInstance(root);
   if (rootProperties && rootMesh) writeBlendShapes(root, rootMesh, blendShapeWeights(rootProperties));
   for (const override of overrides) {
     if (!isApplicableGlbOverride(override)) continue;
     if (!findGlbFrame(entries, glbOverridePath(override))) applyToNode(root, entries, override);
+  }
+}
+
+/** The layers an object has before the first override writes any. */
+const importedLayersOf = perObject((object: THREE.Object3D) => visualLayersOf(object));
+
+function resetToImportedLayers(root: THREE.Object3D, entries: readonly GlbObjectEntry[]): void {
+  for (const object of [root, ...entries.map((entry) => entry.object)]) {
+    const imported = importedLayersOf(object);
+    if (visualLayersOf(object) !== imported) stampMeshInstanceLayers(object, imported);
   }
 }
 

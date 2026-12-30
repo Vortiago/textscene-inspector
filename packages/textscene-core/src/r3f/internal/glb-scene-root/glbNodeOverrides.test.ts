@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { applyGlbNodeOverrides, resolveGlbAttachments, splitAttachedChildren } from './glbNodeOverrides';
 import { flattenGlbObjects } from './glbHierarchy';
 import { visualLayersOf } from '../../visualLayers';
+import { stampMeshInstanceLayers } from '../../../resources/formats/glb/meshInstances';
 import { identityTransform3D } from '../../../godot/math/transform3d';
 import type { TscnNode } from '../../../parser/types';
 import { TscnParser } from '../../../parser/TscnParser';
@@ -277,6 +278,36 @@ describe('applyGlbNodeOverrides', () => {
     overrideGlb(root, [override('Body', { rawProperties: { layers: '4' } })]);
 
     expect([body, part1, part2, hand].map((object) => visualLayersOf(object!))).toEqual([4, 4, 4, 1]);
+  });
+
+  /** The layers of the imported mesh Body, on layer 8 in its file, after each list of overrides in turn. */
+  function layersAfter(...edits: TscnNode[][]): number[] {
+    const root = buildTestGlbGraph(['Body']);
+    const [body] = root.children;
+    stampMeshInstanceLayers(body!, 8);
+    return edits.map((overrides) => {
+      overrideGlb(root, overrides);
+      return visualLayersOf(body!);
+    });
+  }
+  const bodyOn = (layers: string) => override('Body', { rawProperties: { layers } });
+
+  it('gives a mesh the layers of its import back once an edit takes the override away', () => {
+    expect(layersAfter([bodyOn('2')], [])).toEqual([2, 8]);
+  });
+
+  it('takes the layers of the last override of a mesh, as an outer scene writes over an inner one', () => {
+    expect(layersAfter([bodyOn('2'), bodyOn('1')])).toEqual([1]);
+  });
+
+  it('gives a GLB whose root is the mesh the layers of the instancing node', () => {
+    const cube = buildTestGlbGraph(['Cube']).children[0]!;
+    const edits: Record<string, string>[] = [{ layers: '2' }, {}];
+    const layers = edits.map((rootProperties) => {
+      applyGlbNodeOverrides(cube, [], flattenGlbObjects(cube), rootProperties);
+      return visualLayersOf(cube);
+    });
+    expect(layers).toEqual([2, 1]);
   });
 
   it("resolves an override by Godot's name for a node three spells otherwise", () => {

@@ -165,9 +165,7 @@ function endRender(exposure: SceneExposure): void {
 }
 
 /**
- * Scales each exposed light and the emission of a render of `scene` by the factor it draws at, 1
- * with no exposure, and runs each follower. A render that never ended is put back first, so a light's
- * energy is scaled once. The emission buffer reads 1 again after the render, as outside any.
+ * Shows `scene` at the factor a render draws at, and runs each follower. None for an override material.
  * @perFrame
  */
 function applyRenderExposure(scene: THREE.Scene, exposure: SceneExposure, camera: THREE.Camera): void {

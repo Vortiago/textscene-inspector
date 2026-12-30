@@ -332,6 +332,16 @@ describe('positional shadow slots', () => {
     expect(render().draws).toEqual([]);
   });
 
+  it('draws a map again for a caster that moves to other layers', () => {
+    installMaskHost(onTestFinished);
+    const lamp = spot();
+    const { caster, render, view, settle } = stage(lamp);
+    view.userData.cullMask = 3;
+    settle();
+    caster.userData.layers = 2;
+    expect(render().draws).toEqual([lamp.id]);
+  });
+
   it('leaves the slot of a light off the camera mask intact', () => {
     installMaskHost(onTestFinished);
     const lamp = spot();
