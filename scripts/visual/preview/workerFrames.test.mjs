@@ -137,6 +137,14 @@ describe('WorkerOpening', () => {
     report(2, 20, 1);
     opening.report(converging(2), 25);
     expect(opening.progress(fixture, 30)).toMatchObject({ idleMs: 5, frameIdleMs: 10, hasSettled: true });
+    opening.sent(mount(3), () => {});
+    opening.report(loading(3, 1), 35);
+    expect(opening.progress(fixture, 36)).toMatchObject({
+      idleMs: 1,
+      frameIdleMs: null,
+      fewestFrames: null,
+      hasSettled: false,
+    });
   });
 
   it.each([true, false])('counts the first settled frame once with isConverging %s', (isConverging) => {
