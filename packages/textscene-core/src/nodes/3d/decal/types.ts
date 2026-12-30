@@ -4,11 +4,11 @@
  * `size`.
  */
 
-import type { Node3DProperties } from '../../base/node3d/types';
+import type { VisualInstance3DProperties } from '../visualinstance3d/types';
 import type { Rgba } from '../../../godot/math/math';
 import type { Vector3 } from '../../../godot/math/vector';
 
-export interface DecalProperties extends Node3DProperties {
+export interface DecalProperties extends VisualInstance3DProperties {
   /** Albedo texture projected onto surfaces (ExtResource/SubResource ref). */
   texture_albedo?: string;
 

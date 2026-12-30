@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { createGLBMesh } from './glbProcessing';
 import { nodesGlb } from './testing/nodesGlb';
-import { childNodesOfMesh, isMeshInstance, meshInstanceSurfaces, skinnedSurfaces } from './meshInstances';
+import {
+  childNodesOfMesh,
+  importedMeshInstance,
+  isMeshInstance,
+  meshInstanceSurfaces,
+  skinnedSurfaces,
+} from './meshInstances';
 import { skinnedRigGlb } from './testing/skinnedRigGlb';
 import { NO_SIDECAR } from './testing/noSidecar';
 
@@ -56,6 +62,32 @@ describe('isMeshInstance', () => {
     const root = await createGLBMesh(nodesGlb([{ name: 'Empty' }]), NO_SIDECAR);
 
     expect(isMeshInstance(byName(root, 'Empty'))).toBe(false);
+  });
+});
+
+describe('importedMeshInstance', () => {
+  const CAMERAS = { cameras: [{ type: 'perspective', perspective: { yfov: 1, znear: 0.1 } }] };
+
+  it('is the node itself where it holds a mesh alone', async () => {
+    const node = byName(await createGLBMesh(nodesGlb([{ name: 'Single', mesh: 0 }]), NO_SIDECAR), 'Single');
+    expect(importedMeshInstance(node)).toBe(node);
+  });
+
+  it('is the mesh under a node that also holds a camera', async () => {
+    const glb = nodesGlb([{ name: 'Viewer', mesh: 0, camera: 0 }], CAMERAS);
+    const node = byName(await createGLBMesh(glb, NO_SIDECAR), 'Viewer');
+    const mesh = node.children.find((child) => (child as THREE.Mesh).isMesh)!;
+    expect(mesh).toBeDefined();
+    expect(importedMeshInstance(node)).toBe(mesh);
+  });
+
+  it('is not the mesh of a child node', async () => {
+    const glb = nodesGlb([
+      { name: 'Empty', children: [1] },
+      { name: 'Child', mesh: 0 },
+    ]);
+    const node = byName(await createGLBMesh(glb, NO_SIDECAR), 'Empty');
+    expect(importedMeshInstance(node)).toBeUndefined();
   });
 });
 

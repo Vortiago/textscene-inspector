@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { EMPTY_AABB } from '../../godot/math/aabb';
 import type { LightmapUser } from '../../resources/lightmapgidata/types';
 import { fireSceneRender } from '../testing/fireSceneRender';
+import { setCameraCullMask, setVisualLayers } from '../visualLayers';
 import { assignedUsers, LightmapInstance, lightmapsOf } from './sceneLightmaps';
 
 function user(path: string, subInstance = -1): LightmapUser {
@@ -29,10 +30,11 @@ function sceneWith(...instances: LightmapInstance[]) {
 }
 
 /** Renders `scene` through a camera on +Z that looks at the origin, or away from it. */
-function renderLookingAt(scene: THREE.Scene, target: THREE.Vector3) {
+function renderLookingAt(scene: THREE.Scene, target: THREE.Vector3, cullMask?: number) {
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
   camera.position.set(0, 0, 10);
   camera.lookAt(target);
+  if (cullMask !== undefined) setCameraCullMask(camera, cullMask);
   camera.updateMatrixWorld();
   scene.updateMatrixWorld();
   fireSceneRender(scene, camera);
@@ -170,6 +172,18 @@ describe('LightmapInstance.isDrawn', () => {
     scene.add(parent);
     renderLookingAt(scene, new THREE.Vector3(0, 0, 0));
     expect(instance.isDrawn).toBe(false);
+  });
+
+  it.each([
+    [2, 3, true],
+    [2, 1, false],
+    [0, 0xffffffff, false],
+  ])('draws a lightmap on layers %i through a mask of %i: %s', (layers, cullMask, isDrawn) => {
+    const instance = drawableInstance();
+    setVisualLayers(instance.object, layers);
+    const { scene } = sceneWith(instance);
+    renderLookingAt(scene, new THREE.Vector3(0, 0, 0), cullMask);
+    expect(instance.isDrawn).toBe(isDrawn);
   });
 
   it('draws no lightmap before its atlas loads', () => {

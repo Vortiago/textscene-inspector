@@ -6,6 +6,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import type * as THREE from 'three';
+import { decodeSky } from '../../resources/sky/decode';
+import { skyMaterialText } from '../../resources/sky/skyMaterialText';
+import type { AuthoredSky } from '../../resources/sky/types';
+import { BackgroundMode } from '../../godot/scene/environment';
+import { isOwnSky } from './sceneEnvironment';
 import { withProject } from '../testing/ProjectFixture';
 import { useOptionalExposureFactor } from './worldExposure';
 import { ViewShowProvider } from '../viewShow/ViewShowContext';
@@ -61,11 +67,18 @@ function mountedLayers(renderer: Renderer): string[] {
     .map((node) => node.props.name as string);
 }
 
-function resolved(name: string): EnvironmentResolution {
-  const settings = { name } as unknown as EnvironmentLayerProps['settings'];
+const decodeProceduralSky = () => decodeSky({}, skyMaterialText('ProceduralSkyMaterial', {}, {})!)!;
+
+function resolved(
+  name: string,
+  sky: AuthoredSky | null = null,
+  mode: number = BackgroundMode.BG_SKY,
+  fog: object | null = null
+): EnvironmentResolution {
+  const settings = { name, background: { mode }, fog } as unknown as EnvironmentLayerProps['settings'];
   return {
     status: 'resolved',
-    environment: { settings, sky: null, glowMap: null, colorCorrection: null },
+    environment: { settings, sky, glowMap: null, colorCorrection: null },
   };
 }
 
@@ -173,6 +186,36 @@ describe('<WorldEnvironmentScope world="root">', () => {
     expect(mountedLayers(renderer)).toEqual(['EnvironmentLayer']);
   });
 
+  it("names the sky of the first resolved Environment the world's own", async () => {
+    const [first, second] = [decodeProceduralSky(), decodeProceduralSky()];
+    const renderer = await ReactThreeTestRenderer.create(
+      inRoot(
+        <>
+          <Publisher resolution={resolved('first', first)} />
+          <Publisher resolution={resolved('second', second)} />
+        </>
+      )
+    );
+    const scene = renderer.scene.instance as THREE.Scene;
+    expect([isOwnSky(scene, first), isOwnSky(scene, second)]).toEqual([true, false]);
+  });
+
+  it("names no sky that its Environment holds behind a colour the world's own", async () => {
+    const sky = decodeProceduralSky();
+    const renderer = await ReactThreeTestRenderer.create(
+      inRoot(<Publisher resolution={resolved('colour', sky, BackgroundMode.BG_COLOR)} />)
+    );
+    expect(isOwnSky(renderer.scene.instance as THREE.Scene, sky)).toBe(false);
+  });
+
+  it("names a sky that only depth fog over a colour reads the world's own", async () => {
+    const sky = decodeProceduralSky();
+    const renderer = await ReactThreeTestRenderer.create(
+      inRoot(<Publisher resolution={resolved('fogged', sky, BackgroundMode.BG_COLOR, {})} />)
+    );
+    expect(isOwnSky(renderer.scene.instance as THREE.Scene, sky)).toBe(true);
+  });
+
   it('draws with no Environment for a WorldEnvironment whose Environment is missing', async () => {
     const renderer = await ReactThreeTestRenderer.create(inRoot(<Publisher resolution={NO_RESOLUTION} />));
     expect(mountedLayers(renderer)).toEqual(['NoEnvironmentLayer']);
@@ -195,7 +238,7 @@ describe('<WorldEnvironmentScope world="root">', () => {
       )
     );
     const layer = renderer.scene.find((node) => node.props.name === 'EnvironmentLayer');
-    expect(layer.props.userData.settings).toEqual({ name: 'second' });
+    expect(layer.props.userData.settings).toMatchObject({ name: 'second' });
   });
 
   it('keeps the first valid WorldEnvironment when two resolve', async () => {
@@ -208,7 +251,7 @@ describe('<WorldEnvironmentScope world="root">', () => {
       )
     );
     const layer = renderer.scene.find((node) => node.props.name === 'EnvironmentLayer');
-    expect(layer.props.userData.settings).toEqual({ name: 'first' });
+    expect(layer.props.userData.settings).toMatchObject({ name: 'first' });
   });
 
   it('keeps the first WorldEnvironment first when its Environment changes', async () => {
@@ -222,7 +265,7 @@ describe('<WorldEnvironmentScope world="root">', () => {
     const renderer = await ReactThreeTestRenderer.create(tree(PENDING_RESOLUTION));
     await renderer.update(tree(resolved('first')));
     const layer = renderer.scene.find((node) => node.props.name === 'EnvironmentLayer');
-    expect(layer.props.userData.settings).toEqual({ name: 'first' });
+    expect(layer.props.userData.settings).toMatchObject({ name: 'first' });
   });
 
   it('puts an ancestor WorldEnvironment ahead of its descendant, as tree order does', async () => {

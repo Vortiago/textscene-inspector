@@ -1,12 +1,3 @@
-/**
- * The scene-level light pass before each render of a scene: it fits every declared shadow and writes
- * the area lights' uniforms, the sun shadows' soft shadow angles, every light's specular amount and
- * size, and the blocker searches every lit material compiles. Godot fits a directional shadow to
- * whichever camera renders, and gives an omni or spot light its slot in the atlas of the viewport
- * that renders it. So the pass rides `scene.onBeforeRender`: the main view, a SubViewport pass and a
- * screenshot each get their own, whatever order they render in.
- */
-
 import { useLayoutEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
@@ -52,10 +43,10 @@ function prepareSceneLights(
   maxTextureSize: number,
   tighterCasterCulling: boolean
 ): void {
-  let shadedLights = sceneLights(scene);
+  let shadedLights = sceneLights(scene, camera);
   if (positionalAtlas) {
     fitGodotShadows(scene, camera, positionalAtlas, tickMsec, shadedLights, tighterCasterCulling);
-    shadedLights = sceneLights(scene);
+    shadedLights = sceneLights(scene, camera);
     setSunSoftShadowAngles(shadedLights, drawsDirectionalSoftShadows(shadedLights, camera));
   } else {
     // Godot still caps the visible directional lights when none casts a shadow.
@@ -73,7 +64,7 @@ function useDirectionalShadowAtlasSize(): void {
   useLayoutEffect(() => sizeDirectionalShadowAtlas(directionalSize), [directionalSize]);
 }
 
-/** The light pass before each render of `scene`, in `atlas` outside a viewport pass. Null fits nothing. */
+/** The light pass before each lit render of `scene`, in `atlas` outside a viewport pass. Null fits none. */
 export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalShadowAtlasSettings): void {
   useDirectionalShadowAtlasSize();
   const getState = useThree((state) => state.get);
@@ -85,6 +76,8 @@ export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalSh
     if (!scene) return undefined;
     const ownAtlas = shadows ? new ViewportShadowAtlas(settings) : null;
     const stopObserving = observeSceneCamera(scene, (camera) => {
+      // renderer_scene_render_rd.cpp:1479
+      if (scene.overrideMaterial) return;
       prepareSceneLights(
         scene,
         camera,

@@ -22,6 +22,7 @@ export interface CompatibilityFrame extends Pick<
   | 'emissiveExposure'
   | 'directionalShadowAtlas'
   | 'directionalLights'
+  | 'shadowCast'
 > {
   readonly projection: THREE.Matrix4;
   readonly inverseProjection: THREE.Matrix4;
@@ -119,6 +120,7 @@ function readFrame(scene: SpatialScene, owner: object): CompatibilityFrame {
     projection,
     inverseProjection,
     directionalLights: suns,
+    shadowCast: scene.shadowCast,
     sunIndices,
     revision: ++slots.revision,
     viewDirections,

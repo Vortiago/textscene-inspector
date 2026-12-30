@@ -6,6 +6,7 @@ import { useAnimatedValue } from '../../../r3f/contexts/AnimatedValueContext';
 import { NodeAabb } from '../../../r3f/components/NodeAabb';
 import { PluginGizmo } from '../../../r3f/gizmo/PluginGizmo';
 import { FogVolumeObject } from '../../../r3f/fog/fogVolumeObject';
+import { visualLayersUserData } from '../../../r3f/visualLayers';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { FOG_VOLUME_MATERIAL, type FogVolumeMaterial } from '../../../resources/materials/fogmaterial';
 import { fogMaterialText } from '../../../resources/materials/fogmaterial/text';
@@ -70,6 +71,7 @@ export function FogVolume({ node, children }: NodeComponentProps) {
         shape={properties.shape}
         fog={applied?.fog ?? null}
         fogValues={applied}
+        userData={visualLayersUserData(properties.layers)}
       />
       {textureSlots}
       <PluginGizmo drawnFor="every-node">

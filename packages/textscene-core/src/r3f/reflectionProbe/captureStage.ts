@@ -1,14 +1,7 @@
-/**
- * The scene as a reflection probe capture draws it (`renderer_scene_cull.cpp:3708-3711`): only the
- * instances on the probe's cull mask, and no environment for an interior probe
- * (`render_forward_clustered.cpp:1819-1821`), which clears to the default clear colour instead.
- */
-
 import type * as THREE from 'three';
 import type { ReflectionProbeProperties } from '../../nodes/3d/reflectionprobe/types.js';
 import { isAmbientLight } from '../ambientLight.js';
-import { hideObjects, isEditorHelper, showObjects } from '../editorHelpers.js';
-import { isInMask } from '../visualLayers.js';
+import { hideEditorHelpers, showObjects } from '../editorHelpers.js';
 
 /**
  * Stages `scene` for a capture of `probe`, and answers the call that puts it back. An interior
@@ -17,35 +10,15 @@ import { isInMask } from '../visualLayers.js';
  */
 export function stageCapture(
   scene: THREE.Scene,
-  probe: Pick<ReflectionProbeProperties, 'cullMask' | 'interior'>,
+  probe: Pick<ReflectionProbeProperties, 'interior'>,
   clearColor: THREE.Color
 ): () => void {
-  const hidden = hideObjects(scene, isCulled, probe.cullMask);
+  const hidden = hideEditorHelpers(scene);
   const restoreEnvironment = probe.interior ? dropEnvironment(scene, clearColor) : null;
   return () => {
     restoreEnvironment?.();
     showObjects(hidden);
   };
-}
-
-/** Whether `object` is an instance Godot culls by its layers: a drawn surface or a light. */
-function isInstance(object: THREE.Object3D): boolean {
-  const o = object as THREE.Object3D & Record<string, unknown>;
-  return !!(
-    o.isMesh ||
-    o.isLine ||
-    o.isPoints ||
-    o.isSprite ||
-    o.isDirectionalLight ||
-    o.isPointLight ||
-    o.isSpotLight ||
-    o.isRectAreaLight
-  );
-}
-
-/** Whether a capture hides `object`: editor chrome, which no mask holds, or an instance off the mask. */
-function isCulled(object: THREE.Object3D, cullMask: number): boolean {
-  return isEditorHelper(object) || (isInstance(object) && !isInMask(object, cullMask));
 }
 
 function dropEnvironment(scene: THREE.Scene, clearColor: THREE.Color): () => void {
