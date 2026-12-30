@@ -1,0 +1,37 @@
+[gd_scene format=3]
+
+; The variables: `radius`, `cell_size` and `color` of the editor grid of a RootMotionView.
+; A wide grid with the default colour, and a fine tilted grid with a translucent colour. The bar hides the lines behind it.
+; rootmotionview/rootMotionGrid.test.ts holds the vertices and the fade.
+; No other golden: no other scene with the Gizmos toggle on holds a RootMotionView.
+
+[sub_resource type="Environment" id="Clear"]
+background_mode = 1
+background_color = Color(0.2, 0.2, 0.2, 1)
+
+[sub_resource type="StandardMaterial3D" id="Flat"]
+shading_mode = 0
+albedo_color = Color(0.7, 0.45, 0.2, 1)
+
+[sub_resource type="BoxMesh" id="Bar"]
+material = SubResource("Flat")
+size = Vector3(5, 0.5, 0.5)
+
+[node name="Root" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Clear")
+
+[node name="Bar" type="MeshInstance3D" parent="."]
+mesh = SubResource("Bar")
+
+[node name="Wide" type="RootMotionView" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, 0)
+radius = 3.0
+cell_size = 0.5
+
+[node name="Fine" type="RootMotionView" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.8, -0.6, 0, 0.6, 0.8, 1.6, 0.6, 0)
+color = Color(1, 0.6, 0.2, 0.8)
+cell_size = 0.2
+radius = 1.2

@@ -1,16 +1,20 @@
 ---
 type: VisibleOnScreenEnabler2D
 category: 2D
-status: linter-only
+status: limitation
 fixture: unit-visible-on-screen-enabler-2d.tscn
 # image: unit-visible-on-screen-enabler-2d
 visual: false
-renders_as: nothing (a transform-only group)
+renders_as: a toggle-gated translucent rect
 ---
 
 # VisibleOnScreenEnabler2D
 
-Switches another node's `process_mode` on and off as its `rect` enters and leaves the screen. It draws nothing at runtime in Godot either, so the previewer renders it as a transform-only group (ADR-0008) and its children still show.
+Switches another node's `process_mode` on and off as its `rect` enters and leaves the screen. It draws nothing at runtime. Godot's editor fills the rect, as for its base class, and the previewer draws the same fill.
+
+## Editor rect
+
+The class inherits the drawing of VisibleOnScreenNotifier2D: a fill of `rect` in `Color(1, 0.5, 1, 0.2)` while `show_rect` is on. The sheet of that class describes it. The scene `unit-visible-on-screen-overlay-2d.tscn` draws one.
 
 ## Linting
 
@@ -29,4 +33,8 @@ Strict parsing format-checks these `VisibleOnScreenEnabler2D` properties, plus 2
 |  | `canvasitem-ancestor-is-canvasgroup` | warning |
 <!-- lint:end -->
 
-The lenient parser reuses the base parser and keeps every key in `rawProperties` verbatim. A malformed `enable_mode` is neither substituted nor dropped, so it reaches the inspector exactly as written while strict reports it.
+The lenient parser is that of VisibleOnScreenNotifier2D, which reads `rect` and `show_rect`. A malformed `enable_mode` stays as written in `rawProperties`, so the inspector shows it, and only strict reports it.
+
+## Known limitations
+
+- **Editor only** The rect draws only while the Gizmos toggle is on, which a capture keeps off.

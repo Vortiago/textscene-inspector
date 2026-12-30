@@ -310,4 +310,10 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
     linterOnly: ['gi_lightmap_texel_scale'],
     reason: 'The geometry base parser leaves the bake setting above to the validator.',
   },
+
+  RootMotionView: {
+    linterOnly: ['animation_path', 'zero_y'],
+    reason:
+      'They steer how root motion moves the grid (root_motion_view.cpp:104-128). The grid draws at rest.',
+  },
 };

@@ -123,6 +123,16 @@ export function rect2ExpandTo(r: Rect2, point: Vector2): Rect2 {
   );
 }
 
+/** @canonical The four corners of a Rect2, from its position along x first */
+export function rect2Corners({ x, y, w, h }: Rect2): [Vector2, Vector2, Vector2, Vector2] {
+  return [
+    { x, y },
+    { x: x + w, y },
+    { x: x + w, y: y + h },
+    { x, y: y + h },
+  ];
+}
+
 /**
  * `Rect2::merge` (`rect2.h:165-180`): the smallest rect that holds both.
  * @perFrame
