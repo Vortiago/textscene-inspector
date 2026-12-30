@@ -310,4 +310,9 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
     linterOnly: ['gi_lightmap_texel_scale'],
     reason: 'The geometry base parser leaves the bake setting above to the validator.',
   },
+
+  CollisionPolygon3D: {
+    linterOnly: ['margin'],
+    reason: 'The margin feeds the physics solver, and the debug mesh of a convex shape leaves it out.',
+  },
 };

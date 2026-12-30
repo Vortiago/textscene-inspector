@@ -16,17 +16,21 @@ export function CollisionPolygon3D({ node, children }: NodeComponentProps) {
   return (
     <group name={node.name} {...node3dGroupSpread(transform)}>
       <CollisionOverlay isDisabled={properties.disabled}>
-        <PrismMeshes {...properties} />
+        <PrismMeshes properties={properties} />
       </CollisionOverlay>
       {children}
     </group>
   );
 }
 
-function PrismMeshes({ polygon, depth, debugColor, isFilled }: CollisionPolygon3DProperties) {
-  const lazy = useLazyModule(loadPolygonPrisms);
-  const prisms = useMemo(() => lazy?.polygonPrisms(polygon, depth), [lazy, polygon, depth]);
+function PrismMeshes({ properties }: { properties: CollisionPolygon3DProperties }) {
+  const prisms = useLazyModule(loadPolygonPrisms)?.polygonPrisms(properties);
   return prisms?.map((points, index) => (
-    <ConvexHullMesh key={index} points={points} color={debugColor} isFilled={isFilled} />
+    <ConvexHullMesh
+      key={index}
+      points={points}
+      color={properties.debugColor}
+      isFilled={properties.isFilled}
+    />
   ));
 }

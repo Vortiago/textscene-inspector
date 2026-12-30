@@ -9,7 +9,7 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { extend } from '@react-three/fiber';
 import * as THREE from 'three';
-import { NodeOverlayObject, SpaceAnchoredObject } from './SpaceAnchoredObject';
+import { OverlaySeat, SpaceAnchoredObject } from './SpaceAnchoredObject';
 import type { TscnNode } from '../parser/types.js';
 import { spaceFamilyOf, type SpaceFamily } from '../godot/scene/parentSpace.js';
 import { isTopLevelItem } from './canvasPaintOrder.js';
@@ -28,6 +28,10 @@ export function WorldRootProvider({ value, children }: { value: THREE.Object3D; 
   return <WorldRootContext.Provider value={value}>{children}</WorldRootContext.Provider>;
 }
 
+/** Holds the overlays of a world root. It mounts after the nodes, so three updates each node first. */
+const OverlayRootContext = createContext<THREE.Object3D | null>(null);
+OverlayRootContext.displayName = 'OverlayRootContext';
+
 /**
  * Mounts a world root and publishes it to `children`. An Object3D, not a Group: three takes
  * `groupOrder` from the nearest Group, so this resets no canvas key. It exists from the first
@@ -36,10 +40,14 @@ export function WorldRootProvider({ value, children }: { value: THREE.Object3D; 
  */
 export function WorldRoot({ children }: { children: ReactNode }) {
   const [root] = useState(() => new THREE.Object3D());
+  const [overlayRoot] = useState(() => new THREE.Object3D());
   return (
     <>
       <primitive object={root} />
-      <WorldRootProvider value={root}>{children}</WorldRootProvider>
+      <WorldRootProvider value={root}>
+        <OverlayRootContext.Provider value={overlayRoot}>{children}</OverlayRootContext.Provider>
+      </WorldRootProvider>
+      <primitive object={overlayRoot} />
     </>
   );
 }
@@ -111,18 +119,22 @@ export function AttachedToObject({
   updateMatrix?: THREE.Object3D['updateMatrix'];
   children: ReactNode;
 }) {
-  // Stable per target: R3F detaches and attaches again when the function changes.
-  const attachToTarget = useCallback(
-    (_parent: unknown, self: THREE.Object3D) => {
-      target.add(self);
-      return () => target.remove(self);
-    },
-    [target]
-  );
+  const attachToTarget = useAttachTo(target);
   return (
     <object3D key={target.uuid} attach={attachToTarget} scale={scale} {...(updateMatrix && { updateMatrix })}>
       {children}
     </object3D>
+  );
+}
+
+/** An `attach` that puts an object in `target`, stable per target: R3F attaches again when it changes. */
+function useAttachTo(target: THREE.Object3D | null) {
+  return useCallback(
+    (_parent: unknown, self: THREE.Object3D) => {
+      target?.add(self);
+      return () => self.removeFromParent();
+    },
+    [target]
   );
 }
 
@@ -137,19 +149,18 @@ export function TopLevelScope({ node, children }: { node: TscnNode; children: Re
   return <SpaceAnchored args={[worldRoot]}>{children}</SpaceAnchored>;
 }
 
-const NodeOverlay = extend(NodeOverlayObject);
-
 /** Draws `children` in the space of the node that renders it, whether or not that node is visible. */
 export function VisibleOverlay({ children }: { children: ReactNode }) {
-  const worldRoot = useWorldRoot();
-  const [frame] = useState(() => new THREE.Object3D());
-  if (!worldRoot) return <>{children}</>;
+  const overlayRoot = useContext(OverlayRootContext);
+  const attachToRoot = useAttachTo(overlayRoot);
+  const [seat] = useState(() => new OverlaySeat());
+  if (!overlayRoot) return <>{children}</>;
   return (
     <>
-      <primitive object={frame} />
-      <AttachedToObject target={worldRoot}>
-        <NodeOverlay args={[frame]}>{children}</NodeOverlay>
-      </AttachedToObject>
+      <primitive object={seat} />
+      <primitive object={seat.overlay} attach={attachToRoot}>
+        {children}
+      </primitive>
     </>
   );
 }

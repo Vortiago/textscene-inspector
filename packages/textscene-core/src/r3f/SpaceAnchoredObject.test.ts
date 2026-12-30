@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import * as THREE from 'three';
 import { visibleInTree } from './visibleInTree';
-import { NodeOverlayObject, SpaceAnchoredObject } from './SpaceAnchoredObject';
+import { OverlaySeat, SpaceAnchoredObject } from './SpaceAnchoredObject';
 
 it('composes descendants from the current viewport root', () => {
   const space = new THREE.Object3D();
@@ -33,34 +33,25 @@ it('keeps a detached manual matrix in world space', () => {
   expect(anchor.matrixWorld).toEqual(anchor.matrix);
 });
 
-it('moves an overlay in the frame that moves its node, which three updates later', () => {
-  const scene = new THREE.Scene();
-  const worldRoot = new THREE.Object3D();
-  const parent = new THREE.Object3D();
+it('stands an overlay where its seat stands', () => {
   const node = new THREE.Object3D();
-  const overlay = new NodeOverlayObject(node);
-  worldRoot.add(overlay);
-  parent.add(node);
-  scene.add(worldRoot, parent);
-  scene.updateMatrixWorld();
-  parent.position.x = 5;
-  scene.updateMatrixWorld();
-  expect(overlay.matrixWorld.elements[12]).toBe(5);
-});
-
-it('reads the space of an overlay without a frame, for a ray cast', () => {
-  const node = new THREE.Object3D();
-  const overlay = new NodeOverlayObject(node);
+  const seat = new OverlaySeat();
+  node.add(seat);
   node.position.x = 5;
-  overlay.updateWorldMatrix(true, false);
-  expect(overlay.matrixWorld.elements[12]).toBe(5);
+  seat.overlay.updateWorldMatrix(true, false);
+  expect(seat.overlay.matrixWorld.elements[12]).toBe(5);
 });
 
 it('keeps an overlay visible below a hidden node', () => {
   const node = new THREE.Object3D();
+  const seat = new OverlaySeat();
+  node.add(seat);
   node.visible = false;
-  const worldRoot = new THREE.Object3D();
-  const overlay = new NodeOverlayObject(node);
-  worldRoot.add(overlay);
-  expect(visibleInTree(overlay)).toBe(true);
+  expect(visibleInTree(seat.overlay)).toBe(true);
+});
+
+it('stands an overlay of a detached seat at the origin', () => {
+  const { overlay } = new OverlaySeat();
+  overlay.updateWorldMatrix(true, false);
+  expect(overlay.matrixWorld).toEqual(new THREE.Matrix4());
 });

@@ -51,7 +51,7 @@ async function render3D(shape: string | undefined, tres?: ParsedResource) {
     <ResourceLoaderProvider loader={fake.loader}>
       <ViewShowProvider show={{ collisions: true }}>
         <SceneResourcesProvider internalResources={INLINE_BOX} externalResources={EXTERNALS}>
-          <BodyChild type="CollisionShape3D">
+          <BodyChild>
             <CollisionShape3D node={node('CollisionShape3D', shape)} />
           </BodyChild>
         </SceneResourcesProvider>

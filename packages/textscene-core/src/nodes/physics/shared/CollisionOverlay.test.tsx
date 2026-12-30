@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ComponentProps, ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { TscnParser } from '../../../parser/TscnParser';
@@ -84,7 +84,7 @@ describe('<CollisionOverlay>', () => {
   async function meshesOf(overlay: ReactElement, Parent = BodyChild) {
     const { scene } = await ReactThreeTestRenderer.create(
       <ViewShowProvider show={{ collisions: true }}>
-        <Parent type="CollisionShape3D">{overlay}</Parent>
+        <Parent>{overlay}</Parent>
       </ViewShowProvider>
     );
     return scene.findAllByType('Mesh');
@@ -114,8 +114,8 @@ describe('<CollisionOverlay>', () => {
         <mesh />
       </CollisionOverlay>
     );
-    const root = ({ type, children }: ComponentProps<typeof BodyChild>) => (
-      <ParentTypeProvider value={type}>{children}</ParentTypeProvider>
+    const root = ({ children }: { children: ReactNode }) => (
+      <ParentTypeProvider value="CollisionShape3D">{children}</ParentTypeProvider>
     );
     expect(await meshesOf(overlay, root)).toEqual([]);
   });

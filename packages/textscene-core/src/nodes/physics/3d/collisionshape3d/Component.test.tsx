@@ -5,13 +5,10 @@ import { BodyChild } from '../../shared/BodyChild.testkit';
 import { CollisionShape3D } from './Component';
 import { SceneResourcesProvider } from '../../../../r3f/SceneResourcesContext';
 import { lineOpacities, linePositions } from '../../../../r3f/testing/GizmoScene';
+import { renderSettled } from '../../../../r3f/testing/renderSettled';
 import { ViewShowProvider } from '../../../../r3f/viewShow/ViewShowContext';
 import type { TscnInternalResource, TscnNode } from '../../../../parser/types';
 import type { CollisionShape3DProperties } from './types';
-import { settlePendingLoads } from '../../../../r3f/testing/settleLoads';
-import { ResourceLoaderProvider } from '../../../../resources/ResourceLoaderContext';
-import { createPendingProbe } from '../../../../resources/testing/pendingProbe';
-import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
 
 const boxShape: TscnInternalResource = {
   id: 'BoxShape3D_1',
@@ -35,7 +32,7 @@ const concaveShape: TscnInternalResource = {
 };
 
 const ShapeOnBody = (properties: Partial<CollisionShape3DProperties>) => (
-  <BodyChild type="CollisionShape3D">
+  <BodyChild>
     <CollisionShape3D node={makeNode(properties)} />
   </BodyChild>
 );
@@ -66,25 +63,14 @@ async function render(
 }
 
 /** A convex shape's gizmo once the hull's lazy chunk has landed. */
-async function renderConvexHull(properties: Partial<CollisionShape3DProperties> = {}) {
-  const { loader } = createFakeResourceLoader();
-  const probe = createPendingProbe();
-  const tree = (
-    <ResourceLoaderProvider loader={loader}>
-      <probe.Probe />
-      <ViewShowProvider show={{ collisions: true }}>
-        <SceneResourcesProvider internalResources={[convexShape]}>
-          <ShapeOnBody shape={'SubResource("ConvexPolygonShape3D_1")'} {...properties} />
-        </SceneResourcesProvider>
-      </ViewShowProvider>
-    </ResourceLoaderProvider>
+const renderConvexHull = (properties: Partial<CollisionShape3DProperties> = {}) =>
+  renderSettled(
+    <ViewShowProvider show={{ collisions: true }}>
+      <SceneResourcesProvider internalResources={[convexShape]}>
+        <ShapeOnBody shape={'SubResource("ConvexPolygonShape3D_1")'} {...properties} />
+      </SceneResourcesProvider>
+    </ViewShowProvider>
   );
-  const renderer = await ReactThreeTestRenderer.create(tree);
-  // The test renderer's fiber snapshot takes the hull's commit only on a second flush.
-  await settlePendingLoads(probe);
-  await renderer.update(tree);
-  return renderer;
-}
 
 const HALF_RED = { r: 1, g: 0, b: 0, a: 0.5 };
 

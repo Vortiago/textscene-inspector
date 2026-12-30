@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { OverlaySeat } from '../SpaceAnchoredObject';
 import * as THREE from 'three';
 import { frameSceneBounds } from './frameSceneBounds';
 import { editorHelperUserData, nodeIconUserData } from '../editorHelpers';
@@ -154,6 +155,23 @@ describe('frameSceneBounds — editor chrome meshes frame with the gizmos', () =
     expect(controls.target.x).toBeCloseTo(0, 5);
     expect(controls.target.y).toBeCloseTo(0, 5);
     expect(camera.position.length()).toBeLessThan(before + 100);
+  });
+});
+
+describe('frameSceneBounds: a node with an overlay', () => {
+  it('frames on the overlay of the node, which hangs outside it', () => {
+    const node = new THREE.Object3D();
+    node.position.set(7, 0, 0);
+    const seat = new OverlaySeat();
+    node.add(seat);
+    seat.overlay.add(
+      new THREE.LineSegments(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-1, 0, 0), new THREE.Vector3(1, 0, 0)])
+      )
+    );
+    const controls = { target: new THREE.Vector3(), update: () => {} };
+    frameSceneBounds(node, makeCamera(), controls);
+    expect(controls.target.toArray()).toEqual([7, 0, 0]);
   });
 });
 

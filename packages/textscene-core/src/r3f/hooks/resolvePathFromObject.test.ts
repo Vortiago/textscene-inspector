@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { NodeOverlayObject } from '../SpaceAnchoredObject';
+import { OverlaySeat } from '../SpaceAnchoredObject';
 import { resolvePathFromObject } from './resolvePathFromObject';
 
 describe('resolvePathFromObject', () => {
@@ -65,13 +65,14 @@ describe('resolvePathFromObject', () => {
     expect(resolvePathFromObject(child, map)).toBe('Grandparent/Parent');
   });
 
-  it('goes from an overlay to the node in whose space it stands', () => {
+  it('goes from an overlay to the node that seats it', () => {
     const node = new THREE.Object3D();
     const worldRoot = new THREE.Object3D();
-    const overlay = new NodeOverlayObject(node);
+    const seat = new OverlaySeat();
     const outline = new THREE.Object3D();
-    worldRoot.add(overlay);
-    overlay.add(outline);
+    node.add(seat);
+    worldRoot.add(seat.overlay);
+    seat.overlay.add(outline);
 
     const map = new WeakMap<THREE.Object3D, string>([
       [worldRoot, 'Root'],

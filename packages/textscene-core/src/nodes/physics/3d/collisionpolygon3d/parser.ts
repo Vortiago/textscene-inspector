@@ -10,13 +10,12 @@ export function parseCollisionPolygon3D(
   heading: ParsedHeading,
   properties: Record<string, string>
 ): CollisionPolygon3DProperties {
-  const { polygon, depth, disabled, debug_color, debug_fill } = properties;
   return {
     ...parseNode3D(heading, properties),
-    polygon: packedOr(polygon, parsePackedVector2Array, NO_FLOATS, 'CollisionPolygon3D polygon'),
-    depth: realOr(depth, 1, 'CollisionPolygon3D depth'),
-    disabled: boolOr(disabled, false, 'CollisionPolygon3D disabled'),
-    debugColor: parseDebugColor(debug_color),
-    isFilled: boolOr(debug_fill, true, 'CollisionPolygon3D debug_fill'),
+    polygon: packedOr(properties.polygon, parsePackedVector2Array, NO_FLOATS, 'CollisionPolygon3D polygon'),
+    depth: realOr(properties.depth, 1, 'CollisionPolygon3D depth'),
+    disabled: boolOr(properties.disabled, false, 'CollisionPolygon3D disabled'),
+    debugColor: parseDebugColor(properties.debug_color),
+    isFilled: boolOr(properties.debug_fill, true, 'CollisionPolygon3D debug_fill'),
   };
 }

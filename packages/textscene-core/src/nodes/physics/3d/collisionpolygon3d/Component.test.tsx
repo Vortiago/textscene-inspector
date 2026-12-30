@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import * as THREE from 'three';
-import ReactThreeTestRenderer from '@react-three/test-renderer';
+import type { ReactNode } from 'react';
+import type * as THREE from 'three';
 import { TscnParser } from '../../../../parser/TscnParser';
 import { lineOpacities } from '../../../../r3f/testing/GizmoScene';
-import { settlePendingLoads } from '../../../../r3f/testing/settleLoads';
+import { renderSettled } from '../../../../r3f/testing/renderSettled';
 import { ViewShowProvider } from '../../../../r3f/viewShow/ViewShowContext';
-import { ResourceLoaderProvider } from '../../../../resources/ResourceLoaderContext';
-import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
-import { createPendingProbe } from '../../../../resources/testing/pendingProbe';
 import { BodyChild } from '../../shared/BodyChild.testkit';
 import { CollisionPolygon3D } from './Component';
 
@@ -18,22 +15,13 @@ const polygonNode = (...lines: string[]) =>
     `[gd_scene format=3]\n[node name="Polygon" type="CollisionPolygon3D"]\n${lines.join('\n')}\n`
   ).nodes[0]!;
 
-/** `node` below a body once the lazy modules have loaded. */
-async function drawn(node: React.ReactElement) {
-  const probe = createPendingProbe();
-  const tree = (
-    <ResourceLoaderProvider loader={createFakeResourceLoader().loader}>
-      <probe.Probe />
-      <ViewShowProvider show={{ collisions: true }}>
-        <BodyChild type="CollisionPolygon3D">{node}</BodyChild>
-      </ViewShowProvider>
-    </ResourceLoaderProvider>
+/** `node` below a body, with the collisions on. */
+const drawn = (node: ReactNode) =>
+  renderSettled(
+    <ViewShowProvider show={{ collisions: true }}>
+      <BodyChild>{node}</BodyChild>
+    </ViewShowProvider>
   );
-  const renderer = await ReactThreeTestRenderer.create(tree);
-  await settlePendingLoads(probe);
-  await renderer.update(tree);
-  return renderer;
-}
 
 describe('<CollisionPolygon3D>', () => {
   it('draws the outline and the fill of each convex piece in its colour', async () => {

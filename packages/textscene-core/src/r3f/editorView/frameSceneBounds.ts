@@ -3,6 +3,7 @@ import { EDITOR_CAMERA_FOV, editorCameraDirection } from './godotEditorCamera.js
 import { computeWorldBoundingBox, frameBoxOf } from '../bounds.js';
 import { drawSkeleton, isDrawable } from '../../shaders/pipeline/drawable.js';
 import { isUnderEditorHelper } from '../editorHelpers.js';
+import { OverlaySeat } from '../SpaceAnchoredObject.js';
 import { writePosedBox } from '../../shaders/spatial/posedBox.js';
 import { degToRad } from '../../godot/math/math.js';
 
@@ -22,6 +23,7 @@ function maxExtent(box: THREE.Box3): number {
 function forEachFramed(root: THREE.Object3D, visit: (object: THREE.Object3D) => void): void {
   if (root.userData?.tscnEmptyState || root.userData?.tscnFrameExcluded) return;
   visit(root);
+  if (root instanceof OverlaySeat) forEachFramed(root.overlay, visit);
   for (const child of root.children) forEachFramed(child, visit);
 }
 
