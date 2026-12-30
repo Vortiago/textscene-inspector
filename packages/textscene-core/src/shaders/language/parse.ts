@@ -102,7 +102,7 @@ class ShaderParser implements ExpressionScope {
       this.holder,
       {
         isStruct: (name) => this.struct(name) !== undefined,
-        isTaken: (name) => this.builtIn(name) !== undefined,
+        isTaken: (name) => this.isBuiltInName(name),
       },
       () => this.current!,
       this.stageRules
