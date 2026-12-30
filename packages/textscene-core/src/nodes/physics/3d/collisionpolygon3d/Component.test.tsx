@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ReactNode } from 'react';
 import type * as THREE from 'three';
 import { TscnParser } from '../../../../parser/TscnParser';
-import { lineOpacities } from '../../../../r3f/testing/GizmoScene';
+import { debugColours, lineOpacities } from '../../../../r3f/testing/GizmoScene';
 import { renderSettled } from '../../../../r3f/testing/renderSettled';
 import { ViewShowProvider } from '../../../../r3f/viewShow/ViewShowContext';
 import { BodyChild } from '../../shared/BodyChild.testkit';
@@ -28,7 +28,7 @@ describe('<CollisionPolygon3D>', () => {
     const node = polygonNode(L_SHAPE, 'debug_color = Color(1, 0, 0, 0.5)');
     const renderer = await drawn(<CollisionPolygon3D node={node} />);
     expect(lineOpacities(renderer)).toEqual([127 / 255, 127 / 255]);
-    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(2);
+    expect(debugColours(renderer)).toEqual({ lines: ['ff0000', 'ff0000'], fills: ['ff0000', 'ff0000'] });
   });
 
   it('draws the outlines alone with debug_fill off', async () => {

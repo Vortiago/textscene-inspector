@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { AnimationUpdateMode } from '../../../godot/scene/animation.js';
+import { AnimationInterpolation, AnimationUpdateMode } from '../../../godot/scene/animation.js';
 import type { GodotAnimation } from './animationResolver';
 import { splitTracks, type TrackScene } from './drivenTracks';
 import type { GodotTrack } from './trackParser';
@@ -147,12 +147,13 @@ describe('splitTracks', () => {
     expect(target!.sample(1, false)![0]).not.toBeCloseTo(0.5, 2);
   });
 
-  it('steps a frame track and gives the stepped key as a one-tuple', () => {
+  it('steps a discrete frame track and gives the stepped key as a one-tuple', () => {
     const frame = track({
       type: 'value',
       targetPath: 'Sprite',
       subnames: [],
       property: 'frame',
+      updateMode: AnimationUpdateMode.DISCRETE,
       keys: [
         { time: 0, transition: 1, value: 0 },
         { time: 1, transition: 1, value: 3 },
@@ -183,7 +184,7 @@ describe('splitTracks', () => {
     const continuous = sampleOf(AnimationUpdateMode.CONTINUOUS);
 
     expect([discrete(1.5, false), discrete(1.5, true)]).toEqual([[1], [2]]);
-    expect([continuous(1.5, false), continuous(1.5, true)]).toEqual([[1], [1]]);
+    expect([continuous(1.4, false), continuous(1.4, true)]).toEqual([[1], [1]]);
   });
 
   it('returns null for a value track with no key to give', () => {
@@ -192,29 +193,29 @@ describe('splitTracks', () => {
     expect(target!.sample(1, false)).toBeNull();
   });
 
-  it.each(['visible', 'disabled'])(
-    'holds a %s key until the next, whatever interp says, and reads a bool as 1 or 0',
-    (property) => {
-      const flips = track({
-        type: 'value',
-        targetPath: 'Decal',
-        subnames: [],
-        property,
-        interp: 1,
-        keys: [
-          { time: 0, transition: 1, value: false },
-          { time: 2, transition: 1, value: true },
-        ],
-      });
-      const [flag] = splitTracks(clip(flips), SCENE).values;
+  // The values are what Godot 4.6.3 played for the same keys.
+  it.each([
+    ['visible', AnimationInterpolation.NEAREST, [false, true, false], [0, 0, 1, 1, 1, 1, 0]],
+    ['visible', AnimationInterpolation.LINEAR, [false, true, false], [0, 1, 1, 1, 1, 0, 0]],
+    ['disabled', AnimationInterpolation.LINEAR, [false, true, false], [0, 1, 1, 1, 1, 0, 0]],
+    ['frame', AnimationInterpolation.NEAREST, [0, 4, 1], [0, 0, 4, 4, 4, 4, 1]],
+    ['frame', AnimationInterpolation.LINEAR, [0, 4, 1], [1, 2, 4, 3, 3, 2, 1]],
+    ['frame', AnimationInterpolation.CUBIC, [0, 4, 1], [1, 2, 4, 3, 3, 2, 1]],
+  ])('blends a continuous %s track at interpolation %i and rounds it', (property, interp, keys, played) => {
+    const flips = track({
+      type: 'value',
+      targetPath: 'Decal',
+      subnames: [],
+      property,
+      interp,
+      updateMode: AnimationUpdateMode.CONTINUOUS,
+      keys: keys.map((value, time) => ({ time, transition: 1, value })),
+    });
+    const [value] = splitTracks(clip(flips), SCENE).values;
+    const times = [0.3, 0.5, 1, 1.4, 1.5, 1.6, 2];
 
-      expect([flag!.sample(0, false), flag!.sample(1.9, false), flag!.sample(2, false)]).toEqual([
-        [0],
-        [0],
-        [1],
-      ]);
-    }
-  );
+    expect(times.map((time) => value!.sample(time, false)![0])).toEqual(played);
+  });
 
   it('keys each value by its node and property, once', () => {
     const [fade] = splitTracks(clip(FADE()), SCENE).values;

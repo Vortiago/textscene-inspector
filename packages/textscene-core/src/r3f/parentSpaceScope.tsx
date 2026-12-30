@@ -24,13 +24,20 @@ export function useWorldRoot(): THREE.Object3D | null {
   return useContext(WorldRootContext);
 }
 
-export function WorldRootProvider({ value, children }: { value: THREE.Object3D; children: ReactNode }) {
-  return <WorldRootContext.Provider value={value}>{children}</WorldRootContext.Provider>;
-}
-
 /** Holds the overlays of a world root. It mounts after the nodes, so three updates each node first. */
 const OverlayRootContext = createContext<THREE.Object3D | null>(null);
 OverlayRootContext.displayName = 'OverlayRootContext';
+
+/** Publishes the world root `value` to `children`, and mounts the root of their overlays after them. */
+export function WorldRootProvider({ value, children }: { value: THREE.Object3D; children: ReactNode }) {
+  const [overlayRoot] = useState(() => new THREE.Object3D());
+  return (
+    <WorldRootContext.Provider value={value}>
+      <OverlayRootContext.Provider value={overlayRoot}>{children}</OverlayRootContext.Provider>
+      <primitive object={overlayRoot} />
+    </WorldRootContext.Provider>
+  );
+}
 
 /**
  * Mounts a world root and publishes it to `children`. An Object3D, not a Group: three takes
@@ -40,14 +47,10 @@ OverlayRootContext.displayName = 'OverlayRootContext';
  */
 export function WorldRoot({ children }: { children: ReactNode }) {
   const [root] = useState(() => new THREE.Object3D());
-  const [overlayRoot] = useState(() => new THREE.Object3D());
   return (
     <>
       <primitive object={root} />
-      <WorldRootProvider value={root}>
-        <OverlayRootContext.Provider value={overlayRoot}>{children}</OverlayRootContext.Provider>
-      </WorldRootProvider>
-      <primitive object={overlayRoot} />
+      <WorldRootProvider value={root}>{children}</WorldRootProvider>
     </>
   );
 }

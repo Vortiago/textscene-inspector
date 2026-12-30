@@ -5,7 +5,7 @@ Godot does not load `scene.gltf` at runtime. Its importer turns the source asset
 game loads that artefact. The artefact is gitignored, binary and hash-named, so this
 previewer cannot have it as an input. The previewer therefore performs an **asset
 re-import**: it loads the source asset and re-derives the scene. It honours
-`nodes/root_scale`, `nodes/apply_root_scale`, `meshes/light_baking`,
+`nodes/root_type`, `nodes/root_scale`, `nodes/apply_root_scale`, `meshes/light_baking`,
 `meshes/lightmap_texel_size`, `nodes/use_name_suffixes`, `animation/import`, `animation/fps` and,
 from `_subresources`, the per-material `use_external` remaps, the per-node `mesh_instance/layers`, the per-mesh
 `generate/lightmap_uv` and the per-clip `settings/loop_mode`, `slices/amount` and slice settings.

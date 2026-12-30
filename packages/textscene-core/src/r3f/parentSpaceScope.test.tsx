@@ -2,8 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { ReactNode } from 'react';
 import * as THREE from 'three';
 import { renderHook } from '@testing-library/react';
+import { createPortal } from '@react-three/fiber';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { ParentTypeProvider, useOwnParentType, VisibleOverlay, WorldRoot } from './parentSpaceScope';
+import {
+  ParentTypeProvider,
+  useOwnParentType,
+  VisibleOverlay,
+  WorldRoot,
+  WorldRootProvider,
+} from './parentSpaceScope';
 import { visibleInTree } from './visibleInTree';
 
 describe('useOwnParentType', () => {
@@ -53,6 +60,23 @@ describe('<VisibleOverlay>', () => {
     expect([worldX(mesh), visibleInTree(mesh)]).toEqual([4, true]);
   });
 
+  it('stays in the scene of a viewport that draws in a pass of its own', async () => {
+    const passScene = new THREE.Scene();
+    await ReactThreeTestRenderer.create(
+      <WorldRoot>
+        {createPortal(
+          <WorldRootProvider value={passScene}>
+            <VisibleOverlay>
+              <mesh name="overlaid" />
+            </VisibleOverlay>
+          </WorldRootProvider>,
+          passScene
+        )}
+      </WorldRoot>
+    );
+    expect(passScene.getObjectByName('overlaid')).toBeDefined();
+  });
+
   it('draws in place where there is no world root', async () => {
     const mesh = await meshIn(
       <group name="node" position-x={3}>
@@ -73,8 +97,9 @@ describe('<VisibleOverlay>', () => {
         </VisibleOverlay>
       )
     );
-    expect(renderer.scene.instance.getObjectByName('overlaid')).toBeDefined();
+    const overlay = renderer.scene.instance.getObjectByName('overlaid')!.parent!;
+    expect(overlay.parent).not.toBeNull();
     await renderer.update(treeWith(null));
-    expect(renderer.scene.instance.getObjectByName('overlaid')).toBeUndefined();
+    expect(overlay.parent).toBeNull();
   });
 });

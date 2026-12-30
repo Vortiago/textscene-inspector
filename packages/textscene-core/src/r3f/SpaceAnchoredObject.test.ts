@@ -50,8 +50,9 @@ it('keeps an overlay visible below a hidden node', () => {
   expect(visibleInTree(seat.overlay)).toBe(true);
 });
 
-it('stands an overlay of a detached seat at the origin', () => {
+it('stands an overlay of a detached seat in world space', () => {
   const { overlay } = new OverlaySeat();
+  overlay.position.x = 2;
   overlay.updateWorldMatrix(true, false);
-  expect(overlay.matrixWorld).toEqual(new THREE.Matrix4());
+  expect(overlay.matrixWorld.elements[12]).toBe(2);
 });

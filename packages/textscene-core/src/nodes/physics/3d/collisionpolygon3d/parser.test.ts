@@ -26,7 +26,7 @@ describe('parseCollisionPolygon3D', () => {
     expect(properties.transform?.origin.y).toBe(2);
   });
 
-  // collision_polygon_3d.h:40-51
+  // collision_polygon_3d.h:41-53
   it('has the defaults of Godot for what the node leaves out', () => {
     expect(parse({})).toMatchObject({
       polygon: new Float32Array(0),

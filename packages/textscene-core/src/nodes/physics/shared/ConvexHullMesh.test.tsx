@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FLOATS_PER_SEGMENT } from '../../../godot/math/vector';
-import { lineOpacities, linePositions } from '../../../r3f/testing/GizmoScene';
+import { debugColours, lineOpacities, linePositions } from '../../../r3f/testing/GizmoScene';
 import { renderSettled } from '../../../r3f/testing/renderSettled';
 import { ConvexHullMesh } from './ConvexHullMesh';
 
@@ -11,7 +11,7 @@ describe('<ConvexHullMesh>', () => {
   it('draws the six edges of a tetrahedron and its fill, in its colour', async () => {
     const renderer = await renderSettled(<ConvexHullMesh points={TETRAHEDRON} color={HALF_RED} isFilled />);
     expect(linePositions(renderer)).toHaveLength(6 * FLOATS_PER_SEGMENT);
-    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(1);
+    expect(debugColours(renderer)).toEqual({ lines: ['ff0000'], fills: ['ff0000'] });
     expect(lineOpacities(renderer)).toEqual([127 / 255]);
   });
 

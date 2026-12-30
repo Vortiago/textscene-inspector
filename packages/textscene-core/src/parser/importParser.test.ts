@@ -8,6 +8,7 @@ import {
   importEnsuresTangents,
   importExternalMaterials,
   importGiMode,
+  importRootClass,
   importGltfOptions,
   importLightmapUnwrap,
   importLodGeneration,
@@ -388,6 +389,22 @@ describe('importGltfOptions', () => {
   it('takes the default version for one that is not an integer', () => {
     const parsed = parseImportFile('[params]\n\ngltf/naming_version="two"\n');
     expect(importGltfOptions(parsed).namingVersion).toBe(2);
+  });
+});
+
+describe('importRootClass', () => {
+  const rootClassOf = (params: string) => importRootClass(parseImportFile(`[params]\n\n${params}\n`)!);
+
+  it('is the class nodes/root_type names', () => {
+    expect(rootClassOf('nodes/root_type="RigidBody3D"')).toBe('RigidBody3D');
+  });
+
+  it('is null for the default, an empty name', () => {
+    expect([rootClassOf('nodes/root_type=""'), rootClassOf('')]).toEqual([null, null]);
+  });
+
+  it('is null for a class that is no Node3D', () => {
+    expect(rootClassOf('nodes/root_type="Sprite2D"')).toBeNull();
   });
 });
 

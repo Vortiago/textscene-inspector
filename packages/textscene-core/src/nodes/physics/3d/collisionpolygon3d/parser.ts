@@ -5,7 +5,7 @@ import { parseNode3D } from '../../../base/node3d/parser';
 import { parseDebugColor } from '../../shared/debugColor';
 import type { CollisionPolygon3DProperties } from './types';
 
-// collision_polygon_3d.h:40-51
+// collision_polygon_3d.h:41-53
 export function parseCollisionPolygon3D(
   heading: ParsedHeading,
   properties: Record<string, string>

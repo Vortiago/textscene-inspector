@@ -18,11 +18,24 @@ import { SceneStack } from '../../../r3f/testing/SceneStack';
 import { settlePendingLoads } from '../../../r3f/testing/settleLoads';
 import { ViewShowProvider } from '../../../r3f/viewShow/ViewShowContext';
 import { visibleInTree } from '../../../r3f/visibleInTree';
+import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import { setImportedRootClass } from '../../../resources/formats/glb/godotNodes';
+import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
+import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
+import type { ResourceLoader } from '../../../resources/ResourceLoader';
+import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { createPendingProbe } from '../../../resources/testing/pendingProbe';
 import { BodyChild } from './BodyChild.testkit';
 import { CollisionOverlay } from './CollisionOverlay';
 import '../../../r3f/nodes/index';
+
+const CRATE = 'res://crate.glb';
+
+interface MountOptions {
+  collisions?: boolean;
+  loader?: ResourceLoader;
+}
 
 const at = (x: number) => `transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, ${x}, 0, 0)`;
 
@@ -46,9 +59,12 @@ function outlinesIn(root: THREE.Object3D): THREE.LineSegments[] {
   return outlines;
 }
 
-async function mount(nodes: string, collisions = true) {
+async function mount(
+  nodes: string,
+  { collisions = true, loader = createFakeResourceLoader().loader }: MountOptions = {}
+) {
   const scene = new TscnParser().parse(
-    `[gd_scene format=3]\n[sub_resource type="BoxShape3D" id="Box"]\n[node name="Root" type="Node3D"]\n${nodes}`
+    `[gd_scene format=3]\n[ext_resource type="PackedScene" path="${CRATE}" id="crate"]\n[sub_resource type="BoxShape3D" id="Box"]\n[node name="Root" type="Node3D"]\n${nodes}`
   );
   const probe = createPendingProbe();
   let selection: SelectionContextValue;
@@ -61,7 +77,7 @@ async function mount(nodes: string, collisions = true) {
   const tree = (
     <ViewShowProvider show={{ collisions, gizmos: false }}>
       <AnimatedValueProvider>
-        <SceneStack scene={scene} loader={createFakeResourceLoader().loader}>
+        <SceneStack scene={scene} loader={loader}>
           <probe.Probe />
           <Observer />
           <NodeDispatcher nodes={scene.nodes} />
@@ -133,10 +149,10 @@ describe.each(['CollisionShape3D', 'CollisionPolygon3D'])('the overlay of a %s',
   });
 
   it('draws nothing with the Collisions toggle off', async () => {
-    expect((await mount(BODY + collisionNode(type, 'Body'), false)).outlines()).toEqual([]);
+    expect((await mount(BODY + collisionNode(type, 'Body'), { collisions: false })).outlines()).toEqual([]);
   });
 
-  // collision_object_3d.cpp:365
+  // collision_object_3d.cpp:388
   it('draws nothing for a disabled node', async () => {
     const { outlines } = await mount(BODY + collisionNode(type, 'Body', 'disabled = true'));
     expect(outlines()).toEqual([]);
@@ -154,6 +170,20 @@ describe.each(['CollisionShape3D', 'CollisionPolygon3D'])('the overlay of a %s',
   it.each(['Node3D', 'Node', 'CollisionShape3D'])('draws nothing below a %s', async (parent) => {
     const { outlines } = await mount(group('Parent', parent, '.') + collisionNode(type, 'Parent'));
     expect(outlines()).toEqual([]);
+  });
+
+  // resource_importer_scene.cpp:3216-3218
+  it.each([
+    ['RigidBody3D', 1],
+    ['Node3D', 0],
+  ])('below a GLB whose import makes the root a %s draws %i', async (rootClass, count) => {
+    const fake = createFakeResourceLoader();
+    const crate = await createGLBMesh(nodesGlb([{ name: 'Part', mesh: 0 }]), NO_SIDECAR);
+    setImportedRootClass(crate, rootClass);
+    seedGlbInstance(fake, CRATE, crate);
+    const instance = '\n[node name="Crate" parent="." instance=ExtResource("crate")]\n';
+    const { outlines } = await mount(instance + collisionNode(type, 'Crate'), { loader: fake.loader });
+    expect(outlines()).toHaveLength(count);
   });
 
   it('shows a hidden node', async () => {
