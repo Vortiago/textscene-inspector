@@ -132,6 +132,9 @@ function worldBufferOf(name: string, readsDepth: boolean): THREE.WebGLRenderTarg
   const buffer = createPassTarget(`${name}::world`, { type: SCENE_BUFFER_TYPE });
   buffer.depthBuffer = true;
   buffer.stencilBuffer = true;
+  // Alpha reads the earlier opaque copy. Only depth of field samples depth after the world draw.
+  buffer.resolveDepthBuffer = readsDepth;
+  buffer.resolveStencilBuffer = false;
   if (readsDepth) buffer.depthTexture = depthTextureOf(true);
   return buffer;
 }

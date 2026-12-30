@@ -6,6 +6,7 @@ const DUNGEON_ZOOM_NOTCHES = 12;
  *   writesEachFrame?: { parent: string, count: number, dimension?: 2 | 3 }, zoomNotches?: number,
  *   particleWork?: 'idle' | 'active', retainedShadows?: number, staticBoxes?: number, buildOnce?: string,
  *   spatialPasses?: { reads: number, packs: number }, atlases?: { depth: number, colour: number },
+ *   blits?: Array<{ step: string, colour: boolean, depth: boolean, stencil: boolean }>,
  *   pointSteps?: string[], gesture?: keyof typeof import('./cameraGestures.mjs').CAMERA_GESTURES }>}
  */
 export const BUDGET_SCENES = [
@@ -50,6 +51,10 @@ export const BUDGET_SCENES = [
     pointSteps: ['Back buffer copy'],
     buildOnce: 'colour',
     atlases: { depth: 1, colour: 0 },
+    blits: [
+      { step: 'Back buffer copy', colour: false, depth: true, stencil: false },
+      { step: 'Scene draw', colour: true, depth: false, stencil: false },
+    ],
   },
   {
     name: 'demo-3d-platformer-write-each-frame',
@@ -108,6 +113,14 @@ export const BUDGET_SCENES = [
     file: 'in-game/perf-gpu-particles-cull.tscn',
     particleWork: 'idle',
     inGameFrame: { width: 320, height: 180 },
+  },
+  {
+    name: 'msaa-depth',
+    file: 'msaa-3d/perf-msaa-depth.tscn',
+    blits: [
+      { step: 'Back buffer copy', colour: false, depth: true, stencil: false },
+      { step: 'Scene draw', colour: true, depth: true, stencil: false },
+    ],
   },
 ];
 

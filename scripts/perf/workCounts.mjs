@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 /** Cells: step, CPU ms, GPU ms, draws, runs. A row with no runs holds only a late GPU result, so it goes. */
 export function parseWorkCounts({ drawCalls, sceneRenders, programs, rows, geometry }, pointSteps = []) {
   const steps = {};
@@ -54,6 +56,28 @@ export function atlasMismatch(views, frames, { depth, colour }) {
     depthOnlyShadowPassesPerFrame: depth,
     colourShadowPassesPerFrame: colour,
   });
+}
+
+// A depth resolve can share the colour blit without adding a call.
+export function blitMismatch(views, frames, expected) {
+  const mismatch = countMismatch(views, frames, 'blit', {});
+  if (mismatch) return mismatch;
+  const missing = [...expected];
+  for (const { draws, device } of views) {
+    if (!draws || !device?.canvas) return 'incomplete blit recording';
+    const { width, height } = device.canvas;
+    for (const { blit, callsPerFrame, step } of draws) {
+      if (!blit) continue;
+      const index = missing.findIndex(
+        ({ step: pass, ...buffers }) =>
+          pass === step && isDeepStrictEqual(blit, { width, height, ...buffers })
+      );
+      if (index < 0 || callsPerFrame !== 1)
+        return `unexpected blit in ${step}: ${JSON.stringify(blit)}, ${callsPerFrame} calls/frame`;
+      missing.splice(index, 1);
+    }
+  }
+  return missing.length ? `missing full-frame blits: ${JSON.stringify(missing)}` : null;
 }
 
 /** A skipped pass also draws nothing. Require the visible maps to be present on every frame. */
