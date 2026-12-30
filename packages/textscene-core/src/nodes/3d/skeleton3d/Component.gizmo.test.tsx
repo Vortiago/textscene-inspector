@@ -26,7 +26,6 @@ interface Place {
 function sceneText(bones: string): string {
   return `[gd_scene format=3]
 [node name="Root" type="Node3D"]
-[node name="Other" type="Node3D" parent="."]
 [node name="Skeleton3D" type="Skeleton3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
 ${bones}`;

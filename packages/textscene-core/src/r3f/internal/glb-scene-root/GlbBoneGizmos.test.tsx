@@ -33,16 +33,27 @@ const SKIN = { skins: [{ joints: [0, 1, 2] }] };
 const SKELETON_AT_ROOT = nodesGlb(LEG, SKIN);
 const SKELETON_IN_ARMATURE = nodesGlb([...LEG, { name: 'Armature', children: [0, 3] }], SKIN);
 
+/** The first end of the second child of a bone, after the octahedron of the first and the root axes. */
+const SECOND_BONE_START = FIRST_AXIS_END + 6;
+
 interface Leg {
   data?: ArrayBuffer;
   /** The heading of the Skeleton3D and what follows it. */
   nodes?: string;
   selectedPath?: string;
   bake?: number;
+  showGizmos?: boolean;
   clip?: THREE.KeyframeTrack;
 }
 
-async function mountLeg({ data = SKELETON_AT_ROOT, nodes = '', selectedPath = PLAYER, bake, clip }: Leg) {
+async function mountLeg({
+  data = SKELETON_AT_ROOT,
+  nodes = '',
+  selectedPath = PLAYER,
+  bake,
+  showGizmos,
+  clip,
+}: Leg) {
   const glb = await createGLBMesh(clip ? animatedGlb(data) : data, NO_SIDECAR);
   if (clip) glb.animations = [new THREE.AnimationClip('move', 1, [clip])];
   if (bake) applyRootScale(glb, { scale: bake, bake: true });
@@ -53,6 +64,7 @@ async function mountLeg({ data = SKELETON_AT_ROOT, nodes = '', selectedPath = PL
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 0)
 ${nodes}`;
   const { renderer } = await mountWithPlayer(text, selectedPath, {
+    showGizmos,
     seed: (fake) => seedGlbInstance(fake, FILE, glb),
   });
   await settleLoads();
@@ -100,8 +112,30 @@ bones/0/rotation = Quaternion(0, 0, 0.70710678, 0.70710678)`;
     const renderer = await mountLeg({ nodes: '[node name="Skeleton3D" parent="Model"]\nbones/2/parent = 0' });
     const root = sceneRoot(renderer);
     root.updateMatrixWorld(true);
-    // Foot is now the second child of Hip, so its axes close the gizmo.
-    expect(drawnBoneGizmos(renderer)[0]!.ends.at(-2)).toEqual(worldPosition(root, 'Foot'));
+    const { ends } = drawnBoneGizmos(renderer)[0]!;
+    // Foot is now the second child of Hip: its octahedron starts at Hip, and its axes close the gizmo.
+    expect(ends[SECOND_BONE_START]).toEqual([5, 1, 0]);
+    expect(ends.at(-2)).toEqual(worldPosition(root, 'Foot'));
+  });
+
+  it('leaves out the bones that the scene makes parents of each other', async () => {
+    const nodes = '[node name="Skeleton3D" parent="Model"]\nbones/1/parent = 2';
+    expect(drawnBoneGizmos(await mountLeg({ nodes }))).toHaveLength(0);
+    const data = nodesGlb([...LEG.slice(0, 2), { ...LEG[2]!, children: [4] }, LEG[3]!, { name: 'Toe' }], {
+      skins: [{ joints: [0, 1, 2, 4] }],
+    });
+    const cycle = '[node name="Skeleton3D" parent="Model"]\nbones/2/parent = 3';
+    expect(drawnBoneGizmos(await mountLeg({ data, nodes: cycle }))[0]!.ends).toHaveLength(ENDS_PER_BONE);
+  });
+
+  it('draws a joint of no scale at its own place', async () => {
+    const foot = { name: 'Foot', translation: [0, 0, 1], scale: [0, 0, 0] };
+    const data = nodesGlb([LEG[0]!, LEG[1]!, foot, LEG[3]!], SKIN);
+    expect(drawnOrigins(await mountLeg({ data })).foot).toEqual([5, 3, 1]);
+  });
+
+  it('draws nothing while the Gizmos toggle is off', async () => {
+    expect(drawnBoneGizmos(await mountLeg({ showGizmos: false }))).toHaveLength(0);
   });
 
   it('follows the clip that the imported player plays', async () => {

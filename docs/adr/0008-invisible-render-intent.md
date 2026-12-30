@@ -131,3 +131,6 @@ omission.
 > **Amendment (skinned draw):** `Skeleton3D` registers `transform-only` with a **Live scene pass** (ADR-0060) that binds each
 > MeshInstance3D naming it to the **Automatic skin**. That is an implemented drive (ADR-0045), so its
 > sheet status is `limitation`.
+
+> **Amendment (bone gizmo, ADR-0056):** `Skeleton3D` draws its bone gizmo, so it declares no `renderIntent`
+> and takes the default, `draws`. It still positions its children as a Node3D does.

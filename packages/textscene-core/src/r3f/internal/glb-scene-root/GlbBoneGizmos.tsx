@@ -65,10 +65,10 @@ function GlbBoneGizmo({ frame, prepared, rig }: GlbBoneGizmoProps) {
 class JointSkeleton extends THREE.Skeleton {
   constructor(
     private readonly host: THREE.Object3D,
-    joints: THREE.Bone[],
+    joints: THREE.Object3D[],
     restInverses: THREE.Matrix4[]
   ) {
-    super(joints, restInverses);
+    super(joints as THREE.Bone[], restInverses);
   }
 
   /** @perFrame */
@@ -96,10 +96,12 @@ function jointSkeleton(
   const drawn = joints.jointsOf(path)!;
   const targets = new Map(drawn.map(({ index, target }) => [index, target]));
   // Each joint carries the baked root scale, which the rests hold in their origins alone.
-  const bake = new THREE.Vector3().setScalar(bakedBoneScale(entry.root));
+  const unbaked = 1 / bakedBoneScale(entry.root);
+  const unbake = new THREE.Matrix4().makeScale(unbaked, unbaked, unbaked);
   return new JointSkeleton(
     host,
-    rig.bones.map((_, index) => targets.get(index) as THREE.Bone),
-    rig.globalRests.map((rest) => transform3DToMatrix(rest).scale(bake).invert())
+    // A bone in a cycle of parents has no joint, and no line either.
+    rig.bones.map((_, index) => targets.get(index) ?? new THREE.Bone()),
+    rig.automaticBindings.map(({ pose }) => transform3DToMatrix(pose).premultiply(unbake))
   );
 }

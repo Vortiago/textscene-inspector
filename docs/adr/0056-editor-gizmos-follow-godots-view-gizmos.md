@@ -91,7 +91,7 @@ SubViewport or else the project's window size (`node_3d_editor_plugin.cpp:10445`
 node, not on the camera that `h_offset` and `v_offset` move. The PathFollow handle is a previewer addition, since
 Godot draws no gizmo for a follower.
 
-The Skeleton3D bones are a skinned line list, as in Godot (`skeleton_3d_editor_plugin.cpp:1782`). The lines hold
+The Skeleton3D bones are a skinned line list, as in Godot (`skeleton_3d_editor_plugin.cpp:1781`). The lines hold
 the rest and the bones move them, so a clip or a modifier builds no geometry again. The two materials of the
 plugin draw through the shader pipeline of the previewer, so they take tone mapping as a node's material does.
 They sit outside `PluginGizmo` and never fade.

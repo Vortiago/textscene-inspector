@@ -15,7 +15,7 @@ import { NO_RAYCAST } from '../../../shaders/pipeline/noRaycast';
 import { useDisposeOnRelease } from '../../../r3f/useDisposeOnRelease';
 import type { BoneGizmoLines } from './boneGizmoLines';
 
-// skeleton_3d_editor_plugin.cpp:1797
+// skeleton_3d_editor_plugin.cpp:1798
 const MATERIALS: Record<GizmoVariant, SurfaceShaderSource> = {
   unselected: {
     baseMaterial: {

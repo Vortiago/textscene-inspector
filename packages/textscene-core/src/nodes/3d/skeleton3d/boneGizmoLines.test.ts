@@ -54,9 +54,12 @@ describe('boneGizmoLines', () => {
 
   it('moves the tip and the end axes with the child bone, and the rest with the parent', () => {
     const drawn = segments(linesOf(CHAIN)!).slice(0, 24);
-    const childEnds = drawn.flatMap((ends) => ends.filter(({ bone }) => bone === 1));
-    expect(childEnds).toHaveLength(6 + 2 * AXES_SEGMENTS);
-    for (const { bone } of drawn.flat()) expect([0, 1]).toContain(bone);
+    const octahedron = drawn.slice(0, OCTAHEDRON_SEGMENTS).flat();
+    const tips = octahedron.filter(({ bone }) => bone === 1);
+    expect(tips).toHaveLength(6);
+    for (const tip of tips) expect(tip.at).toEqual([0, 1, 0]);
+    const axisBones = drawn.slice(OCTAHEDRON_SEGMENTS).map((ends) => ends.map(({ bone }) => bone));
+    expect(axisBones).toEqual([...Array(AXES_SEGMENTS).fill([0, 0]), ...Array(AXES_SEGMENTS).fill([1, 1])]);
   });
 
   it('draws each axis at a tenth of the bone length', () => {
@@ -80,6 +83,8 @@ describe('boneGizmoLines', () => {
       { parent: 0, rest: at(0, 1, 0) },
     ])!;
     expect(segments(lines)).toHaveLength(2 * OCTAHEDRON_SEGMENTS + 3 * AXES_SEGMENTS);
+    const endAxes = segments(lines).slice(-AXES_SEGMENTS);
+    expect(endAxes.map(([from]) => from)).toEqual(Array(AXES_SEGMENTS).fill({ at: [0, 1, 0], bone: 2 }));
   });
 
   it('takes the next basis row where the bone runs along the first', () => {

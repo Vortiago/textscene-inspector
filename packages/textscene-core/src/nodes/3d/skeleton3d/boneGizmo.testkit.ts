@@ -22,16 +22,30 @@ function drawnEnds(lines: THREE.LineSegments): number[][] {
   const skeleton = drawSkeleton(lines)!;
   for (const bone of skeleton.bones) bone.updateWorldMatrix(true, false);
   skeleton.update();
-  const { position, skinIndex } = lines.geometry.attributes as Record<string, THREE.BufferAttribute>;
-  const matrix = new THREE.Matrix4();
+  const { position } = lines.geometry.attributes as Record<string, THREE.BufferAttribute>;
   return Array.from({ length: position!.count }, (_, i) =>
-    new THREE.Vector3()
-      .fromBufferAttribute(position!, i)
-      .applyMatrix4(matrix.fromArray(skeleton.boneMatrices!, skinIndex!.getX(i) * 16))
+    skinned(new THREE.Vector3().fromBufferAttribute(position!, i), lines.geometry, i, skeleton.boneMatrices!)
       .applyMatrix4(lines.matrixWorld)
       .toArray()
       .map((value) => Number(value.toFixed(4)) + 0)
   );
+}
+
+/** The sum of what each bone of `vertex` makes of `point`, by its weight. */
+function skinned(
+  point: THREE.Vector3,
+  geometry: THREE.BufferGeometry,
+  vertex: number,
+  matrices: Float32Array
+) {
+  const { skinIndex, skinWeight } = geometry.attributes as Record<string, THREE.BufferAttribute>;
+  const sum = new THREE.Vector3();
+  const matrix = new THREE.Matrix4();
+  for (let slot = 0; slot < skinIndex!.itemSize; slot++) {
+    matrix.fromArray(matrices, skinIndex!.getComponent(vertex, slot) * 16);
+    sum.addScaledVector(point.clone().applyMatrix4(matrix), skinWeight!.getComponent(vertex, slot));
+  }
+  return sum;
 }
 
 /** The octahedron and both axis crosses of one bone, two ends for each segment. */

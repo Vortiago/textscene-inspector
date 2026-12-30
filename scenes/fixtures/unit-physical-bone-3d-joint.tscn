@@ -1,7 +1,8 @@
 [gd_scene load_steps=3 format=3]
 
-; The one variable: the PhysicalBone3D joint gizmo. No other golden binds two physical bones.
-; physicalbone3d/Component.test.tsx checks both cones and the selection variants.
+; The variables: the PhysicalBone3D joint gizmo and the bone of its Skeleton3D. No other golden binds two
+; physical bones. physicalbone3d/Component.test.tsx checks both cones and the selection variants, and
+; skeleton3d/Component.gizmo.test.tsx checks the bone.
 
 [sub_resource type="Environment" id="Clear"]
 background_mode = 1
