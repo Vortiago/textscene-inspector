@@ -10,10 +10,12 @@ import type {
 } from './frameStats.js';
 import type { RecordedDevice } from './recordedDevice.js';
 import type { JobReport } from './jobRecorder.js';
+import { ProfileHooks } from './resources/profileHooks.js';
 import type { ResourceStats } from './resources/renderResources.js';
 import { add, NS_PER_MS, statsOf, WindowSums } from './windowSums.js';
 import { spreadOfMs } from './gpuSpread.js';
 import { SATURATED_WARMUP_MS } from './saturation.js';
+import { GPU_WAIT_MS, MAX_STALL_MS } from './recordingLimits.js';
 import { replayHooksOf } from '../../shaders/pipeline/passReplay.js';
 
 export interface RecordOptions {
@@ -26,7 +28,7 @@ export interface RecordOptions {
   waitForGpu?: boolean;
   /** Record when each frame ran on the CPU, excluding warm-up and waits for GPU results. */
   cpuFrames?: boolean;
-  /** True times draws and clears too. Use 'only' for a separate run without frame or step GPU times. */
+  /** True times draws, clears and blits. Use 'only' for a run without frame or step GPU times. */
   draws?: boolean | 'only';
   /** A part each frame of the recording draws without, so the frame time shows that part's cost. */
   without?: DrawnPart;
@@ -53,11 +55,17 @@ const DEFAULT_FRAMES = 120;
 /** Fewer frames give no interval to average a frame time over. */
 const MIN_FRAMES = 2;
 
-/** A recording with no frame for this long ends early: a hidden view or a background tab draws none. */
-const STALLED_RECORDING_MS = 5000;
+/** A busy tab can miss several ticks even when its view usually draws at display speed. */
+const MIN_STALL_MS = 5000;
+/** Allow a slow software renderer two missed ticks before declaring a stall. */
+const STALL_DISPLAY_INTERVALS = 3;
 
-// Slow drivers can deliver an entire run in one group, seconds after the last measured draw.
-const GPU_WAIT_MS = 10_000;
+function stallAfterMs(displayIntervalMs: number): number {
+  if (!Number.isFinite(displayIntervalMs)) return MIN_STALL_MS;
+  const wait = Math.ceil(STALL_DISPLAY_INTERVALS * displayIntervalMs);
+  return Math.min(MAX_STALL_MS, Math.max(MIN_STALL_MS, wait));
+}
+
 const SATURATED_WAIT_MS = 2000;
 
 /** The frames and draw sums of one recording, which a profile fills and finishes. */
@@ -74,10 +82,12 @@ export class Recording {
   private readonly drawFrameGpuNs = new Map<DrawSource, number[]>();
   /** Frames with draw results, including frames that made no draw calls. */
   private drawTimedGpuFrames = 0;
+  private readonly stallMs: number;
   private stallTimer: ReturnType<typeof setTimeout>;
   private lastFrameAt = performance.now();
   private onGpuReady: (() => void) | null = null;
   readonly frames: number;
+  firstFrame = 0;
   private warmupStart: number | null = null;
   private firstDisplayTime = 0;
   private lastDisplayTime = 0;
@@ -111,7 +121,7 @@ export class Recording {
     /** Finishes the recording with what it has: only its profile knows the device to finish it with. */
     private readonly endEarly: (recording: Recording) => void,
     readonly framesPerDisplayFrame = 1,
-    public firstFrame = 0
+    displayIntervalMs = 0
   ) {
     if (!Number.isInteger(frames) || frames < MIN_FRAMES) {
       throw new Error(`expected a whole count of ${MIN_FRAMES} frames or more, got ${frames}`);
@@ -133,7 +143,9 @@ export class Recording {
       this.resolve = resolve;
       this.reject = reject;
     });
-    this.stallTimer = setTimeout(this.checkStall, STALLED_RECORDING_MS);
+    // The preceding window cannot predict the cost of a query for each draw, clear and blit.
+    this.stallMs = this.timesDraws ? MAX_STALL_MS : stallAfterMs(displayIntervalMs);
+    this.stallTimer = setTimeout(this.checkStall, this.stallMs);
   }
 
   /** Called once per display tick. GPU results from the warm-up must stay outside this recording. */
@@ -169,9 +181,9 @@ export class Recording {
 
   // Only a recording longer than the timeout needs a second timer.
   private readonly checkStall = (): void => {
-    const left = STALLED_RECORDING_MS - (performance.now() - this.lastFrameAt);
+    const left = this.stallMs - (performance.now() - this.lastFrameAt);
     if (left > 0) this.stallTimer = setTimeout(this.checkStall, Math.ceil(left));
-    else this.stop(`no frame in ${STALLED_RECORDING_MS} ms, so the view stopped drawing`);
+    else this.stop(`no frame in ${this.stallMs} ms, so the view stopped drawing`);
   };
 
   private stop(reason: string): void {
@@ -342,6 +354,21 @@ export class DrawSources {
   private readonly draws = new Map<string, DrawSource>();
   // Its own map, so a node named `Clear` never shares a clear's source.
   private readonly clears = new Map<string, DrawSource>();
+  private readonly blits = new Map<string, DrawSource>();
+
+  ofBlit(step: StepKey, gl: WebGL2RenderingContext, mask: number, width: number, height: number): DrawSource {
+    const key = `${step} ${mask} ${width} ${height}`;
+    const held = this.blits.get(key);
+    if (held) return held;
+    const colour = Boolean(mask & gl.COLOR_BUFFER_BIT);
+    const depth = Boolean(mask & gl.DEPTH_BUFFER_BIT);
+    const stencil = Boolean(mask & gl.STENCIL_BUFFER_BIT);
+    const buffers = [colour && 'colour', depth && 'depth', stencil && 'stencil'].filter(Boolean).join(' + ');
+    const material = `${buffers || 'none'} ${width}×${height}`;
+    const source = { step, object: 'Blit', material, blit: { width, height, colour, depth, stencil } };
+    this.blits.set(key, source);
+    return source;
+  }
 
   of(step: StepKey, object: THREE.Object3D, material: THREE.Material): DrawSource {
     return sourceFor(this.draws, step, nameOf(object), material.name || material.type);
@@ -384,6 +411,29 @@ export function addDrawGpuTime(
 ): void {
   for (const recording of recordings)
     if (recording.timesDraws && recording.includesFrame(frame)) add(recording.drawGpuNs, source, ns);
+}
+
+/** Three resolves multisampled targets through WebGL, outside the renderer's draws and clears. */
+export function timeEachBlit(
+  gl: WebGL2RenderingContext,
+  begin: (mask: number, width: number, height: number) => void,
+  end: () => void
+): () => void {
+  const hooks = new ProfileHooks();
+  const blit = gl.blitFramebuffer;
+  hooks.wrap(
+    gl,
+    'blitFramebuffer',
+    function (this: WebGL2RenderingContext, x0, y0, x1, y1, left, bottom, right, top, mask, filter) {
+      begin(mask, Math.abs(right - left), Math.abs(top - bottom));
+      try {
+        blit.call(this, x0, y0, x1, y1, left, bottom, right, top, mask, filter);
+      } finally {
+        end();
+      }
+    }
+  );
+  return () => hooks.stop();
 }
 
 /** What `timeEachDraw` calls around each draw and each clear. */
