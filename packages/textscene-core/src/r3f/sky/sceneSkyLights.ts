@@ -1,12 +1,10 @@
 import * as THREE from 'three';
+import { MAX_SKY_LIGHTS } from '../../godot/rendering/environment/skyShader';
 import type { SkyLight } from '../../resources/sky/build';
 import { visibleInTree } from '../visibleInTree';
 import { visualLayersOf } from '../visualLayers';
 import type { SkyLightsRead } from './skyBake';
 import { skyLightEnergy, skyLightSize } from './skyLight';
-
-/** sky.cpp:1097 */
-const LIGHT_SLOTS = 4;
 
 interface LayeredSkyLight {
   readonly light: SkyLight;
@@ -24,7 +22,7 @@ class SceneSkyLights {
   seenBy(cullMask: number): SkyLightsRead {
     const held = this.reads.get(cullMask);
     if (held) return held;
-    const seen = this.lights.filter(({ layers }) => (layers & cullMask) !== 0).slice(0, LIGHT_SLOTS);
+    const seen = this.lights.filter(({ layers }) => (layers & cullMask) !== 0).slice(0, MAX_SKY_LIGHTS);
     const read = { lights: seen.map(({ light }) => light), key: seen.map(({ key }) => key).join(';') };
     this.reads.set(cullMask, read);
     return read;
