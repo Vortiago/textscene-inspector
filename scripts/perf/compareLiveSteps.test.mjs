@@ -61,6 +61,10 @@ describe('framebuffer copies in the draw window', () => {
     expect(results.some((row) => row.metric === 'blitCallsPerFrame')).toBe(false);
   });
 
+  it('validates a measured blit beside a live report without a draw window', () => {
+    expect(() => compareReports([recorded(depth(30, -1)), live([scene])], steps)).toThrow(/blit/);
+  });
+
   it('does not report a saving when an older recorder skipped blits', () => {
     const { results } = compareReports([recorded(final), recorded({ object: 'Blit' })], steps);
     expect(results.some((row) => row.metric === 'depthBlitPixelsPerFrame')).toBe(false);

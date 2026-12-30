@@ -457,7 +457,7 @@ function liveFrameRun(report, index, reports, { steps }) {
     throw invalid();
   const rows = new Map();
   const add = rowWriter(rows, invalid);
-  const withDraws = steps && reports.every((run) => run?.drawViews !== undefined);
+  const withDraws = steps && report.drawViews !== undefined;
   if (withDraws && (!Array.isArray(report.drawViews) || report.drawViews.length !== views.length))
     throw invalid('incomplete draw recording');
   const devices = views.map((view, i) => {
@@ -510,7 +510,7 @@ function liveFrameRun(report, index, reports, { steps }) {
     if (withDraws) {
       const blits = blitsInWindow(view, report.drawViews[i], invalid);
       // A report from before blit recording also has no blit rows.
-      if (reports.every((run) => recordedBlits(run.drawViews?.[i]))) add(`${label} Blits`, blits);
+      if (reports.every((run) => recordedBlits(run?.drawViews?.[i]))) add(`${label} Blits`, blits);
     }
     return { ...comparableDevice(device), mode: view.mode };
   });
@@ -588,7 +588,10 @@ function gpuRun(report, index, reports, { frameOnly }) {
   if (reports.every((run) => run?.recording?.timings?.worldTransformsPerFrame !== undefined))
     Object.assign(frame, sceneWork(timings));
   addShaderCounts(frame, timings, reports, (run) => run?.recording?.timings);
-  if (reports.every((run) => recordedBlits(run?.recording))) Object.assign(frame, blitWork(draws));
+  if (draws) {
+    const blits = blitWork(draws);
+    if (reports.every((run) => recordedBlits(run?.recording))) Object.assign(frame, blits);
+  }
   add('GPU frame', frame);
   if (lowMs > medianMs || medianMs > highMs || !frameMs || gpuBusyShare !== gpuMs / frameMs)
     throw problem('inconsistent frame spread or busy share');

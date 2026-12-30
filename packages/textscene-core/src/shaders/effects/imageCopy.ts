@@ -14,12 +14,11 @@ const wholePassOf = onlyPassFor(
 );
 
 // The depth copy keeps every flag clear (renderer_scene_render_rd.cpp:437, copy_effects.h:372).
-const depthCopyPassOf = onlyPassFor(
-  'effects/copy.glsl',
-  '#define MODE_SIMPLE_COPY_DEPTH\n',
-  new Map([['params.flags', 0]]),
-  placeByGeometry
-);
+const DEPTH_COPY = '#define MODE_SIMPLE_COPY_DEPTH\n';
+const DEPTH_FLAGS = new Map([['params.flags', 0]]);
+// A full triangle can replay without binding any vertex attributes.
+const depthCopyPassOf = onlyPassFor('effects/copy.glsl', DEPTH_COPY, DEPTH_FLAGS);
+const coveredDepthPassOf = onlyPassFor('effects/copy.glsl', DEPTH_COPY, DEPTH_FLAGS, placeByGeometry);
 
 /** Copies `depth` into `target` (`copy_effects.cpp:495-530`). */
 export function drawDepthCopy(
@@ -28,9 +27,10 @@ export function drawDepthCopy(
   target: THREE.WebGLRenderTarget,
   regions?: THREE.BufferGeometry
 ): void {
-  const draw = depthCopyPassOf(renderer);
+  if (!regions) return dispatchCopy(renderer, depthCopyPassOf(renderer), depth, target);
+  const draw = coveredDepthPassOf(renderer);
   const whole = draw.mesh.geometry;
-  if (regions) draw.mesh.geometry = regions;
+  draw.mesh.geometry = regions;
   try {
     dispatchCopy(renderer, draw, depth, target);
   } finally {

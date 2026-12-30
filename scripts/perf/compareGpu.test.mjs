@@ -67,6 +67,13 @@ describe('blits in GPU capture reports', () => {
     const reports = [captured(955, 756, 1), captured(80, -1, 2)];
     expect(() => compareReports(reports, { frameOnly: true })).toThrow(/blit/);
   });
+
+  it('validates each measured blit beside a recording without any', () => {
+    const invalid = captured(80, -1, 2);
+    expect(() => compareReports([profile(6), invalid], { frameOnly: true })).toThrow(/blit/);
+    invalid.recording.draws.at(-1).blit = null;
+    expect(() => compareReports([invalid, profile(6)], { frameOnly: true })).toThrow(/blit/);
+  });
 });
 
 function sampled(duration = 2) {

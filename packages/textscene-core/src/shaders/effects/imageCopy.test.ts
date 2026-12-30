@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { generatedMaterialProgram } from '../generatedShader.testkit.js';
 import { drawCompute } from '../template/compute/drawCompute.js';
 import { drawDepthCopy, drawMipmap, drawWholeFrame } from './imageCopy.js';
 import { copyLastFrame } from './lastFrame/copyLastFrame.js';
@@ -25,6 +26,8 @@ it.each([
     const calls = vi.mocked(drawCompute).mock.calls;
     expect(calls).toHaveLength(1);
     const [, draw, values] = calls[0]!;
+    const { vertex } = generatedMaterialProgram(draw.mesh.material);
+    expect(vertex).not.toMatch(/\bin\s+(?:(?:highp|mediump|lowp)\s+)?\w+\s+\w+\s*;/);
     expect(draw).toMatchObject({ target: { kind: 'image' } });
     expect(draw.mesh.geometry.getAttribute('position').count).toBe(3);
     expect(draw.mesh.name).toBe('effects/copy.glsl');

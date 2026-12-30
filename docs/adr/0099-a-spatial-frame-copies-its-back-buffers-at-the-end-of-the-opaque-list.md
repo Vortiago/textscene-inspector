@@ -42,9 +42,10 @@ The depth pass and the fog volume pass use the same code to draw two triangles p
 An unknown reader, an uncertain bound or a stage capture requires the whole frame.
 The previewer also blits the full frame if projection exceeds its budget or the rectangles total at least 75% of the frame.
 
-Before the first partial multisample resolve, the previewer reads two rows of a depth ramp from the GPU.
-One row comes from a full blit and the other from a partial blit.
-The previewer accepts only identical rows with increasing depth values inside the expected range.
+Before the first partial multisample resolve, the previewer reads three rows of a depth ramp from the GPU.
+A full blit fills all three rows. The previewer clears the last two rows.
+A partial blit must restore the slope in the middle row and leave the last row clear.
+The first two rows must have identical depth values that increase inside the expected range.
 Otherwise it uses full blits for that depth format and sample count.
 The result lasts until the WebGL context changes.
 

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { real } from '../../godot/variant/value/variant.js';
+import { parsedShader } from '../language/parseShader.js';
+import { everyExpressionIn, isCall } from '../language/treeWalk.js';
 import { baseMaterialSurface, CACHED_TEXTS, generatedMaterial } from './baseMaterialShader.js';
 import * as renderModes from './renderModes.js';
 
@@ -13,10 +15,19 @@ const writes = () => vi.mocked(renderModes.renderModes).mock.calls.length;
 describe('the vertices of a generated proximity fade', () => {
   const fade = { proximity_fade_enabled: 'true' };
 
-  it('keeps the public material and its shader text unchanged', () => {
+  it('reads the nearest depth at this fragment and level zero', () => {
     const { surface, depthVertex } = generatedMaterial('StandardMaterial3D', fade, NO_TEXTURES);
     expect(depthVertex).toBe('mesh');
-    expect(surface).toEqual(baseMaterialSurface('StandardMaterial3D', fade, NO_TEXTURES));
+    const { tree } = parsedShader(surface.code);
+    const depth = tree.uniforms.filter((uniform) => uniform.hint === 'hint_depth_texture');
+    expect(depth).toMatchObject([{ filter: 'filter_nearest', repeat: 'repeat_disable' }]);
+    const calls = tree.functions.flatMap(({ body }) => [...everyExpressionIn(body)].filter(isCall));
+    const samples = calls.filter(
+      ({ operands: [sampler] }) => sampler?.kind === 'variable' && sampler.name === depth[0]!.name
+    );
+    expect(samples).toMatchObject([
+      { rname: 'textureLod', operands: [{ name: depth[0]!.name }, { name: 'SCREEN_UV' }, { values: [0] }] },
+    ]);
   });
 
   it('keeps the billboard scale only when the material asks for it', () => {

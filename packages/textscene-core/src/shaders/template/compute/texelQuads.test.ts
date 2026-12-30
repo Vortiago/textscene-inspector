@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { TexelQuads } from './texelQuads.js';
 
 const view = { width: 7, height: 5 };
@@ -35,47 +35,56 @@ it('covers each texel of each rectangle from the bottom of an odd-sized viewport
   quads.dispose();
 });
 
-it('stops drawing regions a later dispatch no longer needs', () => {
-  const quads = new TexelQuads();
-  quads.cover(view, [box, tile]);
-  expect(coveredBy(quads.cover(view, [tile]))).toEqual(Array(4).fill('.......').concat('.....##'));
-  expect(coveredBy(quads.cover(view, []))).toEqual(Array(5).fill('.......'));
-  quads.dispose();
-});
-
-it('uploads new positions only when the corners move in clip space', () => {
-  const quads = new TexelQuads();
-  const position = quads.cover(view, [box]).getAttribute('position') as THREE.BufferAttribute;
-  const initial = position.version;
-  expect(quads.cover(view, [box.clone()]).getAttribute('position')).toBe(position);
-  expect(position.version).toBe(initial);
-  quads.cover({ ...view, width: 15 }, [box]);
-  expect(position.version).toBeGreaterThan(initial);
-  quads.dispose();
-});
-
-it('follows a rectangle reused and moved by the next view', () => {
-  const quads = new TexelQuads();
-  const moved = box.clone();
-  quads.cover(view, [moved]);
-  moved.translate(new THREE.Vector2(2, 3));
-  expect(coveredBy(quads.cover(view, [moved]))).toEqual([
-    '.......',
-    '.......',
-    '.......',
-    '...###.',
-    '...###.',
-  ]);
-  quads.dispose();
-});
-
-it('releases the previous GPU buffer when more tiles need space', () => {
-  const quads = new TexelQuads();
-  let disposed = false;
-  quads.cover(view, [tile]).addEventListener('dispose', () => {
-    disposed = true;
+describe('reuse of the vertex buffer', () => {
+  it('stops drawing regions a later dispatch no longer needs', () => {
+    const quads = new TexelQuads();
+    quads.cover(view, [box, tile]);
+    expect(coveredBy(quads.cover(view, [box]))).toEqual([
+      '.###...',
+      '.###...',
+      '.......',
+      '.......',
+      '.......',
+    ]);
+    expect(coveredBy(quads.cover(view, []))).toEqual(Array(5).fill('.......'));
+    quads.dispose();
   });
-  quads.cover(view, [box, tile]);
-  expect(disposed).toBe(true);
-  quads.dispose();
+
+  it('uploads new positions only when the corners move in clip space', () => {
+    const quads = new TexelQuads();
+    const position = quads.cover(view, [box]).getAttribute('position') as THREE.BufferAttribute;
+    const initial = position.version;
+    expect(quads.cover(view, [box.clone()]).getAttribute('position')).toBe(position);
+    expect(position.version).toBe(initial);
+    quads.cover({ ...view, width: 15 }, [box]);
+    expect(position.version).toBeGreaterThan(initial);
+    quads.dispose();
+  });
+
+  it('follows a rectangle reused and moved by the next view', () => {
+    const quads = new TexelQuads();
+    const moved = box.clone();
+    quads.cover(view, [moved]);
+    moved.translate(new THREE.Vector2(2, 3));
+    expect(coveredBy(quads.cover(view, [moved]))).toEqual([
+      '.......',
+      '.......',
+      '.......',
+      '...###.',
+      '...###.',
+    ]);
+    quads.dispose();
+  });
+
+  it('releases the previous GPU buffer when more tiles need space', () => {
+    const quads = new TexelQuads();
+    const original = quads.cover(view, [tile]).getAttribute('position');
+    let released: typeof original | undefined;
+    quads.addEventListener('dispose', () => {
+      released = quads.getAttribute('position');
+    });
+    quads.cover(view, [box, tile]);
+    expect(released).toBe(original);
+    quads.dispose();
+  });
 });

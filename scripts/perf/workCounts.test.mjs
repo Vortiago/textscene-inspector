@@ -36,6 +36,7 @@ describe('framebuffer blits', () => {
       view(copy(depth), copy(colour)),
       view(small, small, copy(colour)),
       view(large, large, copy(colour)),
+      view(copy({ ...depth, width: 90, height: 90 }, 2), copy(colour)),
       view(small, copy({ ...depth, width: 20, stencil: true }), copy(colour)),
       view(copy({ ...depth, width: canvas.width + 1, height: 1 }), copy(colour)),
       view(copy({ ...depth, width: 0, height: 1 }), copy(colour)),

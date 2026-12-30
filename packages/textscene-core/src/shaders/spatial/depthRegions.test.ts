@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { generatedMaterial } from '../material/baseMaterialShader.js';
 import { buffersRead, readScratch } from './buffersRead.js';
 import { compileSpatial } from './compileSpatial.js';
@@ -184,17 +184,40 @@ it('does not infer a footprint from matching shader text', () => {
   expect(read()).toBeNull();
 });
 
-it('keeps the entire depth across the eye plane', () => {
-  const { mesh, read } = view();
-  mesh.rotation.y = Math.PI / 4;
-  mesh.frustumCulled = false;
-  const camera = new THREE.PerspectiveCamera(60, 4 / 3, 0.1, 100);
-  camera.position.z = 5;
-  camera.updateMatrixWorld();
-  expect(read(camera)).toHaveLength(1);
-  camera.position.z = 0;
-  camera.updateMatrixWorld();
-  expect(read(camera)).toBeNull();
+describe('camera and target fallbacks', () => {
+  it('keeps the entire depth across the eye plane', () => {
+    const { mesh, read } = view();
+    mesh.rotation.y = Math.PI / 4;
+    mesh.frustumCulled = false;
+    const camera = new THREE.PerspectiveCamera(60, 4 / 3, 0.1, 100);
+    camera.position.z = 5;
+    camera.updateMatrixWorld();
+    expect(read(camera)).toHaveLength(1);
+    // The front corners stay in view while the other corners pass behind the eye.
+    camera.position.z = 0.15;
+    camera.updateMatrixWorld();
+    expect(read(camera)).toBeNull();
+  });
+
+  it('uses a full resolve for array cameras even when the parent sees the mesh', () => {
+    const { mesh, read } = view();
+    mesh.frustumCulled = false;
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.z = 5;
+    camera.updateMatrixWorld();
+    expect(read(camera)).toHaveLength(1);
+    const array = new THREE.ArrayCamera([camera]);
+    array.position.copy(camera.position);
+    array.updateMatrixWorld();
+    expect(read(array)).toBeNull();
+  });
+
+  it('uses a full resolve for layered targets', () => {
+    const { mesh, camera } = view();
+    const target = new THREE.WebGLArrayRenderTarget(800, 600, 4);
+    const scene = new THREE.Scene().add(mesh);
+    expect(buffersRead(scene, camera, readScratch(), target).depthRegions).toBeNull();
+  });
 });
 
 it('falls back on a partial viewport, a different position stream or an invalid coordinate', () => {
@@ -237,19 +260,28 @@ it('uses the full frame for instances and deformed vertices', () => {
   }
 });
 
-it('uses a full resolve for array cameras and layered targets', () => {
-  const { mesh, read } = view();
-  mesh.frustumCulled = false;
-  expect(read(new THREE.ArrayCamera([new THREE.PerspectiveCamera()]))).toBeNull();
-  const target = new THREE.WebGLArrayRenderTarget(800, 600, 4);
-  const scene = new THREE.Scene().add(mesh);
-  expect(buffersRead(scene, new THREE.Camera(), readScratch(), target).depthRegions).toBeNull();
-});
-
 it('limits the number of projections in a dense scene', () => {
-  const { mesh, read, scene } = view();
-  for (let i = 0; i < 200; i++) scene.add(mesh.clone());
-  expect(read()).toBeNull();
+  class Positions extends THREE.Float32BufferAttribute {
+    reads = 0;
+    override getX(index: number): number {
+      this.reads++;
+      return super.getX(index);
+    }
+  }
+  const { mesh, camera, target } = view();
+  const positions = new Positions(mesh.geometry.getAttribute('position').array, 3);
+  mesh.geometry.setAttribute('position', positions);
+  mesh.geometry.setAttribute(VERTEX_ANGLE_ATTRIBUTE, positions);
+  const depth = new DepthRegions();
+  const addBatch = () => {
+    for (let i = 0; i < 200; i++) depth.add(mesh, 'mesh', camera, target);
+  };
+  addBatch();
+  expect(depth.regions).toBeNull();
+  const reads = positions.reads;
+  expect(reads).toBeGreaterThan(0);
+  addBatch();
+  expect(positions.reads).toBe(reads);
 });
 
 it('includes each corner of a tilted quad through an off-centre perspective lens', () => {

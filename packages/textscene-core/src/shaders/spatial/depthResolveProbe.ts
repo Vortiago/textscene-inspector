@@ -10,6 +10,8 @@ const RIGHT_Z = 0.985;
 const WIDTH = 16;
 const HEIGHT = 8;
 const STRIDE = WIDTH * 4;
+const ROWS = 3;
+const PARTIAL_ROW = HEIGHT / 2;
 
 export class DepthResolveProbe {
   private readonly depth = new Map<number, boolean>();
@@ -43,18 +45,19 @@ export class DepthResolveProbe {
 
   // A flat clear can agree on a GPU that rounds a partial resolve of a drawn slope differently.
   static matches(pixels: Float32Array): boolean {
-    if (pixels.length !== STRIDE * 2) return false;
+    if (pixels.length !== STRIDE * ROWS) return false;
     let previous = (1 + LEFT_Z) / 2;
     for (let offset = 0; offset < STRIDE; offset += 4) {
       const depth = pixels[offset]!;
-      if (!(depth > previous && depth < (1 + RIGHT_Z) / 2 && depth === pixels[offset + STRIDE])) return false;
+      if (!(depth > previous && depth < (1 + RIGHT_Z) / 2)) return false;
+      if (depth !== pixels[offset + STRIDE] || pixels[offset + STRIDE * 2] !== 1) return false;
       previous = depth;
     }
     return true;
   }
 }
 
-// A single readback compares the full resolve with a partial overwrite on the same slope.
+// The three rows must hold the full resolve, the partial resolve and untouched clear depth.
 /** @notPerFrame once per depth format and sample count on a WebGL context */
 function resolvedDepthRows(renderer: THREE.WebGLRenderer, frame: THREE.WebGLRenderTarget): Float32Array {
   const { samples, stencilBuffer } = frame;
@@ -67,7 +70,12 @@ function resolvedDepthRows(renderer: THREE.WebGLRenderer, frame: THREE.WebGLRend
   });
   const depth = Object.assign(new THREE.DepthTexture(WIDTH, HEIGHT), bufferDepthFormat(stencilBuffer));
   const copy = new THREE.WebGLRenderTarget(WIDTH, HEIGHT, { depthTexture: depth });
-  const values = new THREE.WebGLRenderTarget(WIDTH, HEIGHT, { type: THREE.FloatType, depthBuffer: false });
+  const values = new THREE.WebGLRenderTarget(WIDTH, HEIGHT, {
+    type: THREE.FloatType,
+    depthBuffer: false,
+    minFilter: THREE.NearestFilter,
+    magFilter: THREE.NearestFilter,
+  });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute(
     'position',
@@ -75,13 +83,19 @@ function resolvedDepthRows(renderer: THREE.WebGLRenderer, frame: THREE.WebGLRend
   );
   const material = new THREE.MeshBasicMaterial({ depthFunc: THREE.AlwaysDepth });
   const mesh = new THREE.Mesh(geometry, material);
-  const top = [new THREE.Box2(new THREE.Vector2(0, HEIGHT / 2), new THREE.Vector2(WIDTH, HEIGHT))];
-  const pixels = new Float32Array(STRIDE * 2);
+  const clear = new THREE.Vector4(0, PARTIAL_ROW, WIDTH, 2);
+  const row = [new THREE.Box2(new THREE.Vector2(0, PARTIAL_ROW), new THREE.Vector2(WIDTH, PARTIAL_ROW + 1))];
+  const pixels = new Float32Array(STRIDE * ROWS);
   mesh.onAfterRender = () => {
     const framebuffer = framebufferOf(renderer, source);
     const mask = renderer.getContext().DEPTH_BUFFER_BIT;
     blit(renderer, framebuffer, copy, mask);
-    blit(renderer, framebuffer, copy, mask, top);
+    // Clear both rows so a skipped partial blit cannot pass on the full blit's pixels.
+    renderer.state.scissor(clear);
+    renderer.state.setScissorTest(true);
+    renderer.clearDepth();
+    renderer.state.setScissorTest(false);
+    blit(renderer, framebuffer, copy, mask, row);
     renderer.setRenderTarget(source);
   };
   try {
@@ -92,8 +106,9 @@ function resolvedDepthRows(renderer: THREE.WebGLRenderer, frame: THREE.WebGLRend
       // ANGLE can resolve both ways alike on the first use of a texture.
       renderer.render(scene, camera);
       renderer.render(scene, camera);
-      drawDepthCopy(renderer, depth, values);
-      renderer.readRenderTargetPixels(values, 0, HEIGHT / 2 - 1, WIDTH, 2, pixels);
+      // The regional pass uses only the triangle's XY coordinates.
+      drawDepthCopy(renderer, depth, values, geometry);
+      renderer.readRenderTargetPixels(values, 0, PARTIAL_ROW - 1, WIDTH, ROWS, pixels);
     });
     return pixels;
   } finally {

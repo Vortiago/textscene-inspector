@@ -3,6 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { TscnParser } from '../../packages/textscene-core/src/parser/TscnParser.ts';
+import { unquoteString } from '../../packages/textscene-core/src/parser/utils.ts';
+import { parsedShader } from '../../packages/textscene-core/src/shaders/language/parseShader.ts';
+import { builtInsNamed, variablesRead } from '../../packages/textscene-core/src/shaders/language/treeWalk.ts';
 import { withEditPlan } from './editPlan.mjs';
 import { writeProximityPlan } from './proximityPlan.mjs';
 
@@ -46,9 +49,16 @@ it('moves the fade and switches between local, remote and absent depth reads', (
     expect(node('move', 'Flat').transform.origin.z).toBeGreaterThan(0);
     expect(node('remote', 'Remote').visible).toBe(true);
     expect(node('offset', 'Remote').visible).toBe(true);
-    expect(node('local', 'Remote').visible).toBe(false);
+    for (const label of ['move', 'local', 'scale', 'plain', 'restore']) {
+      expect(node(label, 'Remote').visible, label).toBe(false);
+    }
     const resource = (label, id) => parsed.get(label).internalResources.find((item) => item.id === id).data;
-    expect(resource('offset', 'Offset').code).toContain('SCREEN_UV');
+    for (const label of ['remote', 'offset']) {
+      const { tree } = parsedShader(unquoteString(resource(label, 'Offset').code));
+      const depth = tree.uniforms.find(({ hint }) => hint === 'hint_depth_texture');
+      expect(variablesRead(tree, (variable) => variable.isUniform)).toContain(depth?.name);
+      expect(builtInsNamed(tree).has('SCREEN_UV')).toBe(label === 'offset');
+    }
     expect(resource('scale', 'Scaled').billboard_keep_scale).toBe('false');
     for (const id of ['Fade', 'Face', 'Scaled']) {
       expect(resource('plain', id).proximity_fade_enabled).toBe('false');
