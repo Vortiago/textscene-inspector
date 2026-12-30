@@ -25,7 +25,7 @@ import { withProject } from '../testing/ProjectFixture';
 import { withStubbedGl } from '../testing/stubbedGl';
 import { CaptureRenderer } from '../testing/CaptureRenderer';
 import { InWorld } from '../testing/InWorld';
-import { DEPTH24_STENCIL8, fakeWebGL2Context, rendererOver, RGBA16F } from '../testing/fakeWebGL2Context';
+import { fourSampleWorldContext, rendererOver } from '../testing/fakeWebGL2Context';
 import { mipmapBiasUniform } from '../testing/mipmapBiasUniform';
 import { innermostStep } from '../frameProfile/frameProfile';
 import { startFrameProfile } from '../frameProfile/frameProfile.testkit';
@@ -166,7 +166,7 @@ const AUTO_EXPOSURE: AutoExposure = { scale: 0.4, minLuminance: 0, maxLuminance:
 function multisampledWorld(): MountOptions {
   return {
     Wrapper: withProject('[rendering]\nanti_aliasing/quality/msaa_3d=2\n'),
-    context: fakeWebGL2Context({ counts: { [RGBA16F]: [4], [DEPTH24_STENCIL8]: [4] } }),
+    context: fourSampleWorldContext(),
   };
 }
 

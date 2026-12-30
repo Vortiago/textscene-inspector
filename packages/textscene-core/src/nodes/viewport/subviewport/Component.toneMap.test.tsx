@@ -13,6 +13,7 @@ import { TscnParser } from '../../../parser/TscnParser';
 import { NodeDispatcher } from '../../../r3f/NodeDispatcher';
 import { CanvasWorldScope, WorldEnvironmentScope } from '../../../r3f/environment/WorldEnvironmentScope';
 import { SceneStack } from '../../../r3f/testing/SceneStack';
+import { fourSampleWorldContext, rendererOver } from '../../../r3f/testing/fakeWebGL2Context';
 import { ViewShowProvider } from '../../../r3f/viewShow/ViewShowContext';
 import { ViewportPassStack } from './viewportPasses.testkit';
 import { withStubbedGl } from '../../../r3f/testing/stubbedGl';
@@ -119,7 +120,8 @@ async function mount(
           </WorldScope>
         </ViewportPassStack>
       </ViewShowProvider>
-    </SceneStack>
+    </SceneStack>,
+    { gl: rendererOver(fourSampleWorldContext()) }
   );
   return async () => {
     const targets: THREE.WebGLRenderTarget[] = [];
@@ -198,13 +200,27 @@ msaa_3d = 2
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="Viewport"]
 camera_attributes = SubResource("Lens")
+
+[node name="Sharp" type="SubViewport" parent="."]
+own_world_3d = true
+render_target_update_mode = 4
+msaa_3d = 2
+
+[node name="Camera3D" type="Camera3D" parent="Sharp"]
 `);
     await waitFor(async () => {
       const targets = await nextFrameTargets();
       const world = (name: string) => targets.find((target) => target.texture.name === `${name}::world`);
       expect(world('Viewport')).toMatchObject({
+        samples: 4,
         depthTexture: expect.any(THREE.DepthTexture),
         resolveDepthBuffer: true,
+        resolveStencilBuffer: false,
+      });
+      expect(world('Sharp')).toMatchObject({
+        samples: 4,
+        depthTexture: null,
+        resolveDepthBuffer: false,
         resolveStencilBuffer: false,
       });
       expect(world('Canvas')).toMatchObject({ depthTexture: null, resolveDepthBuffer: false });
