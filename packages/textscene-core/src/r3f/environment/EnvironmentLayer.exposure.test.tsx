@@ -19,7 +19,7 @@ import { sRGBToLinearRGB } from '../../utils/colorSpace';
 import { shownAmbientLights } from '../testing/ambientLights';
 import { godotEnergyOfIntensity } from '../../nodes/3d/lights/shared/lightStrength';
 import { skyLightUserData } from '../sky/skyLight';
-import { visualLayersUserData } from '../visualLayers';
+import { setCameraCullMask, visualLayersUserData } from '../visualLayers';
 import { drawAsProbeCapture } from '../testing/worldRenders';
 
 vi.mock('../fog/FogLayer', () => ({ FogLayer: () => <group name="FogLayer" /> }));
@@ -197,7 +197,7 @@ describe('<EnvironmentLayer> fogged colour background under a sun', () => {
     const { renderer, scene } = await mount({ ...BACKGROUND_COLOR, fog_enabled: 'true', ...fog }, 2);
     scene.add(...suns);
     const view = new THREE.PerspectiveCamera();
-    view.userData.cullMask = cullMask;
+    setCameraCullMask(view, cullMask);
     await vi.waitFor(async () => {
       await renderer.advanceFrames(1, 0);
       drawAtExposure(scene, 2, () => fireSceneRender(scene, view));

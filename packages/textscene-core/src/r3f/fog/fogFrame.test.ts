@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { VOLUMETRIC_FOG_DEFAULTS } from '../../godot/rendering/environment/volumetricFog';
 import { environmentSettingsOf } from '../../resources/environment/testing/environmentSettings';
 import { skyLightUserData } from '../sky/skyLight';
-import { setVisualLayers } from '../visualLayers';
+import { setCameraCullMask, setVisualLayers } from '../visualLayers';
 import { captureFog, finishFog, prepareFog, type FogSettings } from './fogFrame';
 import type { VolumetricFogPass } from './volumetricFogPass';
 import { fogUniforms } from './fogUniforms';
@@ -93,7 +93,7 @@ describe('prepareFog', () => {
     const hidden = Array.from({ length: 8 }, () => sun(1));
     for (const light of hidden) setVisualLayers(light, 2);
     const view = camera.clone();
-    view.userData.cullMask = 1;
+    setCameraCullMask(view, 1);
     prepareFog(renderer, new THREE.Scene(), view, settings({ fog_enabled: 'true' }), volumePass(), {
       ...NO_OBJECTS,
       lights: [...hidden, sun(3)],

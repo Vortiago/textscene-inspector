@@ -6,7 +6,7 @@ import { heading } from '../../parser/testing/parserKit';
 import { bakeAtlasLayers } from '../../shaders/sky/radiance/skyLayers';
 import { nodeTestRenderer } from '../../testing/nodeTestRenderer';
 import { fireSceneRender } from '../testing/fireSceneRender';
-import { setVisualLayers } from '../visualLayers';
+import { setCameraCullMask, setVisualLayers } from '../visualLayers';
 import { drawAsProbeCapture } from '../testing/worldRenders';
 import { rootViewportDescription } from '../viewportRender/viewportDescription';
 import { ReflectionProbeObject } from './reflectionProbeObject';
@@ -38,7 +38,7 @@ async function probesOver(...probes: ReflectionProbeObject[]) {
   /** The probes a translated surface reads in a render through a camera of `cullMask`. */
   const shownThrough = (cullMask?: number) => {
     const camera = new THREE.Camera();
-    camera.userData.cullMask = cullMask;
+    if (cullMask !== undefined) setCameraCullMask(camera, cullMask);
     fireSceneRender(scene, camera);
     return sceneProbes.shownToTranslated();
   };

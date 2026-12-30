@@ -14,6 +14,7 @@ import {
   VisibilityRangeFadeMode,
   type VisibilityRange,
 } from '../../godot/rendering/visibilityRange';
+import { setCameraCullMask } from '../visualLayers';
 
 /** A camera on +Z at `distance` from the origin, looking at it, or away from it. */
 function cameraAt(distance: number, isLookingAway = false): THREE.PerspectiveCamera {
@@ -290,7 +291,7 @@ describe('the layers a camera draws', () => {
     const instance = instanceAt(range, { layers });
     registerVisibilityInstance(scene, instance);
     const camera = cameraAt(5);
-    if (cullMask !== undefined) camera.userData.cullMask = cullMask;
+    if (cullMask !== undefined) setCameraCullMask(camera, cullMask);
     fireSceneRender(scene, camera);
     return instance.last!.isVisible;
   }
@@ -323,7 +324,7 @@ describe('the layers a camera draws', () => {
     registerVisibilityInstance(scene, parent);
     registerVisibilityInstance(scene, child);
     const camera = cameraAt(5);
-    camera.userData.cullMask = 1;
+    setCameraCullMask(camera, 1);
     fireSceneRender(scene, camera);
     expect([parent.last?.isVisible, child.last]).toEqual([false, { isVisible: true, fade: 0.25 }]);
   });
@@ -333,9 +334,9 @@ describe('the layers a camera draws', () => {
     const instance = instanceAt({ end: 10, endMargin: 2 }, { layers: 2 });
     registerVisibilityInstance(scene, instance);
     const camera = cameraAt(5);
-    camera.userData.cullMask = 1;
+    setCameraCullMask(camera, 1);
     fireSceneRender(scene, camera);
-    camera.userData.cullMask = 2;
+    setCameraCullMask(camera, 2);
     camera.position.z = 11;
     camera.updateMatrixWorld();
     fireSceneRender(scene, camera);
@@ -348,7 +349,7 @@ describe('the layers a camera draws', () => {
     registerVisibilityInstance(scene, instance);
     const drawn = [1, 2, 1].map((cullMask) => {
       const camera = cameraAt(5);
-      camera.userData.cullMask = cullMask;
+      setCameraCullMask(camera, cullMask);
       fireSceneRender(scene, camera);
       return instance.last?.isVisible;
     });

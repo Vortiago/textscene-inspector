@@ -24,6 +24,11 @@ describe('drawnCasterMask', () => {
     expect(drawnCasterMask(view)).toBe(5);
   });
 
+  it('draws no caster for a camera that shows no layer', () => {
+    setShadowPassHooks({ ...plainHooks, cameraMask: () => 0 });
+    expect(drawnCasterMask(view, 6)).toBe(0);
+  });
+
   it('keeps the mask of the light in a host with no camera mask (edge case)', () => {
     expect(drawnCasterMask(view, 6)).toBe(6);
   });

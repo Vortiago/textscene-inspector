@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { EMPTY_AABB } from '../../godot/math/aabb';
 import type { LightmapUser } from '../../resources/lightmapgidata/types';
 import { fireSceneRender } from '../testing/fireSceneRender';
-import { setVisualLayers } from '../visualLayers';
+import { setCameraCullMask, setVisualLayers } from '../visualLayers';
 import { assignedUsers, LightmapInstance, lightmapsOf } from './sceneLightmaps';
 
 function user(path: string, subInstance = -1): LightmapUser {
@@ -34,7 +34,7 @@ function renderLookingAt(scene: THREE.Scene, target: THREE.Vector3, cullMask?: n
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
   camera.position.set(0, 0, 10);
   camera.lookAt(target);
-  camera.userData.cullMask = cullMask;
+  if (cullMask !== undefined) setCameraCullMask(camera, cullMask);
   camera.updateMatrixWorld();
   scene.updateMatrixWorld();
   fireSceneRender(scene, camera);

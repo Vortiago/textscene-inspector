@@ -7,6 +7,7 @@ import { CulledInstance } from '../../../r3f/visibilityRange/culledInstance';
 import { boxPlacement } from '../../../r3f/visibilityRange/placements';
 import { registerVisibilityInstance } from '../../../r3f/visibilityRange/visibilityScene';
 import { observeCanvasEmitter, observeSpatialEmitter, ParticleView } from './particleView';
+import { setCameraCullMask } from '../../../r3f/visualLayers';
 
 const BOX = { position: { x: -1, y: -1, z: -1 }, size: { x: 2, y: 2, z: 2 } };
 const RECT = { x: 0, y: 0, width: 10, height: 10 };
@@ -48,14 +49,14 @@ describe('spatial particle requests', () => {
     const start = vi.fn();
     view.onCulledParent = defer;
     view.onFirstRequest = start;
-    camera.userData.cullMask = 1;
+    setCameraCullMask(camera, 1);
     render(camera);
     render(camera);
     await Promise.resolve();
     expect(defer).toHaveBeenCalledOnce();
     expect(start).not.toHaveBeenCalled();
     expect(view.take()).toBe(false);
-    camera.userData.cullMask = 2;
+    setCameraCullMask(camera, 2);
     render(camera);
     expect(start).toHaveBeenCalledOnce();
     expect(view.take()).toBe(true);
@@ -97,10 +98,10 @@ describe('spatial particle requests', () => {
 
   it('respects the camera mask', () => {
     const { camera, view, render } = spatial();
-    camera.userData.cullMask = 1;
+    setCameraCullMask(camera, 1);
     render(camera);
     expect(view.take()).toBe(false);
-    camera.userData.cullMask = 2;
+    setCameraCullMask(camera, 2);
     render(camera);
     expect(view.take()).toBe(true);
   });

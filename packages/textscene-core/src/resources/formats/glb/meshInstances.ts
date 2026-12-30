@@ -63,7 +63,7 @@ export function gltfNodeOfMesh(
   return parent && associations.get(parent)?.nodes !== undefined ? parent : null;
 }
 
-/** The mesh of the glTF node `object`: a child where the node holds a camera or a light too. */
+/** @canonical The mesh of a glTF node: a child where the node holds a camera or a light too. */
 export function importedMeshInstance(object: THREE.Object3D): THREE.Object3D | undefined {
   if (isMeshInstance(object)) return object;
   return object.children.find((child) => child.userData[MESH_OF_PARENT_NODE_KEY] === true);

@@ -11,7 +11,7 @@ import { drawWorld } from '../viewportRender/worldRender';
 import { rootViewportDescription } from '../viewportRender/viewportDescription';
 import { markEditorHelper } from '../editorHelpers';
 import { instanceLayers } from '../instanceLayers/instanceLayersChunk';
-import { setVisualLayers, visualLayersOf } from '../visualLayers';
+import { setCameraCullMask, setVisualLayers, visualLayersOf } from '../visualLayers';
 import { GODOT_DEFAULT_VISUAL_LAYERS, GODOT_EDITOR_GIZMO_LAYERS } from '../../godot/scene/visualLayers';
 import { DecalObject } from './decalObject';
 import { DecalRows } from './decalRows';
@@ -103,7 +103,7 @@ describe('SceneDecals', () => {
     const other = decalObject({}, [2]);
     setVisualLayers(other, 2);
     const { camera, render } = await sceneWith(decalObject(), decalObject({}, [1]), other);
-    camera.userData.cullMask = cullMask;
+    setCameraCullMask(camera, cullMask);
 
     render();
 

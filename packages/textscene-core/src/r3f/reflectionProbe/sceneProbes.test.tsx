@@ -18,7 +18,7 @@ import { shownProbes } from './probeSlots';
 import { SCENE_ROW_TEXELS } from '../sceneRows/sceneRowTexels';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { drawAtExposure, useSceneExposure } from '../exposure/sceneExposure';
-import { cameraCullMask } from '../visualLayers';
+import { setCameraCullMask, cameraCullMask } from '../visualLayers';
 import { observeSceneCamera, observeSceneCull } from '../sceneRenderCamera';
 import type { FastFilterQuality } from '../../godot/rendering/environment/skyReflection';
 import { useEffect, useMemo } from 'react';
@@ -203,7 +203,7 @@ describe('SceneProbes.update', () => {
   it('captures what the cull_mask of the probe shows, whatever the camera of the view draws', async () => {
     const { renderer, scene, facesDrawn, settle } = await sceneWith(probeObject({ cull_mask: '6' }));
     const view = new THREE.PerspectiveCamera();
-    view.userData.cullMask = 0;
+    setCameraCullMask(view, 0);
     const masks: number[] = [];
     renderer.render(scene, view);
     observeSceneCamera(scene, (camera) => masks.push(cameraCullMask(camera)));

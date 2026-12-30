@@ -21,6 +21,7 @@ import { AREA_LIGHT_ATLAS_UNIFORM } from '../areaLight/areaTextureFetch';
 import { skyOctmapLayout } from '../../godot/rendering/environment/skyReflection';
 import { hideShownSky, SkyRadiance } from '../sky/skyRadiance';
 import { SKY_LAYERS_UNIFORM, skyLayersSlot } from '../sky/skyRadiance.testkit';
+import { setCameraCullMask } from '../visualLayers';
 
 type VolumetricFogInputs = Parameters<VolumetricFogPass['prepare']>[3];
 
@@ -344,7 +345,7 @@ describe('VolumetricFogPass.prepare', () => {
     const fog = inputs();
     settle(pass, renderer, scene, view, fog);
     renderer.take();
-    view.userData.cullMask = 1;
+    setCameraCullMask(view, 1);
 
     pass.prepare(renderer.asWebGL, scene, view, fog);
 

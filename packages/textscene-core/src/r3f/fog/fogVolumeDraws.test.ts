@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { FogVolumeShape } from '../../godot/rendering/environment/fogVolume';
 import type { TranspiledFog } from '../../shaders/fog/transpileFog';
 import { FogVolumeObject } from './fogVolumeObject';
-import { setVisualLayers } from '../visualLayers';
+import { setCameraCullMask, setVisualLayers } from '../visualLayers';
 import { FogVolumeDraws } from './fogVolumeDraws';
 import type { FogVolumeView } from '../../shaders/fog/volumetric/fogVolumeDispatch';
 import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum';
@@ -59,7 +59,7 @@ describe('FogVolumeDraws.pack', () => {
     const other = volume([1, 1, -5]);
     setVisualLayers(other, 2);
     const view = camera();
-    view.userData.cullMask = cullMask;
+    setCameraCullMask(view, cullMask);
     const draws = new FogVolumeDraws();
     draws.pack([volume([0, 1, -5]), other], view, FRAME);
     expect(draws.draws.map(({ dispatch }) => dispatch.push.position.toArray())).toEqual(positions);

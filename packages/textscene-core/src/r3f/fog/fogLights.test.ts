@@ -9,7 +9,7 @@ import { holdPositionalShadowAtlas } from '../../shaders/shadows/positional/shad
 import { FOG_LIGHT_TEXELS, FogLightKind, FogLightRows, FogLightTexel } from './fogLights';
 import { fogLightUserData } from './fogLightDeclaration';
 import { areaLightUserData } from '../areaLight/areaLightFalloff';
-import { setVisualLayers } from '../visualLayers';
+import { setCameraCullMask, setVisualLayers } from '../visualLayers';
 import { texelOfRow } from '../rowTexture/rowTexture.testkit';
 import {
   areaTextureUserData,
@@ -94,7 +94,7 @@ describe('FogLightRows through a camera mask', () => {
     setVisualLayers(spot, 2);
     setVisualLayers(panel, 6);
     const view = camera();
-    view.userData.cullMask = cullMask;
+    setCameraCullMask(view, cullMask);
     const rows = new FogLightRows();
     rows.pack(placed(omni, spot, sun, panel), view);
     const packedKinds = Array.from(
