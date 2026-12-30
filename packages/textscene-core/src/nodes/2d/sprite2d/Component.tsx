@@ -5,10 +5,9 @@
  * negates the UV.
  */
 
-import { clamp } from '../../../godot/math/math';
 import { useByValue } from '../../../r3f/hooks/useByValue';
 import { sameData } from '../../../utils/sameData';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { frameSizePx, frameUvWindow } from '../../../r3f/spriteFrame';
 import { useNodeReference } from '../../../resources/reading';
@@ -42,9 +41,7 @@ export function Sprite2D({ node, drawWholeTexture, drawsAfter, children }: Sprit
   // An active AnimationPlayer can drive the sheet `frame` (ADR-0016), and `null`
   // means none does. The registry carries a numeric tuple (ADR-0017), here a 1-tuple.
   const pushedFrame = useAnimatedValue('frame', (v) => v[0] ?? null);
-  // sprite_2d.cpp:296
-  const animatedFrame =
-    pushedFrame === null ? null : clamp(pushedFrame, 0, props.hframes * props.vframes - 1);
+  const animatedFrame = useAcceptedFrame(pushedFrame, props.hframes * props.vframes);
 
   // A driven `frame` overrides the authored `frame` and any authored
   // `frame_coords` (in Godot the two are the same value), so the animation wins.
@@ -103,6 +100,14 @@ export function Sprite2D({ node, drawWholeTexture, drawsAfter, children }: Sprit
       {children}
     </CanvasMeshBody>
   );
+}
+
+/** The last pushed frame that is on a sheet of `count` frames, or null while none is pushed. */
+// sprite_2d.cpp:296
+function useAcceptedFrame(pushed: number | null, count: number): number | null {
+  const accepted = useRef<number | null>(null);
+  if (pushed === null || (pushed >= 0 && pushed < count)) accepted.current = pushed;
+  return accepted.current;
 }
 
 /** The sprite's properties with a driven `frame` in place of the authored `frame` and `frame_coords`. */

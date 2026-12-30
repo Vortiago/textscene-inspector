@@ -24,6 +24,7 @@ const SKIP_DIRS = new Set(['node_modules', '.git', 'games']);
  * the asset's unwrap cache.
  */
 const HONOURED = new Set([
+  // An engine class below Node3D. Any other reads as Node3D.
   'nodes/root_type',
   'nodes/root_scale',
   'nodes/apply_root_scale',
