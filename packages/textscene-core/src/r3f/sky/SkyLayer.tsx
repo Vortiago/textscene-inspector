@@ -284,7 +284,7 @@ export function SkyLayer({
       notedLights = sceneRead;
       noteEnvironmentChange(scene, environment);
     };
-    // The first view of a frame replays the ALWAYS faces ours skipped, at the world's exposure.
+    // The frame's first view of the world's sky replays the ALWAYS faces ours skipped, at its exposure.
     const replaySkippedCaptures = () => {
       const world = renderAt(worldExposureOfScene(scene) ?? 1);
       let captureMask = takeNextRealTimeCapture(scene);

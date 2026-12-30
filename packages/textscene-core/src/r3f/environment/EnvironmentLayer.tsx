@@ -18,6 +18,7 @@ import { godotColorToLinear } from '../godotColor';
 import { useDraws3D } from './draws3D';
 import { useViewQuality, useViewShow } from '../viewShow/ViewShowContext';
 import { SkyLayer } from '../sky/SkyLayer';
+import { drawnSkyOf } from './drawnSky';
 import { NodePathProvider } from '../contexts/NodePathContext';
 import { FogLayer } from '../fog/FogLayer';
 import { ScreenSpaceEffectsLayer } from '../screenSpaceEffects/ScreenSpaceEffectsLayer';
@@ -74,7 +75,7 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
   // colour background), be shown without lighting it (ambient DISABLED), or only be reflected.
   const showsSky = settings.background.mode === BackgroundMode.BG_SKY;
   const skyAmbient = settings.skyAmbient;
-  const reflectsSky = settings.skyReflection;
+  const drawnSky = drawnSkyOf({ settings, sky });
   const draws3D = useDraws3D();
   const quality = useViewQuality();
   const showFog = useViewShow().fog && quality.fog;
@@ -105,17 +106,17 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
       {draws3D && (ssr || ssao || ssil || scatters) && (
         <ScreenSpaceEffectsLayer ssr={ssr} ssao={ssao} ssil={ssil} environment={environment} />
       )}
-      {sky && (showsSky || skyAmbient || reflectsSky) && (
+      {drawnSky && (
         <AtHolder path={holderPath}>
           <SkyLayer
-            sky={sky}
+            sky={drawnSky}
             intensity={settings.background.intensity}
             asBackground={showsSky}
             energyMultiplier={settings.background.energyMultiplier}
             rotation={settings.skyRotation}
             contribution={skyAmbient ? skyAmbient.contribution : 0}
             isAmbientSource={skyAmbient?.isAmbientSource ?? false}
-            reflects={reflectsSky}
+            reflects={settings.skyReflection}
             fogScattersSun={fogScattersSun}
             toneMapping={settings.toneMapping}
           />

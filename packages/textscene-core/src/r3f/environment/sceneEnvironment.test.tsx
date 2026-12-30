@@ -53,7 +53,7 @@ describe('isOwnSky', () => {
     expect([isOwnSky(scene, sky), isOwnSky(scene, skyOf('ProceduralSkyMaterial'))]).toEqual([true, false]);
   });
 
-  it('holds for none in a world whose Environment draws no sky', async () => {
+  it('holds for none in a world that names no sky', async () => {
     const { scene } = await worldOf(null);
     expect(isOwnSky(scene, skyOf('ProceduralSkyMaterial'))).toBe(false);
   });

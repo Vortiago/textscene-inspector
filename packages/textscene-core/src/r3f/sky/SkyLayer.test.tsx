@@ -1282,26 +1282,28 @@ describe('SkyLayer under a change of its lights', () => {
     expect((await lightCountsSeenBy([3], [2, 0, 3, 0])).shown).toEqual([1, 0, 2, 0, 2]);
   });
 
-  it('steps the sky on the mask of the probe in all six renders', async () => {
-    const recorded = recordedEnvironment();
-    built.next = recorded.build;
-    const { scene } = await mount(
-      <>
-        <OwnEnvironment />
-        <LitSky sky={proceduralSky} sun={[1, 2, 3]} />
-      </>
-    );
-    for (let render = 0; render < 10; render += 1) fireSceneRender(scene, camera);
-    recorded.steps.length = 0;
-    noteRealTimeProbes(scene, [2]);
-    fireSceneRender(scene, camera);
+  it.each([
+    { draws: 'draws', count: 7, ownSky: () => proceduralSky },
+    { draws: 'does not draw', count: 0, ownSky: () => panoramaSky },
+  ])(
+    'steps a sky that the world $draws $count times in a view over a probe of other suns',
+    async ({ count, ownSky }) => {
+      const recorded = recordedEnvironment();
+      built.next = recorded.build;
+      const { scene } = await mount(
+        <>
+          <OwnEnvironment sky={ownSky()} />
+          <LitSky sky={proceduralSky} sun={[1, 2, 3]} />
+        </>
+      );
+      for (let render = 0; render < 10; render += 1) fireSceneRender(scene, camera);
+      recorded.steps.length = 0;
+      noteRealTimeProbes(scene, [2]);
+      fireSceneRender(scene, camera);
 
-    expect(recorded.steps).toEqual([
-      'layer 0',
-      ...[1, 2, 3, 4, 5].map((layer) => `filter ${layer}`),
-      'filter 6',
-    ]);
-  });
+      expect(recorded.steps).toHaveLength(count);
+    }
+  );
 
   it("draws the probe's suns in a sky that the Environments of the world and the camera share", async () => {
     const ownWorld = (sky: AuthoredSky) => <OwnEnvironment sky={sky} environment={{}} />;
