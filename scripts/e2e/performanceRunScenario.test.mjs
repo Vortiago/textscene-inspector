@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { panelRecordWaitMs, RECORD_TIMEOUT_MS, recordingProblem } from './performanceRunScenario.mjs';
+import {
+  panelRecordWaitMs,
+  RECORD_TIMEOUT_MS,
+  recordingProblem,
+  recordWaitMs,
+} from './performanceRunScenario.mjs';
+
+describe('recordWaitMs', () => {
+  it('allows a steady software renderer enough time for all requested frames', () => {
+    expect(recordWaitMs(30, 3516.5)).toBeGreaterThan(30 * 3516.5);
+    expect(recordWaitMs(2, 3516.5)).toBe(RECORD_TIMEOUT_MS);
+  });
+
+  it('keeps the deadline bounded when the interval is absent or extreme', () => {
+    expect(recordWaitMs(120)).toBe(RECORD_TIMEOUT_MS);
+    expect(recordWaitMs(120, 90_000)).toBe(360_000);
+  });
+});
 
 describe('panelRecordWaitMs', () => {
   it('keeps the ordinary limit when both windows fit comfortably', () => {

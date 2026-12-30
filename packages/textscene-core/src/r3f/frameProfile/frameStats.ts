@@ -86,7 +86,7 @@ export interface FrameTimings {
   gpuMs: number | null;
   /** Mean GPU time divided by the mean frame interval. Late results can give a ratio above one. */
   gpuBusyShare: number | null;
-  /** Frames with all GPU results. In a `drawsOnly` recording, these cover only draws and clears. */
+  /** Frames with all GPU results. With `drawsOnly`, these cover draws, clears and framebuffer blits. */
   gpuSamples: number;
   /** False when the context offers no timer query, so every GPU time stays null. */
   hasGpuTimer: boolean;
@@ -132,13 +132,15 @@ export interface FrameTimings {
   steps: readonly StepStats[];
 }
 
-/** Where one draw call or clear came from: the step it ran in, its object and its material. */
+/** The source of a draw, clear or framebuffer blit. */
 export interface DrawSource {
   step: StepKey;
-  /** The name of the object or of its nearest named ancestor, else the object's type. `Clear` for a clear. */
+  /** The object's name, named ancestor or type. Clears and framebuffer copies use Clear and Blit. */
   object: string;
-  /** The material's name, else its type. For a clear, the bound target's texture name, or `canvas`. */
+  /** The material name or type, the cleared target or the attachments and size of a blit. */
   material: string;
+  /** The requested destination rectangle and buffers. Scissor and clipping can reduce the actual area. */
+  blit?: { width: number; height: number; colour: boolean; depth: boolean; stencil: boolean };
 }
 
 /** A GPU time over a recording's frames: the median and the 10th and 90th percentiles, in ms. */
@@ -192,7 +194,7 @@ export interface FrameRecording extends FrameStats {
   cpuFrames?: { startMs: readonly number[]; durationMs: readonly number[] };
   /** This recording omits the GPU time between draws. Frame and step GPU times are null. */
   drawsOnly?: true;
-  /** Present when the recording timed each draw, slowest first. Each draw costs its own GPU query. */
+  /** Draws, clears and blits, slowest first. Each call costs its own GPU query when timers are available. */
   draws?: readonly DrawStats[];
   /** The `performance.now()` of the last recorded frame, on the clock of the thread that drew it. */
   lastFrameAt: number;

@@ -34,6 +34,7 @@ import {
   DrawSources,
   Recording,
   RecordingStalledError,
+  timeEachBlit,
   timeEachDraw,
   type DrawnPart,
   type RecordOptions,
@@ -384,6 +385,7 @@ class Profile implements FrameProfile {
   private drawingExtraFrame = false;
   private sums = new WindowSums();
   private windowDisplayIntervals = 0;
+  private displayIntervalMs = 0;
   private automaticCount: number | null = null;
   /** Starts at a display tick, after the warm-up for a saturated recording. */
   private readonly starting: Recording[] = [];
@@ -391,7 +393,8 @@ class Profile implements FrameProfile {
   private recordings: Recording[] = [];
   /** GPU samples can arrive after the last measured frame, when the view draws at display speed. */
   private readonly gpuRecordings: Recording[] = [];
-  private readonly drawSources = new DrawSources();
+  private drawSources?: DrawSources;
+  private stopBlits?: () => void;
   // Job sampling and per-draw timing share one bracket around each draw.
   private unhookDraws: (() => void) | null = null;
   /** Whether a recording in this frame times draws: the hook does nothing while none does. */
@@ -718,11 +721,26 @@ class Profile implements FrameProfile {
 
   /** Starts a recording at the next frame. Its frames count in the published windows too. */
   record(options: RecordOptions, count: number): Recording {
-    const recording = new Recording(options, this.endEarly, count);
+    const recording = new Recording(options, this.endEarly, count, this.displayIntervalMs);
     recording.jobView = this.jobs?.id;
     this.starting.push(recording);
-    if (recording.timesDraws) this.watchDraws();
+    if (recording.timesDraws) this.watchDrawTimings();
     return recording;
+  }
+
+  private watchDrawTimings(): void {
+    if (this.drawSources) return;
+    this.watchDraws();
+    this.drawSources = new DrawSources();
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    this.stopBlits = timeEachBlit(
+      gl,
+      (mask, width, height) => {
+        const sources = this.timedSources();
+        if (sources) this.beginSource(sources.ofBlit(this.current, gl, mask, width, height));
+      },
+      this.endSource
+    );
   }
 
   private watchDraws(): void {
@@ -734,23 +752,27 @@ class Profile implements FrameProfile {
   }
 
   private releaseDraws(): void {
+    this.stopBlits?.();
+    this.stopBlits = undefined;
+    this.drawSources = undefined;
+    if (this.jobs) return;
     this.unhookDraws?.();
     this.unhookDraws = null;
   }
 
   private readonly beginDraw = (object: THREE.Object3D, material: THREE.Material): void => {
     this.jobs?.uploads.begin(this.renderer.info.render.calls, object, material);
-    if (!this.timesThisDraw()) return;
-    this.beginSource(this.drawSources.of(this.current, object, material));
+    const sources = this.timedSources();
+    if (sources) this.beginSource(sources.of(this.current, object, material));
   };
 
   private readonly beginClear = (colour: boolean): void => {
-    if (!this.timesThisDraw()) return;
-    this.beginSource(this.drawSources.ofClear(this.current, this.renderer.getRenderTarget(), colour));
+    const sources = this.timedSources();
+    if (sources) this.beginSource(sources.ofClear(this.current, this.renderer.getRenderTarget(), colour));
   };
 
-  private timesThisDraw(): boolean {
-    return this.isTimingDraws && this.isFrameOpen;
+  private timedSources(): DrawSources | undefined {
+    return this.isTimingDraws && this.isFrameOpen ? this.drawSources : undefined;
   }
 
   private beginSource(draw: DrawSource): void {
@@ -760,7 +782,11 @@ class Profile implements FrameProfile {
 
   private readonly endDraw = (replayed = false): void => {
     this.jobs?.uploads.end(this.renderer.info.render.calls, replayed);
-    if (!this.timesThisDraw()) return;
+    this.endSource();
+  };
+
+  private readonly endSource = (): void => {
+    if (!this.timedSources()) return;
     if (this.drawsOnly) this.gpu?.pause();
     else this.gpu?.switchTo(STEP_SEGMENTS.get(this.current)!);
   };
@@ -783,10 +809,9 @@ class Profile implements FrameProfile {
       } else this.starting[pending++] = recording;
     }
     truncate(this.starting, pending);
-    const wasTimingDraws = this.isTimingDraws;
     this.isTimingDraws = this.recordings.some(timesDraws) || this.starting.some(timesDraws);
-    // A stall rejects its recording without `finish`, so the draw hooks go once its view draws again.
-    if (wasTimingDraws && !this.isTimingDraws && !this.jobs) this.releaseDraws();
+    // A stall can reject a recording before its first frame, without calling `finish`.
+    if (!this.isTimingDraws) this.releaseDraws();
   }
 
   /** @notPerFrame only a cancellation or a stall between frames leaves a settled recording here */
@@ -829,7 +854,7 @@ class Profile implements FrameProfile {
       } else recording.finish(gpu !== null, device, programs, resources, pending);
     }
     this.isTimingDraws = this.recordings.some(timesDraws) || this.starting.some(timesDraws);
-    if (!this.isTimingDraws && !this.jobs) this.releaseDraws();
+    if (!this.isTimingDraws) this.releaseDraws();
   }
 
   /** @perFrame */
@@ -854,7 +879,7 @@ class Profile implements FrameProfile {
       if (!recording.isSettled) recording.fail(reason);
     }
     this.isTimingDraws = false;
-    if (!this.jobs) this.releaseDraws();
+    this.releaseDraws();
   }
 
   /** Ends the running step's segment and starts `next`'s. */
@@ -935,10 +960,8 @@ class Profile implements FrameProfile {
   private publishWindow(): void {
     const timings = this.isTimed ? { hasGpuTimer: this.gpu !== null } : null;
     const stats = statsOf(this.sums, this.programs(), timings);
-    this.automaticCount = framesForGpuTime(
-      this.sums.intervalMs / this.windowDisplayIntervals,
-      stats.timings?.gpuMs
-    );
+    this.displayIntervalMs = this.sums.intervalMs / this.windowDisplayIntervals;
+    this.automaticCount = framesForGpuTime(this.displayIntervalMs, stats.timings?.gpuMs);
     this.windowDisplayIntervals = 0;
     if (this.resources) stats.resources = this.resources.snapshot();
     const jobs = this.jobs;

@@ -12,8 +12,13 @@ const RUN_FRAMES = 120;
 
 // At two frames a second two windows already take 120 s. Timing each draw can slow the second one.
 export function panelRecordWaitMs(frameMs) {
+  return recordWaitMs(2 * RUN_FRAMES, frameMs);
+}
+
+/** Allow twice the observed time for the requested frames. A stopped renderer still has a deadline. */
+export function recordWaitMs(frames, frameMs) {
   if (!Number.isFinite(frameMs) || frameMs <= 0) return RECORD_TIMEOUT_MS;
-  const expected = 2 * RUN_FRAMES * frameMs;
+  const expected = frames * frameMs;
   return Math.min(4 * RECORD_TIMEOUT_MS, Math.max(RECORD_TIMEOUT_MS, Math.ceil(2 * expected)));
 }
 

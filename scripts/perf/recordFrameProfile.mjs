@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { flipDisplayToggle } from '../e2e/displayMenu.mjs';
 import { IN_GAME_BUTTON } from '../e2e/inGameScenario.mjs';
 import { switchFixture } from '../e2e/openFixture.mjs';
-import { openTimedFixture, RECORD_TIMEOUT_MS } from '../e2e/performanceRunScenario.mjs';
+import { openTimedFixture, recordWaitMs } from '../e2e/performanceRunScenario.mjs';
 import {
   clearDiagnostics,
   errorReport,
@@ -16,11 +16,15 @@ import { renderThreadParams } from './renderThread.mjs';
 import { STEADY_FRAMES } from './steadyWork.mjs';
 
 // Keep the deadline outside the page in case its renderer stops.
-export async function profiledViews(page, frames, options) {
+export async function profiledViews(page, frames, { frameMs, ...options } = {}) {
+  const waitMs = recordWaitMs(frames, frameMs);
   let timer;
   try {
     const deadline = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error('Timed out recording frames')), RECORD_TIMEOUT_MS);
+      timer = setTimeout(
+        () => reject(new Error(`Timed out recording ${frames} frames in ${waitMs} ms`)),
+        waitMs
+      );
     });
     const result = page.evaluate((request) => globalThis.textscene.profile(request), { frames, ...options });
     return await Promise.race([result, deadline]);

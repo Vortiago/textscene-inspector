@@ -20,6 +20,7 @@ import {
 import { replayHooksOf } from '../../shaders/pipeline/passReplay';
 import { JobRecorder, JobView } from './jobRecorder';
 import { createViewStatusStore } from '../viewStatus/viewStatus';
+import { runIssueUrl } from './runIssue/runIssue';
 import {
   cpuOnlyRenderer,
   FRAME_INTERVAL_MS,
@@ -1222,6 +1223,46 @@ describe('recordFrames', () => {
     }
   });
 
+  it('allows a slow view to keep recording through a gap longer than five seconds', async () => {
+    vi.useFakeTimers();
+    try {
+      const profile = timed(cpuOnlyRenderer());
+      for (const at of [0, 3500, 7000]) {
+        profile.beginFrame(at);
+        profile.endFrame();
+      }
+      const recorded = recordFrames({ frames: 2 });
+      profile.beginFrame(10500);
+      profile.endFrame();
+      vi.advanceTimersByTime(6000);
+      profile.beginFrame(16500);
+      profile.endFrame();
+
+      await expect(recorded).resolves.toMatchObject([{ frames: 2, frameMs: 6000 }]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('bounds the wait for a stopped view even after a very slow opening frame', async () => {
+    vi.useFakeTimers();
+    try {
+      const profile = timed(cpuOnlyRenderer());
+      profile.beginFrame(0);
+      profile.endFrame();
+      profile.beginFrame(90000);
+      profile.endFrame();
+      const recorded = recordFrames({ frames: 2 });
+      vi.advanceTimersByTime(15000);
+
+      expect(vi.getTimerCount()).toBe(0);
+      await expect(recorded).rejects.toBeInstanceOf(RecordingStalledError);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('rejects a recording once its view stops drawing, as a hidden view does (error case)', async () => {
     vi.useFakeTimers();
     try {
@@ -1643,6 +1684,132 @@ describe('draw timing coverage', () => {
     expect(view!.timings.steps.find((step) => step.step === 'Scene draw')!.gpuMs).toBe(11);
     expect(store.status().frame!.timings!.gpuSamples).toBeGreaterThan(view!.timings.gpuSamples);
     expect(store.status().frame!.timings!.gpuMs).toBe(11);
+  });
+});
+
+function blitContext(renderer: THREE.WebGLRenderer): WebGL2RenderingContext {
+  return Object.assign(renderer.getContext() as WebGL2RenderingContext, {
+    COLOR_BUFFER_BIT: 0x4000,
+    DEPTH_BUFFER_BIT: 0x0100,
+    STENCIL_BUFFER_BIT: 0x0400,
+    NEAREST: 0x2600,
+    blitFramebuffer() {},
+  });
+}
+
+describe('framebuffer copies', () => {
+  it('restores the context after a draw recording expires before its first frame', async () => {
+    vi.useFakeTimers();
+    try {
+      const renderer = cpuOnlyRenderer();
+      const gl = blitContext(renderer);
+      const original = gl.blitFramebuffer;
+      const profile = timed(renderer);
+      const recorded = recordFrames({ frames: 2, draws: 'only' });
+      vi.runOnlyPendingTimers();
+      await expect(recorded).rejects.toBeInstanceOf(RecordingStalledError);
+      runFrames(profile, 0, 1);
+
+      expect(gl.blitFramebuffer).toBe(original);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('only watches blits for draw recordings even while the renderer records jobs', async () => {
+    const renderer = cpuOnlyRenderer();
+    Object.assign(renderer, { state: { bindTexture() {} } });
+    const gl = blitContext(renderer);
+    const copy = gl.blitFramebuffer;
+    const profile = timed(renderer);
+    profile.setJobs(new JobRecorder(() => 1).view());
+    expect(gl.blitFramebuffer).toBe(copy);
+    const recorded = recordFrames({ frames: 2, draws: 'only' });
+    runFrames(profile, 0, 2, () =>
+      gl.blitFramebuffer(0, 0, 1, 1, 0, 0, 1, 1, gl.DEPTH_BUFFER_BIT, gl.NEAREST)
+    );
+    expect((await recorded)[0]?.draws).toMatchObject([{ callsPerFrame: 1 }]);
+    expect(gl.blitFramebuffer).toBe(copy);
+  });
+
+  it('times the buffers a blit copies without counting a geometry draw', async () => {
+    const { gpu, renderer } = drawingRenderer(1);
+    const gl = blitContext(renderer);
+    const mask = gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT;
+    const copy: typeof gl.blitFramebuffer = function (this: WebGL2RenderingContext, ...args) {
+      expect(this).toBe(gl);
+      expect(args).toEqual([0, 0, 64, 32, 2, 23, 34, 7, mask, gl.NEAREST]);
+      gpu.advanceGpu(3);
+    };
+    gl.blitFramebuffer = copy;
+    const profile = timed(renderer);
+    const recorded = recordFrames({ frames: 2, draws: 'only' });
+    runFrames(profile, 0, 3, () => {
+      withFrameStep(renderer, 'Back buffer copy', () => {
+        gpu.advanceGpu(5);
+        gl.blitFramebuffer(0, 0, 64, 32, 2, 23, 34, 7, mask, gl.NEAREST);
+        gpu.advanceGpu(2);
+      });
+      gpu.resolve();
+    });
+    const [view] = await recorded;
+    expect(view!.drawCallsPerFrame).toBe(0);
+    expect(view!.draws).toEqual([
+      expect.objectContaining({
+        step: 'Back buffer copy',
+        blit: { width: 32, height: 16, colour: true, depth: true, stencil: false },
+        callsPerFrame: 1,
+        gpuMs: 3,
+        gpuSpread: steady(3),
+      }),
+    ]);
+    expect(gl.blitFramebuffer).toBe(copy);
+    expect(gpu.state.overlaps).toBe(0);
+  });
+
+  it('counts a depth copy apart from a colour copy and a node named Blit without a GPU timer', async () => {
+    const renderer = cpuOnlyRenderer();
+    const gl = blitContext(renderer);
+    const depthStencil = gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT;
+    renderer.renderBufferDirect = () => {};
+    const profile = timed(renderer);
+    const node = named(new THREE.Mesh(), 'Blit');
+    const recorded = recordFrames({ frames: 2, draws: true });
+    runFrames(profile, 0, 2, () => {
+      draw(renderer, node, new THREE.MeshBasicMaterial());
+      for (const mask of [depthStencil, gl.COLOR_BUFFER_BIT, gl.COLOR_BUFFER_BIT])
+        gl.blitFramebuffer(0, 0, 8, 8, 0, 0, 8, 8, mask, gl.NEAREST);
+    });
+    const [view] = await recorded;
+    const copies = view!.draws!.filter((row) => row.blit);
+    expect(copies).toHaveLength(2);
+    expect(copies.find((row) => row.blit!.depth)).toMatchObject({
+      callsPerFrame: 1,
+      gpuMs: null,
+      blit: { colour: false, depth: true, stencil: true },
+    });
+    expect(copies.find((row) => row.blit!.colour)).toMatchObject({
+      callsPerFrame: 2,
+      gpuMs: null,
+      blit: { colour: true, depth: false, stencil: false },
+    });
+    expect(view!.draws!.filter((row) => !row.blit)).toMatchObject([{ object: 'Blit' }]);
+  });
+
+  it('identifies full and partial copies of the same buffer in a performance issue', async () => {
+    const renderer = cpuOnlyRenderer();
+    const gl = blitContext(renderer);
+    const profile = timed(renderer);
+    const recorded = recordFrames({ frames: 2, draws: 'only' });
+    runFrames(profile, 0, 2, () => {
+      for (const width of [64, 32]) {
+        gl.blitFramebuffer(0, 0, width, 16, 0, 0, width, 16, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+      }
+    });
+    const url = runIssueUrl({ views: await recorded, functions: { unavailableReason: 'No sampler' } });
+    const report = new URL(url).searchParams.get('body');
+    expect(report).toContain('depth 64×16');
+    expect(report).toContain('depth 32×16');
   });
 });
 
