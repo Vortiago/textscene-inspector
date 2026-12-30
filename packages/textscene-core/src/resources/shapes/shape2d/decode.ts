@@ -80,11 +80,11 @@ const CLASSES: Readonly<Record<string, Shape2DClass>> = {
 export const SHAPE_2D: ResourceKind<ShapeDrawing> = {
   name: 'Shape2D',
   accepts: (type) => descendsFromClass(type, 'Shape2D'),
-  // A Shape2D class of a plugin has no `draw()` here, so it draws nothing.
+  // Only the abstract class has no row, and no scene can hold it.
   decode: ({ type, properties }) => CLASSES[type]?.drawing(properties) ?? [],
 };
 
-/** A Shape2D with its `get_rect`, or null for the abstract class, which no scene can hold. */
+/** A Shape2D with its `get_rect`, or null for the abstract class. */
 export const MEASURED_SHAPE_2D: ResourceKind<MeasuredShape2D> = {
   ...SHAPE_2D,
   decode: ({ type, properties }) => CLASSES[type]?.measured(properties) ?? null,

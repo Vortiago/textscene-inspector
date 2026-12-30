@@ -73,8 +73,8 @@ describe('sweptParts', () => {
     });
 
     it.each([
-      [1024, 1024 + 2],
-      [1025, 1],
+      [1023, 1023 + 2],
+      [1024, 1],
     ])('draws a shape of 512 points at %d steps as %d parts', (steps, count) => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
       const drawing = [

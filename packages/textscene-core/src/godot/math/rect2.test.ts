@@ -167,9 +167,19 @@ describe('rect2ExpandTo', () => {
   it.each([
     ['past its end', { x: 15, y: 40 }, { x: 10, y: 20, w: 5, h: 20 }],
     ['before its start', { x: -5, y: 0 }, { x: -5, y: 0, w: 15, h: 20 }],
-    ['inside it', { x: 10, y: 20 }, POINT],
-  ])('holds a point %s', (_case, point, expected) => {
+    ['on it', { x: 10, y: 20 }, POINT],
+  ])('grows from a point to one %s', (_case, point, expected) => {
     expect(rect2ExpandTo(POINT, point)).toEqual(expected);
+  });
+
+  it('keeps its size for a point inside it', () => {
+    const rect = { x: 10, y: 20, w: 5, h: 20 };
+
+    expect(rect2ExpandTo(rect, { x: 12, y: 30 })).toEqual(rect);
+  });
+
+  it('ignores a coordinate that is NaN, as the comparisons of Godot do (edge case)', () => {
+    expect(rect2ExpandTo(SQUARE, { x: 12, y: NaN })).toEqual({ x: 0, y: 0, w: 12, h: 10 });
   });
 
   it('stores the size in float32 (edge case)', () => {
