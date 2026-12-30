@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { applyGlbNodeOverrides, resolveGlbAttachments, splitAttachedChildren } from './glbNodeOverrides';
 import { flattenGlbObjects } from './glbHierarchy';
 import { visualLayersOf } from '../../visualLayers';
-import { stampMeshInstanceLayers } from '../../../resources/formats/glb/meshInstances';
+import { isMeshInstance, stampMeshInstanceLayers } from '../../../resources/formats/glb/meshInstances';
 import { identityTransform3D } from '../../../godot/math/transform3d';
 import type { TscnNode } from '../../../parser/types';
 import { TscnParser } from '../../../parser/TscnParser';
@@ -34,11 +34,20 @@ const override = (name: string, extra: Partial<TscnNode> = {}): TscnNode => ({
   ...extra,
 });
 
-describe('applyGlbNodeOverrides blend shapes', () => {
-  async function imported(options: BlendShapesGlbOptions = {}): Promise<THREE.Object3D> {
-    return createGLBMesh(blendShapesGlb({ targetNames: ['lift'], ...options }), NO_SIDECAR);
-  }
+async function imported(options: BlendShapesGlbOptions = {}): Promise<THREE.Object3D> {
+  return createGLBMesh(blendShapesGlb({ targetNames: ['lift'], ...options }), NO_SIDECAR);
+}
 
+/** The layers of each mesh a camera culls under `root`. */
+function meshLayers(root: THREE.Object3D): number[] {
+  const layers: number[] = [];
+  root.traverse((object) => {
+    if (isMeshInstance(object)) layers.push(visualLayersOf(object));
+  });
+  return layers;
+}
+
+describe('applyGlbNodeOverrides blend shapes', () => {
   function write(root: THREE.Object3D, properties: Record<string, string>): void {
     overrideGlb(root, [override('Quad', { rawProperties: properties })]);
   }
@@ -280,7 +289,7 @@ describe('applyGlbNodeOverrides', () => {
     expect([body, part1, part2, hand].map((object) => visualLayersOf(object!))).toEqual([4, 4, 4, 1]);
   });
 
-  /** The layers of the imported mesh Body, on layer 8 in its file, after each list of overrides in turn. */
+  /** The layers of the mesh Body, imported with the mask 8, after each list of overrides in turn. */
   function layersAfter(...edits: TscnNode[][]): number[] {
     const root = buildTestGlbGraph(['Body']);
     const [body] = root.children;
@@ -300,14 +309,23 @@ describe('applyGlbNodeOverrides', () => {
     expect(layersAfter([bodyOn('2'), bodyOn('1')])).toEqual([1]);
   });
 
-  it('gives a GLB whose root is the mesh the layers of the instancing node', () => {
-    const cube = buildTestGlbGraph(['Cube']).children[0]!;
+  it.each([
+    ['mesh', () => buildTestGlbGraph(['Cube']).children[0]!],
+    ['light', () => new THREE.PointLight()],
+  ])('gives a GLB whose root is a %s the layers of the instancing node', (_, makeRoot) => {
+    const root = makeRoot();
     const edits: Record<string, string>[] = [{ layers: '2' }, {}];
     const layers = edits.map((rootProperties) => {
-      applyGlbNodeOverrides(cube, [], flattenGlbObjects(cube), rootProperties);
-      return visualLayersOf(cube);
+      applyGlbNodeOverrides(root, [], flattenGlbObjects(root), rootProperties);
+      return visualLayersOf(root);
     });
     expect(layers).toEqual([2, 1]);
+  });
+
+  it('gives the layers of a node that holds a mesh and a camera to its mesh', async () => {
+    const root = await imported({ camera: true });
+    overrideGlb(root, [override('Quad', { rawProperties: { layers: '2' } })]);
+    expect(meshLayers(root)).toEqual([2]);
   });
 
   it("resolves an override by Godot's name for a node three spells otherwise", () => {

@@ -9,10 +9,9 @@ import { perObject } from '@textscene/utils/perObject';
 import { visualLayersOf } from '../../visualLayers';
 import { parseOptionalInt } from '../../../parser/valueParsers';
 import {
-  blendShapeMeshInstance,
   importedBlendShapeIndices,
   meshInstanceSurfaces,
-  isMeshInstance,
+  importedMeshInstance,
   stampMeshInstanceLayers,
 } from '../../../resources/formats/glb/meshInstances';
 import { importedPlayerPath } from '../../../resources/formats/glb/godotNodes';
@@ -159,10 +158,7 @@ export function applyGlbNodeOverrides(
   applyGlbSkeletonOverrides(root, entries, overrides, scene, worldRoot);
   resetAuthoredBlendShapes(root);
   resetToImportedLayers(root, entries);
-  const rootLayers = parseOptionalInt(rootProperties?.layers, 'uint32');
-  if (rootLayers !== undefined && isMeshInstance(root)) stampMeshInstanceLayers(root, rootLayers);
-  const rootMesh = rootProperties && blendShapeMeshInstance(root);
-  if (rootProperties && rootMesh) writeBlendShapes(root, rootMesh, blendShapeWeights(rootProperties));
+  if (rootProperties) writeToInstance(root, root, rootProperties);
   for (const override of overrides) {
     if (!isApplicableGlbOverride(override)) continue;
     if (!findGlbFrame(entries, glbOverridePath(override))) applyToNode(root, entries, override);
@@ -180,19 +176,32 @@ function resetToImportedLayers(root: THREE.Object3D, entries: readonly GlbObject
 }
 
 function applyToNode(root: THREE.Object3D, entries: readonly GlbObjectEntry[], override: TscnNode): void {
-  const layers = parseOptionalInt(override.rawProperties.layers, 'uint32');
-  const movesNode = (override.properties as Node3DProperties).transform !== undefined;
-  const weights = blendShapeWeights(override.rawProperties);
-  if (layers === undefined && !movesNode && !weights) return;
-
   // The lookup warns of a path that names nothing, so an override that only moves its node asks too.
+  const movesNode = (override.properties as Node3DProperties).transform !== undefined;
+  if (!movesNode && !writesInstance(override.rawProperties)) return;
   const target = resolveGlbOverrideTarget(entries, override);
-  if (!target) return;
-
-  // An override node has no type, so `layers` lands in `rawProperties`.
-  if (layers !== undefined) stampMeshInstanceLayers(target, layers);
-  if (weights) writeBlendShapes(root, blendShapeMeshInstance(target), weights);
+  if (target) writeToInstance(root, target, override.rawProperties);
 }
+
+function writesInstance(properties: Readonly<Record<string, string>>): boolean {
+  return layersIn(properties) !== undefined || blendShapeWeights(properties) !== undefined;
+}
+
+/** Writes the layers and blend shapes of `properties` to the instance that Godot imports `target` as. */
+function writeToInstance(
+  root: THREE.Object3D,
+  target: THREE.Object3D,
+  properties: Readonly<Record<string, string>>
+): void {
+  const mesh = importedMeshInstance(target);
+  const layers = layersIn(properties);
+  if (layers !== undefined) stampMeshInstanceLayers(mesh ?? target, layers);
+  writeBlendShapes(root, mesh, blendShapeWeights(properties));
+}
+
+// An override node has no type, so `layers` lands in `rawProperties`.
+const layersIn = (properties: Readonly<Record<string, string>>) =>
+  parseOptionalInt(properties.layers, 'uint32');
 
 type BlendShapeWeight = readonly [name: string, value: number];
 

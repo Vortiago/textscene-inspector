@@ -20,7 +20,7 @@ export type MeshSurface = THREE.Object3D & {
 const MESH_INSTANCE_KEY = 'textsceneMeshInstance';
 const READS_NO_LIGHTMAP_KEY = 'textsceneReadsNoLightmap';
 const BLEND_SHAPE_INDICES_KEY = 'textsceneBlendShapeIndices';
-const BLEND_SHAPE_ATTACHMENT_KEY = 'textsceneBlendShapeAttachment';
+const MESH_OF_PARENT_NODE_KEY = 'textsceneMeshOfParentNode';
 
 /**
  * Tags each object under `root` that stands for a glTF node's mesh, from the parser's
@@ -34,7 +34,12 @@ export function tagMeshInstances(
     const association = associations.get(object);
     if (association?.meshes === undefined) return;
     const isPrimitive = association.nodes === undefined && isPrimitiveGroup(associations.get(object.parent));
-    if (!isPrimitive) object.userData[MESH_INSTANCE_KEY] = true;
+    if (isPrimitive) return;
+    object.userData[MESH_INSTANCE_KEY] = true;
+    // gltf_document.cpp:4712-4726.
+    const node = gltfNodeOfMesh(object, associations);
+    if (node && node !== object && !(node as THREE.Bone).isBone)
+      object.userData[MESH_OF_PARENT_NODE_KEY] = true;
   });
 }
 
@@ -58,24 +63,14 @@ export function gltfNodeOfMesh(
   return parent && associations.get(parent)?.nodes !== undefined ? parent : null;
 }
 
-export function tagBlendShapeIndices(
-  object: THREE.Object3D,
-  indices: BlendShapeIndices,
-  associations: ReadonlyMap<unknown, GLTFReference>
-): void {
-  object.userData[BLEND_SHAPE_INDICES_KEY] = indices;
-  // gltf_document.cpp:4712-4726.
-  const node = gltfNodeOfMesh(object, associations);
-  if (node && node !== object && !(node as THREE.Bone).isBone) {
-    node.userData[BLEND_SHAPE_ATTACHMENT_KEY] = 'node';
-    object.userData[BLEND_SHAPE_ATTACHMENT_KEY] = 'mesh';
-  }
+/** The mesh of the glTF node `object`: a child where the node holds a camera or a light too. */
+export function importedMeshInstance(object: THREE.Object3D): THREE.Object3D | undefined {
+  if (isMeshInstance(object)) return object;
+  return object.children.find((child) => child.userData[MESH_OF_PARENT_NODE_KEY] === true);
 }
 
-export function blendShapeMeshInstance(object: THREE.Object3D): THREE.Object3D | undefined {
-  if (importedBlendShapeIndices(object)) return object;
-  if (object.userData[BLEND_SHAPE_ATTACHMENT_KEY] !== 'node') return undefined;
-  return object.children.find((child) => child.userData[BLEND_SHAPE_ATTACHMENT_KEY] === 'mesh');
+export function tagBlendShapeIndices(object: THREE.Object3D, indices: BlendShapeIndices): void {
+  object.userData[BLEND_SHAPE_INDICES_KEY] = indices;
 }
 
 export function importedBlendShapeIndices(object: THREE.Object3D): BlendShapeIndices | undefined {
