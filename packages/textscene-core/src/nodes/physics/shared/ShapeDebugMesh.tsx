@@ -29,11 +29,7 @@ interface ShapeDebugMeshProps {
   color: Rgba;
 }
 
-/**
- * Draws in the scene, so no group above it may set a `renderOrder`.
- *
- * @canonical The Visible Collision Shapes look of a debug mesh
- */
+/** @canonical The Visible Collision Shapes look of a debug mesh */
 export function ShapeDebugMesh({ lines, faces, color }: ShapeDebugMeshProps) {
   const helperUserData = useMemo(editorHelperUserData, []);
   const lineGeometry = lineGeometryOf(lines);
@@ -41,10 +37,7 @@ export function ShapeDebugMesh({ lines, faces, color }: ShapeDebugMeshProps) {
   useDisposeOnRelease(lineGeometry);
   useDisposeOnRelease(faceGeometry);
   const group = useRef<THREE.Group>(null);
-  const instanceHook = useMemo(
-    () => debugInstanceHook(group, [lineGeometry, faceGeometry]),
-    [lineGeometry, faceGeometry]
-  );
+  const instanceHook = useMemo(() => debugInstanceHook(group), []);
   const lineProgram = useDebugProgram(quantizeVertexColor(color));
   const faceProgram = useDebugProgram(debugFillColour(color));
   const keepPrograms = useKeptProgramsRef();
@@ -107,20 +100,19 @@ function useDebugProgram(stored: Rgba) {
   );
 }
 
-/** The hook that makes the lines and the faces one instance, so both sort at the depth of one box. */
-function debugInstanceHook(
-  group: { readonly current: THREE.Group | null },
-  geometries: readonly (THREE.BufferGeometry | null)[]
-): THREE.Object3D['onBeforeRender'] {
-  const box = new THREE.Box3();
-  for (const geometry of geometries) if (geometry) box.union(geometry.boundingBox!);
+/** The hook that makes the drawn children of `group` one instance, so they sort at the depth of one box. */
+function debugInstanceHook(group: {
+  readonly current: THREE.Group | null;
+}): THREE.Object3D['onBeforeRender'] {
   const hook = () => {};
   setRepeatInstance(hook, {
     isDrawn: () => true,
     lodIndex: () => 0,
     worldBox: (target) => {
-      if (group.current) transformBox(target.copy(box), group.current.matrixWorld);
-      else target.makeEmpty();
+      target.makeEmpty();
+      if (!group.current) return;
+      for (const part of group.current.children) target.union((part as THREE.Mesh).geometry.boundingBox!);
+      transformBox(target, group.current.matrixWorld);
     },
   });
   return hook;

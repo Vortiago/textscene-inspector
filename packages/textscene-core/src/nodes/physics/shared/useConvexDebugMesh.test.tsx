@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { FLOATS_PER_SEGMENT, FLOATS_PER_TRIANGLE } from '../../../godot/math/vector';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import type { Shape3DResource } from '../../../resources/shapes/shape3d';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { useConvexDebugMesh } from './useConvexDebugMesh';
-
-const FLOATS_PER_EDGE = 6;
-const FLOATS_PER_FACE = 9;
 
 const convex = (points: string): Shape3DResource => ({
   type: 'ConvexPolygonShape3D',
@@ -15,6 +13,7 @@ const convex = (points: string): Shape3DResource => ({
 });
 
 const tetrahedron = () => convex('0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1');
+const pyramid = () => convex('0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1');
 
 function mountHook(initialProps: Shape3DResource) {
   const { loader } = createFakeResourceLoader();
@@ -26,10 +25,10 @@ function mountHook(initialProps: Shape3DResource) {
 
 describe('useConvexDebugMesh', () => {
   it('gives the edges and the faces of the hull once the builder loads', async () => {
-    const { result } = mountHook(tetrahedron());
+    const { result } = mountHook(pyramid());
     await waitFor(() => expect(result.current).not.toBeNull());
-    expect(result.current!.lines).toHaveLength(6 * FLOATS_PER_EDGE);
-    expect(result.current!.faces).toHaveLength(4 * FLOATS_PER_FACE);
+    expect(result.current!.lines).toHaveLength(8 * FLOATS_PER_SEGMENT);
+    expect(result.current!.faces).toHaveLength(6 * FLOATS_PER_TRIANGLE);
   });
 
   it('keeps the mesh of one shape and builds another for a new shape', async () => {

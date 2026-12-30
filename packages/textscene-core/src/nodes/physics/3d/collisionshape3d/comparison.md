@@ -42,7 +42,7 @@ A `shape` reads the same from the scene, from a `.tres` and from a sub-resource 
 
 The outline draws in `debug_color` at its alpha, and the fill at a sixteenth of that alpha (`shape_3d.cpp:100-141`). Each channel is a byte, so a component is cut to a whole step of 1/255 and an alpha above 1 gives a stronger fill (`rendering_server.cpp:703-718`). A face shows from its front only, so a shape with the camera inside it and a WorldBoundaryShape3D from below show no fill. A SeparationRayShape3D has no face, and `debug_fill = false` draws the outline alone.
 
-Both draw in the scene, as Godot's collision material does (`scene_tree.cpp:1019-1038`): a nearer surface hides them, no light and no fog reaches them, and any other transparent surface draws over them.
+Both draw in the scene, as Godot's collision material does (`scene_tree.cpp:1019-1038`): a nearer surface hides them, no light and no fog reaches them, and a transparent surface with a render priority above -127 draws over them.
 
 `debug_color` and `debug_fill` belong to the shape resource. Where several CollisionShape3D nodes use one shape, the last one in tree order that stores a value sets it for all of them (`collision_shape_3d.cpp:200-209`, `:252-279`). The instances of a scene share its shapes too, unless the shape sets `resource_local_to_scene` (`packed_scene.cpp:701-729`).
 

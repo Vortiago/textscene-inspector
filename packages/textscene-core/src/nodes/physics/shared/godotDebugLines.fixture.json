@@ -2491,5 +2491,56 @@
     "name": "a single sample, which has no cell edge",
     "type": "HeightMapShape3D",
     "faces": []
+  },
+  {
+    "data": { "points": "PackedVector3Array(2, 0, 0, 1, 2, 0, -1, 2, 0, -2, 0, 0, -1, -2, 0, 1, -2, 0)" },
+    "lines": [
+      1, 2, 0, 2, 0, 0, 1, 2, 0, -1, 2, 0, 2, 0, 0, 1, -2, 0, -1, 2, 0, -2, 0, 0, 1, -2, 0, -1, -2, 0, -2, 0,
+      0, -1, -2, 0
+    ],
+    "name": "a flat hexagon",
+    "type": "ConvexPolygonShape3D",
+    "faces": [
+      2, 0, 0, 1, 2, 0, -1, 2, 0, 2, 0, 0, -1, 2, 0, -2, 0, 0, 2, 0, 0, -2, 0, 0, -1, -2, 0, 2, 0, 0, -1, -2,
+      0, 1, -2, 0, -1, 2, 0, 1, 2, 0, 2, 0, 0, -1, 2, 0, 2, 0, 0, 1, -2, 0, -1, 2, 0, 1, -2, 0, -1, -2, 0, -1,
+      2, 0, -1, -2, 0, -2, 0, 0
+    ]
+  },
+  {
+    "data": { "points": "PackedVector3Array(1, 1, 0, 0, 0, 0, 2, 0, 0, 2, 2, 0, 0, 2, 0)" },
+    "lines": [2, 2, 0, 2, 0, 0, 2, 2, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0],
+    "name": "a flat square whose centre point is first",
+    "type": "ConvexPolygonShape3D",
+    "faces": [
+      2, 0, 0, 2, 2, 0, 0, 2, 0, 2, 0, 0, 0, 2, 0, 0, 0, 0, 0, 2, 0, 2, 2, 0, 2, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0,
+      0
+    ]
+  },
+  {
+    "data": { "points": "PackedVector3Array(0, 0, 0, 1, 0, 0, 2, 0, 0, 2, 2, 0, 0, 2, 0)" },
+    "lines": [2, 2, 0, 2, 0, 0, 2, 2, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0],
+    "name": "a flat square with a point on an edge",
+    "type": "ConvexPolygonShape3D",
+    "faces": [
+      2, 0, 0, 2, 2, 0, 0, 2, 0, 2, 0, 0, 0, 2, 0, 0, 0, 0, 0, 2, 0, 2, 2, 0, 2, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0,
+      0
+    ]
+  },
+  {
+    "data": { "points": "PackedVector3Array(0, 0, 0, 2, 2, 0, 3, 3, 1, 1, 1, 3, -1, -1, 1)" },
+    "lines": [3, 3, 1, 2, 2, 0, 3, 3, 1, 1, 1, 3, 2, 2, 0, 0, 0, 0, 1, 1, 3, -1, -1, 1, 0, 0, 0, -1, -1, 1],
+    "name": "a tilted flat pentagon",
+    "type": "ConvexPolygonShape3D",
+    "faces": [
+      2, 2, 0, 3, 3, 1, 1, 1, 3, 2, 2, 0, 1, 1, 3, -1, -1, 1, 2, 2, 0, -1, -1, 1, 0, 0, 0, 1, 1, 3, 3, 3, 1,
+      2, 2, 0, 1, 1, 3, 2, 2, 0, 0, 0, 0, 1, 1, 3, 0, 0, 0, -1, -1, 1
+    ]
+  },
+  {
+    "data": { "points": "PackedVector3Array(1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 2, 0)" },
+    "lines": [0, 2, 0, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 2, 0, 0],
+    "name": "a flat triangle with a point on an edge",
+    "type": "ConvexPolygonShape3D",
+    "faces": [0, 0, 0, 0, 2, 0, 2, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 0]
   }
 ]

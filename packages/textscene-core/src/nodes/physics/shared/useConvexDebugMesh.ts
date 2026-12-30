@@ -3,7 +3,8 @@ import type { Shape3DResource } from '../../../resources/shapes/shape3d';
 import { decodeConvexPolygonShape3D } from '../../../resources/shapes/convexpolygonshape3d';
 import { memoisedImport } from '../../../resources/memoisedImport';
 import { useLazyModule } from '../../../resources/useLazyModule';
-import { convexDebugMesh, type ConvexDebugMesh, type HullBuilder } from './convexDebugMesh';
+import { convexDebugMesh, type HullBuilder } from './convexDebugMesh';
+import type { ConvexDebugMesh } from './flatHull';
 
 // Lazy: the hull builder lives in three's examples bundle, off the static-paint closure until a gizmo shows.
 const loadConvexGeometry = memoisedImport(() => import('three/addons/geometries/ConvexGeometry.js'));

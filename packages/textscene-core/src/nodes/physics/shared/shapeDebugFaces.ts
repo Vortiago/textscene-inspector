@@ -15,11 +15,10 @@ import {
   decodeHeightMapShape3D,
   type HeightMapShape3DProperties,
 } from '../../../resources/shapes/heightmapshape3d';
+import { NO_FLOATS } from '../../../resources/shapes/packedArray';
 import type { Shape3DResource } from '../../../resources/shapes/shape3d';
 import { decodeSphereShape3D } from '../../../resources/shapes/sphereshape3d';
 import { decodeWorldBoundaryShape3D } from '../../../resources/shapes/worldboundaryshape3d';
-
-const NO_FACES = new Float32Array(0);
 
 function indexedTriangles({ positions, indices }: Pick<GodotSurface, 'positions' | 'indices'>): Float32Array {
   const triangles = new Float32Array(indices.length * FLOATS_PER_VERTEX);
@@ -125,7 +124,7 @@ export function shapeDebugFaces({ type, data }: Shape3DResource): Float32Array |
       return concaveDebugFaces(decodeConcavePolygonShape3D(data).data);
     // separation_ray_shape_3d.cpp:45-47
     case 'SeparationRayShape3D':
-      return NO_FACES;
+      return NO_FLOATS;
     case 'ConvexPolygonShape3D':
       return null;
   }

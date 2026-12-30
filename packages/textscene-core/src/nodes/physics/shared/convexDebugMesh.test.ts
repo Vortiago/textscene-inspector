@@ -5,6 +5,7 @@ import {
   areaByFacing,
   godotDebugFacesFor,
   godotDebugLinesFor,
+  solidOf,
   undirectedEdges,
 } from './godotDebugLines.testkit';
 import { decodeConvexPolygonShape3D } from '../../../resources/shapes/convexpolygonshape3d';
@@ -22,7 +23,9 @@ describe('convexDebugMesh', () => {
     'fills the hull faces Godot fills for $name, wound as Godot winds them',
     ({ shape, faces }) => {
       const { points } = decodeConvexPolygonShape3D(shape.data);
-      expect(areaByFacing(convexDebugMesh(points, ConvexGeometry).faces)).toEqual(areaByFacing(faces));
+      const drawn = convexDebugMesh(points, ConvexGeometry).faces;
+      expect(areaByFacing(drawn)).toEqual(areaByFacing(faces));
+      expect(solidOf(drawn).volume).toBeCloseTo(solidOf(faces).volume, 3);
     }
   );
 

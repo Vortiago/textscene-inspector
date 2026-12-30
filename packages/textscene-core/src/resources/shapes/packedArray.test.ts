@@ -20,6 +20,7 @@ describe('parseStoredPackedFloat32Array', () => {
   it('reads finite elements in each spelling', () => {
     expect(parseStoredPackedFloat32Array('PackedFloat32Array(0, 0.5)')).toEqual([0, 0.5]);
     expect(parseStoredPackedFloat32Array('[0, 0.5]')).toEqual([0, 0.5]);
+    expect(parseStoredPackedFloat32Array('Array[float]([0, 0.5])')).toEqual([0, 0.5]);
   });
 
   it('keeps inf and nan elements', () => {

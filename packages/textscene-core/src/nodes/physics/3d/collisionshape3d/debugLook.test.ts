@@ -14,7 +14,7 @@ const red = { r: 1, g: 0, b: 0, a: 1 };
 
 const parse = (source: string, path?: string) => new TscnParser().parse(source, path);
 
-/** The looks of a scene, by the name of each node, which holds no `/`. */
+/** The looks of a scene, by the live path of each node. */
 function looksIn(main: string, scenes: Record<string, string> = {}) {
   const parsed = parse(main);
   const loaded = Object.fromEntries(
@@ -119,6 +119,24 @@ ${shapeNode('B', '')}`,
       'Root/Second': {},
       'Root/Second/Below': {},
     });
+  });
+
+  // packed_scene.cpp:707
+  it('shares a local shape with a node the main scene adds below an instance', () => {
+    const looks = looksIn(
+      `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://part.tscn" id="part"]
+[sub_resource type="BoxShape3D" id="Box"]
+resource_local_to_scene = true
+[node name="Root" type="Node3D"]
+${shapeNode('A', YELLOW)}
+[node name="Part" parent="." instance=ExtResource("part")]
+[node name="B" type="CollisionShape3D" parent="Part"]
+shape = SubResource("Box")
+`,
+      { 'res://part.tscn': '[gd_scene format=3]\n[node name="Part" type="Node3D"]\n' }
+    );
+    expect(looks).toEqual({ 'Root/A': { color: yellow }, 'Root/Part/B': { color: yellow } });
   });
 
   it('shares a shape that the main scene keeps local', () => {

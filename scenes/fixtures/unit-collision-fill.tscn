@@ -4,7 +4,8 @@
 ; The faces of a class: nodes/physics/shared/shapeDebugFaces.test.ts, convexDebugMesh.test.ts.
 ; The alpha of the fill: nodes/physics/shared/debugColor.test.ts. The draw order: wholeFrame/collisionOrder.test.ts.
 ; The two boxes at the lower right are one shape, red from the second: collisionshape3d/debugLook.test.ts.
-; No other golden: the other collision goldens never store `debug_fill` and never share a shape.
+; `debug_fill`: collisionshape3d/Component.test.tsx.
+; No other golden: none shows a filled shape beside an unfilled one, or two colours stored on one shape.
 
 [sub_resource type="BoxShape3D" id="Box"]
 size = Vector3(0.7, 0.7, 0.7)

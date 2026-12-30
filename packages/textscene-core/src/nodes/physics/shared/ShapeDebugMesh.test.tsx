@@ -66,6 +66,7 @@ describe('<ShapeDebugMesh>', () => {
       { pass: 0, surfaceIndices: [0] },
       { pass: 0, surfaceIndices: [1] },
     ]);
+    expect(repeatInstanceOf(lines)).toBeDefined();
     expect(repeatInstanceOf(lines)).toBe(repeatInstanceOf(fill));
   });
 
@@ -76,11 +77,27 @@ describe('<ShapeDebugMesh>', () => {
     expect(box).toEqual(new THREE.Box3(new THREE.Vector3(5, 0, 0), new THREE.Vector3(6, 1, 3)));
   });
 
+  it('sorts by the box of the parts drawn now, on the hook it first drew with', async () => {
+    const mesh = (faces: Float32Array | null) => <ShapeDebugMesh lines={LINES} faces={faces} color={RED} />;
+    const { scene, update } = await ReactThreeTestRenderer.create(mesh(FACES));
+    const lines = scene.findByType('LineSegments').instance as unknown as THREE.LineSegments;
+    const hook = lines.onBeforeRender;
+    await update(mesh(null));
+    const box = new THREE.Box3();
+    repeatInstanceOf(lines)!.worldBox(box);
+    expect(lines.onBeforeRender).toBe(hook);
+    expect(box).toEqual(new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 3)));
+  });
+
   it('is an editor helper whose fill no pick hits', async () => {
     const { lines, fill } = await drawn(LINES, FACES);
     expect(isEditorHelper(lines.parent!)).toBe(true);
-    const ray = new THREE.Raycaster(new THREE.Vector3(0.2, 0.2, -5), new THREE.Vector3(0, 0, 1));
-    expect(ray.intersectObject(fill)).toEqual([]);
+    const hitsFrom = (z: number) =>
+      new THREE.Raycaster(
+        new THREE.Vector3(0.2, 0.2, z),
+        new THREE.Vector3(0, 0, -Math.sign(z))
+      ).intersectObject(fill);
+    expect([hitsFrom(-5), hitsFrom(5)]).toEqual([[], []]);
   });
 
   it('draws the finite triangles beside one with a NaN vertex', async () => {

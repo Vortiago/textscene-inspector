@@ -1,4 +1,3 @@
-import { maxOf, minOf } from '../../../godot/math/extremes.js';
 import * as THREE from 'three';
 import {
   FLOATS_PER_TRIANGLE,
@@ -6,18 +5,12 @@ import {
   normalizedVector3,
   vector3Cross,
   vector3Dot,
-  vector3Sub,
   type Vector3,
 } from '../../../godot/math/vector.js';
+import { flatHullMesh, type ConvexDebugMesh } from './flatHull';
 
-/**
- * Two triangle normals with a dot product above this are one face: the angle between them is
- * under 0.1 degrees, which float rounding in a coplanar triangulation stays within.
- */
+/** An angle under 0.1 degrees, which float rounding in a coplanar triangulation stays within. */
 const COPLANAR_NORMAL_DOT = 1 - 1e-6;
-
-/** The share of a line's length the other points may stray from it and still count as collinear. */
-const COLLINEAR_TOLERANCE = 1e-5;
 
 interface HullEdge {
   start: readonly number[];
@@ -60,10 +53,7 @@ function edgesOfTriangles(triangles: ArrayLike<number>): Map<string, HullEdge> {
   return edges;
 }
 
-/**
- * A hull edge has two triangles on it. Two in one plane make a face interior; two facing opposite
- * ways are the rim of a flat hull, which the builder doubles; a flat hull's diagonal has four.
- */
+/** Two triangles in one plane on an edge make it a face interior. */
 function isHullEdge({ normals }: HullEdge): boolean {
   return normals.length === 2 && vector3Dot(normals[0]!, normals[1]!) < COPLANAR_NORMAL_DOT;
 }
@@ -77,69 +67,8 @@ function solidHullLines(triangles: ArrayLike<number>): Float32Array {
   return Float32Array.from(lines);
 }
 
-/** The farthest point from the first, which is an end of the line when the points are collinear. */
-function farthestFromFirst(points: Float32Array): Vector3 {
-  const origin = vertexAt(points, 0);
-  let farthest = origin;
-  let farthestDistance = 0;
-  for (let index = 1; index < points.length / FLOATS_PER_VERTEX; index += 1) {
-    const point = vertexAt(points, index);
-    const { x, y, z } = vector3Sub(point, origin);
-    const distance = x * x + y * y + z * z;
-    if (distance > farthestDistance) [farthest, farthestDistance] = [point, distance];
-  }
-  return farthest;
-}
-
 function tuple({ x, y, z }: Vector3): [number, number, number] {
   return [x, y, z];
-}
-
-/** The offsets of every point from the first along `direction`, or null when one leaves the line. */
-function offsetsAlong(points: Float32Array, origin: Vector3, direction: Vector3): number[] | null {
-  const lengthSquared = vector3Dot(tuple(direction), tuple(direction));
-  const offsets: number[] = [];
-  for (let index = 0; index < points.length / FLOATS_PER_VERTEX; index += 1) {
-    const offset = tuple(vector3Sub(vertexAt(points, index), origin));
-    const off = vector3Cross(offset, tuple(direction));
-    if (Math.hypot(...off) > COLLINEAR_TOLERANCE * lengthSquared) return null;
-    offsets.push(vector3Dot(offset, tuple(direction)) / lengthSquared);
-  }
-  return offsets;
-}
-
-/**
- * The two ends of a line of collinear points, or null when the points leave the line. The points
- * are distinct, so the line has a direction.
- */
-function lineEnds(points: Float32Array): [Vector3, Vector3] | null {
-  const origin = vertexAt(points, 0);
-  const direction = vector3Sub(farthestFromFirst(points), origin);
-  const offsets = offsetsAlong(points, origin, direction);
-  if (!offsets) return null;
-  const at = (along: number): Vector3 => ({
-    x: origin.x + direction.x * along,
-    y: origin.y + direction.y * along,
-    z: origin.z + direction.z * along,
-  });
-  return [at(Math.min(0, minOf(offsets))), at(Math.max(0, maxOf(offsets)))];
-}
-
-function pointsAt(points: Float32Array, indices: readonly number[]): Float32Array {
-  return Float32Array.from(indices.flatMap((index) => tuple(vertexAt(points, index))));
-}
-
-const EMPTY_MESH: ConvexDebugMesh = { lines: new Float32Array(0), faces: new Float32Array(0) };
-
-/** Godot's mesh of collinear points or of a triangle, for which a volume hull builder returns nothing. */
-function flatHullMesh(points: Float32Array): ConvexDebugMesh {
-  const count = points.length / FLOATS_PER_VERTEX;
-  if (count < 2) return EMPTY_MESH;
-  const ends = lineEnds(points);
-  if (ends) return { ...EMPTY_MESH, lines: Float32Array.from(ends.flatMap(tuple)) };
-  if (count !== 3) return EMPTY_MESH;
-  // One front to each side.
-  return { lines: pointsAt(points, [0, 1, 1, 2, 2, 0]), faces: pointsAt(points, [0, 1, 2, 2, 1, 0]) };
 }
 
 /** The finite points once each: a builder throws on a repeated or non-finite point. */
@@ -159,21 +88,15 @@ function distinctFinitePoints(points: Float32Array): Float32Array {
 /** Builds the hull of `points` as flat non-indexed triangles, which is what three's ConvexGeometry gives. */
 export type HullBuilder = new (points: THREE.Vector3[]) => THREE.BufferGeometry;
 
-/** The hull's triangles, or none for the points three's builder throws on: a line, or a flat cloud of three. */
 function hullTriangles(points: Float32Array, Builder: HullBuilder): ArrayLike<number> {
   const vectors: THREE.Vector3[] = [];
   for (let index = 0; index < points.length / FLOATS_PER_VERTEX; index += 1) {
     vectors.push(new THREE.Vector3(...tuple(vertexAt(points, index))));
   }
-  try {
-    const hull = new Builder(vectors);
-    const triangles = hull.getAttribute('position').array;
-    hull.dispose();
-    return triangles;
-  } catch {
-    // The builder reads a missing face on a cloud with no volume and no plane.
-    return [];
-  }
+  const hull = new Builder(vectors);
+  const triangles = hull.getAttribute('position').array;
+  hull.dispose();
+  return triangles;
 }
 
 /** `triangles` with each front turned from counter-clockwise, as a builder winds it, to clockwise. */
@@ -189,17 +112,12 @@ function clockwise(triangles: ArrayLike<number>): Float32Array {
   return turned;
 }
 
-/** The debug mesh of a convex shape: its hull edges as segment ends, and its faces wound as Godot does. */
-export interface ConvexDebugMesh {
-  readonly lines: Float32Array;
-  readonly faces: Float32Array;
-}
-
 // convex_polygon_shape_3d.cpp:36-93
 /** The debug mesh of the hull of `points`, built through `Builder`. Empty for fewer than two points. */
 export function convexDebugMesh(points: Float32Array, Builder: HullBuilder): ConvexDebugMesh {
   const distinct = distinctFinitePoints(points);
+  const flat = flatHullMesh(distinct);
+  if (flat) return flat;
   const triangles = hullTriangles(distinct, Builder);
-  if (triangles.length < FLOATS_PER_TRIANGLE) return flatHullMesh(distinct);
   return { lines: solidHullLines(triangles), faces: clockwise(triangles) };
 }

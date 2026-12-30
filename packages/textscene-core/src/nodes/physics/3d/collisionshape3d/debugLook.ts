@@ -22,7 +22,7 @@ export const debugLooks: LiveScenePass<DebugLook> = (tree, snapshot) => {
   tree.fold<string, void>('', ({ step, path }, enclosingInstance, descend) => {
     const instance = step.isMerged ? path : enclosingInstance;
     if (step.node.type === 'CollisionShape3D') {
-      const shape = identityOf(step, instance);
+      const shape = identityOf(step, isOfMainScene(step) && !step.isMerged ? '' : instance);
       const look = lookByShape.get(shape) ?? {};
       Object.assign(look, storedLook(step.node.properties as CollisionShape3DProperties));
       lookByShape.set(shape, look);
@@ -32,6 +32,11 @@ export const debugLooks: LiveScenePass<DebugLook> = (tree, snapshot) => {
   });
   return lookByPath;
 };
+
+/** Whether the main scene writes the node, which can be below an instance it adds to. */
+function isOfMainScene({ scope }: LiveStep): boolean {
+  return !scope.instancedScenePaths?.length;
+}
 
 /** The debug properties a node stores itself. */
 export function storedLook({ debugColor, debugFill }: CollisionShape3DProperties): DebugLook {

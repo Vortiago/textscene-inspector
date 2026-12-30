@@ -17,6 +17,7 @@ export const DEFAULT_COLLISION_DEBUG_COLOR: Rgba = Object.freeze({
   a: 0.42,
 });
 
+// class_collisionshape3d prints Color(0, 0, 0, 0), a placeholder: Godot stores no value equal to the default.
 export function parseDebugColor(raw: string | undefined): Rgba {
   return colorOr(raw, DEFAULT_COLLISION_DEBUG_COLOR);
 }

@@ -36,8 +36,11 @@ const DRAWN: Record<string, string> = {
   '4 6': 'glass quad',
 };
 
-const drawnBy = ({ call: [name, mode, first, count] }: GlDraw): string =>
-  DRAWN[`${mode} ${name === 'drawArrays' ? count : first}`] ?? `unknown ${String(name)}`;
+function drawnBy({ call }: GlDraw): string {
+  // drawArrays(mode, first, count) and drawElements(mode, count, type, offset).
+  const count = call[0] === 'drawArrays' ? call[3] : call[2];
+  return DRAWN[`${call[1]} ${count}`] ?? `unknown ${call.join(' ')}`;
+}
 
 async function collisionDrawsOf(nodes: string): Promise<string[]> {
   const frame = await mountWholeFrame(RESOURCES + nodes, { show: { collisions: true } });
