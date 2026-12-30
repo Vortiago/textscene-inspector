@@ -139,6 +139,18 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
     expect(above.y).toBeLessThan(0);
   });
 
+  it('keeps each view matrix and both viewport sizes after the last scene write', () => {
+    const { value } = written([]);
+    const inverse = value('scene_data_block.data.inv_view_matrix') as THREE.Matrix4;
+    const view = value('scene_data_block.data.view_matrix') as THREE.Matrix4;
+    const main = value('scene_data_block.data.main_cam_inv_view_matrix') as THREE.Matrix4;
+    expect(new THREE.Vector3().setFromMatrixPosition(inverse)).toEqual(new THREE.Vector3(0, 1, 3));
+    expect(new THREE.Vector3().setFromMatrixPosition(view)).toEqual(new THREE.Vector3(0, -1, -3));
+    expect(main).toEqual(inverse);
+    expect(value('scene_data_block.data.viewport_size')).toEqual(new THREE.Vector2(128, 64));
+    expect(value('scene_data_block.data.screen_pixel_size')).toEqual(new THREE.Vector2(1 / 128, 1 / 64));
+  });
+
   it("writes an Environment's ambient light", () => {
     const { value } = written([]);
 
@@ -280,6 +292,45 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
       });
     }
   );
+
+  it('publishes the whole shadow block to a reader that first takes its array during binding', () => {
+    const view = new PassView();
+    const spatial = view.surface(LIT, 'gl_compatibility');
+    const reference = view.directSurface(LIT, 'gl_compatibility');
+    const directionalLights = [SHADOWED_SUN, ORTHOGONAL_SUN];
+    const scene = { ...view.scene, directionalLights };
+    const field = 'DirectionalShadows.directional_shadows.fade_from';
+    function fades(surface: TranspiledSpatial) {
+      const member = surface.uniforms.get(field)!;
+      if (!('array' in member)) throw new Error('Expected a shadow fade array');
+      return member.array;
+    }
+    selectLights(reference, directionalLights);
+    writeSpatialBindings(reference, scene);
+    const expected = reference.blocks.get('DirectionalShadows')!.words().words;
+    expect(fades(reference)).toContain(-SHADOW.fade.from);
+    let retained: unknown[] | undefined;
+    const fade = {
+      from: SHADOW.fade.from,
+      get to() {
+        retained ??= fades(spatial);
+        return SHADOW.fade.to;
+      },
+    };
+    const sun = { ...SHADOWED_SUN, shadow: { ...SHADOW, fade } };
+    view.scene = { ...scene, directionalLights: [sun, ORTHOGONAL_SUN] };
+    beforeEachDraw(spatial, () => {
+      expect(spatial.blocks.has('DirectionalShadows')).toBe(false);
+      selectLights(spatial, directionalLights);
+      expect(fades(spatial)).toBe(retained);
+      expect(retained).toEqual(fades(reference));
+    });
+    view.render(() => {
+      view.draw(spatial);
+      expect(view.bound(spatial, 'DirectionalShadows').words).toEqual(expected);
+      expect(view.packedBlocks).toBe(4);
+    });
+  });
 
   it('keeps a hook edit to shadow rows that a direct specialisation declares in that hook', () => {
     const view = new PassView();

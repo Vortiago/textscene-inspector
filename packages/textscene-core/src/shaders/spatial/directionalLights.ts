@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { TextureNode } from 'three/webgpu';
 import { bindTexture, type BindTexture } from '../uniforms/passTextures.js';
-import type { Binding } from '../uniforms/bindingTable.js';
+import type { WriterBinding } from '../uniforms/bindingTable.js';
 import { bindComparedDepth } from '../language/comparedTextures.js';
 import type { SpatialScene } from './spatialBindings.js';
 import {
@@ -77,14 +77,14 @@ function lightMember<T>(
   godot: string,
   valueOf: (light: DirectionalLight, slot: number, frame: SpatialScene, writer: object) => T,
   empty: T
-): Binding<SpatialScene> {
+): WriterBinding<SpatialScene> {
   const blank = new Array<T>(MAX_DIRECTIONAL_LIGHTS).fill(empty);
   const valuesOf = slotsOf(() => empty);
   return {
     uniform: `${LIGHTS}.${member}`,
     godot,
     /** @perFrame */
-    value: (frame, writer = frame) => {
+    value: (frame, writer) => {
       const lights = frame.directionalLights;
       if (lights.length === 0) return blank;
       const slots = valuesOf(writer);
@@ -129,7 +129,7 @@ function shadowMember<T>(
   godot: string,
   valueOf: (shadow: DirectionalShadow, slot: number, frame: SpatialScene, writer: object) => T,
   empty: T
-): Binding<SpatialScene> {
+): WriterBinding<SpatialScene> {
   return lightMember(
     member,
     godot,
@@ -195,7 +195,7 @@ export function godotShadowMatrix(
  * `shadow_matrix1` to `4`, which the atlas reads map back to the stored depth.
  * @notPerFrame a binding is built once
  */
-function splitMatrixMember(split: number): Binding<SpatialScene> {
+function splitMatrixMember(split: number): WriterBinding<SpatialScene> {
   const matricesOf = slotsOf(() => new THREE.Matrix4());
   return shadowMember(
     `shadow_matrix${split + 1}`,
@@ -212,7 +212,7 @@ const NO_UV_SCALE: Readonly<THREE.Vector2> = new THREE.Vector2();
 const matrixRow = new THREE.Vector3();
 
 /** `uv_scale1` to `4`: the atlas UV per world unit across the split box, its matrix's first two rows. */
-function uvScaleMember(split: number): Binding<SpatialScene> {
+function uvScaleMember(split: number): WriterBinding<SpatialScene> {
   const scalesOf = slotsOf(() => new THREE.Vector2());
   const rowLength = ({ elements }: THREE.Matrix4, row: number) =>
     matrixRow.set(elements[row]!, elements[row + 4]!, elements[row + 8]!).length();
@@ -228,7 +228,7 @@ function uvScaleMember(split: number): Binding<SpatialScene> {
 }
 
 /** Each member of the row a light fills (`light_storage.cpp:636-756`). */
-export const DIRECTIONAL_LIGHT_BINDINGS: readonly Binding<SpatialScene>[] = [
+export const DIRECTIONAL_LIGHT_BINDINGS: readonly WriterBinding<SpatialScene>[] = [
   {
     uniform: `${SCENE_DATA}.directional_light_count`,
     godot: 'render_scene_data_rd.cpp:151',
@@ -281,12 +281,12 @@ export function directionalAtlasSideOf(atlas: DirectionalShadowAtlasTextures | u
 const pixelSizeOf = perObject((_writer: object) => new THREE.Vector2());
 
 /** The members of the scene data the directional shadows read. */
-export const DIRECTIONAL_SHADOW_SCENE_BINDINGS: readonly Binding<SpatialScene>[] = [
+export const DIRECTIONAL_SHADOW_SCENE_BINDINGS: readonly WriterBinding<SpatialScene>[] = [
   {
     uniform: `${SCENE_DATA}.directional_shadow_pixel_size`,
     godot: 'renderer_scene_render_rd.cpp:1386-1390',
     /** @perFrame */
-    value: (scene, writer = scene) => {
+    value: (scene, writer) => {
       const { directionalShadowAtlas } = scene;
       const side = directionalAtlasSideOf(directionalShadowAtlas);
       return pixelSizeOf(writer).set(1 / side, 1 / side);

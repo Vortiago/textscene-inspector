@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
-import type { Binding } from '../../uniforms/bindingTable.js';
+import type { Binding, WriterBinding } from '../../uniforms/bindingTable.js';
 import { copyUniformValue } from '../../template/readerCopy.js';
 import { directionalAtlasSideOf, godotShadowMatrix, type DirectionalShadow } from '../directionalLights.js';
 import { sunAt, type CompatibilityFrame } from './compatibilityFrame.js';
@@ -100,7 +100,7 @@ const ROW: readonly ShadowMember<unknown>[] = [
 ];
 
 /** The member in every slot of the block's array. */
-function rowBinding<T>(row: ShadowMember<T>): Binding<CompatibilityFrame> {
+function rowBinding<T>(row: ShadowMember<T>): WriterBinding<CompatibilityFrame> {
   const readerOf = perObject((_writer: object) => row.reader(MAX_DIRECTIONAL_LIGHTS));
   const blank = new Array<T>(MAX_DIRECTIONAL_LIGHTS).fill(row.empty);
   const slotsOf = perObject((_writer: object) => new Array<T>(MAX_DIRECTIONAL_LIGHTS));
@@ -108,7 +108,7 @@ function rowBinding<T>(row: ShadowMember<T>): Binding<CompatibilityFrame> {
     uniform: `${SHADOWS}.${row.member}`,
     godot: row.godot,
     /** @perFrame */
-    value: (frame, writer = frame) => {
+    value: (frame, writer) => {
       if (frame.shadowedSunCount === 0) return blank;
       const slots = slotsOf(writer);
       const read = readerOf(writer);
@@ -122,7 +122,7 @@ function rowBinding<T>(row: ShadowMember<T>): Binding<CompatibilityFrame> {
 }
 
 /** The member of the sun a later pass adds, in that pass's own uniform. */
-function addedPassBinding<T>(row: ShadowMember<T>, pass: number): Binding<CompatibilityFrame> {
+function addedPassBinding<T>(row: ShadowMember<T>, pass: number): WriterBinding<CompatibilityFrame> {
   const read = row.reader(1);
   const slot = sunSlotOf(pass);
   const copyFor = perObject((_writer: object) => ({ value: undefined as unknown }));
@@ -138,7 +138,6 @@ function addedPassBinding<T>(row: ShadowMember<T>, pass: number): Binding<Compat
         value = shadow ? read(shadow, slot, frame) : row.empty;
         revision = frame.revision;
       }
-      if (!writer) return value;
       const copy = copyFor(writer);
       return (copy.value = copyUniformValue(value, copy.value));
     },
@@ -148,7 +147,7 @@ function addedPassBinding<T>(row: ShadowMember<T>, pass: number): Binding<Compat
 const ADDED_PASS_ROW: readonly ShadowMember<unknown>[] = [DIRECTION, NORMAL_BIAS, ...SPLIT_MATRICES];
 
 /** Each shadowed sun's row in DirectionalShadows. */
-export const SHADOW_BINDINGS: readonly Binding<CompatibilityFrame>[] = ROW.map(rowBinding);
+export const SHADOW_BINDINGS: readonly WriterBinding<CompatibilityFrame>[] = ROW.map(rowBinding);
 
 export const SHADOW_INDEX: readonly Binding<undefined>[] = [
   {

@@ -57,10 +57,13 @@ export type BlockMemberWriter = { value: unknown } | { readonly array: unknown[]
 /** Writes a member's current value and records the range of each changed field. */
 type Leaf = (words: BlockWords, inputs: BlockInputs) => void;
 
-interface SharedBlock {
+export interface PassBlock {
   readonly layout: TemplateBlock;
   readonly draws: { readonly count: number };
+  snapshot?: BlockInputs;
 }
+
+export type SharedBlock = Required<PassBlock>;
 
 export interface SharedBlocks {
   block(name: string): SharedBlock | undefined;
@@ -76,7 +79,6 @@ export class TemplateBlock {
   private readonly leaves: Leaf[] = [];
   private readonly packed: BlockWords;
   private readonly direct = new BlockInputs();
-  private snapshot?: BlockInputs;
   private shared?: string;
   // The layout records the members its tables supply. A material records its own writes and mutable views.
   private directMembers?: boolean[];
@@ -129,10 +131,11 @@ export class TemplateBlock {
   }
 
   /** Keep the inputs before the next view reuses the scratch values of the binding tables. @perFrame */
-  packPass(): void {
-    const snapshot = (this.snapshot ??= new BlockInputs(this.direct));
+  packPass(snapshot?: BlockInputs): BlockInputs {
+    snapshot ??= new BlockInputs(this.direct);
     snapshot.copy(this.direct);
     this.pack(this.packed, snapshot);
+    return snapshot;
   }
 
   /** A host can save the previous reader and delegate to it from this one. */
@@ -165,7 +168,7 @@ export class TemplateBlock {
 
   /** The host can edit a matrix or vector through its getter. @perFrame */
   private hostCopy(shared: SharedBlock): ReaderCopy {
-    const snapshot = shared.layout.snapshot!;
+    const snapshot = shared.snapshot;
     const copy = this.copies?.get(shared) ?? this.addCopy(shared, snapshot);
     copy.start(shared.draws.count, snapshot);
     return copy;
@@ -184,7 +187,7 @@ export class TemplateBlock {
     const shared = this.activeBlock();
     if (!shared?.layout.directMembers?.[leaf]) return this.direct;
     const copy = this.copies?.get(shared);
-    return copy?.draw === shared.draws.count ? copy.inputs : shared.layout.snapshot!;
+    return copy?.draw === shared.draws.count ? copy.inputs : shared.snapshot;
   };
 
   /** @perFrame */

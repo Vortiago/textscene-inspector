@@ -137,6 +137,14 @@ describe('a draw of a live camera', () => {
     }
   });
 
+  it('lets hosts use a scene binding as the reader of a list of frames', () => {
+    const times = SCENE_BINDINGS.find(({ uniform }) => uniform === 'scene_data_block.data.time')!;
+    const frames = [0, 1.5].map((time) =>
+      spatialFrameOf({ ...sceneOf(new THREE.PerspectiveCamera()), time }, false)
+    );
+    expect(frames.map(times.value)).toEqual([0, 1.5]);
+  });
+
   it('keeps scene vectors and projection lists through other draws and rereads live values', () => {
     const camera = new THREE.PerspectiveCamera();
     const scene = {

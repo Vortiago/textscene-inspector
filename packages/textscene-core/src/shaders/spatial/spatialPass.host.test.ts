@@ -933,6 +933,38 @@ void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb; }`);
     });
   });
 
+  it('keeps the previous pass out of a getter while the same hook replaces the scene', () => {
+    const view = new PassView();
+    const spatial = view.surface();
+    const reference = view.directSurface();
+    const time = spatial.uniforms.get('scene_data_block.data.time')!;
+    const size = spatial.uniforms.get('scene_data_block.data.viewport_size')!;
+    if (!('value' in time && 'value' in size)) throw new Error('Expected time and viewport uniforms');
+    time.value = 9;
+    size.value = new THREE.Vector2(11, 13);
+    const scene = { ...view.scene, width: 321, height: 123, time: 7 };
+    writeSpatialBindings(reference, scene);
+    const expected = reference.blocks.get('scene_data_block')!.words().words;
+    let reads = 0;
+    beforeEachDraw(spatial, () => {
+      writeSpatialBindings(spatial, {
+        ...scene,
+        get backBuffers() {
+          reads++;
+          expect(time.value).toBe(9);
+          expect(size.value).toEqual(new THREE.Vector2(11, 13));
+          return scene.backBuffers;
+        },
+      });
+      expect(time.value).toBe(7);
+      expect(size.value).toEqual(new THREE.Vector2(321, 123));
+    });
+    view.render(() => {
+      expect(view.draw(spatial).words).toEqual(expected);
+      expect(reads).toBe(1);
+    });
+  });
+
   it('honours a new record in the same pass and a live edit of that record in the next render', () => {
     const view = new PassView();
     const surface = view.surface();

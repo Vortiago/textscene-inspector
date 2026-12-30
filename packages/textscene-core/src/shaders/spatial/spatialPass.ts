@@ -5,7 +5,7 @@ import { StatePerRender } from '../pipeline/statePerRender.js';
 import { casterCameraNow } from '../pipeline/shadowCasters.js';
 import { BindingTargets } from '../uniforms/bindingTable.js';
 import type { DrawHooks, TemplateUniforms } from '../template/templateUniforms.js';
-import type { BlockMemberWriter, TemplateBlock } from '../template/templateBlock.js';
+import type { BlockMemberWriter, PassBlock, SharedBlock, TemplateBlock } from '../template/templateBlock.js';
 import { PassTextures } from '../uniforms/passTextures.js';
 import { restoreAfterNestedDraw } from './nestedMaterial.js';
 import { spatialPassKind } from './drawnScene.js';
@@ -31,11 +31,9 @@ interface WrittenScene extends SceneWrite {
 
 const recordOf = perObject((_pass: ScenePass) => ({ current: null as WrittenScene | null }));
 
-/** One packed copy of the block for a pass slot. */
-interface PassBlock {
-  readonly layout: TemplateBlock;
-  readonly draws: PassBlocks;
-  isPacked: boolean;
+/** A live getter can request a block before the renderer finishes packing it. @perFrame */
+function isPacked(block: PassBlock): block is SharedBlock {
+  return block.snapshot !== undefined;
 }
 
 interface PassLink {
@@ -64,14 +62,15 @@ class PassBlocks {
     const { stamp } = pass;
     const material = drawsOf(spatial.drawHooks).now();
     const link = material.passes(pass.slot);
-    const first = interrupted || material.current !== link || link.stamp !== stamp || changed(link, spatial);
+    const needsBinding =
+      interrupted || material.current !== link || link.stamp !== stamp || changed(link, spatial);
     // A live texture can draw the same material before this binding is complete.
     material.current = null;
-    if (first) material.textures.begin();
+    if (needsBinding) material.textures.begin();
     else material.textures.restore();
     const targets = interrupted ? resumedTargets(spatial, link) : undefined;
-    this.writeBindings(spatial, pass, link, first ? material.textures : null, targets);
-    if (first) material.textures.releaseUnused();
+    this.writeBindings(spatial, pass, link, needsBinding ? material.textures : null, targets);
+    if (needsBinding) material.textures.releaseUnused();
     material.current = link;
     link.stamp = stamp;
   }
@@ -97,8 +96,12 @@ class PassBlocks {
     if (writers) {
       // Tables share scratch. Pack before another view can overwrite it.
       this.blocks.forEach(this.written === stamp ? packAdded : pack, pass.work);
-      if (this.addedWriters.size) this.addedWriters.clear();
       this.written = stamp;
+      if (this.addedWriters.size) {
+        this.addedWriters.clear();
+        // A getter can retain an array before its new block has finished packing.
+        if (spatial.drawHooks.currentBlocks() === this) spatial.drawHooks.useBlocks(this);
+      }
     }
     link.uniforms = uniforms;
     link.textures = samplers;
@@ -106,8 +109,9 @@ class PassBlocks {
   }
 
   /** @perFrame */
-  block(name: string): PassBlock | undefined {
-    return this.blocks.get(name);
+  block(name: string): SharedBlock | undefined {
+    const block = this.blocks.get(name);
+    return block && isPacked(block) ? block : undefined;
   }
 
   /** A later program can declare another block, such as Compatibility's shadow rows. @perFrame */
@@ -130,7 +134,7 @@ class PassBlocks {
   /** @notPerFrame the first declaration of a block in a pass slot */
   private add(name: string, block: TemplateBlock, writers: Map<string, BlockMemberWriter>): void {
     const shared = block.sameLayout();
-    this.blocks.set(name, { layout: shared, draws: this, isPacked: false });
+    this.blocks.set(name, { layout: shared, draws: this });
     for (const [key, writer] of shared.writers) {
       this.writers.set(key, writer);
       if (writers !== this.writers) writers.set(key, writer);
@@ -140,14 +144,13 @@ class PassBlocks {
 
 /** @perFrame */
 function pack(this: SceneWork, block: PassBlock): void {
-  block.layout.packPass();
-  block.isPacked = true;
+  block.snapshot = block.layout.packPass(block.snapshot);
   this.packedBlocks++;
 }
 
 /** @perFrame */
 function packAdded(this: SceneWork, block: PassBlock): void {
-  if (!block.isPacked) pack.call(this, block);
+  if (!isPacked(block)) pack.call(this, block);
 }
 
 // Templates with different layouts or light lists need separate copies of the same named block.
@@ -269,8 +272,8 @@ export function linkSpatialBlocks(uniforms: TemplateUniforms, spatial: Transpile
     const link = material.current?.stamp === record.stamp ? material.current : material.passes(pass.slot);
     if (link.stamp !== record.stamp) return;
     const blocks = layoutsOf(pass.slot)(bindings);
-    const resume = interrupted || link !== material.current;
-    if (!resume && !changed(link, spatial)) return blocks;
+    const needsResume = interrupted || link !== material.current;
+    if (!needsResume && !changed(link, spatial)) return blocks;
     // An upload can read a texture outside a hook. Keep the draw in scope for its getter.
     if (!drawHooks.currentFrame()) return drawHooks.withFrame(frame, interrupted ? readAfterInterrupt : read);
     material.reconnect(blocks, spatial, record, link, interrupted);
@@ -280,6 +283,8 @@ export function linkSpatialBlocks(uniforms: TemplateUniforms, spatial: Transpile
 
 /** The host can share scene inputs until the pass ends or it supplies a new record. @perFrame */
 export function writeScenePass(spatial: TranspiledSpatial, scene: SpatialScene): void {
+  // A second write in the same hook must not read the previous scene through a retained member.
+  if (spatial.drawHooks.currentBlocks()) spatial.drawHooks.useBlocks(undefined);
   const pass = spatialPassOf(spatial.drawHooks.currentFrame(), spatial);
   if (!pass) {
     const material = drawsOf(spatial.drawHooks).now();

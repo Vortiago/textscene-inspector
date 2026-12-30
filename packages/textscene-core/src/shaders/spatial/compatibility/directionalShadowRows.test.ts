@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
-import type { Binding } from '../../uniforms/bindingTable.js';
+import { writeBindings, type WriterBinding } from '../../uniforms/bindingTable.js';
 import { frameOf, SHADOW, SUN } from '../sceneFeatures.testkit.js';
 import { compatibilityFrame, type CompatibilityFrame } from './compatibilityFrame.js';
 import { addedPassUniform } from './directionalPasses.js';
@@ -14,9 +14,14 @@ const second = {
   shadow: { ...SHADOW, normalBiases: [0.5, 1, 1.5, 2] },
 };
 
-function readPass(rows: readonly Binding<CompatibilityFrame>[], frame: CompatibilityFrame, pass: number) {
-  const values = new Map(rows.map(({ uniform, value }) => [uniform, value(frame)]));
-  return (member: string) => values.get(addedPassUniform(pass, member));
+function readPass(
+  rows: readonly WriterBinding<CompatibilityFrame>[],
+  frame: CompatibilityFrame,
+  pass: number
+) {
+  const values = new Map(rows.map(({ uniform }) => [uniform, new THREE.Uniform<unknown>(null)]));
+  writeBindings(rows, values, frame);
+  return (member: string) => values.get(addedPassUniform(pass, member))!.value;
 }
 
 describe('SHADOW_BINDINGS', () => {
@@ -32,7 +37,8 @@ describe('SHADOW_BINDINGS', () => {
     const frame = compatibilityFrame(frameOf({ directionalLights: [daylight] }));
     expect(frame.shadowedSunCount).toBe(0);
     const initialReads = reads;
-    for (const binding of SHADOW_BINDINGS) binding.value(frame);
+    const rows = new Map(SHADOW_BINDINGS.map(({ uniform }) => [uniform, { array: [] }]));
+    writeBindings(SHADOW_BINDINGS, rows, frame);
     expect(reads).toBe(initialReads);
   });
 });

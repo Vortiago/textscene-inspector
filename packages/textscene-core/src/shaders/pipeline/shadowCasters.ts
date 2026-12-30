@@ -87,12 +87,12 @@ const viewportOf = perObject((renderer: THREE.WebGLRenderer) =>
   perObject((state: THREE.WebGLRenderer['state']) => {
     const gl = renderer.getContext();
     const viewport = new THREE.Vector4().fromArray(gl.getParameter(gl.VIEWPORT) as Int32Array);
-    const held = { viewport, changed: true };
+    const held = { viewport, hasChanged: true };
     const setViewport = state.viewport;
     state.viewport = (next) => {
       viewport.copy(next);
       // three r187 WebGLShadowMap.js:300-347 sets the viewport even on a face with the same rectangle.
-      held.changed = true;
+      held.hasChanged = true;
       setViewport(next);
     };
     return held;
@@ -114,9 +114,9 @@ export function drawShadowCaster(
   // The scene three's own shadow draw passes: none (r187 `WebGLShadowMap.js:550`), typed as one.
   const scene = null as unknown as THREE.Scene;
   const view = viewportOf(renderer)(renderer.state);
-  if (view.changed) {
+  if (view.hasChanged) {
     nextScenePass(renderer);
-    view.changed = false;
+    view.hasChanged = false;
   }
   const { z: width, w: height } = view.viewport;
   const pass = casterPasses.now();

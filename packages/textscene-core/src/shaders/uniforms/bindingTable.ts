@@ -1,12 +1,17 @@
 import { perObject } from '@textscene/utils/perObject';
 
 /** One template uniform and how a frame gives its value. */
-export interface Binding<Scene> {
+export interface WriterBinding<Scene> {
   readonly uniform: string;
   /** Where Godot's C++ writes the value. */
   readonly godot: string;
   /** A table that returns a scratch value keeps it with the writer until that member changes again. */
-  readonly value: (scene: Scene, writer?: object) => unknown;
+  readonly value: (scene: Scene, writer: Target) => unknown;
+}
+
+/** Public tables let a host read each member directly from the scene. */
+export interface Binding<Scene> extends WriterBinding<Scene> {
+  readonly value: (scene: Scene) => unknown;
 }
 
 type Target = { value: unknown } | { readonly array: unknown[] };
@@ -46,7 +51,7 @@ export class BindingTargets<T extends Target> extends Map<string, T> {
  * @perFrame
  */
 export function writeBindings<Scene>(
-  table: readonly Binding<Scene>[],
+  table: readonly WriterBinding<Scene>[],
   uniforms: ReadonlyMap<string, Target>,
   scene: Scene
 ): void {
