@@ -50,6 +50,11 @@ export function cameraCullMask(camera: THREE.Camera): number {
   return typeof cullMask === 'number' ? cullMask : GODOT_EDITOR_CAMERA_CULL_MASK;
 }
 
+/** @canonical Set the layers a render through a camera draws */
+export function setCameraCullMask(camera: THREE.Camera, cullMask: number): void {
+  camera.userData.cullMask = cullMask;
+}
+
 /** Gives `object` the mask of `source` as it is at each read, for a draw that stands in for its parent's. */
 export function followVisualLayers(object: THREE.Object3D, source: THREE.Object3D): void {
   Object.defineProperty(object.userData, VISUAL_LAYERS_KEY, {

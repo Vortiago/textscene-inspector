@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { frustumForAspect, inverse } from '../../../godot/math/projection.js';
 import { renderInGodotRows } from '../../pipeline/godotRows.js';
@@ -11,7 +11,7 @@ import {
 } from './fitSceneDirectionalShadows.js';
 import { sceneLights } from './lightLists.js';
 import { splitSunOf } from './splitSun.js';
-import { setShadowPassHooks, shadowPassHooks } from '../shadowPassHooks.js';
+import { installMaskHost, withMask } from '../shadowPassHooks.testkit.js';
 
 function perspective() {
   const view = new THREE.PerspectiveCamera(75, 4 / 3, 0.05, 4000);
@@ -184,9 +184,6 @@ describe("Godot's directional caster planes", () => {
 });
 
 describe('the casters a directional light draws', () => {
-  const plainHooks = shadowPassHooks();
-  afterEach(() => setShadowPassHooks(plainHooks));
-
   it.each([
     { mode: 0, casterMask: undefined, cullMask: 3, drawn: [true, true, false] },
     { mode: 0, casterMask: 2, cullMask: 3, drawn: [false, true, false] },
@@ -195,14 +192,10 @@ describe('the casters a directional light draws', () => {
     { mode: 1, casterMask: 0, cullMask: 0xffffffff, drawn: [false, false, false] },
     { mode: 1, casterMask: 0xffffffff, cullMask: 0xffffffff, drawn: [true, true, true] },
   ])('share a layer with both shadow_caster_mask and the camera mask, case %#', (masks) => {
-    setShadowPassHooks({
-      ...plainHooks,
-      layers: (object) => object.userData.layers ?? 1,
-      cameraMask: () => masks.cullMask,
-    });
+    installMaskHost();
     const { scene, sun, box, fit } = counted();
     sun.userData.layers = 0xffffffff;
-    const shadow = fit(perspective(), masks.mode, 0, true, masks.casterMask);
+    const shadow = fit(withMask(perspective(), masks.cullMask), masks.mode, 0, true, masks.casterMask);
     const drawn = [1, 2, 4].map((layers) => {
       box.userData.layers = layers;
       shadow.updateMatrices(sun);

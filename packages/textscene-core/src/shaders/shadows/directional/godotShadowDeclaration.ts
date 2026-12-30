@@ -83,6 +83,6 @@ export function directionalShadowDeclaration(
     ],
     blendSplits: properties.directional_shadow_blend_splits ?? DIRECTIONAL_LIGHT_3D_DEFAULTS.blendSplits,
     sharesAtlas: sharesDirectionalShadowAtlas(properties.shadow_enabled, skyMode),
-    ...(properties.shadow_caster_mask !== undefined && { casterMask: properties.shadow_caster_mask }),
+    casterMask: properties.shadow_caster_mask,
   };
 }

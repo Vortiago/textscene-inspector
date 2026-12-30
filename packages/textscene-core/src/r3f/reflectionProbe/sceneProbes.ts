@@ -27,7 +27,7 @@ import { holdSceneRows, type SceneRows } from '../sceneRows/sceneRows.js';
 import { leaveSlot, showInSlot } from '../sharedTexture.js';
 import { TrackedObjects } from '../trackedObjects.js';
 import { visibleInTree } from '../visibleInTree.js';
-import { cameraCullMask, isInMask } from '../visualLayers.js';
+import { cameraCullMask, isInMask, setCameraCullMask } from '../visualLayers.js';
 import { captureCameras, probeFrame } from './captureCameras.js';
 import { drawWorld, renderUnderWay } from '../viewportRender/worldRender.js';
 import { probeCaptureDescription, type ViewportDescription } from '../viewportRender/viewportDescription.js';
@@ -154,8 +154,6 @@ export class SceneProbes {
   private readonly visibleProbes: ReflectionProbeObject[] = [];
   /** The layers the frame captures. Written only by `update`. */
   private readonly layersToCapture: number[] = [];
-  /** The visible probes that hold a capture. Written only by `update`, and cleared with the atlas. */
-  private readonly capturedProbes: ReflectionProbeObject[] = [];
   /** Whether a probe captured since the rows were packed. Set by `update`, cleared by `packDrawn`. */
   private hasNewCapture = false;
   /** The captured probes the render under way draws. Written only by `packDrawn`; `pack` keeps a copy. */
@@ -211,7 +209,6 @@ export class SceneProbes {
       if (isStale) this.captureStale(probes, atlas, frame, bake);
     } finally {
       // After a bake that throws too: a probe without its capture has no layer to show.
-      this.collectCaptured(probes);
       this.hasNewCapture ||= isStale;
     }
   }
@@ -238,25 +235,16 @@ export class SceneProbes {
     return Math.max(0, this.settle.framesToSettle - 1) + captureFrames;
   }
 
-  /** @perFrame */
-  private collectCaptured(probes: readonly ReflectionProbeObject[]): void {
-    const captured = this.capturedProbes;
-    let count = 0;
-    for (let index = 0; index < probes.length; index++) {
-      if (this.captures.has(probes[index]!)) captured[count++] = probes[index]!;
-    }
-    truncate(captured, count);
-  }
-
   /**
    * Packs the captured probes on `cullMask`, when they changed or one captured again.
    * @perFrame
    */
   private packDrawn(cullMask: number): void {
-    const { capturedProbes, drawnProbes } = this;
+    const { visibleProbes, drawnProbes } = this;
     let count = 0;
-    for (let index = 0; index < capturedProbes.length; index++) {
-      if (isInMask(capturedProbes[index]!, cullMask)) drawnProbes[count++] = capturedProbes[index]!;
+    for (let index = 0; index < visibleProbes.length; index++) {
+      const probe = visibleProbes[index]!;
+      if (this.captures.has(probe) && isInMask(probe, cullMask)) drawnProbes[count++] = probe;
     }
     truncate(drawnProbes, count);
     if (this.hasNewCapture || !sameElements(drawnProbes, this.packed)) this.pack(drawnProbes);
@@ -282,7 +270,10 @@ export class SceneProbes {
    * @perFrame
    */
   hasUncapturedProbe(): boolean {
-    return this.capturedProbes.length < this.visibleProbes.length;
+    for (let index = 0; index < this.visibleProbes.length; index++) {
+      if (!this.captures.has(this.visibleProbes[index]!)) return true;
+    }
+    return false;
   }
 
   /**
@@ -364,7 +355,6 @@ export class SceneProbes {
     this.leaveSlots();
     this.atlas?.target.dispose();
     this.captures.clear();
-    truncate(this.capturedProbes, 0);
     this.packed = [];
     this.translated = undefined;
     this.atlas = createReflectionAtlas(reflectionAtlasLayout(hasRealTimeProbe), probes.length);
@@ -429,7 +419,7 @@ export class SceneProbes {
     const farPlanes = captureFarPlanes(probe.size, probe.originOffset, probe.maxDistance);
     const cameras = captureCameras(object.matrixWorld, probe.originOffset, farPlanes);
     // renderer_scene_cull.cpp:3712
-    for (const camera of cameras) camera.userData.cullMask = probe.cullMask;
+    for (const camera of cameras) setCameraCullMask(camera, probe.cullMask);
     const render = {
       viewport: probeCaptureDescription(viewport),
       shadowAtlas: this.shadowAtlas,

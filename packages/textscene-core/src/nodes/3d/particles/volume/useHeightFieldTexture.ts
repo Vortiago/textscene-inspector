@@ -10,6 +10,7 @@ import { isEngineDraw } from '../../../../shaders/pipeline/engineDraw';
 import { BLACK, renderToOffscreenTarget } from '../../../../r3f/offscreen/draw';
 import { isParticleDraw } from '../../../../r3f/particleCollisions/particleDraw';
 import { TrackedObjects } from '../../../../r3f/trackedObjects';
+import { setCameraCullMask } from '../../../../r3f/visualLayers';
 import type { HeightFieldProperties } from './types';
 import { useFrameState } from '../../../../r3f/frameState/useFrameState';
 import { isFirstLoadHeld } from '../../../../r3f/firstLoad/firstLoadGate';
@@ -87,7 +88,7 @@ function drawnHeightField(
   const target = createHeightTarget(width, height);
   try {
     const camera = heightFieldCamera(size, transform);
-    camera.userData.cullMask = heightfieldMask;
+    setCameraCullMask(camera, heightfieldMask);
     drawHeightField(gl, scene, target, camera);
   } catch (error) {
     target.dispose();

@@ -32,10 +32,7 @@ export interface CastRule {
 
 /** What the draw hooks read of the geometry instance a surface belongs to, at draw time. */
 export interface DrawnInstance extends CasterBounds {
-  /**
-   * Whether the instance passes its visibility-range cull for the render in progress. The scene
-   * cull writes it before each render.
-   */
+  /** Whether it passes the camera's mask and its visibility range. Written before each render. */
   readonly isVisible: boolean;
   /** Whether an occluder hides it from the render in progress, which skips its colour pass alone. */
   readonly isOccluded: boolean;
@@ -76,9 +73,7 @@ function drawnMaterial(object: unknown, group: unknown): THREE.Material | undefi
 }
 
 /**
- * The hooks for one `cast_shadow` rule of one instance. A culled instance draws no colour and
- * casts into no directional shadow (`renderer_scene_cull.cpp:2852,3140`). It still casts into an
- * omni or spot shadow, whose cull reads no range (`:2415`).
+ * renderer_scene_cull.cpp:2415, :2852, :3140
  * @notPerFrame an instance builds its hooks once
  */
 export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): SurfaceDrawHooks {

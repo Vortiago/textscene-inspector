@@ -1,7 +1,7 @@
-import { afterEach, describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { directionalShadowUserData, type DirectionalShadowDeclaration } from './declaration';
-import { setShadowPassHooks, shadowPassHooks } from '../shadowPassHooks';
+import { installMaskHost, withMask } from '../shadowPassHooks.testkit';
 import { attachSplitSun } from './splitSun';
 import { declaredDirectionalLights, declaredLights, directionalLightLists, sceneLights } from './lightLists';
 
@@ -92,23 +92,7 @@ describe('sceneLights', () => {
 });
 
 describe('sceneLights through a camera', () => {
-  const plainHooks = shadowPassHooks();
-  afterEach(() => setShadowPassHooks(plainHooks));
-
-  /** A host that keeps `cullMask` on the camera and `layers` on each light. */
-  function useMasks(): void {
-    setShadowPassHooks({
-      ...plainHooks,
-      layers: (object) => object.userData.layers ?? 1,
-      cameraMask: (camera) => camera.userData.cullMask,
-    });
-  }
-
-  function viewOf(cullMask: number): THREE.Camera {
-    const camera = new THREE.Camera();
-    camera.userData.cullMask = cullMask;
-    return camera;
-  }
+  const viewOf = (cullMask: number) => withMask(new THREE.Camera(), cullMask);
 
   function lightOn(layers: number): THREE.DirectionalLight {
     const light = new THREE.DirectionalLight();
@@ -117,7 +101,7 @@ describe('sceneLights through a camera', () => {
   }
 
   it('hides a light off the mask of the camera, and keeps it visible in the tree', () => {
-    useMasks();
+    installMaskHost();
     const scene = new THREE.Scene().add(lightOn(1), lightOn(2));
     const [first, second] = sceneLights(scene, viewOf(2));
     expect([first!.isVisible, second!.isVisible]).toEqual([false, true]);
@@ -125,7 +109,7 @@ describe('sceneLights through a camera', () => {
   });
 
   it('gives a split sun the layers of the light it shades for', () => {
-    useMasks();
+    installMaskHost();
     const light = lightOn(2);
     attachSplitSun(light);
     const scene = new THREE.Scene().add(light);
@@ -139,7 +123,7 @@ describe('sceneLights through a camera', () => {
   });
 
   it('keeps eight lights on the mask, whatever lights off it come first', () => {
-    useMasks();
+    installMaskHost();
     const scene = new THREE.Scene();
     for (let index = 0; index < 8; index++) addDeclaredLight(scene).userData.layers = 2;
     const seen = addDeclaredLight(scene);

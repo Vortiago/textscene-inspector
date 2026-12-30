@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MAX_SKY_LIGHTS } from '../../godot/rendering/environment/skyShader';
 import type { SkyLight } from '../../resources/sky/build';
-import { visibleInTree } from '../visibleInTree';
+import { sceneLights } from '../../shaders/shadows/directional/lightLists';
 import { visualLayersOf } from '../visualLayers';
 import type { SkyLightsRead } from './skyBake';
 import { skyLightEnergy, skyLightSize } from './skyLight';
@@ -47,7 +47,11 @@ export type { SceneSkyLights };
  */
 export function readSkyLights(scene: THREE.Scene, previous: SceneSkyLights | null): SceneSkyLights {
   const lights: LayeredSkyLight[] = [];
-  collectSkyLights(scene, lights);
+  const inScene = sceneLights(scene);
+  for (let index = 0; index < inScene.length; index++) {
+    const { light, isVisibleInTree } = inScene[index]!;
+    if (isVisibleInTree) appendSkyLight(light, lights);
+  }
   return previous?.isSameAs(lights) ? previous : new SceneSkyLights(lights);
 }
 
@@ -56,18 +60,8 @@ const lightFrom = new THREE.Vector3();
 const lightTo = new THREE.Vector3();
 
 /** @perFrame */
-function collectSkyLights(object: THREE.Object3D, lights: LayeredSkyLight[]): void {
-  appendSkyLight(object, lights);
-  for (let index = 0; index < object.children.length; index++) {
-    collectSkyLights(object.children[index]!, lights);
-  }
-}
-
-/** @perFrame */
 function appendSkyLight(object: THREE.Object3D, lights: LayeredSkyLight[]): void {
   if (!(object as THREE.DirectionalLight).isDirectionalLight) return;
-  // The walk enters hidden subtrees, which three skips when lighting, so a hidden light draws no disc.
-  if (!visibleInTree(object)) return;
   const source = object as THREE.DirectionalLight;
   // `sky.cpp` reads LIGHT_PARAM_ENERGY with no PI, unlike the scene shader.
   const energy = skyLightEnergy(source);

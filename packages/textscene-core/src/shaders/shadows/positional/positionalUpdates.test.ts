@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { castsShadowUserData } from '../../pipeline/castsShadow.js';
 import { sceneLights } from '../directional/lightLists.js';
 import type { PositionalCasterVolume } from '../casterVolume.js';
-import { setShadowPassHooks, shadowPassHooks } from '../shadowPassHooks.js';
+import { installMaskHost } from '../shadowPassHooks.testkit.js';
 import { AtlasAreaShadow, type AreaShadowLight } from './atlasAreaShadow.js';
 import { positionalShadowUserData } from './declaration.js';
 import { fitScenePositionalShadows } from './fitScenePositionalShadows.js';
@@ -18,19 +18,7 @@ function viewport(size = 1024): ViewportShadowAtlas {
   return atlas;
 }
 
-const plainHooks = shadowPassHooks();
-
-/** A host that keeps `cullMask` on the camera and `layers` on each object. */
-function useMasks(): void {
-  setShadowPassHooks({
-    ...plainHooks,
-    layers: (object) => object.userData.layers ?? 1,
-    cameraMask: (camera) => camera.userData.cullMask,
-  });
-}
-
 afterEach(() => {
-  setShadowPassHooks(plainHooks);
   for (const atlas of atlases) atlas.dispose();
   atlases.length = 0;
 });
@@ -308,7 +296,7 @@ describe('positional shadow slots', () => {
   it.each([omni(true), spot(), area()])(
     'draws the casters both the camera and shadow_caster_mask show, case %#',
     (lamp) => {
-      useMasks();
+      installMaskHost();
       Object.assign(
         lamp.userData,
         positionalShadowUserData({ normalBias: 1, qualityRadius: 1, casterMask: 6 })
@@ -328,7 +316,7 @@ describe('positional shadow slots', () => {
   );
 
   it('keeps a map through a change of the camera mask, as Godot dirties no light for it', () => {
-    useMasks();
+    installMaskHost();
     const lamp = spot();
     const { caster, render, view, settle } = stage(lamp);
     view.userData.cullMask = 3;
@@ -341,7 +329,7 @@ describe('positional shadow slots', () => {
   });
 
   it('leaves the slot of a light off the camera mask intact', () => {
-    useMasks();
+    installMaskHost();
     const lamp = spot();
     const { render, view, settle } = stage(lamp);
     view.userData.cullMask = 1;

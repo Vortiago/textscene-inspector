@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { directionalShadowUserData, type DirectionalShadowDeclaration } from './declaration';
 import {
@@ -11,7 +11,7 @@ import { sceneLights } from './lightLists';
 import { directionalShadowOf } from './directionalShadowRow';
 import { attachSplitSun, splitSunOf } from './splitSun';
 import { NO_SHADOW_FADE } from './splitShadow';
-import { setShadowPassHooks, shadowPassHooks } from '../shadowPassHooks';
+import { installMaskHost, withMask } from '../shadowPassHooks.testkit';
 import { directionalShadowAtlasDepth } from './shadowAtlas';
 
 const DECLARATION: DirectionalShadowDeclaration = {
@@ -724,22 +724,11 @@ describe('fitSceneDirectionalShadows past Godot’s eighth light', () => {
 });
 
 describe('fitSceneDirectionalShadows through a camera mask', () => {
-  const plainHooks = shadowPassHooks();
-  afterEach(() => setShadowPassHooks(plainHooks));
-
-  function viewOf(cullMask: number): THREE.PerspectiveCamera {
-    const camera = viewingCamera();
-    camera.userData.cullMask = cullMask;
-    return camera;
-  }
+  const viewOf = (cullMask: number) => withMask(viewingCamera(), cullMask);
 
   /** Two casting suns with four splits, on layers 1 and 2. */
   function twoSuns() {
-    setShadowPassHooks({
-      ...plainHooks,
-      layers: (object) => object.userData.layers ?? 1,
-      cameraMask: (camera) => camera.userData.cullMask,
-    });
+    installMaskHost();
     const scene = new THREE.Scene();
     const lights = addSplitLights(scene, 2);
     lights[1]!.userData.layers = 2;
