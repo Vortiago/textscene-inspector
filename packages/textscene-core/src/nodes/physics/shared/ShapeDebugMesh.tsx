@@ -38,8 +38,9 @@ export function ShapeDebugMesh({ lines, faces, color }: ShapeDebugMeshProps) {
   useDisposeOnRelease(faceGeometry);
   const group = useRef<THREE.Group>(null);
   const instanceHook = useMemo(() => debugInstanceHook(group), []);
-  const lineProgram = useDebugProgram(quantizeVertexColor(color));
-  const faceProgram = useDebugProgram(debugFillColour(color));
+  const lineProgram = useDebugProgram(quantizeVertexColor(color), THREE.FrontSide);
+  // Godot's front face winds clockwise, three.js's the other way.
+  const faceProgram = useDebugProgram(debugFillColour(color), THREE.BackSide);
   const keepPrograms = useKeptProgramsRef();
   if (!lineGeometry) return null;
 
@@ -61,13 +62,7 @@ export function ShapeDebugMesh({ lines, faces, color }: ShapeDebugMeshProps) {
           raycast={NO_RAYCAST}
         >
           <primitive object={faceGeometry} attach="geometry" />
-          {/* Godot's front face winds clockwise, three.js's the other way. */}
-          <meshBasicMaterial
-            ref={keepPrograms}
-            key={faceProgram.key}
-            {...faceProgram.props}
-            side={THREE.BackSide}
-          />
+          <meshBasicMaterial ref={keepPrograms} key={faceProgram.key} {...faceProgram.props} />
         </mesh>
       )}
     </group>
@@ -85,14 +80,14 @@ function boundedGeometry(vertices: Float32Array, floatsPerPrimitive: number): TH
 }
 
 // scene_tree.cpp:1019-1038
-function useDebugProgram(stored: Rgba) {
+function useDebugProgram(stored: Rgba, side: THREE.Side) {
   const color = useGodotLinearColor(stored);
   return useMemo(
     () =>
       materialProgramInputs({
-        props: { color, opacity: stored.a, transparent: true, depthWrite: false, fog: false },
+        props: { side, color, opacity: stored.a, transparent: true, depthWrite: false, fog: false },
       }),
-    [color, stored.a]
+    [color, stored.a, side]
   );
 }
 
