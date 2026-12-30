@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 ; The variables: the size and the sign of `rect`, `show_rect`, `modulate`, `self_modulate`, the rotation and the child order of the editor rect.
-; Left to right: the default, a negative size, `show_rect` off, the Enabler, a tint, a self tint, and a child over its parent.
+; Left to right: the default, a negative size, `show_rect` off, the Enabler, a rotated tint, a self tint, and a child over its parent.
 ; visibleonscreennotifier2d/Component.test.tsx holds the corners of the rect and the toggle.
 ; components/CanvasItem2D.test.tsx holds the tints and the rotation. r3f/canvasPaintOrder.test.ts holds the child order.
 ; No other golden: no other scene with the Gizmos toggle on holds either node.

@@ -42,4 +42,4 @@ The lenient parser reads `cell_size`, `radius` and `color`, and a malformed valu
 ## Known limitations
 
 - **Editor only** The grid draws only while the Gizmos toggle is on, which a capture keeps off.
-- **Approximated** The grid stays at rest while an AnimationPlayer or an AnimationTree plays root motion. Godot's editor moves it.
+- **Approximated** The grid stays at rest while an AnimationPlayer or an AnimationTree plays root motion, where the Godot editor moves it.
