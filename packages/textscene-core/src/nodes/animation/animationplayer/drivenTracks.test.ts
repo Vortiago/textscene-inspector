@@ -193,14 +193,15 @@ describe('splitTracks', () => {
     expect(target!.sample(1, false)).toBeNull();
   });
 
-  // The values are what Godot 4.6.3 played for the same keys.
+  // The values are what Godot 4.6.3 gives for the same keys.
   it.each([
     ['visible', AnimationInterpolation.NEAREST, [false, true, false], [0, 0, 1, 1, 1, 1, 0]],
     ['visible', AnimationInterpolation.LINEAR, [false, true, false], [0, 1, 1, 1, 1, 0, 0]],
     ['disabled', AnimationInterpolation.LINEAR, [false, true, false], [0, 1, 1, 1, 1, 0, 0]],
     ['frame', AnimationInterpolation.NEAREST, [0, 4, 1], [0, 0, 4, 4, 4, 4, 1]],
     ['frame', AnimationInterpolation.LINEAR, [0, 4, 1], [1, 2, 4, 3, 3, 2, 1]],
-    ['frame', AnimationInterpolation.CUBIC, [0, 4, 1], [1, 2, 4, 3, 3, 2, 1]],
+    ['frame', AnimationInterpolation.LINEAR, [0, 7, 7, 6], [2, 4, 7, 7, 7, 7, 7]],
+    ['frame', AnimationInterpolation.CUBIC, [0, 7, 7, 6], [1, 3, 7, 8, 8, 7, 7]],
   ])('blends a continuous %s track at interpolation %i and rounds it', (property, interp, keys, played) => {
     const flips = track({
       type: 'value',
@@ -216,6 +217,23 @@ describe('splitTracks', () => {
 
     expect(times.map((time) => value!.sample(time, false)![0])).toEqual(played);
   });
+
+  it.each([false, true])(
+    'gives the key of a discrete track as it stands, moving back: %s',
+    (isMovingBack) => {
+      const shown = track({
+        type: 'value',
+        targetPath: 'Decal',
+        subnames: [],
+        property: 'visible',
+        updateMode: AnimationUpdateMode.DISCRETE,
+        keys: [{ time: 0, transition: 1, value: 0.25 }],
+      });
+      const [value] = splitTracks(clip(shown), SCENE).values;
+
+      expect(value!.sample(0, isMovingBack)).toEqual([0.25]);
+    }
+  );
 
   it('keys each value by its node and property, once', () => {
     const [fade] = splitTracks(clip(FADE()), SCENE).values;

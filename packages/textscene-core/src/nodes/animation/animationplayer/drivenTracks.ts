@@ -120,10 +120,11 @@ function valueTargetOf(track: GodotTrack, path: string, animation: GodotAnimatio
     path,
     property,
     key: animatedValueKey(path, property),
-    sample: (time, isMovingBack) =>
-      isDiscrete && isMovingBack
-        ? sampleCrossedBackward(keys, time, setup.length)
-        : (sampleTupleTrack(keys, time, setup)?.map(typed) ?? null),
+    sample: (time, isMovingBack) => {
+      if (isDiscrete && isMovingBack) return sampleCrossedBackward(keys, time, setup.length);
+      const sampled = sampleTupleTrack(keys, time, setup);
+      return isDiscrete || sampled === null ? sampled : sampled.map(typed);
+    },
   };
 }
 

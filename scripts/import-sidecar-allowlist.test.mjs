@@ -24,6 +24,7 @@ const SKIP_DIRS = new Set(['node_modules', '.git', 'games']);
  * the asset's unwrap cache.
  */
 const HONOURED = new Set([
+  'nodes/root_type',
   'nodes/root_scale',
   'nodes/apply_root_scale',
   'nodes/use_name_suffixes',
@@ -150,7 +151,6 @@ const INERT = new Set([
  */
 const MUST_BE_DEFAULT = new Map([
   ['gltf/embedded_image_handling', '1'],
-  ['nodes/root_type', ''],
   ['nodes/root_script', 'null'],
   ['import_script/path', ''],
   ['scale_mesh', 'Vector3(1, 1, 1)'],

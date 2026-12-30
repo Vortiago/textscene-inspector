@@ -5,6 +5,7 @@
  * negates the UV.
  */
 
+import { clamp } from '../../../godot/math/math';
 import { useByValue } from '../../../r3f/hooks/useByValue';
 import { sameData } from '../../../utils/sameData';
 import { useCallback, useMemo } from 'react';
@@ -40,7 +41,10 @@ export function Sprite2D({ node, drawWholeTexture, drawsAfter, children }: Sprit
 
   // An active AnimationPlayer can drive the sheet `frame` (ADR-0016), and `null`
   // means none does. The registry carries a numeric tuple (ADR-0017), here a 1-tuple.
-  const animatedFrame = useAnimatedValue('frame', (v) => v[0] ?? null);
+  const pushedFrame = useAnimatedValue('frame', (v) => v[0] ?? null);
+  // sprite_2d.cpp:296
+  const animatedFrame =
+    pushedFrame === null ? null : clamp(pushedFrame, 0, props.hframes * props.vframes - 1);
 
   // A driven `frame` overrides the authored `frame` and any authored
   // `frame_coords` (in Godot the two are the same value), so the animation wins.

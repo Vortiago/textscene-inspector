@@ -397,14 +397,15 @@ describe('importRootClass', () => {
 
   it('is the class nodes/root_type names', () => {
     expect(rootClassOf('nodes/root_type="RigidBody3D"')).toBe('RigidBody3D');
+    expect(rootClassOf('nodes/root_type="Node"')).toBe('Node');
   });
 
   it('is null for the default, an empty name', () => {
     expect([rootClassOf('nodes/root_type=""'), rootClassOf('')]).toEqual([null, null]);
   });
 
-  it('is null for a class that is no Node3D', () => {
-    expect(rootClassOf('nodes/root_type="Sprite2D"')).toBeNull();
+  it('is null for a class that is no Node', () => {
+    expect(rootClassOf('nodes/root_type="BoxShape3D"')).toBeNull();
   });
 });
 
