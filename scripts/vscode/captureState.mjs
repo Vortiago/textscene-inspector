@@ -152,10 +152,9 @@ export function remainingCaptureMs(state, poll, elapsedMs) {
 export async function waitForCaptureSettled(frame, poll, lastWriteMs) {
   const started = performance.now();
   let state = null;
-  let observed = null;
-  const remaining = () => remainingCaptureMs(observed, poll, performance.now() - started);
+  const remaining = () => remainingCaptureMs(state, poll, performance.now() - started);
   while (remaining() > 0) {
-    observed = await frame
+    state = await frame
       .evaluate((lastWrite) => {
         const current = window.__previewCaptureState ?? null;
         if (current !== 'ready' || lastWrite === undefined) return current;
@@ -163,9 +162,7 @@ export async function waitForCaptureSettled(frame, poll, lastWriteMs) {
         const edit = window.__previewEdit;
         return edit?.ready != null && edit.ready - edit.start >= lastWrite ? current : 'pending';
       }, lastWriteMs)
-      .catch(() => undefined);
-    // If the frame is unreadable, keep the last report for diagnostics and use the shorter limit.
-    if (observed !== undefined) state = observed;
+      .catch(() => state);
     const wait = Math.min(remaining(), poll.intervalMs);
     if (wait > 0) await sleep(wait);
   }

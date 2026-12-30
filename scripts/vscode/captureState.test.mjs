@@ -77,6 +77,7 @@ describe('installCaptureStateProbe', () => {
 
 /** A frame that runs what it evaluates against the stubbed `window`. */
 const frameRunning = { evaluate: async (fn) => fn() };
+const detached = { evaluate: async () => Promise.reject(new Error('frame detached')) };
 
 describe('forgetCaptureState', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -98,8 +99,6 @@ describe('forgetCaptureState', () => {
   });
 
   it('passes on the error of a frame that cannot be reached (error path)', async () => {
-    const detached = { evaluate: async () => Promise.reject(new Error('frame detached')) };
-
     await expect(forgetCaptureState(detached)).rejects.toThrow('frame detached');
   });
 });
@@ -290,6 +289,8 @@ describe('remainingCaptureMs', () => {
 });
 
 describe('waitForCaptureSettled', () => {
+  const opening = { ...QUICK, opening: true, intervalMs: QUICK.timeoutMs + 50 };
+
   it('waits past a ready message from an earlier version in a series of saves', async () => {
     const edit = { start: 10, ready: 45 };
     vi.stubGlobal('window', { __previewCaptureState: 'ready', __previewEdit: edit });
@@ -326,16 +327,29 @@ describe('waitForCaptureSettled', () => {
     expect(await waitForCaptureSettled(frame, QUICK)).toBe('pending');
   });
 
-  it('keeps polling through a frame that cannot be read (edge case)', async () => {
+  it.each([
+    ['before the first report', QUICK, 1],
+    ['after a pending opening outlasts the short deadline', opening, 2],
+  ])('retries an unreadable frame %s', async (_when, poll, failedRead) => {
     let reads = 0;
     const frame = {
       evaluate: async () => {
         reads += 1;
-        if (reads === 1) throw new Error('frame detached');
-        return 'ready';
+        if (reads === failedRead) throw new Error('frame detached');
+        return reads < failedRead ? 'pending' : 'ready';
       },
     };
 
-    expect(await waitForCaptureSettled(frame, QUICK)).toBe('ready');
+    expect(await waitForCaptureSettled(frame, poll)).toBe('ready');
+  });
+
+  it('uses the short deadline when a new document reports no state after pending', async () => {
+    const frame = frameReading(['pending', null, 'ready']);
+
+    expect(await waitForCaptureSettled(frame, opening)).toBeNull();
+  });
+
+  it('ends at the short deadline if the opening frame is never readable', async () => {
+    expect(await waitForCaptureSettled(detached, opening)).toBeNull();
   });
 });

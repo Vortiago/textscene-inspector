@@ -546,10 +546,11 @@ In VS Code, the log shows each change of capture state on the same clock.
 The summary gives the first time the webview reported `ready`. A cold shader
 can keep the capture `pending` while the worker draws.
 
-Both VS Code hosts allow 180 seconds from the start of the first capture check for a pending
-draw. Another pending message does not restart the clock. Edits, webviews
-that report no state and the check for two identical frames keep their
-shorter limits.
+Both VS Code hosts allow 180 seconds from the start of the first capture check for a
+`pending` draw. A failed read keeps the last reported state. Neither a failed read nor
+another `pending` message restarts the clock. Until the webview reports a state for
+the current document, the host uses the shorter limit. Edits and the check for two
+identical frames also keep their shorter limits.
 
 If a visual check reaches its first wait limit, the opening report names the
 remaining statuses. `hasSettled` marks the first settled worker frame after
