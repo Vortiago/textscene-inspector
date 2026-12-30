@@ -16,6 +16,7 @@ import {
 } from '../../resources/tileset/types';
 import { TILE_MAP_LAYER_FP_ADJUST } from '../../godot/scene/tileMapLayer';
 import type { AtlasCellRects } from '../../resources/useTexture2D';
+import { sameData } from '../../utils/sameData';
 import { atlasRectRegion, type CanvasRectRegion, type CanvasShaderCommand } from './canvasCommands';
 
 /** What the tile draw reads from the layer's TileSet. */
@@ -52,6 +53,17 @@ function sourceRect(cell: DrawableCell, coords: Vector2, region: TileDrawInfo['r
 
 type FrameRegions = readonly (CanvasRectRegion | null)[];
 
+// Each quadrant reads its own crop object. Share equal rectangles without holding the sheet texture.
+const sharedCrop = perObject((_source: AtlasSourceModel) => {
+  let current: AtlasCellRects | undefined;
+  return perObject(({ cell, region, filterClip, sheetSize, defaultSourceSize }: AtlasCellRects) => {
+    const crop = { cell, region, filterClip, sheetSize, defaultSourceSize };
+    if (current && sameData(current, crop)) return current;
+    current = crop;
+    return crop;
+  });
+});
+
 const variantsOf = perObject((_sheet: AtlasSourceModel | AtlasCellRects) =>
   perObject((_tile: AtlasTileModel) => new Map<string, FrameRegions>())
 );
@@ -63,7 +75,8 @@ export function tileFrameRegions(
   atlas?: AtlasCellRects
 ): FrameRegions {
   const { tile } = cell;
-  const variants = variantsOf(atlas ?? cell.source)(tile);
+  const sheet = atlas ? sharedCrop(cell.source)(atlas) : cell.source;
+  const variants = variantsOf(sheet)(tile);
   const key = `${first.rect.w}:${first.rect.h}:${first.transpose}:${first.clipUv}`;
   const existing = variants.get(key);
   if (existing) return existing;

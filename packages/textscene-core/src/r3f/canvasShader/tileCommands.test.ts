@@ -109,14 +109,52 @@ describe('tileFrameRegions', () => {
     expect(regions[2]!.source).toEqual({ x: 19, y: 19, w: 16, h: 16 });
   });
 
+  const crop = () => ({
+    cell: { x: 4, y: 4, w: 64, h: 32 },
+    sheetSize: { width: 128, height: 128 },
+    region: { x: 52, y: 0, w: 12, h: 16 },
+    filterClip: true,
+  });
+
+  it('shares the frame regions across quadrants that read the same AtlasTexture crop', () => {
+    const cell = animated();
+    const other = { ...cell, coords: { x: 32, y: 16 } };
+    const frames = tileFrameRegions(cell, drawn(cell).region, crop());
+    expect(tileFrameRegions(other, drawn(other).region, crop())).toBe(frames);
+  });
+
+  it('moves the visible source when the atlas cell moves on the sheet', () => {
+    const cell = animated();
+    const { region } = drawn(cell);
+    const moved = crop();
+    moved.cell.x += 8;
+    expect(tileFrameRegions(cell, region, crop())[1]!.source.x).toBe(56);
+    expect(tileFrameRegions(cell, region, moved)[1]!.source.x).toBe(64);
+  });
+
+  it('clips the new region without changing the frames a previous draw still holds', () => {
+    const cell = animated();
+    const { region } = drawn(cell);
+    const held = tileFrameRegions(cell, region, crop());
+    const moved = crop();
+    moved.region.x = 16;
+    const next = tileFrameRegions(cell, region, moved);
+    expect(next[0]!.source.x).toBe(20);
+    expect(next[1]).toBeNull();
+    expect(held[0]).toBeNull();
+    expect(held[1]!.source.x).toBe(56);
+  });
+
+  it('uses the filter clip of the current crop on each visible frame', () => {
+    const cell = animated();
+    const { region } = drawn(cell);
+    expect(tileFrameRegions(cell, region, crop())[1]!.clipUv).toBe(true);
+    expect(tileFrameRegions(cell, region, { ...crop(), filterClip: false })[1]!.clipUv).toBe(false);
+  });
+
   it('keeps the offset of a partial crop even when the opening frame is outside it', () => {
     const cell = animated();
-    const regions = tileFrameRegions(cell, drawn(cell).region, {
-      cell: { x: 4, y: 4, w: 64, h: 32 },
-      sheetSize: { width: 128, height: 128 },
-      region: { x: 52, y: 0, w: 12, h: 16 },
-      filterClip: true,
-    });
+    const regions = tileFrameRegions(cell, drawn(cell).region, crop());
     expect(regions[0]).toBeNull();
     expect(regions[1]!.source).toEqual({ x: 56, y: 4, w: 12, h: 16 });
     expect(regions[1]!.rect.x).toBeCloseTo(4);
