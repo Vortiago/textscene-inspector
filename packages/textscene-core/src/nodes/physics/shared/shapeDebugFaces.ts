@@ -1,3 +1,8 @@
+import {
+  CAPSULE_SHAPE_3D_DEBUG_GRID,
+  CYLINDER_SHAPE_3D_DEBUG_GRID,
+  SPHERE_SHAPE_3D_DEBUG_GRID,
+} from '../../../godot/scene/shape3d';
 import type { Plane } from '../../../godot/math/plane.js';
 import { storedReal } from '../../../godot/math/real.js';
 import { FLOATS_PER_TRIANGLE, FLOATS_PER_VERTEX } from '../../../godot/math/vector.js';
@@ -42,13 +47,13 @@ function boxDebugFaces(data: Shape3DResource['data']): Float32Array {
 // sphere_shape_3d.cpp:58-74
 function sphereDebugFaces(data: Shape3DResource['data']): Float32Array {
   const { radius } = decodeSphereShape3D(data);
-  const sphere = { radius, height: radius * 2, radialSegments: 32, rings: 32, isHemisphere: false };
+  const sphere = { radius, height: radius * 2, isHemisphere: false, ...SPHERE_SHAPE_3D_DEBUG_GRID };
   return indexedTriangles(buildSphereMeshSurface(sphere, null));
 }
 
 // capsule_shape_3d.cpp:71-87
 function capsuleDebugFaces(data: Shape3DResource['data']): Float32Array {
-  const capsule = { ...decodeCapsuleShape3D(data), radialSegments: 32, rings: 8 };
+  const capsule = { ...decodeCapsuleShape3D(data), ...CAPSULE_SHAPE_3D_DEBUG_GRID };
   return indexedTriangles(buildCapsuleMeshSurface(capsule, null));
 }
 
@@ -59,8 +64,7 @@ function cylinderDebugFaces(data: Shape3DResource['data']): Float32Array {
     topRadius: radius,
     bottomRadius: radius,
     height,
-    radialSegments: 32,
-    rings: 4,
+    ...CYLINDER_SHAPE_3D_DEBUG_GRID,
     capTop: true,
     capBottom: true,
   };

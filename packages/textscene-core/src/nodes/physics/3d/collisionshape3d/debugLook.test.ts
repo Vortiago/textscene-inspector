@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TscnParser } from '../../../../parser/TscnParser';
 import { liveTreeOf } from '../../../../r3f/liveSceneTree';
 import { contextOver, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
-import { debugLooks, storedLook } from './debugLook';
+import { debugLooks } from './debugLook';
 import './index';
 
 const YELLOW = 'debug_color = Color(1, 1, 0, 1)';
@@ -122,6 +122,50 @@ ${shapeNode('B', '')}`,
   });
 
   // packed_scene.cpp:707
+  it.each([
+    ['the root of the instance', YELLOW, ''],
+    ['a node inside the instance', '', `[node name="Mid" parent="First"]\n${YELLOW}`],
+  ])('takes a colour the outer scene sets on %s over one stored inside it', (_case, onRoot, inside) => {
+    const part = `[gd_scene format=3]
+[sub_resource type="BoxShape3D" id="Box"]
+[node name="Part" type="CollisionShape3D"]
+shape = SubResource("Box")
+${shapeNode('Mid', '')}${shapeNode('Below', RED)}`;
+    const looks = looksIn(
+      `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://part.tscn" id="part"]
+[node name="Root" type="Node3D"]
+[node name="First" parent="." instance=ExtResource("part")]
+${onRoot}
+${inside}
+`,
+      { 'res://part.tscn': part }
+    );
+    expect(looks).toEqual({
+      'Root/First': { color: yellow },
+      'Root/First/Mid': { color: yellow },
+      'Root/First/Below': { color: yellow },
+    });
+  });
+
+  // packed_scene.cpp:707-712
+  it('keeps a local shape set on the root of an instance apart from the same shape on another node', () => {
+    const looks = looksIn(
+      `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://part.tscn" id="part"]
+[sub_resource type="BoxShape3D" id="Box"]
+resource_local_to_scene = true
+[node name="Root" type="Node3D"]
+${shapeNode('A', YELLOW)}
+[node name="First" parent="." instance=ExtResource("part")]
+shape = SubResource("Box")
+${RED}
+`,
+      { 'res://part.tscn': '[gd_scene format=3]\n[node name="Part" type="CollisionShape3D"]\n' }
+    );
+    expect(looks).toEqual({ 'Root/A': { color: yellow }, 'Root/First': { color: red } });
+  });
+
   it('shares a local shape with a node its scene adds below an instance, in each copy of the scene', () => {
     const looks = looksIn(
       `[gd_scene format=3]
@@ -158,22 +202,5 @@ resource_local_to_scene = true
 [node name="Root" type="Node3D"]
 ${shapeNode('A', YELLOW)}${shapeNode('B', '')}`);
     expect(looks).toEqual({ 'Root/A': { color: yellow }, 'Root/B': { color: yellow } });
-  });
-});
-
-describe('storedLook', () => {
-  it('holds what the node stores', () => {
-    expect(storedLook({ name: 'A', debugColor: yellow, debugFill: true })).toEqual({
-      color: yellow,
-      isFilled: true,
-    });
-  });
-
-  it('keeps a fill stored as off', () => {
-    expect(storedLook({ name: 'A', debugFill: false })).toEqual({ isFilled: false });
-  });
-
-  it('has no key for a property the node does not store, so it overwrites no other node', () => {
-    expect(Object.keys(storedLook({ name: 'A', debugColor: undefined }))).toEqual([]);
   });
 });

@@ -37,6 +37,8 @@ function makeNode(properties: Partial<CollisionShape3DProperties> = {}): TscnNod
   const props: CollisionShape3DProperties = {
     name: 'Col',
     shape: 'SubResource("BoxShape3D_1")',
+    debugLook: {},
+    debugLookWrites: [],
     ...properties,
   };
   return { rawProperties: {}, name: 'Col', type: 'CollisionShape3D', children: [], properties: props };
@@ -100,7 +102,7 @@ describe('<CollisionShape3D> gizmo', () => {
   });
 
   it('draws the lines alone with debug_fill off', async () => {
-    const renderer = await render(true, { debugFill: false });
+    const renderer = await render(true, { debugLook: { isFilled: false } });
     expect(renderer.scene.findAllByType('LineSegments')).toHaveLength(1);
     expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
   });
@@ -110,7 +112,7 @@ describe('<CollisionShape3D> gizmo', () => {
       <ViewShowProvider show={{ collisions: true }}>
         <SceneResourcesProvider internalResources={[boxShape]}>
           <CollisionShape3D node={makeNode()} />
-          <CollisionShape3D node={makeNode({ debugFill: true })} />
+          <CollisionShape3D node={makeNode({ debugLook: { isFilled: true } })} />
         </SceneResourcesProvider>
       </ViewShowProvider>
     );
@@ -157,12 +159,12 @@ describe('<CollisionShape3D> gizmo', () => {
   });
 
   it('draws its lines at the alpha of its debug_color', async () => {
-    const renderer = await render(true, { debugColor: HALF_RED });
+    const renderer = await render(true, { debugLook: { color: HALF_RED } });
     expect(lineOpacities(renderer)).toEqual([127 / 255]);
   });
 
   it('draws the hull edges of a convex shape at the alpha of its debug_color', async () => {
-    const renderer = await renderConvexHull({ debugColor: HALF_RED });
+    const renderer = await renderConvexHull({ debugLook: { color: HALF_RED } });
     expect(lineOpacities(renderer)).toEqual([127 / 255]);
   });
 
