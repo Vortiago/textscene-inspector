@@ -169,6 +169,19 @@ function animatedCell(x: number, speed = 1): DrawableCell {
 }
 
 describe('TileShaderRun at shader TIME', () => {
+  it('keeps each frame relative to the quadrant without applying its origin twice', async () => {
+    sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 32 * 4), 32, 32);
+    const { at, renderer } = await timedRun([animatedCell(1)]);
+    const slot = renderer.scene.findByProps({ name: 'slot' }).instance as THREE.Object3D;
+    for (const time of [0, 1, 3.2]) {
+      const [command] = at(time);
+      if (command?.kind !== 'rect') throw new Error(`expected a tile rect, got ${command?.kind}`);
+      const { x, w } = command.region.rect;
+      expect(slot.getWorldPosition(new THREE.Vector3()).x + x + w / 2).toBeCloseTo(8);
+    }
+    await renderer.unmount();
+  });
+
   it('registers no animation writer for a static run', async () => {
     sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 32 * 4), 32, 32);
     const { steps, renderer } = await timedRun([cellAt(0, 0)]);
@@ -397,12 +410,16 @@ describe('TileShaderRun', () => {
     expect(renderer.scene.children).toHaveLength(0);
   });
 
-  it('places the item at its origin', async () => {
+  it('places its cells from the origin of the item that draws them', async () => {
     sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 16 * 4), 32, 16);
-    const renderer = await run({ x: 24, y: 40 });
-
-    const item = renderer.scene.children[0]!.instance as THREE.Object3D;
-    expect(item.position.toArray()).toEqual([24, -40, 0]);
+    const destOf = async (itemOrigin?: { x: number; y: number }) => {
+      await run(itemOrigin);
+      const command = slotCommands.last![0]!;
+      if (command.kind !== 'rect') throw new Error(`expected a rect, got a ${command.kind}`);
+      return command.region.rect;
+    };
+    const atLayer = await destOf();
+    expect(await destOf({ x: 40, y: 24 })).toMatchObject({ x: atLayer.x - 40, y: atLayer.y - 24 });
   });
 
   it('gives the slot no rect for a cell past the texture grid', async () => {

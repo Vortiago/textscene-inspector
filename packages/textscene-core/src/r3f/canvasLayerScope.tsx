@@ -18,6 +18,7 @@ import { renderUnderWay } from './viewportRender/worldRender.js';
 import { canvasLayerAnchor, type ViewportLayerFollow } from './viewportLayerAnchor.js';
 import { CanvasFrameContext, markCanvasFrame } from './canvasFrame.js';
 import { FixedMatrixObject3D } from './fixedMatrix';
+import { useSnappedCanvasTransform } from './contexts/PixelSnapContext.js';
 
 /** Places `layer` for each render of the scene, unanchored outside a sub-viewport's pass. */
 function useViewportLayerAnchor(layer: RefObject<THREE.Object3D | null>, follow: ViewportLayerFollow): void {
@@ -53,7 +54,8 @@ export function CanvasLayerScope({ node, children }: { node: TscnNode; children:
   // under the anchor a sub-viewport pass through a Camera2D sets.
   const { canvasTransform, follow_viewport_enabled, follow_viewport_scale } =
     node.properties as CanvasLayerProperties;
-  const matrix = useMemo(() => threeMatrixFromTransform2D(canvasTransform), [canvasTransform]);
+  const drawnTransform = useSnappedCanvasTransform(canvasTransform);
+  const matrix = useMemo(() => threeMatrixFromTransform2D(drawnTransform), [drawnTransform]);
   const anchor = useRef<THREE.Object3D>(null);
   // State, not a ref: a light reads the frame once it mounts.
   const [frame, setFrame] = useState<THREE.Object3D | null>(null);

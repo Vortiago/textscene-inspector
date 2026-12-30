@@ -1,13 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import {
+  canvasObjectOf,
   canvasTransformInto,
+  multiplyByLocal,
   node2DLocalTransform,
   node2dGroupProps,
   node2dGroupMatrix,
   node2dPartsMatrixInto,
+  pushCanvasChain,
   threeMatrixFromTransform2D,
+  threeMatrixFromTransform2DInto,
   transform2DFromThreeMatrix,
+  transform2DFromThreeMatrixInto,
   transform2DWithin,
   writeGodotPointAsThree,
 } from './node2dTransform';
@@ -306,5 +311,105 @@ describe('node2dPartsMatrixInto', () => {
   it('carries a NaN rotation into the basis and keeps the origin', () => {
     const out = node2dPartsMatrixInto(new THREE.Matrix4(), { x: 3, y: -4, z: 0 }, NaN, { x: 1, y: 1 }, 0);
     expect([out.elements[0], out.elements[12], out.elements[13]]).toEqual([NaN, 3, -4]);
+  });
+});
+
+describe('threeMatrixFromTransform2DInto', () => {
+  const turned = { a: 0, b: 1, c: -1, d: 0, tx: 10, ty: 20 };
+
+  it('writes what threeMatrixFromTransform2D gives, into the matrix it returns', () => {
+    const out = new THREE.Matrix4();
+    expect(threeMatrixFromTransform2DInto(out, turned, 3)).toBe(out);
+    expect(out).toEqual(threeMatrixFromTransform2D(turned, 3));
+  });
+
+  it('replaces every element the matrix held', () => {
+    const used = new THREE.Matrix4().makeScale(5, 5, 5).setPosition(7, 7, 7);
+    expect(threeMatrixFromTransform2DInto(used, turned, 0)).toEqual(threeMatrixFromTransform2D(turned, 0));
+  });
+
+  it('gives the identity for the identity', () => {
+    const point = new THREE.Vector3(1, 2, 3);
+    const identity = threeMatrixFromTransform2DInto(new THREE.Matrix4(), TRANSFORM2D_IDENTITY, 0);
+    expect(point.clone().applyMatrix4(identity)).toEqual(point);
+  });
+});
+
+describe('transform2DFromThreeMatrixInto', () => {
+  it.each([
+    ['a turned and moved', { a: 0, b: 1, c: -1, d: 0, tx: 10, ty: 20 }],
+    ['a sheared', { a: 1, b: 0, c: 0.5, d: 1, tx: 0, ty: 0 }],
+    ['a singular', { a: 0, b: 0, c: 0, d: 0, tx: 3, ty: 4 }],
+  ])('writes %s transform over the old one', (_kind, transform) => {
+    const out = { ...TRANSFORM2D_IDENTITY, tx: 9, ty: 9 };
+    transform2DFromThreeMatrixInto(out, threeMatrixFromTransform2D(transform));
+    expect(out).toEqual(transform);
+  });
+});
+
+describe('the canvas chain of an object', () => {
+  function chainBelow(canvasData: object) {
+    const world = new THREE.Object3D();
+    const canvas = new THREE.Object3D();
+    canvas.userData = canvasData;
+    const [parent, item] = [new THREE.Object3D(), new THREE.Object3D()];
+    world.add(canvas.add(parent.add(item)));
+    return { world, canvas, parent, item };
+  }
+  const pushed = (object: THREE.Object3D) => {
+    const chain: THREE.Object3D[] = [];
+    pushCanvasChain(chain, object);
+    return chain;
+  };
+
+  it('stops below the canvas that holds the object, innermost first', () => {
+    const { canvas, parent, item } = chainBelow(CANVAS_ROOT_USER_DATA);
+    expect(canvasObjectOf(item)).toBe(canvas);
+    expect(pushed(item)).toEqual([item, parent]);
+  });
+
+  it('reaches the world where no canvas holds the object', () => {
+    const { world, canvas, parent, item } = chainBelow({});
+    expect(canvasObjectOf(item)).toBeNull();
+    expect(pushed(item)).toEqual([item, parent, canvas, world]);
+  });
+
+  it('holds an object without a parent alone', () => {
+    const alone = new THREE.Object3D();
+    expect(canvasObjectOf(alone)).toBeNull();
+    expect(pushed(alone)).toEqual([alone]);
+  });
+});
+
+describe('multiplyByLocal', () => {
+  const at = (x: number, y: number) => {
+    const object = new THREE.Object3D();
+    object.position.set(x, y, 0);
+    object.updateMatrix();
+    return object;
+  };
+
+  it('appends the turn of the object, y down', () => {
+    const object = new THREE.Object3D();
+    object.rotation.z = -Math.PI / 2;
+    object.updateMatrix();
+    const { a, b, c, d } = multiplyByLocal({ ...mutableTransform2D(), ...TRANSFORM2D_IDENTITY }, object);
+    expect([a, b, c, d]).toEqual([0, 1, -1, 0].map((part) => expect.closeTo(part)));
+  });
+
+  it('appends the local transform of the object, y down', () => {
+    const out = { ...mutableTransform2D(), ...TRANSFORM2D_IDENTITY, tx: 5, ty: 5 };
+    expect(multiplyByLocal(out, at(10, -20))).toMatchObject({ tx: 15, ty: 25 });
+  });
+
+  it('turns the origin of the object by what came before', () => {
+    const out = { ...mutableTransform2D(), a: 0, b: 1, c: -1, d: 0 };
+    const { tx, ty } = multiplyByLocal(out, at(10, 0));
+    expect([tx, ty]).toEqual([expect.closeTo(0), expect.closeTo(10)]);
+  });
+
+  it('keeps the transform for an object in place', () => {
+    const out = { ...mutableTransform2D(), ...TRANSFORM2D_IDENTITY, tx: 3, ty: 4 };
+    expect(multiplyByLocal(out, at(0, 0))).toMatchObject({ a: 1, d: 1, tx: 3, ty: 4 });
   });
 });

@@ -91,7 +91,7 @@ describe('radialFillValue (texture_progress_bar.cpp:483)', () => {
 });
 
 describe('radialFillGeometry (texture_progress_bar.cpp:483-524)', () => {
-  it('a quarter turn (top to right) fans two triangles around the appended centre', () => {
+  it('a quarter turn (top to right) draws two triangles down to the appended centre', () => {
     const geometry = radialFillGeometry(
       TextureProgressBarFillMode.CLOCKWISE,
       0.25,
@@ -111,7 +111,7 @@ describe('radialFillGeometry (texture_progress_bar.cpp:483-524)', () => {
     // v = 1 - uv.y (three's bottom-up convention).
     expect(uvs.slice(0, 2)).toEqual([0.5, 1]);
     expect(uvs.slice(-2)).toEqual([0.5, 0.5]);
-    expect(indices).toEqual([3, 0, 1, 3, 1, 2]);
+    expect(indices).toEqual([3, 0, 1, 1, 2, 3]);
   });
 
   it('is null when the boundary walk collapses to a single point (points.size() >= 2 guard, :518)', () => {

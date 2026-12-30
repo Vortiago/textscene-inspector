@@ -14,6 +14,13 @@ export const IN_GAME_SCENES = [
   { name: 'in-game-shader-time-editor-hold', file: 'in-game/unit-in-game-shader-time.tscn', mode: '2d' },
   // The Camera2D's offset moves the view, and a CanvasLayer bar stays at the top of the window.
   { name: 'in-game-camera2d', file: 'in-game/unit-in-game-camera2d.tscn', mode: 'in-game', canvas: GAME_WINDOW },
+  // The variables: a zoomed Camera2D, a CanvasLayer, a ScrollContainer and two Parallax2D nodes, under both 2D snaps.
+  {
+    name: 'in-game-snap-2d',
+    file: 'in-game-snap-2d/unit-in-game-snap-2d.tscn',
+    mode: 'in-game',
+    canvas: GAME_WINDOW,
+  },
   // A CanvasLayer's ColorRect over the 3D world of the root viewport.
   {
     name: 'in-game-hud-over-world',

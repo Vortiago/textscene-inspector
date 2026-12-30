@@ -30,6 +30,7 @@ import { axisStretchModeOf } from '../../../../godot/scene/gui';
 import type { NinePatchRectProperties } from './types';
 import { useDrawnPixelWindow } from '../../../../r3f/useTextureView';
 import { useDisposeOnRelease } from '../../../../r3f/useDisposeOnRelease';
+import { useSnaps2DVerticesToPixel } from '../../../../r3f/contexts/PixelSnapContext';
 import { useCanvasColorSpace } from '../../../../r3f/canvasColorSpace';
 
 export function NinePatchRect({ solveNode, tint, rect, renderOrder }: NativeControlComponentProps) {
@@ -43,6 +44,7 @@ export function NinePatchRect({ solveNode, tint, rect, renderOrder }: NativeCont
   const binding = useRectTexture(useNodeReference(props.texture, scope));
   const { texture: rawTexture, sheetCell, isUncut, canvas } = binding;
 
+  const snapsVertices = useSnaps2DVerticesToPixel();
   const draw = useMemo(() => {
     const textureSize = sizeWithArea(imageSize(rawTexture?.image));
     if (!textureSize) return null;
@@ -64,6 +66,7 @@ export function NinePatchRect({ solveNode, tint, rect, renderOrder }: NativeCont
       axisV: axisStretchModeOf(props.axisStretchVertical),
       // `bool draw_center = true` (`nine_patch_rect.h:45`).
       drawCenter: props.drawCenter ?? true,
+      snapsVertices,
     });
     return mesh && { ...mesh, textureSize, offset: placed.rect };
   }, [
@@ -79,6 +82,7 @@ export function NinePatchRect({ solveNode, tint, rect, renderOrder }: NativeCont
     props.axisStretchHorizontal,
     props.axisStretchVertical,
     props.drawCenter,
+    snapsVertices,
   ]);
   useDisposeOnRelease(draw?.geometry);
 

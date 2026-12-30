@@ -1,7 +1,7 @@
 /**
  * The mesh of one `shapeText` layout: every visible glyph on every line as one
  * `THREE.BufferGeometry` and material. `TextRun.tsx` routes each run here, and
- * `layout.fontMetrics.kind` picks the painter: `canvasTextPainter.ts`'s single raster quad for
+ * `layout.fontMetrics.kind` picks the painter: `canvasTextPainter.ts`'s one raster for
  * `'canvas'`, and `bitmapTextPainter.ts`'s quad for each glyph of a BMFont for `'bitmap'`. Both
  * place a line by its box-top Y alone, and its baseline its own ascent below that, as
  * Godot's `ofs.y += asc` does (`scene/gui/label.cpp:616,823`).
@@ -24,9 +24,9 @@ import {
   canvasGlyphRects,
   computeCanvasTextCanvasLayout,
   buildCanvasGlyphQuadArrays,
-  buildCanvasTextQuadArrays,
   type CanvasTextQuadArrays,
-  paintSceneFontCanvas,
+  paintGlyphCells,
+  paintWholeRun,
   createCanvasTextMaterial,
   originPhase,
   rasterBlockPx,
@@ -56,6 +56,8 @@ import { useSvgGlyphLandings } from './svg/useSvgGlyphLandings';
 import { glyphDrawsOf } from './svg/svgGlyphs';
 import { useGlyphDrawWork } from './svg/useGlyphDrawWork';
 import type { FontMetrics } from './fontMetrics';
+import { useSnaps2DVerticesToPixel } from '../../../contexts/PixelSnapContext';
+import { SNAP_UV_NUDGE } from '../../../../godot/rendering/pixelSnap';
 import { useCanvasColorSpace } from '../../../canvasColorSpace';
 import type { ShadowCastingEffects } from '../../../shadowCasting';
 import type { Rgba } from '../../../../godot/math/math';
@@ -190,7 +192,7 @@ interface BuiltTextRun {
   geometry: THREE.BufferGeometry;
   /** A quad for each glyph with `tint` as its vertex colour, which the caller disposes. */
   buildGlyphGeometry: (tint: Rgba) => THREE.BufferGeometry;
-  /** The run's own draw tinted, which the caller disposes: one raster quad, so overlaps blend once. */
+  /** The run's own draw tinted, which the caller disposes. */
   buildTintedGeometry: (tint: Rgba) => THREE.BufferGeometry;
   paint: () => TextRunMaterial;
   heldTexture: THREE.Texture;
@@ -205,6 +207,8 @@ interface TextRunLook {
   pixelMaterial: CanvasItemPixelMaterial | undefined;
   /** `tint` as the item draws it, in linear (`useItemLinearColor`), for the BMFont painter. */
   linearTint: THREE.Color;
+  /** Whether the viewport snaps each vertex of the run, which moves each glyph's quad apart. */
+  snapsVertices: boolean;
 }
 
 /** How a run samples the raster it owns: its filter row, and whether a mip chain is built for it. */
@@ -223,10 +227,7 @@ function sampleRaster(texture: THREE.Texture, { textureFilter, mipmapped }: Rast
   applyTextureFilterState(texture, textureFilter);
 }
 
-/**
- * The texture of a painted raster, its first row at the top as a canvas's is. A blank one the
- * raster's size where the document has no 2D context.
- */
+/** The texture of a painted raster, its first row at the top as a canvas's is. Blank for no raster. */
 function rasterTexture(
   raster: ImageData | null,
   { canvasWidthPx, canvasHeightPx }: CanvasTextCanvasLayout
@@ -253,13 +254,13 @@ function quadGeometry({ positions, uvs, indices }: CanvasTextQuadArrays): THREE.
   return geometry;
 }
 
+const ORIGIN: Readonly<THREE.Vector3Like> = { x: 0, y: 0, z: 0 };
+
 /**
  * Written only by `sheetTexture`: one texture for each sheet, sampling and colour space, which every
  * run of the sheet shares, as Godot shares a font's page texture. Each run holds it through
  * `useDisposeOnRelease`: the last run to let go disposes it, and three uploads it again for a later run.
  */
-const ORIGIN: Readonly<THREE.Vector3Like> = { x: 0, y: 0, z: 0 };
-
 const sheetTextures = perObject((_sheet: FillSheet) => new Map<string, THREE.DataTexture>());
 
 /** The shared texture of `sheet`, decoded from sRGB when its material multiplies in linear. */
@@ -288,6 +289,16 @@ function sheetTexture(
   return texture;
 }
 
+/** Makes the move of v in `vertexSnapInjection` one down a fill: v runs down a sheet of all the fills. */
+function nudgedDownFill(
+  { uvs, ...quads }: CanvasTextQuadArrays,
+  { rowOffsets }: FillSheet
+): CanvasTextQuadArrays {
+  const fillCount = rowOffsets.filter((row) => row !== undefined).length;
+  const move = SNAP_UV_NUDGE * (1 + 1 / fillCount);
+  return { ...quads, uvs: uvs.map((uv, i) => (i % 2 === 1 ? uv + move : uv)) };
+}
+
 /**
  * A BMFont run: one quad for each glyph over a texture of the font's page fills. The tint multiplies
  * the page colour as Godot's modulate does for a font with no FreeType face (`text_server_adv.cpp:4045`),
@@ -302,11 +313,11 @@ function buildBitmapRun(
   sampling: RasterSampling,
   { strokeWidthPx = 0, glyphDrawer = 'canvasItem', itemOriginPx, penSum }: CanvasTextPaintOptions
 ): BuiltTextRun {
-  const { tint, clippingPlanes, side, pixelMaterial, linearTint } = look;
+  const { tint, clippingPlanes, side, pixelMaterial, linearTint, snapsVertices } = look;
   const isOutlinePass = strokeWidthPx > 0;
   const sheet = isOutlinePass ? metrics.bitmap.outlineSheet : metrics.bitmap.sheet;
   const quads = buildBitmapQuads(layout, metrics, fontSizePx, sheet, { glyphDrawer, itemOriginPx, penSum });
-  const geometry = quadGeometry(quads);
+  const geometry = quadGeometry(snapsVertices ? nudgedDownFill(quads, sheet) : quads);
   markTopDownUv(geometry);
   const { multipliesInLinear } = GLYPH_DRAWER_RULES[glyphDrawer];
   const texture = sheetTexture(sheet, sampling, multipliesInLinear);
@@ -328,10 +339,7 @@ function buildBitmapRun(
   };
 }
 
-/**
- * A canvas run: one quad over the raster of its glyphs, tinted in the raster. The face sets the
- * shear (`FontMetrics.skew`).
- */
+/** One quad over the raster of the run, or a quad for each glyph where the vertices snap. */
 function buildCanvasRun(
   layout: TextLayoutResult,
   fontSizePx: number,
@@ -339,16 +347,16 @@ function buildCanvasRun(
   canvasPaint: CanvasTextPaintOptions,
   sampling: RasterSampling
 ): BuiltTextRun {
-  const { tint, clippingPlanes, side, pixelMaterial } = look;
+  const { tint, clippingPlanes, side, pixelMaterial, snapsVertices } = look;
   const skew = layout.fontMetrics.skew ?? 0;
   const { strokeWidthPx = 0, itemOriginPx = VECTOR2_ZERO } = canvasPaint;
   const originPhasePx = originPhase(itemOriginPx);
   const blockPx = rasterBlockPx(sampling.mipmapped);
   const canvasLayout = computeCanvasTextCanvasLayout(layout, skew, strokeWidthPx, originPhasePx, blockPx);
-  const geometry = quadGeometry(buildCanvasTextQuadArrays(canvasLayout, originPhasePx));
-
-  const raster = paintSceneFontCanvas(layout, fontSizePx, tint, skew, canvasLayout, canvasPaint);
-  const texture = rasterTexture(raster, canvasLayout);
+  const paintRun = snapsVertices ? paintGlyphCells : paintWholeRun;
+  const { raster, rasterLayout, quads } = paintRun(layout, fontSizePx, tint, skew, canvasLayout, canvasPaint);
+  const geometry = quadGeometry(quads);
+  const texture = rasterTexture(raster, rasterLayout);
   // `SRGBColorSpace`, not the 2D-canvas rule's `NoColorSpace`: measured, `NoColorSpace` dips
   // 5/255 below the backdrop at a glyph edge, where Godot draws a monotonic ramp. `textRun.md`
   // gives the engine lines.
@@ -445,6 +453,7 @@ export function TextRunMesh({
   glyphScale = 1,
 }: TextRunProps) {
   const pixelMaterial = useCanvasItemPixelMaterial();
+  const snapsVertices = useSnaps2DVerticesToPixel() && pixelMaterial !== undefined;
   // A snapped pen sums from the item x, so an x move rebuilds the run. The baseline reads only y's phase.
   const itemOrigin = useCanvasItemOrigin();
   const { fontMetrics } = layout;
@@ -475,7 +484,7 @@ export function TextRunMesh({
         buildTextRun(
           layout,
           fontSizePx,
-          { tint: builtTint, clippingPlanes, side, pixelMaterial, linearTint },
+          { tint: builtTint, clippingPlanes, side, pixelMaterial, linearTint, snapsVertices },
           { strokeWidthPx, glyphDrawer, itemOriginPx: { x: originX, y: phaseY }, penSum, colourGlyphTint },
           { textureFilter, mipmapped }
         )
@@ -497,6 +506,7 @@ export function TextRunMesh({
       clippingPlanes,
       side,
       pixelMaterial,
+      snapsVertices,
       strokeWidthPx,
       glyphDrawer,
       penSum,

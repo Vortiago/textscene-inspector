@@ -37,7 +37,7 @@ interface TileShaderRunProps {
   finalModulate: Rgba;
   sampler: CanvasItemTextureSampler;
   renderOrder: number;
-  /** `canvas_items_position` of the run's quadrant, where its canvas item sits in the layer. */
+  /** `canvas_items_position` of the run's quadrant, which the caller moves the item to. */
   itemOrigin: Vector2;
 }
 
@@ -100,23 +100,20 @@ export function TileShaderRun({
   }, [run, clock]);
   useRecordWriter(write);
   if (!runtime || !run) return null;
-  // Object3Ds keep the layer's canvas key.
   return (
-    <object3D position={[itemOrigin.x, -itemOrigin.y, 0]}>
-      <CanvasShaderSlot
-        key={runtime.drawKey}
-        shader={shader}
-        textureOwner={drawn.textureOwner}
-        jobSlot={drawn.jobSlot}
-        commands={run.commands}
-        drawRef={drawRef}
-        texture={atlasCell?.sheet ?? runtime.texture}
-        canvasTexture={runtime.canvasTexture}
-        sampler={runtime.sampler}
-        finalModulate={finalModulate}
-        firstOrder={renderOrder}
-      />
-    </object3D>
+    <CanvasShaderSlot
+      key={runtime.drawKey}
+      shader={shader}
+      textureOwner={drawn.textureOwner}
+      jobSlot={drawn.jobSlot}
+      commands={run.commands}
+      drawRef={drawRef}
+      texture={atlasCell?.sheet ?? runtime.texture}
+      canvasTexture={runtime.canvasTexture}
+      sampler={runtime.sampler}
+      finalModulate={finalModulate}
+      firstOrder={renderOrder}
+    />
   );
 }
 

@@ -2,7 +2,7 @@
  * The collection half of the y-sort pass: which items one flat sort holds, and the sort y of each.
  */
 import { describe, expect, it } from 'vitest';
-import { collectSortRootRows, collectYSortedItems, Y_SORT_ROOT } from './ySortItems';
+import { collectSortRootRows, collectYSortedItems, sortedRowY, Y_SORT_ROOT } from './ySortItems';
 import type { TscnNode } from '../parser/types';
 
 import './nodes/index';
@@ -13,7 +13,30 @@ function node(name: string, type: string, properties: object, children: TscnNode
 
 const root = (children: TscnNode[]) => node('Root', 'Node2D', { y_sort_enabled: true }, children);
 
+describe('sortedRowY', () => {
+  it.each([
+    [8.5, true, 9],
+    [-8.5, true, -8],
+    [8.5, false, 8.5],
+  ])('sorts a tile row at %s, snap %s, on %s', (y, snapsToPixel, sortY) => {
+    expect(sortedRowY(y, snapsToPixel)).toBe(sortY);
+  });
+});
+
 describe('collectYSortedItems', () => {
+  it('rounds the origin of each item of the chain in a viewport that snaps (renderer_canvas_cull.cpp:131)', () => {
+    const inner = node('Inner', 'Node2D', { position: { x: 0, y: 10.4 } });
+    const outer = node('Outer', 'Node2D', { y_sort_enabled: true, position: { x: 0, y: 20.4 } }, [inner]);
+    const sortYs = (snapsToPixel: boolean) =>
+      collectYSortedItems(root([outer]), Y_SORT_ROOT, 0, [], {
+        path: 'Root',
+        patches: new Map(),
+        snapsToPixel,
+      }).map(({ sortY }) => sortY);
+    expect(sortYs(true)).toEqual([20, 30]);
+    expect(sortYs(false)).toEqual([expect.closeTo(20.4), expect.closeTo(30.8)]);
+  });
+
   it("merges a y-sorted TileMapLayer's children into the sort, lifted past the layer", () => {
     const prop = node('Prop', 'Node2D', { position: { x: 0, y: 5 } });
     const layer = node('Ground', 'TileMapLayer', { y_sort_enabled: true, position: { x: 0, y: 40 } }, [prop]);
@@ -62,7 +85,11 @@ describe('collectYSortedItems', () => {
   it('sorts on the live pose a pass pushes, and keeps the authored node for the renderer', () => {
     const pushed = node('Pushed', 'Node2D', { position: { x: 0, y: 5 } });
     const patches = new Map([['Root/Pushed', { position: { x: 0, y: 90 } }]]);
-    const [item] = collectYSortedItems(root([pushed]), Y_SORT_ROOT, 0, [], { path: 'Root', patches });
+    const [item] = collectYSortedItems(root([pushed]), Y_SORT_ROOT, 0, [], {
+      path: 'Root',
+      patches,
+      snapsToPixel: false,
+    });
     expect(item!.sortY).toBe(90);
     expect(item!.node).toBe(pushed);
   });

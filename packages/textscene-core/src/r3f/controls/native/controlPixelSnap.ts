@@ -13,6 +13,7 @@ import {
   type Transform2DColumns,
 } from '../../../godot/math/transform2d.js';
 import { storedReal as f } from '../../../godot/math/real.js';
+import { snappedItemOrigin } from '../../../godot/rendering/pixelSnap.js';
 
 /** `gui/common/snap_controls_to_pixels`, addressed the way Godot addresses it. */
 const SNAP_CONTROLS_TO_PIXELS_SETTING = 'gui/common/snap_controls_to_pixels';
@@ -80,8 +81,8 @@ export function snappedControlOrigin(
 
   const internal = internalTransformTranslation(transform);
   return {
-    x: Math.floor(position.x + internal.x + 0.5) - internal.x,
-    y: Math.floor(position.y + internal.y + 0.5) - internal.y,
+    x: snappedItemOrigin(position.x + internal.x) - internal.x,
+    y: snappedItemOrigin(position.y + internal.y) - internal.y,
   };
 }
 
@@ -98,6 +99,17 @@ export function controlItemOrigin(
   const outer = snappedControlOrigin(position, transform, snapEnabled);
   const internal = internalTransformTranslation(transform);
   return { x: outer.x + internal.x, y: outer.y + internal.y };
+}
+
+const UNTURNED: ControlDrawTransform = { rotation: 0, scale: { x: 1, y: 1 }, pivot: { x: 0, y: 0 } };
+
+/**
+ * {@link controlItemOrigin} of a Control with no rotation, scale or pivot.
+ *
+ * @canonical The canvas item origin of a Control that its parent builds
+ */
+export function builtControlOrigin(position: Vector2, snapEnabled: boolean): Vector2 {
+  return snappedControlOrigin(position, UNTURNED, snapEnabled);
 }
 
 /** The scale of a node with none authored, and of a container child `fit_child_in_rect` reset. */

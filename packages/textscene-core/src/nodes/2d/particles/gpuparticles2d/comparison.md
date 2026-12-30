@@ -9,7 +9,7 @@ renders_as: the texture quad at every particle, in a settled pose
 
 # GPUParticles2D
 
-GPUParticles2D is Godot's GPU-simulated 2D emitter. The previewer settles the same port of the engine's particle shader as GPUParticles3D. With Play shaders on or in the In-game view, it steps active emitters in view. It draws the `texture` quad at every live particle, in the canvas batch of the node. Without a `texture` the quad is 1 by 1 pixel (`gpu_particles_2d.cpp:612-614`).
+GPUParticles2D is Godot's GPU-simulated 2D emitter. The previewer settles the same port of the engine's particle shader as GPUParticles3D. With Play shaders on or in the In-game view, it steps active emitters in view. It draws the `texture` quad at every live particle, in the canvas batch of the node. Without a `texture` the quad is 1 by 1 pixel (`gpu_particles_2d.cpp:612-614`). An AtlasTexture draws its region (`gpu_particles_2d.cpp:702-709`), as the CPUParticles2D sheet shows.
 
 ## Linting
 

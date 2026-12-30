@@ -4,12 +4,17 @@ import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { AutowrapMode } from '../../../../godot/text/textServerEnums';
 import { CanvasItemGroup, CanvasItemProvider } from '../../../components/CanvasItemGroup';
+import { LitCanvasItemPixels } from '../../../components/LitCanvasItemPixels';
+import { PixelSnapProvider } from '../../../contexts/PixelSnapContext';
+import { SNAP_UV_NUDGE } from '../../../../godot/rendering/pixelSnap';
 import { createRuntimeFontMetrics } from './runtimeFontMetrics';
 import { plainCanvasLayout } from './canvasTextPainter.testkit';
 import { shapeText } from './textLayout';
 import { TextRunMesh } from './TextRunMesh';
 import type { GlyphDrawer } from './glyphDrawer';
-import { testBitmapMetrics } from './bitmapFontMetrics.testkit';
+import { testBitmapFont, testBitmapMetrics } from './bitmapFontMetrics.testkit';
+import { createBitmapFontMetrics } from './bitmapFontMetrics';
+import { stackFills } from '../../../../resources/formats/bmfont/fillSheet';
 import { withVariation } from './fontMetrics';
 import type { SvgGlyphs } from './svg/svgGlyphs';
 import { TRIANGLE_CONTOURS } from '../testing/triangleOutlines';
@@ -179,6 +184,31 @@ describe('<TextRunMesh> over a BMFont', () => {
     // `H` sits 1 px right of its pen and 4 px below the line top (`bitmapTextPainter.test.ts`).
     expect([position.getX(0), position.getY(0)]).toEqual([1 - 0.25, -(4 - 0.75)]);
   });
+
+  it.each([1, 4])(
+    'moves its sample down one of %i fills where the vertices snap (canvas.glsl:293)',
+    async (fillCount) => {
+      const fill = { width: 64, height: 32, data: new Uint8Array(64 * 32 * 4).fill(255) };
+      const bitmap = {
+        ...testBitmapFont(),
+        sheet: stackFills(Array.from({ length: fillCount }, () => fill)),
+      };
+      const layout = { ...bitmapLayout, fontMetrics: createBitmapFontMetrics(bitmap) };
+      const topOf = async (vertices: boolean) => {
+        const renderer = await ReactThreeTestRenderer.create(
+          <PixelSnapProvider transforms={false} vertices={vertices} viewportSize={{ x: 64, y: 64 }}>
+            <LitCanvasItemPixels material={null} lightMask={1} zFinal={0}>
+              <TextRunMesh layout={layout} fontSizePx={16} tint={{ r: 1, g: 1, b: 1, a: 1 }} />
+            </LitCanvasItemPixels>
+          </PixelSnapProvider>
+        );
+        return meshOf(renderer).geometry.getAttribute('uv').getY(0);
+      };
+      // The program takes `SNAP_UV_NUDGE` off, as v runs up in a raster.
+      const drawn = (await topOf(true)) - SNAP_UV_NUDGE;
+      expect((drawn - (await topOf(false))) / SNAP_UV_NUDGE).toBeCloseTo(1 / fillCount, 1);
+    }
+  );
 
   it('keeps its page texture when the run moves by a fraction of a pixel', async () => {
     const renderer = await ReactThreeTestRenderer.create(at(2.25));

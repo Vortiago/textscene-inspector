@@ -21,6 +21,7 @@ import {
   renderReference,
   reportPath,
   ROOT_WINDOW_MODE,
+  renderWhereSettingsReach,
   validateShaderTime,
 } from './run.mjs';
 import { captureOurs, captureOursIn, withParitySession } from './capture-ours.mjs';
@@ -245,18 +246,13 @@ export async function diffOne(
       hostCalls,
     })),
   });
-  // `run.mjs` refuses a root-window-only viewport setting in the nested arm and
-  // names the arm that can answer it, so the scene is retried there.
   const {
     out: godotOut,
     mode,
     renderer,
     warnings,
     rootWindow,
-  } = await renderAs(pickedMode ?? 'auto').catch((error) => {
-    if (!error?.rootOnlyDrift) throw error;
-    return renderAs(ROOT_WINDOW_MODE);
-  });
+  } = await renderWhereSettingsReach(renderAs, pickedMode ?? undefined);
   const godotBuffer = await readFile(godotOut);
 
   // The reference sizes the capture: the rect our 2D stage lays out at 1:1, or the window In-game fills.

@@ -3,6 +3,7 @@
  * of tile material or `z_index`. Each declares its own lit item to the per-item light cap and draws
  * after the item before it, in its own z bucket and with its own material.
  */
+import type { Vector2 } from '../godot/math/vector';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import * as THREE from 'three';
@@ -112,6 +113,7 @@ interface Layer {
   canvasModulate?: Rgba;
   selfTint?: Rgba;
   space?: CanvasColorSpace;
+  canvasItemsPosition?: Vector2;
 }
 
 function render(
@@ -123,6 +125,7 @@ function render(
     selfTint = WHITE_MODULATE,
     space = canvasColorSpaceOf(false),
     model = MODEL,
+    canvasItemsPosition = { x: 0, y: 0 },
   }: Layer = {}
 ) {
   const fake = createFakeResourceLoader();
@@ -148,7 +151,7 @@ function render(
     wrap(
       <TileQuadrants
         quadrants={quadrants.map((cells) => ({
-          canvasItemsPosition: { x: 0, y: 0 },
+          canvasItemsPosition,
           cells: drawableCells(model, cells),
         }))}
         model={model}
@@ -237,6 +240,12 @@ describe('<TileQuadrants>', () => {
       }
     }
   );
+
+  it('moves the canvas item of a quadrant to its origin', async () => {
+    const { tree } = render([[cell(0, 0, 0)]], { canvasItemsPosition: { x: 24, y: 40 } });
+    const [item] = (await tree).scene.findAll(({ instance }) => 'canvasStep' in instance.userData);
+    expect(item!.instance.position.toArray()).toEqual([24, -40, 0]);
+  });
 
   it('declares one lit item per quadrant', async () => {
     const { tree, registerCappedItem } = render([[cell(0, 0, 0)], [cell(0, 16, 0)], [cell(1, 0, 16)]]);

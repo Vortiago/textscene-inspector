@@ -15,6 +15,12 @@ pose on each frame, as Godot's editor does. A texture that is set but fails to l
 quads of 1 by 1 pixel, as Godot does (`cpu_particles_2d.cpp:1288-1291`). Godot's loader leaves
 a property that names a missing file null (`resource_format_text.cpp:146-154`, `:288-289`).
 
+## AtlasTexture
+<!-- compare: image=unit-particles-2d-atlas-texture status=done fixture=unit-particles-2d-atlas-texture.tscn -->
+
+An AtlasTexture draws its region on each particle (`cpu_particles_2d.cpp:197-204`). The left particle is
+a CPUParticles2D and the right one a GPUParticles2D.
+
 ## Emission shapes
 <!-- compare: image=unit-cpuparticles2d-emission-shapes status=done fixture=unit-cpuparticles2d-emission-shapes.tscn -->
 

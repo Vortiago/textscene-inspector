@@ -15,6 +15,7 @@ import type { Rect2 } from '../godot/math/rect2';
 import type { Vector2 } from '../godot/math/vector';
 import { FULL_UV_WINDOW, regionUvWindow, type UvWindow } from './uvWindow';
 import { frameCoords } from '../godot/scene/spriteFrames';
+import { snappedItemOrigin } from '../godot/rendering/pixelSnap';
 
 /**
  * What shows where a frame's UVs fall outside the texture, which only a
@@ -164,4 +165,10 @@ export function spriteDestRect(
     w: flip_h ? -w : w,
     h: flip_v ? -h : h,
   };
+}
+
+// sprite_2d.cpp:113-120
+export function pixelSnappedPlacement<P extends SpritePlacement>(placement: P, w: number, h: number): P {
+  const { x, y } = spriteDestRect(w, h, placement);
+  return { ...placement, centered: false, offset: { x: snappedItemOrigin(x), y: snappedItemOrigin(y) } };
 }

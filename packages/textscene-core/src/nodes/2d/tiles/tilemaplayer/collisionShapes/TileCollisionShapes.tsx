@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { SERVER_ITEM_VISIBILITY_LAYER } from '../../../../../godot/rendering/canvasCull';
+import { snappedItemPoint } from '../../../../../godot/rendering/pixelSnap';
 import { CANVAS_ITEM_Z_MAX } from '../../../../../godot/rendering/rendering';
 import { TileMapVisibilityMode } from '../../../../../godot/scene/tileMap';
 import type { TscnNode } from '../../../../../parser/types';
@@ -17,6 +18,7 @@ import {
 import type { ExtraSortItem } from '../../../../../r3f/canvasItemPass/ySort';
 import { ysortsChildren } from '../../../../../r3f/canvasPaintOrder';
 import { NodePathProvider, useNodePath } from '../../../../../r3f/contexts/NodePathContext';
+import { useSnaps2DTransformsToPixel } from '../../../../../r3f/contexts/PixelSnapContext';
 import { useOwnSortRuns } from '../../../../../r3f/contexts/YSortContext';
 import { useDisposeOnRelease } from '../../../../../r3f/useDisposeOnRelease';
 import type { TileSetStatus } from '../../../../../r3f/useTileSetModel';
@@ -104,15 +106,16 @@ function useDrawingFrames(node: TscnNode, drawings: readonly CollisionDrawing[])
   const path = useNodePath();
   const { tail } = useNodePaint(node, path);
   const isSorted = path !== null && ysortsChildren(node);
+  const snapsToPixel = useSnaps2DTransformsToPixel();
   const pieces = useMemo(
     () =>
       drawings.map(({ position }, index): ExtraSortItem => ({
         id: `${path}#collision_shapes_${index}`,
-        origin: position,
+        origin: snapsToPixel ? snappedItemPoint(position) : position,
         size: 1,
         followsChildren: true,
       })),
-    [drawings, path]
+    [drawings, path, snapsToPixel]
   );
   const runs = useOwnSortRuns(isSorted ? path : null, pieces);
   return useMemo(() => pieces.map((_piece, index) => extraFrame(runs[index] ?? tail)), [pieces, runs, tail]);

@@ -58,9 +58,7 @@ export const marginContainerLayout: ContainerLayoutFn = (n, children, contentRec
   // `int w`/`int h` (`margin_container.cpp`) narrows the padded result, not the rect.
   const w = Math.trunc(contentRect.w - m.left - m.right);
   const h = Math.trunc(contentRect.h - m.top - m.bottom);
-  // Rects are relative to this container's top-left, as `computeAnchoredRect` reads only
-  // `parentRect.w`/`.h`. `contentRect.x`/`.y` is this node's position in its parent, and adding it here
-  // would displace a nested MarginContainer's child twice.
+  // `contentRect.x` is this node's place in its parent: adding it moves a nested container's child twice.
   const rect: Rect2 = { x: m.left, y: m.top, w, h };
 
   const out = new Map<string, Rect2>();

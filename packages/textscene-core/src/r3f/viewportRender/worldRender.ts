@@ -1,6 +1,7 @@
 import type { Vector2 } from '../../godot/math/vector.js';
 import { clearsBlack, type ViewportDescription } from './viewportDescription.js';
 import type { ViewportShadowAtlas } from '../../shaders/shadows/positional/viewportShadowAtlas.js';
+import type { CanvasSnap } from './canvasSnap.js';
 import type { ProbeCapture } from '../reflectionProbe/captureCameras.js';
 import { drawAtMipmapBias } from '../../shaders/uniforms/viewportMipmapBias.js';
 import { drawAtAnisotropicLevel } from '../viewportAnisotropy.js';
@@ -11,6 +12,8 @@ export interface WorldRender {
   shadowAtlas: ViewportShadowAtlas | null;
   /** The canvas units a SubViewport's 2D pass shows through its canvas transform, else null. */
   canvasView: Vector2 | null;
+  /** Written each frame by the pass of a viewport that snaps its 2D transforms to pixels. */
+  canvasSnap?: CanvasSnap;
   /** Set for a reflection probe capture. */
   probeCapture?: ProbeCapture;
 }

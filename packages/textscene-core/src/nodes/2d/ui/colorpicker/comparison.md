@@ -33,6 +33,7 @@ Controls. The tree holds these rows:
   `grabber_offset` and `center_slider_grabbers` (`color_picker.cpp:146-149,629-653`), and draw the
   mode's gradient over their HSlider chrome. An RGB, Linear or OKHSL H row draws its gradient
   from a 400-texel texture, blended in sRGB, linear sRGB or OKLab (`color_mode.cpp:100-120,428-457`).
+  An HSV H row and the hue strip of a shape stretch the 800-texel `color_hue` icon.
   Intensity keeps the HSlider's own grabber.
 - `hex_hbc`: `hex_label`, `text_type` and the `c_text` LineEdit. For an HDR or negative `color`,
   `text_type` shows the disabled `color_script` icon in place of "#" (`color_picker.cpp:1319-1327`).

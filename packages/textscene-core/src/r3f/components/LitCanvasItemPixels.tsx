@@ -22,7 +22,10 @@ import {
 import { type CanvasItemMaterialProperties } from '../../resources/materials/canvasitemmaterial/types';
 import { CanvasItemMaterialBlendMode } from '../../godot/scene/canvasItemMaterial';
 import { useClipMask } from '../canvasGroup/ClipMaskContext';
-import { maskedInjection } from '../canvasGroup/clipMask';
+import { CanvasItemPixels } from '../canvasItemPixels';
+import { composeInjections } from '../materialProgramInputs';
+import { vertexSnapInjection } from '../vertexSnap';
+import { useSnaps2DTransformsToPixel, useSnaps2DVerticesToPixel } from '../contexts/PixelSnapContext';
 
 /**
  * What every canvas-item mesh merges into its material, as one `materialProgramInputs` part: the
@@ -114,14 +117,27 @@ function usePixelMaterial(
 ): CanvasItemPixelMaterial {
   const lighting = useSurfaceLighting(item, surface, isDrawn, hasShaderNormal);
   const clipMask = useClipMask();
+  const vertexSnap = vertexSnapInjection(useSnaps2DVerticesToPixel());
   return useMemo(
     () => ({
       ...canvasItemFacing(),
       ...canvasItemBlendState(blendMode),
       ...lighting,
-      injection: maskedInjection(lighting.injection, clipMask),
+      injection: composeInjections([lighting.injection, vertexSnap, clipMask?.injection])!,
     }),
-    [blendMode, lighting, clipMask]
+    [blendMode, lighting, vertexSnap, clipMask]
+  );
+}
+
+/** The object of the pixels of `item`, and what they read of it. */
+function ItemPixels({ item, zFinal, children }: { item: LitItem; zFinal: number; children: ReactNode }) {
+  const snapsToPixel = useSnaps2DTransformsToPixel();
+  return (
+    <CanvasItemPixels ref={item.geometryRef} userData={LIT_ITEM_USER_DATA} snapsToPixel={snapsToPixel}>
+      <ItemZFinalContext.Provider value={zFinal}>
+        <TemplateLightingContext.Provider value={item.template}>{children}</TemplateLightingContext.Provider>
+      </ItemZFinalContext.Provider>
+    </CanvasItemPixels>
   );
 }
 
@@ -130,15 +146,10 @@ export function LitCanvasItem({ material, lightMask, zFinal, children }: LitCanv
   const item = useLitItem({ material, lightMask, zFinal });
   const blendMode = blendModeOf(material);
   const scope = useMemo(() => ({ item, blendMode }), [item, blendMode]);
-  // An `object3D`, not a group: three takes a group's `renderOrder` as the draw key.
   return (
-    <object3D ref={item.geometryRef} userData={LIT_ITEM_USER_DATA}>
-      <ItemZFinalContext.Provider value={zFinal}>
-        <TemplateLightingContext.Provider value={item.template}>
-          <LitItemScopeContext.Provider value={scope}>{children}</LitItemScopeContext.Provider>
-        </TemplateLightingContext.Provider>
-      </ItemZFinalContext.Provider>
-    </object3D>
+    <ItemPixels item={item} zFinal={zFinal}>
+      <LitItemScopeContext.Provider value={scope}>{children}</LitItemScopeContext.Provider>
+    </ItemPixels>
   );
 }
 
@@ -166,25 +177,18 @@ export function LitCanvasItemPixels({
   const item = useLitItem({ material, lightMask, zFinal });
   const pixelMaterial = usePixelMaterial(item, blendModeOf(material), surface, isDrawn, hasShaderNormal);
   return (
-    <object3D ref={item.geometryRef} userData={LIT_ITEM_USER_DATA}>
-      <ItemZFinalContext.Provider value={zFinal}>
-        <TemplateLightingContext.Provider value={item.template}>
-          <TemplateDrawContext.Provider value={item.claims.claim}>
-            <CanvasItemPixelMaterialContext.Provider value={pixelMaterial}>
-              {typeof children === 'function' ? children(pixelMaterial) : children}
-            </CanvasItemPixelMaterialContext.Provider>
-          </TemplateDrawContext.Provider>
-        </TemplateLightingContext.Provider>
-      </ItemZFinalContext.Provider>
-    </object3D>
+    <ItemPixels item={item} zFinal={zFinal}>
+      <TemplateDrawContext.Provider value={item.claims.claim}>
+        <CanvasItemPixelMaterialContext.Provider value={pixelMaterial}>
+          {typeof children === 'function' ? children(pixelMaterial) : children}
+        </CanvasItemPixelMaterialContext.Provider>
+      </TemplateDrawContext.Provider>
+    </ItemPixels>
   );
 }
 
-/**
- * The pixels of a Control its owner builds and draws itself, such as a scroll bar: a canvas item of its
- * own with the constructor's defaults, no material and `light_mask` 1 (`renderer_canvas_cull.cpp:319-324`).
- * At relative z 0 it shares the owner's `z_final`.
- */
+// renderer_canvas_cull.cpp:319-324
+/** The pixels of a scroll bar, a window frame or another canvas item the engine builds itself. */
 export function BuiltControlPixels({ children }: { children: ReactNode }) {
   const zFinal = useContext(ItemZFinalContext);
   return (

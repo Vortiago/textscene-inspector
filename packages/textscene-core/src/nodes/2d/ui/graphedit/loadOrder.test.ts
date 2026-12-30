@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { ZERO_RECT } from '../../../../godot/math/rect2';
+import { anchoredRect } from '../../../../r3f/controls/controlAnchors';
 import { resolveGraphEditLoadState } from './loadOrder';
 
 /** The rect `offset_left = 8 … offset_bottom = 328` gives, as `Control::_size_changed` computes it out of tree. */
@@ -37,6 +39,18 @@ describe('resolveGraphEditLoadState — scroll_offset', () => {
       scroll_offset: 'Vector2(32, 16)',
     });
     expect(state.scrollOffset).toEqual({ x: -500, y: -400 });
+  });
+
+  it('clamps to an upper bound in single precision (graph_edit.cpp:407)', () => {
+    const f = Math.fround;
+    const state = resolveGraphEditLoadState({
+      custom_minimum_size: 'Vector2(100.3, 20)',
+      offset_right: '500.4',
+      zoom: '1.5',
+      offset_left: '500.4',
+      scroll_offset: 'Vector2(450, 0)',
+    });
+    expect(state.scrollOffset!.x).toBe(f(f(500.4) - f(100.3)));
   });
 
   it('leaves the offset unset when the file never calls the setter', () => {
@@ -212,6 +226,14 @@ describe('resolveGraphEditLoadState — outOfTreeSize', () => {
     });
   });
 
+  it('stores a custom_minimum_size as the solver does, so an unresized GraphEdit keeps its size', () => {
+    const { outOfTreeSize } = resolveGraphEditLoadState({
+      custom_minimum_size: 'Vector2(500.4, 280.3)',
+      offset_right: '40.0',
+    });
+    expect(outOfTreeSize).toEqual({ x: Math.fround(500.4), y: Math.fround(280.3) });
+  });
+
   it('applies a custom_minimum_size written before the offsets', () => {
     const state = resolveGraphEditLoadState({
       custom_minimum_size: 'Vector2(600, 300)',
@@ -239,5 +261,10 @@ describe('resolveGraphEditLoadState — outOfTreeSize', () => {
     });
     expect(smaller.outOfTreeSize).toEqual({ x: 500, y: 280 });
     expect(larger.outOfTreeSize).toEqual({ x: 500, y: 280 });
+  });
+
+  it('equals the size the layout solves for the same offsets, so nothing resizes at the load', () => {
+    const { outOfTreeSize } = resolveGraphEditLoadState({ offset_top: '320.4', offset_bottom: '560.4' });
+    expect(outOfTreeSize.y).toBe(anchoredRect([0, 0, 0, 0], [0, 320.4, 0, 560.4], ZERO_RECT).h);
   });
 });

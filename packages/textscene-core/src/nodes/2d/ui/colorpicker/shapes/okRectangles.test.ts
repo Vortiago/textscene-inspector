@@ -39,7 +39,7 @@ describe('OK_HS_RECTANGLE', () => {
 
   it('runs the slider over l at the current h and s, with its line at 1 - l (:568-600)', () => {
     const drawing = drawControl(OK_HS_RECTANGLE, 'value_slider', SLIDER, COLOR);
-    expect(drawing.slider!.stops).toEqual([
+    expect(drawing.slider!.strip).toEqual([
       colorFromOkHsl({ h: 0.5, s: 0.25, l: 1 }),
       colorFromOkHsl({ h: 0.5, s: 0.25, l: 0.5 }),
       colorFromOkHsl({ h: 0.5, s: 0.25, l: 0 }),
@@ -66,7 +66,7 @@ describe('OK_HL_RECTANGLE', () => {
 
   it('runs the slider over s at the current h and l, with its line at 1 - s (:654-686)', () => {
     const drawing = drawControl(OK_HL_RECTANGLE, 'value_slider', SLIDER, COLOR);
-    expect(drawing.slider!.stops).toEqual([
+    expect(drawing.slider!.strip).toEqual([
       colorFromOkHsl({ h: 0.5, s: 1, l: 0.75 }),
       colorFromOkHsl({ h: 0.5, s: 0.5, l: 0.75 }),
       colorFromOkHsl({ h: 0.5, s: 0, l: 0.75 }),

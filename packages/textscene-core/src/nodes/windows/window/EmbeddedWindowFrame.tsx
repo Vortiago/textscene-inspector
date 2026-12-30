@@ -11,6 +11,7 @@ import type { NativeTheme } from '../../../r3f/controls/native/nativeTheme';
 import type { Rect2 } from '../../../godot/math/rect2';
 import type { Vector2 } from '../../../godot/math/vector';
 import { CanvasItemGroup, CanvasItemProvider } from '../../../r3f/components/CanvasItemGroup';
+import { BuiltControlPixels } from '../../../r3f/components/LitCanvasItemPixels';
 import { ControlQuad } from '../../../r3f/controls/native/controlQuad';
 import { PositionedIcon } from '../../../r3f/controls/native/PositionedIcon';
 import { StyleBoxQuad } from '../../../r3f/controls/native/StyleBoxQuad';
@@ -115,38 +116,40 @@ export function EmbeddedWindowFrame({
       renderOrder={key}
     >
       <CanvasItemProvider value={key}>
-        {props.borderless ? null : (
-          <WindowDecoration
-            solveNode={solveNode}
-            size={{ x: rect.w, y: rect.h }}
-            isFocused={isFocused}
-            theme={theme}
-            borderKey={key}
-            titleSlot={slots.title}
-            closeKey={slots.close.key}
-          />
-        )}
-        {hasBars ? (
-          <ControlQuad
-            width={rect.w}
-            height={rect.h}
-            color={BLACK}
-            opacity={1}
-            renderOrder={slots.bars.key}
-          />
-        ) : null}
-        {texture ? (
-          <CanvasItemGroup position={[drawRect.x, -drawRect.y, 0]}>
-            <ControlQuad
-              width={drawRect.w}
-              height={drawRect.h}
-              color={WHITE}
-              opacity={1}
-              map={texture}
-              renderOrder={slots.content.key}
+        <BuiltControlPixels>
+          {props.borderless ? null : (
+            <WindowDecoration
+              solveNode={solveNode}
+              size={{ x: rect.w, y: rect.h }}
+              isFocused={isFocused}
+              theme={theme}
+              borderKey={key}
+              titleSlot={slots.title}
+              closeKey={slots.close.key}
             />
-          </CanvasItemGroup>
-        ) : null}
+          )}
+          {hasBars ? (
+            <ControlQuad
+              width={rect.w}
+              height={rect.h}
+              color={BLACK}
+              opacity={1}
+              renderOrder={slots.bars.key}
+            />
+          ) : null}
+          {texture ? (
+            <CanvasItemGroup position={[drawRect.x, -drawRect.y, 0]}>
+              <ControlQuad
+                width={drawRect.w}
+                height={drawRect.h}
+                color={WHITE}
+                opacity={1}
+                map={texture}
+                renderOrder={slots.content.key}
+              />
+            </CanvasItemGroup>
+          ) : null}
+        </BuiltControlPixels>
       </CanvasItemProvider>
     </group>
   );

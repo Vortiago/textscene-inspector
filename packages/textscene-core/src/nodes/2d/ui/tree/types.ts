@@ -1,5 +1,3 @@
-/** Tree properties: the subset a static preview draws. Rows are never serialised (`parser.ts`). */
-
 import type { ControlProperties } from '../control/types';
 
 export interface TreeProperties extends ControlProperties {
@@ -7,4 +5,6 @@ export interface TreeProperties extends ControlProperties {
   columns?: number;
   /** Draws the (always-empty-titled) header row. Godot default false. */
   columnTitlesVisible?: boolean;
+  /** `Control::clip_contents`, true by default for a Tree. */
+  clipContents?: boolean;
 }

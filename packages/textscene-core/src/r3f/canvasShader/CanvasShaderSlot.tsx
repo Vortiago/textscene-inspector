@@ -12,6 +12,7 @@ import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
 import { useCanvasModulate } from '../canvasModulate';
 import { useRecordWriter } from '../world2D/canvasFrameSequence';
 import { useTemplateDrawClaim, useTemplateLighting } from '../components/LitCanvasItemPixels';
+import { useSnaps2DVerticesToPixel } from '../contexts/PixelSnapContext';
 import { samplerReferences, useShaderTextures } from '../shaderTextures/shaderTextures';
 import { clearUnboundSamplers } from '../shaderTextures/samplerValues';
 import { useCanvasInstanceValues } from '../instanceUniforms/canvasInstanceValues';
@@ -130,13 +131,21 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
   // A new frame of an animation keeps its draw: only a new layout builds new batches.
   const layout = useCommandLayout(commands);
   const { sdf } = useCanvasLighting2D();
+  const snapsVerticesToPixel = useSnaps2DVerticesToPixel();
   const material = useRef(shader);
   const plan = useMemo(
     () =>
       module && item && sampling
-        ? { module, gl, item, bound: { maps, textureState, sampling, material, sdf }, layout, textureOwner }
+        ? {
+            module,
+            gl,
+            item,
+            bound: { maps, textureState, sampling, material, sdf, snapsVerticesToPixel },
+            layout,
+            textureOwner,
+          }
         : null,
-    [module, gl, item, maps, textureState, sampling, sdf, layout, textureOwner]
+    [module, gl, item, maps, textureState, sampling, sdf, snapsVerticesToPixel, layout, textureOwner]
   );
   const samplers = shaded?.samplers ?? null;
   const [loaded, textureSlots, slotStates] = useShaderTextures(

@@ -18,6 +18,7 @@ import type { ShaderText } from '../resources/materials/shadermaterial/types';
 import { TileShaderRun } from './canvasShader/TileShaderRun';
 import { ShaderInForce } from './canvasShader/ShaderInForce';
 import { materialShaderOf } from './canvasShader/materialShader';
+import { CANVAS_ITEM_USER_DATA } from './snappedCanvasTransform';
 
 interface TileLayerItem {
   model: TileSetModel;
@@ -79,8 +80,13 @@ function TileItem({ item, layer }: { item: DrawnItem; layer: TileLayerItem }) {
   // Memoised on the values: a legacy TileMap layer hands a fresh `selfTint` on every render.
   const { r, g, b, a } = layer.selfTint;
   const selfTint = useMemo(() => ({ r, g, b, a }), [r, g, b, a]);
+  const { x: originX, y: originY } = item.canvasItemsPosition;
   return (
-    <CanvasItemGroup renderOrder={canvasKey}>
+    <CanvasItemGroup
+      renderOrder={canvasKey}
+      position={[originX, 0 - originY, 0]}
+      userData={CANVAS_ITEM_USER_DATA}
+    >
       <LitCanvasItem material={material} lightMask={layer.lightMask} zFinal={zFinal}>
         {item.runs.map(({ source, cells }, runIndex) => (
           <ShaderInForce

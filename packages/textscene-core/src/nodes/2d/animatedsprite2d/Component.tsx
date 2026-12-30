@@ -4,6 +4,7 @@ import { sameData } from '../../../utils/sameData';
 import { useFrame } from '@react-three/fiber';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { CanvasMeshBody } from '../../../r3f/canvasMesh/CanvasMeshBody';
+import { useDrawnSpritePlacement } from '../../../r3f/hooks/useDrawnSpritePlacement';
 import { animatedSprite2DRectRegion } from './rectRegion';
 import { useCanvasMeshTexture } from '../../../r3f/canvasMesh/useCanvasMeshTexture';
 import { useSpriteQuad } from '../../../r3f/canvasMesh/spriteQuad';
@@ -148,13 +149,14 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
     ),
   });
   const frameSize = useMemo(() => frameSizePx(texture.size, WHOLE_FRAME), [texture.size]);
-  const surfaces = useSpriteQuad(props, frameSize);
+  const placed = useDrawnSpritePlacement(props, frameSize);
+  const surfaces = useSpriteQuad(placed, frameSize);
   usePublishEditRect(
     animatedSprite2DEditRect(frameReference ? texture.size : undefined, props.centered, props.offset)
   );
   const shaderRegion = useMemo(
-    () => (texture.size ? animatedSprite2DRectRegion(props, texture.size) : undefined),
-    [props, texture.size]
+    () => (texture.size ? animatedSprite2DRectRegion(placed, texture.size) : undefined),
+    [placed, texture.size]
   );
 
   // No SpriteFrames, no animation or no frame texture draws nothing (`animated_sprite_2d.cpp:270-278`),
