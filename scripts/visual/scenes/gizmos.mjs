@@ -3,7 +3,8 @@
  * helper. A scene that sets `gizmos: true` opens with the Gizmos toggle on, which every other
  * capture keeps off. With it on and nothing selected, a node Godot draws a gizmo for in every
  * node still shows it (ADR-0056). A plugin material draws the faint variant, and a plugin that
- * passes the node's own material, as the cast nodes' do, passes full colour. A node Godot draws a
+ * passes the node's own material, as the cast nodes' do, or a material of its own, as the Skeleton3D's
+ * does, passes full colour. A node Godot draws a
  * gizmo for only when selected shows none.
  */
 
@@ -51,14 +52,18 @@ export const GIZMO_SCENES = [
   // The Generic6DOFJoint3D travel of its three axes and a circle around each toward its bodies.
   { name: 'generic-6dof-joint-3d-selected', file: 'unit-joint-3d-gizmos-6dof.tscn', gizmos: true, select: 'Root/Joint' },
   { name: 'joint-3d-gizmos-unselected', file: 'unit-joint-3d-gizmos-pin-cone.tscn', gizmos: true },
-  // The one variable: the PhysicalBone3D joint gizmo.
+  // The one variable: the Skeleton3D bone gizmo, whose lines draw over the box while it is selected.
+  { name: 'skeleton-3d-selected', file: 'unit-skeleton-3d-gizmo.tscn', camera: 'Root/Camera3D', gizmos: true, select: 'Root/Skeleton3D' },
+  // The one variable: the Skeleton3D bone gizmo, whose lines the box hides while it is not selected.
+  { name: 'skeleton-3d-unselected', file: 'unit-skeleton-3d-gizmo.tscn', camera: 'Root/Camera3D', gizmos: true },
+  // The variables: the PhysicalBone3D joint gizmo and the bone of its Skeleton3D.
   { name: 'physical-bone-3d-selected', file: 'unit-physical-bone-3d-joint.tscn', gizmos: true, select: 'Root/Skeleton/Simulator/lower' },
   { name: 'physical-bone-3d-unselected', file: 'unit-physical-bone-3d-joint.tscn', gizmos: true },
-  // The one variable: the PhysicalBone3D joint under an imported Skeleton3D.
+  // The variables: the PhysicalBone3D joint under an imported Skeleton3D, and the bone of that skeleton.
   { name: 'physical-bone-3d-glb-selected', file: 'unit-physical-bone-3d-glb.tscn', camera: 'Root/Camera3D', gizmos: true, select: 'Root/Model/Skeleton3D/Simulator/Sword' },
-  // The one variable: the PhysicalBone3D joint under an imported Skeleton3D.
+  // The variables: the PhysicalBone3D joint under an imported Skeleton3D, and the bone of that skeleton.
   { name: 'physical-bone-3d-glb-unselected', file: 'unit-physical-bone-3d-glb.tscn', camera: 'Root/Camera3D', gizmos: true },
-  // The variables: each PhysicalBone3D seats on its posed bone and body offset, with its box and joint, and a
+  // The variables: each PhysicalBone3D seats on its posed bone and body offset, with its box and joint beside the bone, and a
   // RemoteTransform3D under a body pushes the seat.
   {
     name: 'physical-bone-3d-rest-seat',

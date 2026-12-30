@@ -1,7 +1,8 @@
 [gd_scene load_steps=4 format=3]
 
-; The one variable: the PhysicalBone3D joint under an imported Skeleton3D.
+; The variables: the PhysicalBone3D joint under an imported Skeleton3D, and the bone of that skeleton.
 ; physicalbone3d/Component.test.tsx checks the binding and both cone directions.
+; GlbBoneGizmos.test.tsx checks the bone.
 ; No other golden: the other physical bones bind to a skeleton stored in the scene file.
 
 [ext_resource type="PackedScene" path="res://meshes/unit-glb-skeleton-bones.glb" id="Rig"]

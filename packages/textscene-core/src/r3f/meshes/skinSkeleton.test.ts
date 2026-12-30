@@ -3,10 +3,12 @@
  * addresses more bones than the skin binds (`mesh_storage.cpp:729-730`).
  */
 
+import { renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { godotSurfacesGeometry } from '../../resources/meshes/godotSurface';
-import { isOutgrownBySkin } from './skinSkeleton';
+import { identityTransform3D } from '../../godot/math/transform3d';
+import { isOutgrownBySkin, useBoneSkeleton } from './skinSkeleton';
 
 /**
  * A skinned surface of one triangle and one vertex that no triangle draws. `highest` is the highest
@@ -55,5 +57,39 @@ describe('isOutgrownBySkin', () => {
     const geometry = godotSurfacesGeometry([skinnedSurface(5), skinnedSurface(4)]);
 
     expect(isOutgrownBySkin(geometry, 3)).toBe(true);
+  });
+});
+
+describe('useBoneSkeleton', () => {
+  /** A skin that moves each vertex `x` along x. */
+  function skinAt(x: number) {
+    const matrix = { ...identityTransform3D(), origin: { x, y: 0, z: 0 } };
+    return { matrices: [matrix], matricesUnder: () => [matrix], skeletonPath: 'Root/Skeleton3D' };
+  }
+
+  it('gives each bone the matrix of its bind', () => {
+    const { result } = renderHook(() => useBoneSkeleton(1, skinAt(3)));
+    expect(result.current!.boneMatrices![12]).toBe(3);
+  });
+
+  it('collapses a bone past the last bind', () => {
+    const { result } = renderHook(() => useBoneSkeleton(2, skinAt(3)));
+    expect(Array.from(result.current!.boneMatrices!.subarray(16, 32))).toEqual(new Array(16).fill(0));
+  });
+
+  it('keeps the skeleton while the skin holds the same matrices', () => {
+    const { result, rerender } = renderHook(({ x }) => useBoneSkeleton(1, skinAt(x)), {
+      initialProps: { x: 3 },
+    });
+    const first = result.current;
+    rerender({ x: 3 });
+    expect(result.current).toBe(first);
+    rerender({ x: 4 });
+    expect(result.current).not.toBe(first);
+  });
+
+  it('is null for no bone and for no skin', () => {
+    expect(renderHook(() => useBoneSkeleton(0, skinAt(3))).result.current).toBeNull();
+    expect(renderHook(() => useBoneSkeleton(1, undefined)).result.current).toBeNull();
   });
 });
