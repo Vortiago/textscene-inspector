@@ -21,7 +21,7 @@ import { mixerRelayTargets } from '../../../r3f/animation/mixerRelayTargets.js';
 import { isNewWrite } from '../../3d/skeleton3d/poseSample.js';
 import type { PlaybackFrame } from '../../../r3f/animation/clipPlayback/clipPlayback';
 import { useClipPlayback } from '../../../r3f/animation/clipPlayback/useClipPlayback';
-import type { ClipRig } from '../../../r3f/animation/clipPlayback/clipBinding';
+import { useClipRig } from '../../../r3f/animation/clipPlayback/useClipRig';
 import { usePlayerRegistration } from '../../../r3f/animation/usePlayerRegistration';
 import { usePublishedDriver } from '../../../r3f/animation/usePublishedDriver';
 import {
@@ -204,18 +204,19 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   });
   /** Written only by the bind of this player's own mixer, so an AnimationTree leaves it. */
   const boundTargets = useRef<ReadonlyMap<string, Object3D> | null>(null);
-  const rig = useMemo<ClipRig | null>(
+  const ownDriver = useMemo(
     () =>
       driver && {
-        object: driver.object,
-        bind: () => {
-          const bound = bind(ownRootMotion);
+        ...driver,
+        bind: (rootMotionTrack: string) => {
+          const bound = bind(rootMotionTrack);
           boundTargets.current = bound.targetsByPath;
           return bound;
         },
       },
-    [driver, bind, ownRootMotion]
+    [driver, bind]
   );
+  const rig = useClipRig(ownDriver, ownRootMotion);
 
   // ADR-0016/0017: the value and bone tracks sample at the playhead of the Clip playback.
   const isPlaying = transport.playState === 'playing' || transport.playState === 'paused';

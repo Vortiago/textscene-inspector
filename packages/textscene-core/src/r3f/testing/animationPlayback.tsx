@@ -186,12 +186,18 @@ export async function pauseAt(time: number): Promise<void> {
   });
 }
 
-/** Binds the clips of the selected player for another mixer as `path` mounts another object. */
-export async function bindForAnotherMixerOverMount(path: string): Promise<void> {
+/** Binds the clips of the selected player for another mixer, as an AnimationTree does. */
+export async function bindForAnotherMixer(rootMotionTrack: string): Promise<void> {
+  await ReactThreeTestRenderer.act(async () => void driver!.bind(rootMotionTrack));
+}
+
+/** Runs `run` while no bind finds an object to move at `path`. */
+export async function withoutTargetAt(path: string, run: () => Promise<void>): Promise<void> {
   const objects = selection!.nodeObjectMap;
   const object = objects.get(path)!;
+  // Not a delete: a bind would then find the object by its name.
   objects.set(path, new Object3D());
-  await ReactThreeTestRenderer.act(async () => void driver!.bind(''));
+  await run();
   objects.set(path, object);
 }
 
