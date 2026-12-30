@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ColorPickerColorMode } from '../../../../godot/scene/gui';
 import { GradientColorSpace } from '../../../../godot/scene/gradientTexture';
+import { COLOR_HUE_ROW } from './gradientRaster';
 import {
   colorModeAlphaChannel,
   colorModeChannels,
@@ -125,22 +126,14 @@ describe('colorModeIntensityChannel', () => {
 
 /** The polygon stops of a row, which fails the test for a texture row. */
 function polygonOf(band: ChannelGradient) {
-  if ('texture' in band) throw new Error('expected a polygon row, got a texture row');
+  if ('raster' in band) throw new Error('expected a polygon row, got a texture row');
   return band;
 }
 
 /** The gradient of a texture row, which fails the test for a polygon row. */
 function textureOf(band: ChannelGradient) {
-  if (!('texture' in band)) throw new Error('expected a texture row, got a polygon row');
-  return band;
-}
-
-/** The grey polygon under the HSV H row of `color`. */
-function hueUnderlay(color: { r: number; g: number; b: number; a: number }) {
-  const { underlay } = polygonOf(channelGradient(ColorPickerColorMode.MODE_HSV, 0, color));
-  if (underlay === null || underlay === 'checkerboard')
-    throw new Error(`expected a grey underlay, got ${underlay}`);
-  return underlay.grey;
+  if (!('raster' in band)) throw new Error('expected a texture row, got a polygon row');
+  return { ...band, ...band.raster };
 }
 
 function closeColor(
@@ -167,47 +160,22 @@ describe('the HSV S and V rows', () => {
   });
 });
 
-describe('the HSV H row underlay', () => {
-  it('is the grey polygon at the value: color_mode.cpp:192-206', () => {
-    closeColor(hueUnderlay({ r: 0.8, g: 0.6, b: 0.4, a: 1 }), {
-      r: 0.8,
-      g: 0.8,
-      b: 0.8,
-      a: 1,
-    });
-  });
-});
-
-describe('the HSV H row stops', () => {
+describe('the HSV H row (color_mode.cpp:192-221)', () => {
+  const hueRowOf = (color: typeof RED) => textureOf(channelGradient(ColorPickerColorMode.MODE_HSV, 0, color));
   const PICKED = { r: 0.8, g: 0.6, b: 0.4, a: 1 }; // v = 0.8, s = 0.5
 
-  it('are the 7 color_hue stops, from_hsv(i / 6, 1, 1), modulated by from_hsv(0, 0, v, s): color_mode.cpp:218-221, default_theme.cpp:1105-1128', () => {
-    const { stops } = polygonOf(channelGradient(ColorPickerColorMode.MODE_HSV, 0, PICKED));
-    expect(stops).toHaveLength(7);
-    // Red, yellow, green, cyan, blue, magenta, red, each times v = 0.8, at alpha s = 0.5.
-    const hues = [
-      [1, 0, 0],
-      [1, 1, 0],
-      [0, 1, 0],
-      [0, 1, 1],
-      [0, 0, 1],
-      [1, 0, 1],
-      [1, 0, 0],
-    ];
-    stops.forEach((stop, i) => {
-      closeColor(stop, {
-        r: hues[i]![0]! * 0.8,
-        g: hues[i]![1]! * 0.8,
-        b: hues[i]![2]! * 0.8,
-        a: 0.5,
-      });
-    });
+  it('is the color_hue icon over a grey polygon at the value', () => {
+    const { raster, grey } = hueRowOf(PICKED);
+    expect(raster).toBe(COLOR_HUE_ROW);
+    closeColor(grey!, { r: 0.8, g: 0.8, b: 0.8, a: 1 });
   });
 
-  it('vanishes at saturation 0: Color::from_hsv(0, 0, v, 0) has alpha 0', () => {
-    const grey = { r: 0.5, g: 0.5, b: 0.5, a: 1 };
-    for (const stop of polygonOf(channelGradient(ColorPickerColorMode.MODE_HSV, 0, grey)).stops)
-      expect(stop.a).toBe(0);
+  it('takes the value as its tint and the saturation as its alpha', () => {
+    closeColor(hueRowOf(PICKED).textureTint, { r: 0.8, g: 0.8, b: 0.8, a: 0.5 });
+  });
+
+  it('vanishes at saturation 0', () => {
+    expect(hueRowOf({ r: 0.5, g: 0.5, b: 0.5, a: 1 }).textureTint.a).toBe(0);
   });
 });
 
@@ -353,6 +321,6 @@ describe('channelGradient', () => {
   });
 
   it('draws the alpha row as a polygon over the checkerboard (color_picker.cpp:1423-1450)', () => {
-    expect(polygonOf(alphaGradient(GREY)).underlay).toBe('checkerboard');
+    expect(polygonOf(alphaGradient(GREY)).isOverCheckerboard).toBe(true);
   });
 });

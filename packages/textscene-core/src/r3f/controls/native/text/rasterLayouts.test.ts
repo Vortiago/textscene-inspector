@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AutowrapMode } from '../../../../godot/text/textServerEnums';
-import { MAX_RASTER_WIDTH_PX } from './canvasTextPainter';
+import { MAX_RASTER_SIDE_PX } from './canvasTextPainter';
 import { plainCanvasLayout } from './canvasTextPainter.testkit';
 import { NO_SPACING, withSpacing } from './fontSpacing';
 import { rasterLayouts } from './rasterLayouts';
@@ -12,7 +12,7 @@ const FACE = createRuntimeFontMetrics({
   hasGlyph: (ch) => ch !== '\u0001',
   scalars: { unitsPerEm: 1000, ascent: 800, descent: 200 },
   measureWidthUnits: (text) => text.length * 500,
-  measureInkUnits: () => ({ left: 0, right: 500 }),
+  measureInkUnits: () => ({ left: 0, right: 500, above: 700, below: 0 }),
   cssFontFamily: 'raster-layouts-test',
 });
 
@@ -58,7 +58,7 @@ describe('rasterLayouts', () => {
   it('keeps each raster of a long line under the texture limit, and each glyph in one raster', () => {
     const layout = shaped('A'.repeat(1000));
     const layouts = rasterLayouts(layout, 0, 1);
-    expect(Math.max(...rasterWidthsPx(layouts))).toBeLessThanOrEqual(MAX_RASTER_WIDTH_PX);
+    expect(Math.max(...rasterWidthsPx(layouts))).toBeLessThanOrEqual(MAX_RASTER_SIDE_PX);
     expect(placesOf(layouts).flat()).toEqual(placesOf([layout]).flat());
   });
 
@@ -73,14 +73,14 @@ describe('rasterLayouts', () => {
 
   it('counts the pads of an outline ring', () => {
     const layouts = rasterLayouts(shaped('A'.repeat(1000)), 300, 1);
-    expect(Math.max(...rasterWidthsPx(layouts, 300))).toBeLessThanOrEqual(MAX_RASTER_WIDTH_PX);
+    expect(Math.max(...rasterWidthsPx(layouts, 300))).toBeLessThanOrEqual(MAX_RASTER_SIDE_PX);
   });
 
   it('spans no further than the ink where the spacing of the font is wider than a raster', () => {
     const spaced = withSpacing(FACE, { spacing: { ...NO_SPACING, glyph: 1e6 }, baselineOffset: 0 });
     const layouts = rasterLayouts(shaped('AB', { fontMetrics: spaced }), 0, 1);
     expect(layouts).toHaveLength(2);
-    expect(Math.max(...rasterWidthsPx(layouts))).toBeLessThanOrEqual(MAX_RASTER_WIDTH_PX);
+    expect(Math.max(...rasterWidthsPx(layouts))).toBeLessThanOrEqual(MAX_RASTER_SIDE_PX);
   });
 
   it('gives a glyph wider than the texture limit a raster of its own', () => {

@@ -200,6 +200,13 @@ describe('styleBoxFlatGeometry', () => {
     expect(Math.min(...ys)).toBeCloseTo(10 - 3);
     expect(Math.max(...ys)).toBeCloseTo(10 + 50 + 5);
   });
+
+  it('keeps an edge that a float sum puts below a half there (rect2.h:238-246)', () => {
+    const expandMargin = { left: 0.1, top: 0.1, right: 0.1, bottom: 0.1 };
+    const geo = styleBoxFlatGeometry(box({ expandMargin }), { x: 0, y: 0, w: 10.4, h: 10 });
+    const xs = geo.positions.filter((_, idx) => idx % 3 === 0);
+    expect(Math.max(...xs)).toBeLessThan(10.5);
+  });
 });
 
 describe('styleBoxFlatGeometry anti-aliasing (style_box_flat.cpp:468-471,511-630)', () => {

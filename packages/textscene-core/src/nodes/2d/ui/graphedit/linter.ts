@@ -3,6 +3,7 @@
  * the load clamps away. linterParser.ts holds the format validators.
  */
 
+import { formatReal, storedVector2 } from '../../../../godot/math/real.js';
 import { realSlotValue } from '../../../../godot/variant/floatWidth.js';
 import type { LintRule, Diagnostic, RuleContext } from '../../../../linter/types.js';
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
@@ -58,7 +59,7 @@ function checkZoomLimits(context: RuleContext): Diagnostic[] {
 
 /** `Vector2(x, y)`, the spelling a `.tscn` would carry. */
 function vector2Literal(value: { x: number; y: number }): string {
-  return `Vector2(${value.x}, ${value.y})`;
+  return `Vector2(${formatReal(value.x)}, ${formatReal(value.y)})`;
 }
 
 /**
@@ -76,9 +77,10 @@ function checkScrollOffset(context: RuleContext): Diagnostic[] {
 
   // The decoder the replay reads the key with, so a spelling it refuses leaves this rule
   // silent. Judging the literal is the validator's job.
-  const authored = parseOptionalVector2(raw);
+  const parsed = parseOptionalVector2(raw);
   const stored = resolveGraphEditLoadState(props).scrollOffset;
-  if (!authored || !stored) return [];
+  if (!parsed || !stored) return [];
+  const authored = storedVector2(parsed);
   if (stored.x === authored.x && stored.y === authored.y) return [];
 
   const explicitDefault =

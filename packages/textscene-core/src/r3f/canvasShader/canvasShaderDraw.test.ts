@@ -111,6 +111,7 @@ function drawOf(
     textureState: GODOT_CANVAS_TEXTURE_STATE,
     sampling: GODOT_SAMPLING,
     sdf,
+    snapsVerticesToPixel: false,
   };
   const draw = canvasShaderDraw(gl, item, sampling, commands);
   draw.setFirstOrder(firstOrder);
@@ -194,6 +195,7 @@ describe('canvasShaderOf', () => {
       textureState: { ...GODOT_CANVAS_TEXTURE_STATE, usesLinearColors: true },
       sampling: GODOT_SAMPLING,
       sdf: NO_SDF,
+      snapsVerticesToPixel: false,
     };
     const item = itemOf();
     const commands = [RECT_COMMAND];
@@ -717,6 +719,7 @@ describe('canvasShaderDraw anisotropy', () => {
       textureState: { ...GODOT_CANVAS_TEXTURE_STATE, filter },
       sampling: GODOT_SAMPLING,
       sdf: NO_SDF,
+      snapsVerticesToPixel: false,
     };
     const draw = canvasShaderDraw(
       { ...gl, ...renderer } as unknown as THREE.WebGLRenderer,
@@ -750,6 +753,7 @@ describe('canvasShaderDraw anisotropy', () => {
         textureState: { ...GODOT_CANVAS_TEXTURE_STATE, filter: 'nearest_mipmap_anisotropic' },
         sampling: GODOT_SAMPLING,
         sdf: NO_SDF,
+        snapsVerticesToPixel: false,
       },
       [RECT_COMMAND]
     );
@@ -1131,6 +1135,7 @@ describe('canvasShaderDraw lighting', () => {
         textureState: GODOT_CANVAS_TEXTURE_STATE,
         sampling: GODOT_SAMPLING,
         sdf: NO_SDF,
+        snapsVerticesToPixel: false,
       };
       const draw = canvasShaderDraw(renderer, item, bound, layout);
       draw.setSource(null, layout);

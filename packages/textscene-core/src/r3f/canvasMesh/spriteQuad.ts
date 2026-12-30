@@ -5,17 +5,9 @@
 
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import type { Vector2 } from '../../godot/math/vector';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
+import type { SpritePlacement } from '../spriteFrame';
 import type { CanvasSurface } from './canvasSurface';
-
-/** The properties both 2D sprites place their quad with. */
-export interface SpritePlacement {
-  offset: Vector2;
-  centered: boolean;
-  flip_h: boolean;
-  flip_v: boolean;
-}
 
 /** @canonical The quad of a 2D sprite frame */
 export function useSpriteQuad(

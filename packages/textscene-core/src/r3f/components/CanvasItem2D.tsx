@@ -13,6 +13,7 @@ import type { TscnNode } from '../../parser/types';
 import type { Node2DProperties } from '../../nodes/base/node2d/types';
 import { node2dGroupMatrix, node2dGroupProps } from '../node2dTransform';
 import { Node2DGroup } from '../node2dGroup';
+import { canvasItemUserData } from '../snappedCanvasTransform';
 import { CanvasSpaceProvider, useCanvasSpace } from '../canvasRootScope';
 import { OwnCanvasModulateProvider, type CanvasItemTint } from '../canvasItemModulate';
 import { useTextureSamplerOver } from '../canvasItemTextureSampler';
@@ -209,6 +210,7 @@ export function CanvasItem2D({
     <Node2DGroup
       name={node.name}
       {...local}
+      userData={canvasItemUserData(node)}
       visible={animatedVisible ?? props.visible !== false}
       renderOrder={key}
     >

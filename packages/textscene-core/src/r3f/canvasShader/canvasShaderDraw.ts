@@ -70,12 +70,17 @@ import { perObject } from '@textscene/utils/perObject';
 import { warnOnce } from '../../utils/warnOnce';
 import { decalAtlasTexture } from '../../nodes/3d/decal/decalAtlas';
 import type { CanvasLightRows } from '../lighting2d/lightRows';
-import { canvasTransformInto } from '../node2dTransform';
+import { drawnCanvasTransformInto } from '../canvasItemPixels';
 import { refreshWorld } from '../worldMatrixFrame';
 import { boundAgain, boundByItem, writeRectRun, type CanvasShaderCommand } from './canvasCommands';
 import { HOLD_TEXTURE, type HoldableTexture } from '../../resources/textures/textureHold';
 import { canvasFrameOf } from '../canvasFrame';
-import { canvasDataOf, type CanvasColors, type CanvasData, type CanvasItemFrame } from './canvasFrameBlocks';
+import {
+  canvasDataOf,
+  type CanvasSettings,
+  type CanvasData,
+  type CanvasItemFrame,
+} from './canvasFrameBlocks';
 import { canvasLightsOf, nextCanvasLightsOf } from './canvasFrameLights';
 import { SHADOW_ATLAS_KIT } from '../../shaders/canvas/shadowAtlasKit';
 import type { CanvasSdfRead } from '../../shaders/canvas/sdfShape';
@@ -190,6 +195,8 @@ export interface ItemSampling {
   readonly material?: { readonly current: ShaderText };
   /** The SDF of the item's canvas. */
   readonly sdf: CanvasSdfRead;
+  /** `snap_2d_vertices_to_pixel` of the item's viewport. */
+  readonly snapsVerticesToPixel: boolean;
 }
 
 /** What the records and the frame's block read, which an animation may change each frame. */
@@ -315,7 +322,8 @@ export function canvasShaderDraw(
   // An Object3D, not a Group: three takes the group order from the nearest Group, the canvas item's key.
   const object = new THREE.Object3D();
   const usesLinearColors = bound.textureState.usesLinearColors ?? false;
-  const canvas = { canvasModulate: WHITE, usesLinearColors };
+  const { snapsVerticesToPixel } = bound;
+  const canvas = { canvasModulate: WHITE, usesLinearColors, snapsVerticesToPixel };
   const byDraw = new Map<CanvasDraw, BoundVariant>();
   // Keep the variants by index for source and lighting updates.
   const variants: BoundVariant[] = [];
@@ -396,7 +404,7 @@ export function canvasShaderDraw(
   let instanceUniforms: InstanceSlots | null = null;
   const writeColors = () => {
     if (!finalModulate) return;
-    canvasTransformInto(world, object);
+    drawnCanvasTransformInto(world, object);
     itemDraw.finalModulate = finalModulate;
     for (let index = 0; index < batches.length; index++) batches[index]!.writeColors(itemDraw);
   };
@@ -483,7 +491,7 @@ export function canvasShaderDraw(
       writeLights();
       writeInstanceUniformsLocation();
       refreshWorld(object);
-      canvasTransformInto(world, object);
+      drawnCanvasTransformInto(world, object);
       for (let index = 0; index < batches.length; index++) {
         const batch = batches[index]!;
         batch.writeWorld(world);
@@ -698,7 +706,7 @@ function instancesVersion(command: CanvasShaderCommand): number | undefined {
 
 /** The canvas of the item's latest build of each draw, which the hook `bindFrameEachDraw` adds once reads. */
 const frameCanvasOf = perObject((_draw: CanvasDraw) => ({
-  current: null as { gl: THREE.WebGLRenderer; canvas: CanvasColors; sdf: CanvasSdfRead } | null,
+  current: null as { gl: THREE.WebGLRenderer; canvas: CanvasSettings; sdf: CanvasSdfRead } | null,
 }));
 
 /**
@@ -708,7 +716,7 @@ const frameCanvasOf = perObject((_draw: CanvasDraw) => ({
 function bindFrameEachDraw(
   gl: THREE.WebGLRenderer,
   draw: CanvasDraw,
-  canvas: CanvasColors,
+  canvas: CanvasSettings,
   sdf: CanvasSdfRead
 ): void {
   const held = frameCanvasOf(draw);
@@ -722,11 +730,11 @@ function bindFrameEachDraw(
   const noSdf = sdfTexture?.value ?? null;
   let data: CanvasData | null = null;
   draw.drawHooks.add((frame) => {
-    const { gl: renderer, canvas: colors, sdf } = held.current!;
+    const { gl: renderer, canvas: settings, sdf } = held.current!;
     const drawn = itemFrameOf(frame);
     const lit = lightingOf(draw).current;
     const lights = lit && canvasLightsOf(renderer, drawn, lit.rows, lit.layer);
-    data = canvasDataOf(renderer, drawn, colors, lights, sdf.oversize);
+    data = canvasDataOf(renderer, drawn, settings, lights, sdf.oversize);
     bindCanvasViewport(draw, data.block);
   });
   if (!layout) return;

@@ -4,6 +4,7 @@
  * `line_spacing` (`label.cpp:125-134`). Children are `customMinimumSize` Controls,
  * never Labels, so a text-shaping fault never looks like a `_resort` fault.
  */
+import { skippedPast } from '../../../../r3f/controls/native/testing/composedPlacement';
 import { describe, expect, it } from 'vitest';
 import type { ControlProperties } from '../control/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
@@ -48,7 +49,7 @@ function hiddenLeaf(name: string, props: Partial<ControlProperties> = {}): Solve
 function promotedLeaf(name: string, props: Partial<ControlProperties> = {}): SolveNode {
   return {
     ...leaf(name, props),
-    skippedTransform: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 },
+    skippedItems: skippedPast({ a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }),
   };
 }
 

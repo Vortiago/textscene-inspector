@@ -1,4 +1,3 @@
-/** Tree parser contract: the Control base plus columns/column_titles_visible. */
 import { describe, it, expect } from 'vitest';
 import { parseTree } from './parser';
 
@@ -14,6 +13,11 @@ describe('parseTree', () => {
 
   it('leaves a malformed columns value undefined rather than throwing (error path)', () => {
     expect(parseTree(heading, { columns: 'many' }).columns).toBeUndefined();
+  });
+
+  it('clips its contents unless the scene says otherwise (tree.cpp:7010)', () => {
+    expect(parseTree(heading, {}).clipContents).toBe(true);
+    expect(parseTree(heading, { clip_contents: 'false' }).clipContents).toBe(false);
   });
 
   it('handles a bare node with no properties at all (edge case)', () => {

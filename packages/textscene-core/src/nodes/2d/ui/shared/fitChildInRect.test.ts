@@ -2,6 +2,7 @@
  * `Container::as_sortable_control` (`scene/gui/container.cpp:143-155`): which children a container
  * arranges, and the four ways a child falls out of that list.
  */
+import { skippedPast } from '../../../../r3f/controls/native/testing/composedPlacement';
 import { describe, expect, it } from 'vitest';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { fitChildInRect, isSortableControl, isSortableInTree } from './fitChildInRect';
@@ -12,7 +13,7 @@ function child(properties: Record<string, unknown>, extra: Partial<SolveNode> = 
     path: 'Root/Child',
     node: { name: 'Child', type: 'Label', children: [], properties },
     children: [],
-    skippedTransform: null,
+    skippedItems: null,
     parentVisibleInTree: true,
     ...extra,
   } as unknown as SolveNode;
@@ -45,7 +46,7 @@ describe('isSortableControl', () => {
 
   it('skips a promoted child, which the container’s own cast never reaches', () => {
     const promoted = child({}, {
-      skippedTransform: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 },
+      skippedItems: skippedPast({ a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }),
     } as Partial<SolveNode>);
     expect(isSortableControl(promoted)).toBe(false);
   });

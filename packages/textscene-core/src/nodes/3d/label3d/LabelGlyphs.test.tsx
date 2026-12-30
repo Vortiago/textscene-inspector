@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { SfntOutlines } from '../../../r3f/controls/native/text/sfntOutlines';
+import { INK_OVERSHOOT_PX } from '../../../r3f/controls/native/text/glyphPainter';
 import { TRIANGLE_OUTLINES } from '../../../r3f/controls/native/testing/triangleOutlines';
 import LabelGlyphs from './LabelGlyphs';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
@@ -18,9 +19,6 @@ import { TextureFilter } from '../../../godot/rendering/materials/textureFilter'
 import { Transparency } from '../../../godot/rendering/materials/transparency';
 import { textureParameterOf } from '../../../shaders/material/materialParameters';
 import { godotSurfaceIndexOf } from '../../../shaders/pipeline/drawPlace';
-
-/** The painter's fixed anti-aliasing pad on each vertical raster edge, CSS px. */
-const CANVAS_TEXT_VERTICAL_PAD_PX = 4;
 
 /** The pad the quad reaches past the ink on the left and the right (`canvasTextPainter.ts`), CSS px. */
 const INK_SLACK_LEFT_PX = 2;
@@ -162,10 +160,8 @@ describe('<LabelGlyphs>', () => {
     // which do not scale.
     const slackPx = 3;
     expect(Math.abs(largeSize.x - slackPx - (smallSize.x - slackPx) * 2)).toBeLessThan(2);
-    // The quad's vertical anti-aliasing pad is fixed, so the content box is what
-    // grows, and only near-proportionally: ascent and descent each ceil to a
-    // whole pixel independently at each size (`text_server_adv.cpp:1515-1516`).
-    const contentHeight = (size: THREE.Vector3) => size.y - 2 * CANVAS_TEXT_VERTICAL_PAD_PX;
+    // The ink overshoot is fixed, and the ascent and the descent each round up to a whole pixel.
+    const contentHeight = (size: THREE.Vector3) => size.y - 2 * INK_OVERSHOOT_PX;
     expect(Math.abs(contentHeight(largeSize) - contentHeight(smallSize) * 2)).toBeLessThan(3);
   });
 
@@ -432,7 +428,7 @@ describe('<LabelGlyphs>', () => {
       const box = boundingBox(meshOf(renderer));
       expect([box.min.x + INK_SLACK_LEFT_PX, box.max.y].map(roundedPx)).toEqual([
         5 - 33 / 2,
-        10 + CANVAS_TEXT_VERTICAL_PAD_PX,
+        10 + INK_OVERSHOOT_PX,
       ]);
     });
   });

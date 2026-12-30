@@ -12,6 +12,7 @@ import { useNodeObjectRegistration } from './hooks/useNodeObjectRegistration.js'
 import { useLiveDrawnNode } from './liveNodePatches.js';
 import { node2dGroupPropsOf } from './node2dTransform.js';
 import { Node2DGroup } from './node2dGroup.js';
+import { canvasItemUserData } from './snappedCanvasTransform.js';
 
 export function YSortLayerGroup({
   node: authored,
@@ -32,7 +33,7 @@ export function YSortLayerGroup({
     // paint-order-safe: the layer's transform group, outside the rows' own groups, which
     // `<CanvasItem2D>` renders nearer to every mesh.
     <group ref={wrapperRef}>
-      <Node2DGroup name={node.name} {...transform}>
+      <Node2DGroup name={node.name} {...transform} userData={canvasItemUserData(node)}>
         {children}
       </Node2DGroup>
     </group>

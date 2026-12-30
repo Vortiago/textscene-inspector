@@ -14,6 +14,7 @@ import { useNodeReference, useNodeResource } from '../../../../resources/reading
 import { moduleOf, useLazyModuleState } from '../../../../resources/useLazyModule';
 import { processMaterialOf } from '../../../shared/gpuparticles/processMaterial';
 import { useCanvasTransform } from '../../../shared/particles2d/emissionTransform';
+import { shadedParticleQuad } from '../../../shared/particles2d/particleQuad';
 import { liveCanvasCommands } from '../../../shared/particles2d/liveCanvasParticles';
 import type { DrawnParticles, ParticleCopies } from './drawnParticles';
 import { loadParticleEmitter } from './emitterModule';
@@ -56,9 +57,10 @@ export function GPUParticles2D({ node, children }: NodeComponentProps) {
       input,
       useSurfaces: emitter.useParticleSurfaces,
       // `canvas_item_add_particles` under a canvas_item shader: `trailSize` copied rows a particle.
-      shadedCommands: () => liveCanvasCommands(mesh.geometry, copied.rows, mesh.trailSize),
+      shadedCommands: () =>
+        liveCanvasCommands(trail ? mesh.geometry : shadedParticleQuad(texture), copied.rows, mesh.trailSize),
     };
-  }, [emitter, mesh, copied]);
+  }, [emitter, mesh, copied, trail, texture]);
   // Godot adds the particles command before any particle shows (`gpu_particles_2d.cpp:728`).
   return (
     <CanvasMeshBody

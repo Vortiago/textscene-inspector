@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { refreshWorld, withWorldFrame } from './worldMatrixFrame';
+import { refreshWorld, rootOf, withWorldFrame } from './worldMatrixFrame';
 
 const xOf = (object: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(object.matrixWorld).x;
 
@@ -49,5 +49,23 @@ describe('refreshWorld', () => {
       refreshWorld(child);
     });
     expect(walks.mock.calls.length).toBe(2);
+  });
+});
+
+describe('rootOf', () => {
+  it('climbs to the top ancestor', () => {
+    const { root, child } = movedChild();
+    expect(rootOf(child)).toBe(root);
+  });
+
+  it('gives an object without a parent itself', () => {
+    const alone = new THREE.Object3D();
+    expect(rootOf(alone)).toBe(alone);
+  });
+
+  it('follows an object to its new parent', () => {
+    const { child } = movedChild();
+    const other = new THREE.Scene().add(child);
+    expect(rootOf(child)).toBe(other);
   });
 });

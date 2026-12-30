@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { Rect2 } from '../../../godot/math/rect2';
 import { storedReal } from '../../../godot/math/real';
 import {
+  builtControlOrigin,
   controlDrawTransformOf,
   controlInternalTransform,
   controlItemOrigin,
@@ -204,6 +205,16 @@ describe('controlDrawTransformOf', () => {
       x: Math.fround(Math.fround(0.1) + Math.fround(Math.fround(0.5) * Math.fround(100.3))),
       y: Math.fround(Math.fround(0.3) * Math.fround(7.1)),
     });
+  });
+});
+
+describe('builtControlOrigin', () => {
+  it.each([
+    [10.5, true, 11],
+    [-10.5, true, -10],
+    [10.4, false, 10.4],
+  ])('puts a Control at %s, snap %s, at %s', (at, snapEnabled, origin) => {
+    expect(builtControlOrigin({ x: at, y: at }, snapEnabled)).toEqual({ x: origin, y: origin });
   });
 });
 

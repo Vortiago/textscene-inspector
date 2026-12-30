@@ -1,0 +1,18 @@
+; A res:// root of its own, because the 2D pixel snap of the root viewport is a PROJECT setting, which no .tscn can carry.
+
+config_version=5
+
+[application]
+
+config/name="In-game snap 2D"
+config/features=PackedStringArray("4.6")
+
+[display]
+
+window/size/viewport_width=320
+window/size/viewport_height=180
+
+[rendering]
+
+2d/snap/snap_2d_transforms_to_pixel=true
+2d/snap/snap_2d_vertices_to_pixel=true

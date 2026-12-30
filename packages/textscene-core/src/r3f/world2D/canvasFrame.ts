@@ -12,6 +12,7 @@ import { withFrameStep } from '../frameProfile/frameProfile';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen';
 import { renderTargetSize } from '../renderTargetSize';
 import type { CanvasColorSpace } from '../canvasColorSpace';
+import { writeVertexGrid } from '../vertexSnap';
 import { drawCanvasGroups } from '../canvasGroup/canvasGroupPass';
 
 /**
@@ -100,6 +101,8 @@ class CanvasFrame extends THREE.WebGLRenderTarget {
     try {
       gl.setRenderTarget(this);
       if (!gl.autoClear) gl.clear(true, true, true);
+      // The buffers of the groups are as large as the frame, so one grid serves every draw of it.
+      writeVertexGrid(gl, camera);
       drawCanvasGroups(gl, scene, camera, this, renderScene);
     } catch (error) {
       // Only on a throw: the copy into `previous` binds it, and a restore first binds it twice.

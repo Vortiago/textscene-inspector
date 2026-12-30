@@ -59,7 +59,23 @@ const BASE: NinePatchInput = {
   axisH: AxisStretchMode.STRETCH,
   axisV: AxisStretchMode.STRETCH,
   drawCenter: true,
+  snapsVertices: false,
 };
+
+describe('ninePatchGeometry in a viewport that snaps vertices', () => {
+  it('keeps one quad, as only the corners Godot draws may move to a pixel (canvas.glsl:200,289)', () => {
+    const draw = ninePatchGeometry({
+      ...BASE,
+      rectSize: { x: 40.4, y: 30 },
+      textureSize: { x: 20, y: 20 },
+      regionSize: { x: 20, y: 20 },
+      margin: { left: 4, top: 4, right: 4, bottom: 4 },
+      snapsVertices: true,
+    });
+    expect(quads(draw)).toEqual([{ x0: 0, x1: 40.4, y0: 0, y1: 30, u0: 0, u1: 1, v0: 1, v1: 0 }]);
+    expect(draw.tiled?.margin.left).toBe(4);
+  });
+});
 
 describe('ninePatchGeometry — STRETCH', () => {
   it.each(['left', 'right', 'top', 'bottom'])('maps a negative %s margin inside the draw rect', (edge) => {

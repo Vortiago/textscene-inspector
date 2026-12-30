@@ -115,8 +115,7 @@ describe('centerContainerLayout', () => {
   });
 
   it('ignores contentRect.x/y — child rects are relative to the CONTAINER, not its parent', () => {
-    // `contentRect` plays the role `computeAnchoredRect` gives `parentRect`:
-    // only `.w` and `.h` matter.
+    // `anchoredRect` reads only the size of its parent too.
     const child = leaf('Leaf', { customMinimumSize: { x: 101, y: 61 } });
     const n = container('C', {}, [child]);
     const nestedContentRect = { x: 514, y: 267, w: 1152, h: 648 };

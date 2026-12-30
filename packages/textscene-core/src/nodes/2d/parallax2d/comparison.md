@@ -11,7 +11,8 @@ renders_as: a Node2D scrolled by the camera, repeated over repeat_size
 
 Parallax2D repeats and scroll-offsets its children to fake camera depth. The previewer
 replaces its position with Godot's scroll formula each render pass and draws the subtree once
-per repeat copy. A sub-viewport's current Camera2D writes the screen offset.
+per repeat copy. A sub-viewport's current Camera2D writes the screen offset. Under
+`snap_2d_transforms_to_pixel` the offset is a whole pixel.
 
 ## Linting
 

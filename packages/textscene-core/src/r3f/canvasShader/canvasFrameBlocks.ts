@@ -28,11 +28,13 @@ export interface CanvasItemFrame {
   readonly canvas: THREE.Object3D | null;
 }
 
-/** The colours of a canvas that the block reads, which each of its items knows. */
-export interface CanvasColors {
+/** The settings of a canvas that the block reads, which each of its items knows. */
+export interface CanvasSettings {
   /** The CanvasModulate colour of the canvas, white with none. */
   readonly canvasModulate: Rgba;
   readonly usesLinearColors: boolean;
+  /** `snap_2d_vertices_to_pixel` of the canvas's viewport. */
+  readonly snapsVerticesToPixel: boolean;
 }
 
 /** One render's canvas data: its values, and the words every draw of the canvas binds. */
@@ -48,6 +50,7 @@ class WrittenBlock implements CanvasData {
   camera: THREE.Camera | null = null;
   canvasModulate: Rgba = WHITE;
   usesLinearColors = false;
+  snapsVerticesToPixel = false;
   /** Null for a block that unlit draws wrote, whose light members no draw reads. */
   lights: CanvasLightsFrame | null = null;
   /** Kept across renders, so its words keep their buffer. */
@@ -65,17 +68,18 @@ class WrittenBlock implements CanvasData {
   }
 
   /** Marks the block for a write in the render `drawn` belongs to. */
-  claim(drawn: CanvasItemFrame, colors: CanvasColors, lights: CanvasLightsFrame | null): void {
+  claim(drawn: CanvasItemFrame, settings: CanvasSettings, lights: CanvasLightsFrame | null): void {
     this.frameId = drawn.frameId;
     this.camera = drawn.camera;
-    this.canvasModulate = colors.canvasModulate;
-    this.usesLinearColors = colors.usesLinearColors;
+    this.canvasModulate = settings.canvasModulate;
+    this.usesLinearColors = settings.usesLinearColors;
+    this.snapsVerticesToPixel = settings.snapsVerticesToPixel;
     this.lights = lights;
     this.packedWords = null;
   }
 }
 
-/** Written only by `canvasDataOf`: each canvas's blocks, one for each set of colours its items draw with. */
+/** Written only by `canvasDataOf`: each canvas's blocks, one for each set of settings its items draw with. */
 const writtenBlocksOf = perObject((): WrittenBlock[] => []);
 
 /** Scratch of one write, overwritten by the next. */
@@ -92,13 +96,13 @@ const frame = {
 const targetSize = new THREE.Vector2();
 
 /**
- * The data of the canvas `drawn.canvas` names, with `colors` and `lights`, written once per render.
+ * The data of the canvas `drawn.canvas` names, with `settings` and `lights`, written once per render.
  * @perFrame
  */
 export function canvasDataOf(
   gl: THREE.WebGLRenderer,
   drawn: CanvasItemFrame,
-  colors: CanvasColors,
+  settings: CanvasSettings,
   lights: CanvasLightsFrame | null = null,
   sdfOversize = DEFAULT_SDF_OVERSIZE
 ): CanvasData {
@@ -109,18 +113,19 @@ export function canvasDataOf(
   for (let index = 0; index < blocks.length; index++) {
     const written = blocks[index]!;
     if (!isWrittenFor(written, drawn)) free ??= written;
-    else if (sameColors(written, colors) && readsSameLights(written, lights)) return written;
+    else if (sameSettings(written, settings) && readsSameLights(written, lights)) return written;
   }
-  // A block of an earlier render is free, so a canvas holds as many blocks as one render's colour sets.
+  // A block of an earlier render is free, so a canvas holds as many blocks as one render's sets of settings.
   const written = free ?? newWrittenBlock(blocks);
-  written.claim(drawn, colors, lights);
+  written.claim(drawn, settings, lights);
   const { x: width, y: height } = renderTargetSize(gl, targetSize);
   frame.width = width;
   frame.height = height;
   canvasDataTransformInto(frame.canvasTransform, drawn.camera, canvas, frame);
-  frame.canvasModulate = colors.canvasModulate;
+  frame.canvasModulate = settings.canvasModulate;
   frame.time = canvasShaderTime(gl).time;
-  frame.usesLinearColors = colors.usesLinearColors;
+  frame.snapVerticesToPixel = settings.snapsVerticesToPixel;
+  frame.usesLinearColors = settings.usesLinearColors;
   frame.sdfOversize = sdfOversize;
   writeCanvasData(written.block, frame);
   return written;
@@ -152,6 +157,10 @@ function readsSameLights(written: WrittenBlock, lights: CanvasLightsFrame | null
 }
 
 /** @perFrame */
-export function sameColors(a: CanvasColors, b: CanvasColors): boolean {
-  return a.usesLinearColors === b.usesLinearColors && rgbaEquals(a.canvasModulate, b.canvasModulate);
+export function sameSettings(a: CanvasSettings, b: CanvasSettings): boolean {
+  return (
+    a.usesLinearColors === b.usesLinearColors &&
+    a.snapsVerticesToPixel === b.snapsVerticesToPixel &&
+    rgbaEquals(a.canvasModulate, b.canvasModulate)
+  );
 }

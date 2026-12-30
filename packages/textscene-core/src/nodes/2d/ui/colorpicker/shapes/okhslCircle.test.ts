@@ -37,7 +37,7 @@ describe('OKHSL_CIRCLE', () => {
       hsv: HSV,
       okhsl: { h: 0.6, s: 0.5, l: 0.3 },
     });
-    expect(drawing.slider!.stops).toEqual([
+    expect(drawing.slider!.strip).toEqual([
       colorFromOkHsl({ h: 0.6, s: 0.5, l: 1 }),
       colorFromOkHsl({ h: 0.6, s: 0.5, l: 0.5 }),
       colorFromOkHsl({ h: 0.6, s: 0.5, l: 0 }),

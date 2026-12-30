@@ -6,6 +6,8 @@
  */
 
 import type { ControlProperties } from '../../nodes/2d/ui/control/types.js';
+import { storedReal } from '../../godot/math/real.js';
+import { ZERO_RECT, type Rect2 } from '../../godot/math/rect2.js';
 import { type Vector2, VECTOR2_ZERO, vector2Max } from '../../godot/math/vector.js';
 import {
   GrowDirection,
@@ -108,11 +110,36 @@ function presetDerivedOffsets(preset: number, size: Vector2): [number, number, n
   return [0 - size.x * al, 0 - size.y * at, size.x * (1 - ar), size.y * (1 - ab)];
 }
 
+// control.cpp:1760-1771
+/**
+ * The rect in a parent of `parentRect`'s size, before the floor at the minimum size.
+ *
+ * @canonical The rect of anchors and offsets
+ */
+export function anchoredRect(
+  anchors: [number, number, number, number],
+  offsets: [number, number, number, number],
+  parentRect: Rect2
+): Rect2 {
+  // `edge_pos` is `real_t`: a double puts 280.4 - 200.4 below the 80 that a control truncates.
+  const edgeAt = (side: number, area: number) =>
+    storedReal(storedReal(offsets[side]!) + storedReal(storedReal(anchors[side]!) * storedReal(area)));
+  const left = edgeAt(0, parentRect.w);
+  const top = edgeAt(1, parentRect.h);
+
+  return {
+    x: left,
+    y: top,
+    w: storedReal(edgeAt(2, parentRect.w) - left),
+    h: storedReal(edgeAt(3, parentRect.h) - top),
+  };
+}
+
 /** `get_size()` out of the tree: the extent of the offsets once a setter has sized the node, else zero. */
 function sizeOutOfTree(state: ControlLayoutState, presetTimeMinimumSize: () => Vector2): Vector2 {
   if (!state.isSized) return VECTOR2_ZERO;
-  const [left, top, right, bottom] = state.offsets;
-  return vector2Max({ x: right - left, y: bottom - top }, presetTimeMinimumSize());
+  const { w, h } = anchoredRect(CONTROL_DEFAULT_ANCHORS, state.offsets, ZERO_RECT);
+  return vector2Max({ x: w, y: h }, presetTimeMinimumSize());
 }
 
 const { GROW_DIRECTION_BEGIN, GROW_DIRECTION_END, GROW_DIRECTION_BOTH } = GrowDirection;

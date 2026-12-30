@@ -25,5 +25,13 @@ export const COLOR_PICKER_DEFAULT_COLOR = 'Color(1, 1, 1, 1)';
 /** `Color color;` (`color_picker.h:513`): opaque black. */
 export const COLOR_PICKER_BUTTON_DEFAULT_COLOR = 'Color(0, 0, 0, 1)';
 
+// default_theme.cpp:1105
+/** The colours of the `color_hue` gradient. */
+export const COLOR_PICKER_HUE_STOP_COUNT = 7;
+
+// default_theme.cpp:1124
+/** The width of the `color_hue` icon. */
+export const COLOR_PICKER_HUE_TEXELS = 800;
+
 /** `WHEEL_RADIUS` (`color_picker_shape.h:173`): the ring's inner radius, as a fraction of the control. */
 export const COLOR_PICKER_WHEEL_RADIUS = 0.42;
