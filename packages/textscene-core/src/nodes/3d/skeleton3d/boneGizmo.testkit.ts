@@ -7,7 +7,7 @@ import { drawSkeleton } from '../../../shaders/pipeline/drawable';
 export function drawnBoneGizmos(renderer: TestRenderer) {
   const lines = renderer.scene
     .findAllByType('LineSegments')
-    .map(({ instance }) => instanceAs<THREE.LineSegments>({ instance }));
+    .map((node) => instanceAs<THREE.LineSegments>(node));
   // The renderer lists an object in a GLB clone below its React parent and below its three parent.
   return [...new Set(lines)]
     .filter((line) => drawSkeleton(line) !== null)

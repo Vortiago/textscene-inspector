@@ -17,6 +17,7 @@ import { nodesGlb } from '../../../../resources/formats/glb/testing/nodesGlb';
 import { NO_SIDECAR } from '../../../../resources/formats/glb/testing/noSidecar';
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
 import type { TestRenderer } from '../../../../r3f/testing/GizmoScene';
+import { instanceAs } from '../../../3d/testing/reactThreeTestInstance';
 import { drawSkeleton } from '../../../../shaders/pipeline/drawable';
 import './index';
 import '../../../3d/skeleton3d/index';
@@ -33,10 +34,8 @@ const joint = 'joint_type = 2';
 /** `renderer` without the bone gizmo of the skeleton, whose lines are no part of a joint. */
 function withoutBones(renderer: TestRenderer): TestRenderer {
   const { scene } = renderer;
-  const findAllByType: typeof scene.findAllByType = (type, options) =>
-    scene
-      .findAllByType(type, options)
-      .filter(({ instance }) => drawSkeleton(instance as LineSegments) === null);
+  const findAllByType: typeof scene.findAllByType = (type) =>
+    scene.findAllByType(type).filter((node) => drawSkeleton(instanceAs<LineSegments>(node)) === null);
   return { ...renderer, scene: Object.assign(Object.create(scene) as typeof scene, { findAllByType }) };
 }
 

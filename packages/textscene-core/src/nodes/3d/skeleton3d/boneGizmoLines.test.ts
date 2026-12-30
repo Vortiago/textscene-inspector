@@ -96,7 +96,7 @@ describe('boneGizmoLines', () => {
       { parent: 3, rest: at(0, 1, 0) },
     ])!;
     const tips = segments(lines).flatMap(([from, to]) => (from.bone === to.bone ? [] : [to.bone]));
-    expect([...new Set(tips.filter((bone) => bone > 0))]).toEqual([1, 3, 2, 4]);
+    expect([...new Set(tips.filter((bone) => bone !== 0))]).toEqual([1, 3, 2, 4]);
   });
 
   it('takes the next basis row where the bone runs along the first', () => {

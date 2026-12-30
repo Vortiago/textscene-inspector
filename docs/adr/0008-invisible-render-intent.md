@@ -57,7 +57,7 @@ omission.
 > ADR-0056 gives the state of each gizmo: the cross and the curve draw for every node, and the
 > follow handle draws only while its node is selected. The Gizmos toggle hides all of them. They
 > still position their children identically (the transform-only guarantee holds). The physics
-> bodies, `Skeleton3D` and the not-implemented types are unchanged.
+> bodies and the not-implemented types are unchanged.
 
 > **Amendment (Label3D parity):** `showLabels` defaults **on** (context default plus provider
 > `initialShowLabels`). Godot always rasterises `Label3D` text at runtime, so a viewport that hides it

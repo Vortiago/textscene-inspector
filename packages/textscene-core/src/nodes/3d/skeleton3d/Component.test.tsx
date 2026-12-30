@@ -48,6 +48,6 @@ describe('<Skeleton3D>', () => {
       </Skeleton3D>
     );
     const { parent } = renderer.scene.findByProps({ name: 'Child' }).instance;
-    expect(parent.name).toBe('MySkeleton');
+    expect(parent?.name).toBe('MySkeleton');
   });
 });

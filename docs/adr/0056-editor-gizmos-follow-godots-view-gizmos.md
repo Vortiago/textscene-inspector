@@ -116,8 +116,8 @@ the colour and opacity of a part.
 
 A part inside a gate wears the grey. A part outside every gate keeps its own colour: its Godot
 material is not a plugin material, as with the 2D helpers, the follower handles and Marker3D
-(`marker_3d_gizmo_plugin.cpp:80-92`) and the Skeleton3D bones, or its plugin hands the node's own material through, as the
-cast nodes' do.
+(`marker_3d_gizmo_plugin.cpp:80-92`). The Skeleton3D plugin makes its materials without
+`create_material`, and the plugins of the cast nodes hand the node's own material through.
 
 A node that the edited scene authors under an instanced GLB takes the level of the scene that
 instances the GLB, not the GLB's, so its gizmo keeps its colour. `GlbAttachedChildren` inherits

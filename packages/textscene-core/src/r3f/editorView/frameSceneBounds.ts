@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { EDITOR_CAMERA_FOV, editorCameraDirection } from './godotEditorCamera.js';
 import { computeWorldBoundingBox, frameBoxOf } from '../bounds.js';
-import { isDrawable } from '../../shaders/pipeline/drawable.js';
+import { drawSkeleton, isDrawable } from '../../shaders/pipeline/drawable.js';
 import { isUnderEditorHelper } from '../editorHelpers.js';
 import { writePosedBox } from '../../shaders/spatial/posedBox.js';
 import { degToRad } from '../../godot/math/math.js';
@@ -23,6 +23,15 @@ function forEachFramed(root: THREE.Object3D, visit: (object: THREE.Object3D) => 
   if (root.userData?.tscnEmptyState || root.userData?.tscnFrameExcluded) return;
   visit(root);
   for (const child of root.children) forEachFramed(child, visit);
+}
+
+/** The world box of `object`: a mesh frames on its bind pose, and a gizmo on the pose it draws. */
+function framedBoxOf(object: THREE.Object3D): THREE.Box3 {
+  const box = computeWorldBoundingBox(object, new THREE.Box3());
+  if (!isUnderEditorHelper(object)) return box;
+  for (const bone of drawSkeleton(object)?.bones ?? []) bone.updateWorldMatrix(true, false);
+  const posed = new THREE.Box3();
+  return writePosedBox(object, posed) ? posed : box;
 }
 
 /** Minimal shape we touch on the viewport controls instance for framing. */
@@ -64,13 +73,11 @@ export function frameSceneBounds(
     // subtracted solid enlarges its bounds on both sides. A node with no solid frames as a
     // `FramePoint` above.
     if (!isDrawable(obj)) return;
-    const objBox = computeWorldBoundingBox(obj, new THREE.Box3());
+    const objBox = framedBoxOf(obj);
     if (objBox.isEmpty() || !Number.isFinite(objBox.min.x)) return;
     // A gizmo fill is a mesh, but editor chrome does not frame as meshes do: Godot's gizmo draws
     // no frame, so a chrome mesh joins the gizmo box of the scene's own gizmos (ADR-0056).
     if (isUnderEditorHelper(obj) || (obj as THREE.Line).isLine) {
-      // The bones of a skeleton draw at their pose, and a mesh frames on its rest.
-      writePosedBox(obj, objBox);
       gizmoBox.union(objBox);
       hasGizmo = true;
     } else {

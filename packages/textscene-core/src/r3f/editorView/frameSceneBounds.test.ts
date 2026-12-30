@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { frameSceneBounds } from './frameSceneBounds';
-import { nodeIconUserData } from '../editorHelpers';
+import { editorHelperUserData, nodeIconUserData } from '../editorHelpers';
 import { boxlessUserData } from '../bounds';
 import { editorCameraDirection } from './godotEditorCamera';
 
@@ -353,9 +353,9 @@ describe('frameSceneBounds — a gizmo that a skeleton poses', () => {
     const lines = Object.assign(new THREE.LineSegments(geometry), {
       godotSkeleton: new THREE.Skeleton([bone], [new THREE.Matrix4()]),
     });
-    const scene = new THREE.Scene().add(bone, lines);
+    lines.userData = editorHelperUserData();
+    const scene = new THREE.Scene().add(lines, bone);
     const controls = { target: new THREE.Vector3(), update: () => {} };
-    scene.updateMatrixWorld();
 
     frameSceneBounds(scene, makeCamera(), controls);
 
