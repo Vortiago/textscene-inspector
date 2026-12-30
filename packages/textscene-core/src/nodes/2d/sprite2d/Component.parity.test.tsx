@@ -109,7 +109,7 @@ describe('Sprite2D render parity', () => {
         expect(texture!.image).toMatchObject(loaded ? { width: 128, height: 64 } : { width: 4, height: 4 });
         expect(commands).toMatchObject([{ region: { source: { x: 0, y: 0, w: 128, h: 64 } } }]);
         const sheet = topDownTexture(texture!);
-        const sampled = maps.mock.results.at(-1)!.value;
+        const { maps: sampled } = maps.mock.results.at(-1)!.value;
         expect(sampled.normal).toBe(sheet);
         expect(sampled.specular).toBe(sheet);
         expect(crop).not.toHaveBeenCalled();
@@ -164,7 +164,9 @@ describe('Sprite2D render parity', () => {
         expect(texture).toBe(texture2DPlaceholder());
         expect(sampler).toEqual({ filter: 1, repeat: 2 });
         const map = outerCanvas ? topDownTexture(texture2DPlaceholder()) : null;
-        expect(maps).toHaveLastReturnedWith(expect.objectContaining({ normal: map, specular: map }));
+        expect(maps).toHaveLastReturnedWith(
+          expect.objectContaining({ maps: expect.objectContaining({ normal: map, specular: map }) })
+        );
         expect(commands).toMatchObject([
           {
             kind: 'rect',

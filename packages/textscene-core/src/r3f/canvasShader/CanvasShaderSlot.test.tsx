@@ -822,12 +822,13 @@ noise = SubResource("field")`);
   );
 
   it.each(['normal', 'specular', 'red', 'green', 'blue', 'shininess'])(
-    'keeps a held upload across equivalent CanvasTexture maps until the %s changes',
+    'keeps the last draw with its own sheet and maps while an edit of the %s uploads',
     async (change) => {
       resetProceduralTextures();
       await loadWorkerJobs();
       const { wrapper: Uploads, queue, pending } = fakeTiledUploads();
       queue.needsTiling = (texture) => (texture.image as { width: number }).width === 8;
+      const bind = vi.spyOn(CanvasTextureBinding.prototype, 'bind');
       const shader = parseShader('maps');
       const render = (sheet: THREE.Texture, edit = '') => {
         const canvas = loadedValue(
@@ -864,10 +865,19 @@ specular_shininess = ${edit === 'shininess' ? 0.5 : 1}
       expect(renderer.scene.children[0]?.instance).toBe(first);
       expect(pending).toHaveLength(count);
       expect(upload.cancelled).toBe(false);
+      const shownMaps = bind.mock.lastCall![2]!;
+      bind.mockClear();
       await renderer.update(render(next, change));
       await finishLinks();
       expect(upload.cancelled).toBe(true);
-      expect(drawn(renderer)).toEqual([]);
+      expect(drawn(renderer)).toEqual(['Object3D:']);
+      expect(renderer.scene.children[0]!.instance).toBe(first);
+      expect(bind).not.toHaveBeenCalled();
+      await act(async () => pending.at(-1)!.finish(true));
+      expect(drawn(renderer)).toEqual(['Object3D:']);
+      expect(renderer.scene.children[0]!.instance).not.toBe(first);
+      expect(bind).toHaveBeenLastCalledWith(topDownTexture(next), expect.anything(), expect.anything(), null);
+      expect(bind.mock.lastCall![2]).not.toEqual(shownMaps);
       await renderer.unmount();
       expect(pending.every((entry) => entry.cancelled)).toBe(true);
       resetProceduralTextures();
