@@ -24,7 +24,7 @@ Godot draws nothing for a camera at runtime. The previewer matches that, so a ca
 
 <!-- compare: image=in-game-cull-mask status=done fixture=in-game/unit-in-game-cull-mask.tscn camera=CullMask/Camera3D -->
 
-A camera draws the nodes whose `layers` share a bit with its `cull_mask`: the geometry, the lights, the decals, the fog volumes, the lightmaps, the reflection probes and the particles (`renderer_scene_cull.cpp:2845`). The box, the lights and the decal on layer 2 stay out of the golden.
+A camera draws the nodes whose `layers` share a bit with its `cull_mask` (`renderer_scene_cull.cpp:2845`). The mask holds for geometry, particles, lights, decals, fog volumes, lightmaps and reflection probes. The box, the lights and the decal on layer 2 stay out of the golden.
 
 - A light off the mask takes no place among the eight directional lights, the four sky suns or the volumetric fog.
 - A caster needs a bit of both the camera's mask and the light's `shadow_caster_mask` (`:2415`, `:2498`, `:2566`, `:3143`).
