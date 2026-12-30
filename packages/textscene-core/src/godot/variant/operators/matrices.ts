@@ -4,7 +4,7 @@ import { basisXform } from '../../math/basisFloat.js';
 import type { Plane } from '../../math/plane.js';
 import { quaternionIsNormalized, type Quaternion } from '../../math/quaternion.js';
 import { storedReal as f } from '../../math/real.js';
-import type { Rect2 } from '../../math/rect2.js';
+import { rect2ExpandTo, type Rect2 } from '../../math/rect2.js';
 import { transform2DXform, type Transform2DColumns } from '../../math/transform2d.js';
 import {
   affineInverseTransform3D,
@@ -57,22 +57,13 @@ export function divideTransform2D(t: Transform2DColumns, s: number): Transform2D
   return { a: f(t.a / s), b: f(t.b / s), c: f(t.c / s), d: f(t.d / s), tx: f(t.tx / s), ty: f(t.ty / s) };
 }
 
-// Rect2::expand_to (rect2.h:254).
-function expandRect(rect: Rect2, point: V2): Rect2 {
-  const end = add2({ x: rect.x, y: rect.y }, { x: rect.w, y: rect.h });
-  const begin = { x: point.x < rect.x ? point.x : rect.x, y: point.y < rect.y ? point.y : rect.y };
-  const last = { x: point.x > end.x ? point.x : end.x, y: point.y > end.y ? point.y : end.y };
-  const size = sub2(last, begin);
-  return { x: begin.x, y: begin.y, w: size.x, h: size.y };
-}
-
 export function transform2DXformRect(t: Transform2DColumns, rect: Rect2): Rect2 {
   const x = scale2(column0(t), rect.w);
   const y = scale2(column1(t), rect.h);
   const position = transform2DXform(t, { x: rect.x, y: rect.y });
   let result: Rect2 = { x: position.x, y: position.y, w: 0, h: 0 };
   for (const corner of [add2(position, x), add2(position, y), add2(add2(position, x), y)])
-    result = expandRect(result, corner);
+    result = rect2ExpandTo(result, corner);
   return result;
 }
 
@@ -86,7 +77,7 @@ export function transform2DXformInvRect(t: Transform2DColumns, rect: Rect2): Rec
     { x: right, y: rect.y },
   ].map((corner) => transform2DXformInv(t, corner));
   const first = ends[0]!;
-  return ends.slice(1).reduce(expandRect, { x: first.x, y: first.y, w: 0, h: 0 });
+  return ends.slice(1).reduce(rect2ExpandTo, { x: first.x, y: first.y, w: 0, h: 0 });
 }
 
 export function scaleBasis(n: BasisComponents, s: number): BasisComponents {

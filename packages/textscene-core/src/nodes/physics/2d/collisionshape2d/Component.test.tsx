@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { drawnMeshes } from '../shared/debugDrawing.testkit';
 import { CollisionShape2D } from './Component';
 import { parseCollisionShape2D } from './parser';
 import { SceneResourcesProvider } from '../../../../r3f/SceneResourcesContext';
@@ -9,17 +10,12 @@ import { loaderServing } from '../../../../resources/testing/servingResourceLoad
 import { settleLoads } from '../../../../r3f/testing/settleLoads';
 import { resourceFileText } from '../../../../testing/subResource';
 import type { TscnInternalResource, TscnNode } from '../../../../parser/types';
-import { mountedSlots, settleSlots } from '../../../../r3f/canvasShader/slotProps.testkit';
+import { settleSlots } from '../../../../r3f/canvasShader/slotProps.testkit';
 
 vi.mock('../../../../r3f/canvasShader/CanvasShaderSlot', async () =>
   (await import('../../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
 );
 
-/** The meshes drawn, in draw order: each surface of the shape's parts. */
-const drawnMeshes = () =>
-  mountedSlots()
-    .flatMap((slot) => slot.commands)
-    .filter((command) => command.kind === 'mesh');
 const outlines = () => drawnMeshes().filter((command) => command.arrays.primitive === 'lines');
 const fills = () => drawnMeshes().filter((command) => command.arrays.primitive === 'triangles');
 

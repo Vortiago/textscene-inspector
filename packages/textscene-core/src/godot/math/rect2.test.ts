@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  rect2ExpandTo,
   rect2Equals,
   rect2HasPoint,
   rect2FromCornersInto,
@@ -218,5 +219,33 @@ describe('rect2FromCornersInto', () => {
   it('gives an empty box an inverted rect', () => {
     const rect = rect2FromCornersInto({ x: 0, y: 0, w: 0, h: 0 }, Infinity, Infinity, -Infinity, -Infinity);
     expect(rect).toEqual({ x: Infinity, y: Infinity, w: -Infinity, h: -Infinity });
+  });
+});
+
+describe('rect2ExpandTo', () => {
+  const POINT = { x: 10, y: 20, w: 0, h: 0 };
+
+  it.each([
+    ['past its end', { x: 15, y: 40 }, { x: 10, y: 20, w: 5, h: 20 }],
+    ['before its start', { x: -5, y: 0 }, { x: -5, y: 0, w: 15, h: 20 }],
+    ['on it', { x: 10, y: 20 }, POINT],
+  ])('grows from a point to one %s', (_case, point, expected) => {
+    expect(rect2ExpandTo(POINT, point)).toEqual(expected);
+  });
+
+  it('keeps its size for a point inside it', () => {
+    const rect = { x: 10, y: 20, w: 5, h: 20 };
+
+    expect(rect2ExpandTo(rect, { x: 12, y: 30 })).toEqual(rect);
+  });
+
+  it('ignores a coordinate that is NaN, as the comparisons of Godot do (edge case)', () => {
+    expect(rect2ExpandTo(SQUARE, { x: 12, y: NaN })).toEqual({ x: 0, y: 0, w: 12, h: 10 });
+  });
+
+  it('stores the size in float32 (edge case)', () => {
+    const start = { x: Math.fround(0.1), y: 0, w: 0, h: 0 };
+
+    expect(rect2ExpandTo(start, { x: 0.3, y: 0 }).w).toBe(Math.fround(Math.fround(0.3) - Math.fround(0.1)));
   });
 });

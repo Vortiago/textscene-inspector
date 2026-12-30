@@ -5,12 +5,12 @@ status: limitation
 fixture: unit-pin-joint-2d.tscn
 # image: unit-pin-joint-2d
 visual: false
-renders_as: a transform group with an editor marker for every node
+renders_as: a toggle-gated marker
 ---
 
 # PinJoint2D
 
-Attaches two 2D physics bodies at a single point and lets them rotate freely. Godot draws a marker for it in the editor, and the previewer draws the same marker.
+Attaches two 2D physics bodies at a single point and lets them rotate freely. Godot draws a marker for it in the editor and under "Visible Collision Shapes", and the previewer draws the same marker as the node's own pixels.
 
 ## Linting
 
@@ -39,9 +39,9 @@ PinJoint2D reuses `parseNode2D` directly, so its own properties never reach the 
 
 ## Marker
 
-Every node draws two 20 px bars crossing at its origin, in `Color(0.7, 0.6, 0, 0.5)` and 3 px wide (`pin_joint_2d.cpp:45-46`). The scene `unit-joint-2d-markers.tscn` holds the three joints' markers at several values.
+Every node draws two 20 px bars crossing at its origin, in `Color(0.7, 0.6, 0, 0.5)` and 3 px wide (`pin_joint_2d.cpp:46-47`). The scene `unit-joint-2d-markers.tscn` holds the three joints' markers at several values, and `unit-collision-casts-joints-2d.tscn` draws them beside the casts.
 
 ## Known limitations
 
-- **Editor only** The marker draws for every joint while the Gizmos toggle is on, which a capture keeps off.
+- **Editor only** The marker draws only while the Gizmos or the collision-shape toggle is on.
 - **Needs runtime** Only a running game pins the two bodies at the origin, with `softness` and the angular limits and motor.

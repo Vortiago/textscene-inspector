@@ -816,6 +816,12 @@ export const CANVAS_2D_SCENES = [
     file: 'touch-screen-button/unit-touch-screen-button-lit-shape.tscn',
     collisions: true,
   },
+  // The variables: the drawings of CollisionPolygon2D, RayCast2D, ShapeCast2D and the 2D joints.
+  {
+    name: 'collision-casts-joints-2d',
+    file: 'unit-collision-casts-joints-2d.tscn',
+    collisions: true,
+  },
   // The variables: the kinds of canvas item under snap_2d_transforms_to_pixel, each at a fraction.
   { name: 'snap-2d-transforms', file: 'snap-2d-transforms/unit-snap-2d-transforms.tscn', mode: '2d' },
   // The variables: the kinds of canvas item under snap_2d_vertices_to_pixel, corners off the pixels.

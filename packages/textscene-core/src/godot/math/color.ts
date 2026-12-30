@@ -312,6 +312,16 @@ export function colorValue({ r, g, b }: ColorChannels): number {
 }
 
 /**
+ * The grey of a colour's value, with its alpha.
+ *
+ * @canonical A colour as the grey Godot draws for a disabled node
+ */
+export function valueGrey(color: Rgba): Rgba {
+  const value = colorValue(color);
+  return { r: value, g: value, b: value, a: color.a };
+}
+
+/**
  * `Color::get_s` color.cpp:165-174
  *
  * @canonical A colour's hue, saturation and conversion from HSV

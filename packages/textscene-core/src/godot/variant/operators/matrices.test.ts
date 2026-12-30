@@ -4,9 +4,18 @@ import {
   divideTransform2D,
   quaternionXform,
   transform2DXformInv,
+  transform2DXformInvRect,
+  transform2DXformRect,
   transform3DXformAabb,
   transposeBasis,
 } from './matrices.js';
+
+const rectOf = (x: number, y: number, w: number, h: number) => ({
+  x: Math.fround(x),
+  y: Math.fround(y),
+  w: Math.fround(w),
+  h: Math.fround(h),
+});
 
 const SCALE_AND_MOVE = { a: 2, b: 0, c: 0, d: 4, tx: 1, ty: 1 };
 
@@ -27,6 +36,21 @@ describe('matrices', () => {
       y: Math.fround(0.99999994),
       z: 0,
     });
+  });
+
+  it('takes the bounds of a turned Rect2, and of one turned back', () => {
+    const [a, b, c, d] = [0.6, 0.8, -0.8, 0.6].map(Math.fround) as [number, number, number, number];
+    const turn = { a, b, c, d, tx: 5, ty: -3 };
+    const rect = { x: 1, y: 2, w: 10, h: 4 };
+
+    expect(transform2DXformRect(turn, rect)).toEqual(rectOf(0.79999995, -1, 9.2, 10.4));
+    expect(transform2DXformInvRect(turn, rect)).toEqual(rectOf(1.5999999, -1.8000002, 9.200001, 10.400001));
+  });
+
+  it('keeps an infinite side of a Rect2', () => {
+    const identity = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
+
+    expect(transform2DXformRect(identity, rectOf(0, 0, Infinity, 1))).toEqual(rectOf(0, 0, Infinity, 1));
   });
 
   it('moves an AABB with a Transform3D', () => {
