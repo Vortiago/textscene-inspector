@@ -12,6 +12,9 @@ import type { ShapePart } from '../../../../r3f/shapeDrawing/shapeLayers';
 /** About 30 ms a frame in software WebGL, as each step is two draws. A longer cast draws its arrow alone. */
 const MOST_STEPS = 2 ** 12;
 
+/** About 40 MB of points. Only a polygon of over a hundred corners reaches it before the steps. */
+const MOST_POINTS = 2 ** 19;
+
 /** The shape at each step of the cast, then the arrow to the target. */
 // shape_cast_2d.cpp:237
 export function sweptParts(shape: MeasuredShape2D, target: Vector2, colour: Rgba): ShapePart[] {
@@ -24,8 +27,13 @@ function sweptDrawings({ drawing, rect }: MeasuredShape2D, target: Vector2): Sha
   const steps = stepsAlong(target, rect);
   // The cast of infinity to `int` is negative on x86, so Godot draws no shape of a zero diagonal.
   if (steps === Infinity) return [];
-  if (steps > MOST_STEPS) {
-    warnOnce(drawing, 'refused steps', `[ShapeCast2D] Drawing the arrow alone: ${steps} steps are too many`);
+  const points = drawing.reduce((count, command) => count + command.points.length, 0);
+  if (steps > MOST_STEPS || steps * points > MOST_POINTS) {
+    warnOnce(
+      drawing,
+      'refused steps',
+      `[ShapeCast2D] Drawing the arrow alone: ${steps} steps of ${points} points are too many`
+    );
     return [];
   }
   return Array.from({ length: steps + 1 }, (_, i) =>

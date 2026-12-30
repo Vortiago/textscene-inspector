@@ -6,6 +6,7 @@
  */
 
 import { storedReal } from './real.js';
+import type { Vector2 } from './vector.js';
 
 export interface Rect2 {
   x: number;
@@ -76,6 +77,20 @@ export function rect2FromCornersInto(
   const x = storedReal(minX);
   const y = storedReal(minY);
   return rect2SetInto(out, x, y, storedReal(storedReal(maxX) - x), storedReal(storedReal(maxY) - y));
+}
+
+// rect2.h:254
+/** @canonical A Rect2 grown to hold a point, in float32 */
+export function rect2ExpandTo(r: Rect2, point: Vector2): Rect2 {
+  const x = storedReal(point.x);
+  const y = storedReal(point.y);
+  return rect2FromCornersInto(
+    { x: 0, y: 0, w: 0, h: 0 },
+    Math.min(r.x, x),
+    Math.min(r.y, y),
+    Math.max(storedReal(r.x + r.w), x),
+    Math.max(storedReal(r.y + r.h), y)
+  );
 }
 
 /**

@@ -68,7 +68,21 @@ describe('sweptParts', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
 
       expect(kindsOf(castOf(4097))).toEqual([['stroke', 'fill']]);
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('4097 steps are too many'));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('4097 steps of 49 points are too many'));
+      warn.mockRestore();
+    });
+
+    it.each([
+      [1024, 1024 + 2],
+      [1025, 1],
+    ])('draws a shape of 512 points at %d steps as %d parts', (steps, count) => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+      const drawing = [
+        { kind: 'fill' as const, points: Array(512).fill({ x: 0, y: 0 }), role: 'shape' as const },
+      ];
+      const shape = { drawing, rect: { x: 0, y: 0, w: 4, h: 0 } };
+
+      expect(sweptParts(shape, { x: 0, y: steps }, TEAL)).toHaveLength(count);
       warn.mockRestore();
     });
   });

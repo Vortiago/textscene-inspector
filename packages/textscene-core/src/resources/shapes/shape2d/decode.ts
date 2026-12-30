@@ -84,7 +84,7 @@ export const SHAPE_2D: ResourceKind<ShapeDrawing> = {
   decode: ({ type, properties }) => CLASSES[type]?.drawing(properties) ?? [],
 };
 
-/** A Shape2D with its `get_rect`. A Shape2D class of a plugin has none here. */
+/** A Shape2D with its `get_rect`, or null for the abstract class, which no scene can hold. */
 export const MEASURED_SHAPE_2D: ResourceKind<MeasuredShape2D> = {
   ...SHAPE_2D,
   decode: ({ type, properties }) => CLASSES[type]?.measured(properties) ?? null,

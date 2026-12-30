@@ -31,6 +31,14 @@ describe('<ShapeCast2D>', () => {
     expect([colour!.r, colour!.g]).toEqual([colour!.b, colour!.b]);
   });
 
+  it('draws nothing for a shape of a class that Godot cannot make (error path)', async () => {
+    const properties = { shape: 'SubResource("Shape")' };
+    const resources = [subResource('PluginShape2D', 'Shape', {})];
+    const node = { type: 'ShapeCast2D', Component: ShapeCast2D, properties, resources };
+
+    expect(await debugMeshesOf(node, { collisions: true })).toEqual([]);
+  });
+
   it('draws nothing without a shape (edge case)', async () => {
     expect(await meshesOf()).toEqual([]);
   });

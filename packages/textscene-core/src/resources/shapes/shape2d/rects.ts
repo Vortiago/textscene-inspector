@@ -1,5 +1,5 @@
 import { storedReal } from '../../../godot/math/real';
-import { rect2FromCornersInto, rect2Grow, ZERO_RECT, type Rect2 } from '../../../godot/math/rect2';
+import { rect2ExpandTo, rect2Grow, ZERO_RECT, type Rect2 } from '../../../godot/math/rect2';
 import {
   vector2Add,
   vector2Orthogonal,
@@ -39,20 +39,10 @@ function storedRect({ x, y, w, h }: Rect2): Rect2 {
 }
 
 /** Grows point by point, as each `Rect2::expand_to` rounds the size again. */
-// rect2.h:254
 export function boundsOf([first, ...others]: readonly Vector2[]): Rect2 {
   if (!first) return ZERO_RECT;
-  const bounds: Rect2 = { x: storedReal(first.x), y: storedReal(first.y), w: 0, h: 0 };
-  for (const { x, y } of others) {
-    rect2FromCornersInto(
-      bounds,
-      Math.min(bounds.x, storedReal(x)),
-      Math.min(bounds.y, storedReal(y)),
-      Math.max(storedReal(bounds.x + bounds.w), storedReal(x)),
-      Math.max(storedReal(bounds.y + bounds.h), storedReal(y))
-    );
-  }
-  return bounds;
+  const start = { x: storedReal(first.x), y: storedReal(first.y), w: 0, h: 0 };
+  return others.reduce<Rect2>(rect2ExpandTo, start);
 }
 
 // separation_ray_shape_2d.cpp:73
