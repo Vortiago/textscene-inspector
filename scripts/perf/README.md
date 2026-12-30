@@ -730,8 +730,10 @@ For whole frames, the recorder waits three display intervals for the next frame.
 It keeps the wait between five and fifteen seconds.
 Per-call timing allows fifteen seconds. The preceding window excludes the extra queries.
 
-`perf:record` uses the slowest view in the Performance panel to set its warm-up deadline.
-Each complete window sets the deadline for the next one. `test:perf` uses the steady interval.
+`perf:record` and `test:perf` allow each panel 90 seconds to publish its first interval.
+The slowest view sets the warm-up deadline for `perf:record`.
+Each complete window sets the deadline for the next one.
+`test:perf` reads the slowest interval again before each recording.
 Both allow twice the interval per frame, or four times for per-call timing, up to fifteen seconds per frame.
 The outer deadline gives each window at least 90 seconds. Both commands require every frame.
 

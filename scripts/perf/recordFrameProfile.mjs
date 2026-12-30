@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { flipDisplayToggle } from '../e2e/displayMenu.mjs';
 import { IN_GAME_BUTTON } from '../e2e/inGameScenario.mjs';
 import { switchFixture } from '../e2e/openFixture.mjs';
-import { openTimedFixture, recordWaitMs } from '../e2e/performanceRunScenario.mjs';
+import { openTimedFixture, RECORD_TIMEOUT_MS, recordWaitMs } from '../e2e/performanceRunScenario.mjs';
 import {
   clearDiagnostics,
   errorReport,
@@ -38,15 +38,24 @@ function slowestMs(intervals) {
   return Math.max(0, ...intervals.filter(Number.isFinite));
 }
 
+/** Each panel shows Measuring until its first window arrives. Wait for the slow views too. */
+export async function slowestPanelMs(page) {
+  const panels = await page.getByTestId(PERFORMANCE_TESTIDS.overlay).all();
+  const intervals = await Promise.all(
+    panels.map((panel) =>
+      panel.getByTestId(PERFORMANCE_TESTIDS.frameMs).textContent({ timeout: RECORD_TIMEOUT_MS })
+    )
+  );
+  return slowestMs(intervals.map(Number.parseFloat));
+}
+
 async function waitForProfileScene(page, diagnostics, fixture, game) {
-  const panels = page.getByTestId(PERFORMANCE_TESTIDS.overlay);
-  await panels.first().waitFor();
+  await page.getByTestId(PERFORMANCE_TESTIDS.overlay).first().waitFor({ timeout: RECORD_TIMEOUT_MS });
   const loading = await viewStillOpening(page);
   if (loading) throw new Error(`[${fixture}] ${loading}`);
   if (loggedErrors(diagnostics).length) throw new Error(`[${fixture}] ${errorReport(diagnostics)}`);
   if (game && (await game.getAttribute('aria-pressed')) !== 'true')
     throw new Error(`[${fixture}] expected the In-game view to be active`);
-  return panels;
 }
 
 export async function recordFrameProfile(
@@ -71,15 +80,10 @@ export async function recordFrameProfile(
       clearDiagnostics(diagnostics);
       await switchFixture(page, fixture);
     }
-    const panels = await waitForProfileScene(page, diagnostics, fixture, game);
-    // Each panel shows Measuring until its first window arrives. Wait for the slow views too.
-    const intervals = await Promise.all(
-      (await panels.all()).map((panel) => panel.getByTestId(PERFORMANCE_TESTIDS.frameMs).textContent())
-    );
+    await waitForProfileScene(page, diagnostics, fixture, game);
+    const frameMs = await slowestPanelMs(page);
     const motion = await recordCameraGesture(page, gesture);
-    const warmup = await profiledViews(page, STEADY_FRAMES, {
-      frameMs: slowestMs(intervals.map(Number.parseFloat)),
-    });
+    const warmup = await profiledViews(page, STEADY_FRAMES, { frameMs });
     const before = hostCounters();
     const views = await profiledViews(page, frames, {
       frameMs: slowestMs(warmup.map((view) => view.frameMs)),

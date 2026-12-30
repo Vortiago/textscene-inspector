@@ -30,7 +30,7 @@ import {
 import { CAMERA_GESTURES, startCameraGesture, zoomStageIn } from './cameraGestures.mjs';
 import { commitsPerFrame, countReactCommits, readReactCommits } from './reactCommits.mjs';
 import { BUDGET_SCENES, scenesOfShard } from './scenes.mjs';
-import { profiledViews } from './recordFrameProfile.mjs';
+import { profiledViews, slowestPanelMs } from './recordFrameProfile.mjs';
 import { renderThreadOption } from './renderThread.mjs';
 import { STEADY_FRAMES, SteadyWork } from './steadyWork.mjs';
 import {
@@ -177,16 +177,17 @@ async function measureScene({ page, diagnostics }, baseUrl, scene, renderThread)
     if (noTarget) return { work: null, reason: noTarget };
   }
   const sweeps = Boolean(scene.gesture && CAMERA_GESTURES[scene.gesture].stepsEachWay);
-  const {
-    work,
-    frameMs,
-    reason: unsteady,
-  } = await steadyWork(page, sweeps ? renderCountsOf : (counts) => counts, scene.pointSteps);
+  const { work, reason: unsteady } = await steadyWork(
+    page,
+    sweeps ? renderCountsOf : (counts) => counts,
+    scene.pointSteps
+  );
   if (loggedErrors(diagnostics).length > 0) {
     return { work: null, reason: `console error(s): ${errorReport(diagnostics)}` };
   }
   if (!work) return { work, reason: unsteady };
-  const record = (frames, options) => profiledViews(page, frames, { frameMs, ...options });
+  const record = async (frames, options) =>
+    profiledViews(page, frames, { ...options, frameMs: await slowestPanelMs(page) });
   if (scene.buildOnce || scene.atlases || scene.spatialPasses) {
     const frames = scene.atlases || scene.spatialPasses ? STEADY_FRAMES : DRAW_CHECK_FRAMES;
     const views = await record(frames);
@@ -288,7 +289,7 @@ async function steadyWork(page, budgeted, pointSteps) {
       console.log(`[perf]   ${work.sceneRenders} scene renders/frame, frame interval ${snapshot.frameMs}`);
       console.log(`[perf]   ${work.programs} programs, ${snapshot.load}`);
       console.log(`[perf]   CPU ms a frame: ${stepCpuTimes(snapshot.rows)}`);
-      return { work, frameMs, reason: null };
+      return { work, reason: null };
     }
   }
   return {

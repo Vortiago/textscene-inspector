@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flipDisplayToggle } from '../e2e/displayMenu.mjs';
-import { openTimedFixture } from '../e2e/performanceRunScenario.mjs';
+import { openTimedFixture, RECORD_TIMEOUT_MS } from '../e2e/performanceRunScenario.mjs';
 import { IN_GAME_BUTTON } from '../e2e/inGameScenario.mjs';
 import { PERFORMANCE_TESTIDS, viewStillOpening } from '../visual/previewServer.mjs';
-import { recordFrameProfile } from './recordFrameProfile.mjs';
+import { recordFrameProfile, slowestPanelMs } from './recordFrameProfile.mjs';
 import { STEADY_FRAMES } from './steadyWork.mjs';
 
 vi.mock('../visual/previewServer.mjs', async (original) => ({
@@ -23,9 +23,14 @@ const frames = 90;
 function preview(views, pressed = 'true', intervals = ['16 ms']) {
   const click = vi.fn();
   const close = vi.fn();
-  const panels = intervals.map((interval) => ({
-    getByTestId: (id) => (id === PERFORMANCE_TESTIDS.frameMs ? { textContent: () => interval } : null),
-  }));
+  const waits = [];
+  const panels = intervals.map((interval) => {
+    const textContent = ({ timeout } = {}) => {
+      waits.push(timeout);
+      return interval;
+    };
+    return { getByTestId: (id) => (id === PERFORMANCE_TESTIDS.frameMs ? { textContent } : null) };
+  });
   const page = {
     getByTestId: (id) =>
       id === PERFORMANCE_TESTIDS.overlay ? { first: () => ({ waitFor: vi.fn() }), all: () => panels } : null,
@@ -39,7 +44,7 @@ function preview(views, pressed = 'true', intervals = ['16 ms']) {
     .mockResolvedValueOnce([{ frames: STEADY_FRAMES }])
     .mockResolvedValue(views);
   vi.stubGlobal('textscene', { profile });
-  return { click, close, page, profile, diagnostics };
+  return { click, close, page, profile, diagnostics, waits };
 }
 
 afterEach(() => {
@@ -47,7 +52,20 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+describe('slowestPanelMs', () => {
+  it('uses the longest interval across the views of a work budget', async () => {
+    const { page } = preview([], 'true', ['16 ms', '3516.5 ms', '28 ms']);
+    expect(await slowestPanelMs(page)).toBe(3516.5);
+  });
+});
+
 describe('recordFrameProfile', () => {
+  it('allows each panel a full recording window to publish its first interval', async () => {
+    const { waits } = preview([{ frames }, { frames }], 'true', ['16 ms', '3516.5 ms']);
+    await recordFrameProfile(browser, 'url', { fixture, frames });
+    expect(waits).toEqual([RECORD_TIMEOUT_MS, RECORD_TIMEOUT_MS]);
+  });
+
   it.each(['first', 'last'])(
     'paces warm-up, frames and draws when the slowest view comes %s',
     async (order) => {
