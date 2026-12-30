@@ -63,11 +63,14 @@ it('moves the fade and switches between local, remote and absent depth reads', (
     const parser = new TscnParser();
     const parsed = new Map(changes.map(({ label, contents }) => [label, parser.parse(contents.toString())]));
     const node = (label, name) => parsed.get(label).nodes[0].children.find((child) => child.name === name);
-    const material = (label, name) =>
-      resolveSubResourceRef(
-        node(label, name).rawProperties.material_override,
-        parsed.get(label).internalResources
-      );
+    const material = (label, name) => {
+      const { type, rawProperties, properties } = node(label, name);
+      const { internalResources } = parsed.get(label);
+      expect(type, name).toBe('MeshInstance3D');
+      expect(properties.visible, name).not.toBe(false);
+      expect(resolveSubResourceRef(rawProperties.mesh, internalResources)?.type, name).toBe('QuadMesh');
+      return resolveSubResourceRef(rawProperties.material_override, internalResources);
+    };
     expect(node('move', 'Flat').properties.transform.origin.z).toBeGreaterThan(0);
     for (const label of ['move', 'local', 'scale', 'plain', 'restore']) {
       expect(node(label, 'Remote').properties.visible, label).toBe(false);
