@@ -7,7 +7,7 @@ import {
   shadowPassHooks,
 } from '../shaders/shadows/shadowPassHooks.js';
 import { installPreviewerShadowPass } from './previewerShadowPass.js';
-import { drawAsProbeCapture } from './testing/worldRenders.js';
+import { drawAsProbeCapture, drawAsView } from './testing/worldRenders.js';
 import { setCameraCullMask } from './visualLayers.js';
 
 describe('the camera layers a shader reads in the previewer', () => {
@@ -22,7 +22,11 @@ describe('the camera layers a shader reads in the previewer', () => {
   }
 
   it('are its cull mask in a view', () => {
-    expect(cameraVisibleLayersOf(cameraOnLayer2())).toBe(2);
+    let layers = 0;
+    drawAsView(() => {
+      layers = cameraVisibleLayersOf(cameraOnLayer2());
+    });
+    expect(layers).toBe(2);
   });
 
   it('are every layer in a reflection probe capture (renderer_scene_cull.cpp:3709)', () => {

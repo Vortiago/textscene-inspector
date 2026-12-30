@@ -39,7 +39,7 @@ import type { ReflectionProbe, ReflectionProbes } from '../../shaders/spatial/re
 import { sRGBToLinearRGB } from '../../utils/colorSpace.js';
 import { atlasSlot, shownProbes } from './probeSlots.js';
 import { isReflectionProbe, type ReflectionProbeObject } from './reflectionProbeObject.js';
-import { noteRealTimeProbes, realTimeSkyState } from './realTimeCaptures.js';
+import { noteRealTimeProbes, realTimeSkyState, stepSkippedCaptures } from './realTimeCaptures.js';
 import { sameElements } from '../../utils/sameElements.js';
 import { followSceneExposure, worldExposureOfScene } from '../exposure/sceneExposure.js';
 import { drawAsWorld, ownEnvironmentChanges } from '../environment/sceneEnvironment.js';
@@ -204,6 +204,12 @@ export class SceneProbes {
     collectVisibleProbes(this.probes.current(), probes);
     collectRealTimeSkyMasks(probes, this.realTimeSkyMasks);
     noteRealTimeProbes(this.scene, this.realTimeSkyMasks);
+    this.captureProbes(probes, frame);
+    stepSkippedCaptures(this.scene);
+  }
+
+  /** @perFrame */
+  private captureProbes(probes: readonly ReflectionProbeObject[], frame: ProbeFrame): void {
     const atlas = this.atlasFor(probes);
     const bake = frame.bakeAtlasLayers;
     if (!this.settle.hasSettled || !bake) return;

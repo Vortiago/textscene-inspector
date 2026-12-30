@@ -14,7 +14,12 @@ import { skyMaterialText } from '../../resources/sky/skyMaterialText';
 import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
 import { withProject } from '../testing/ProjectFixture';
 import { SkyLayer } from './SkyLayer';
-import { ownEnvironmentChanges, ShownEnvironment, useOwnEnvironment } from '../environment/sceneEnvironment';
+import {
+  DrawnEnvironment,
+  ownEnvironmentChanges,
+  ShownEnvironment,
+  useOwnEnvironment,
+} from '../environment/sceneEnvironment';
 import { skyLightUserData } from './skyLight';
 import { cameraCullMask, setCameraCullMask, visualLayersUserData } from '../visualLayers';
 import { observeSceneCamera } from '../sceneRenderCamera';
@@ -29,8 +34,8 @@ import { drawAsProbeCapture } from '../testing/worldRenders';
 import { stageCapture } from '../reflectionProbe/captureStage';
 import {
   noteRealTimeProbes,
-  noteRealTimeSkyState,
   realTimeSkyState,
+  stepSkippedCaptures,
 } from '../reflectionProbe/realTimeCaptures';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
 import { SkyBackdrop } from './skyBackground';
@@ -74,6 +79,7 @@ const CLEAR_COLOR = new THREE.Color(0.3, 0.3, 0.3);
 
 /** The Environment each scene of these tests shows, which the sky belongs to. */
 const ENVIRONMENT = {};
+const CAMERA_ENVIRONMENT = {};
 
 function ShownSkyLayer(props: React.ComponentProps<typeof SkyLayer>) {
   return (
@@ -756,7 +762,7 @@ describe('SkyLayer under an exposure', () => {
     /** The ambient energy the view reads in the frame after `scene` notes one ALWAYS probe. */
     function viewAmbientOverRealTimeProbe(scene: THREE.Scene) {
       noteRealTimeProbes(scene, ONE_PROBE);
-      onTestFinished(() => noteRealTimeProbes(scene, []));
+      stepSkippedCaptures(scene);
       fireSceneRender(scene, view);
       return ambientRead(scene);
     }
@@ -855,7 +861,6 @@ describe('SkyLayer under an exposure', () => {
     it("reads the view's own bake again once the ALWAYS probe leaves", async () => {
       const { scene } = await viewedAtFour();
       viewAmbientOverRealTimeProbe(scene);
-      noteRealTimeProbes(scene, []);
       for (let render = 0; render < 10; render += 1) fireSceneRender(scene, view);
 
       expect(ambientRead(scene)).toBeCloseTo(ENERGY * 4 * ENERGY * 4, 10);
@@ -1206,6 +1211,7 @@ describe('SkyLayer under a change of its lights', () => {
     );
     drawFrames(gl, 5, () => {
       noteRealTimeProbes(scene, [2]);
+      stepSkippedCaptures(scene);
       fireSceneRender(scene, camera);
     });
 
@@ -1250,16 +1256,12 @@ describe('SkyLayer under a change of its lights', () => {
   });
 
   /** The light counts the bake drew in renders through cameras of `masks`, over suns on layers 1 and 2. */
-  async function lightCountsSeenBy(
-    masks: readonly number[],
-    probeMasks: readonly number[] = [],
-    world = <OwnEnvironment />
-  ) {
+  async function lightCountsSeenBy(masks: readonly number[], probeMasks: readonly number[] = []) {
     const recorded = recordedEnvironment();
     built.next = recorded.build;
     const mounted = await mount(
       <>
-        {world}
+        <OwnEnvironment />
         <ShownSkyLayer sky={{ ...proceduralSky, processMode: 'quality' }} rotation={NO_ROTATION} />
         <directionalLight position={[1, 2, 3]} userData={visualLayersUserData(1)} />
         <directionalLight position={[3, 2, 1]} userData={visualLayersUserData(2)} />
@@ -1268,7 +1270,7 @@ describe('SkyLayer under a change of its lights', () => {
     const changes = ownEnvironmentChanges(mounted.scene);
     recorded.lightCounts.length = 0;
     noteRealTimeProbes(mounted.scene, probeMasks);
-    noteRealTimeSkyState(mounted.scene, '');
+    stepSkippedCaptures(mounted.scene);
     const counts = masks.map((cullMask) => {
       const masked = new THREE.PerspectiveCamera();
       setCameraCullMask(masked, cullMask);
@@ -1279,7 +1281,6 @@ describe('SkyLayer under a change of its lights', () => {
       counts,
       shown: recorded.lightCounts,
       changes: ownEnvironmentChanges(mounted.scene) - changes,
-      skyState: realTimeSkyState(mounted.scene),
     };
   }
 
@@ -1287,21 +1288,63 @@ describe('SkyLayer under a change of its lights', () => {
     expect((await lightCountsSeenBy([1, 3, 0, 2])).counts).toEqual([1, 2, 0, 1]);
   });
 
-  it('draws the suns of the probe in each capture render that a view stands in for', async () => {
+  it('draws the suns of the probe in each capture render that draws no face', async () => {
     expect((await lightCountsSeenBy([3], [2])).shown).toEqual([1, 2]);
   });
 
-  // renderer_scene_cull.cpp:3692
-  it("draws only the camera's suns in a sky that is not the world's own", async () => {
-    expect((await lightCountsSeenBy([1], [0], <></>)).shown).toEqual([1]);
+  /** The world's own sky under `sun`, behind a camera whose Environment draws `cameraSky`. */
+  function SeenThroughCameraSky({
+    cameraSky,
+    sun,
+  }: {
+    cameraSky: AuthoredSky;
+    sun: [number, number, number];
+  }) {
+    return (
+      <>
+        <OwnEnvironment />
+        <ShownEnvironment environment={CAMERA_ENVIRONMENT}>
+          <SkyLayer sky={cameraSky} rotation={NO_ROTATION} />
+        </ShownEnvironment>
+        <DrawnEnvironment environment={ENVIRONMENT}>
+          <SkyLayer sky={proceduralSky} rotation={NO_ROTATION} />
+        </DrawnEnvironment>
+        <directionalLight
+          position={sun}
+          userData={skyLightUserData({ drawsInSky: true, energy: 1, size: 0 })}
+        />
+      </>
+    );
+  }
+
+  it("steps the world's sky for an ALWAYS probe that a camera with an Environment of its own sees", async () => {
+    built.next = recordedEnvironment().build;
+    const cameraSky = decodeSky({}, skyMaterialText('ProceduralSkyMaterial', {}, {})!)!;
+    const { scene, update, advanceFrames } = await mount(
+      <SeenThroughCameraSky cameraSky={cameraSky} sun={[1, 2, 3]} />
+    );
+    const drawFrame = () => {
+      noteRealTimeProbes(scene, [cameraCullMask(camera)]);
+      stepSkippedCaptures(scene);
+      fireSceneRender(scene, camera);
+    };
+    for (let frame = 0; frame < 4; frame += 1) drawFrame();
+    const settled = realTimeSkyState(scene);
+    await update(<SeenThroughCameraSky cameraSky={cameraSky} sun={[3, 2, 1]} />);
+    await advanceFrames(1);
+    drawFrame();
+
+    expect(realTimeSkyState(scene)).not.toBe(settled);
   });
 
-  it("gives the ALWAYS faces the state of the world's own sky alone", async () => {
-    const states = [
-      (await lightCountsSeenBy([3])).skyState,
-      (await lightCountsSeenBy([3], [], <></>)).skyState,
-    ];
-    expect(states).toEqual([expect.stringMatching(/./), '']);
+  it('gives an ALWAYS probe the steps of a view whose own Environment draws the same sky', async () => {
+    built.next = recordedEnvironment().build;
+    const { scene } = await mount(<SeenThroughCameraSky cameraSky={proceduralSky} sun={[1, 2, 3]} />);
+    fireSceneRender(scene, camera);
+    const settled = realTimeSkyState(scene);
+    drawAtExposure(scene, 4, () => fireSceneRender(scene, camera));
+
+    expect(realTimeSkyState(scene)).not.toBe(settled);
   });
 
   it('asks no probe to capture again for two cameras of other masks over still suns', async () => {

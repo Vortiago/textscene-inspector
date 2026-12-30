@@ -11,7 +11,7 @@ import { renderUnderWay } from '../viewportRender/worldRender';
 import { mipmapBiasUniform } from '../testing/mipmapBiasUniform';
 import type { ViewportShadowAtlas } from '../../shaders/shadows/positional/viewportShadowAtlas';
 import { ReflectionProbeObject } from './reflectionProbeObject';
-import { noteRealTimeSkyState, takeNextRealTimeCapture } from './realTimeCaptures';
+import { recordedSky, worldScene } from './realTimeCaptures.testkit';
 import { SceneProbes, type ProbeFrame } from './sceneProbes';
 import { rootViewportDescription } from '../viewportRender/viewportDescription';
 import { shownProbes } from './probeSlots';
@@ -430,22 +430,20 @@ describe('SceneProbes.framesToCapture', () => {
 });
 
 describe('SceneProbes ALWAYS renders', () => {
-  /** The cull mask of each capture render that the frame's first view steps the sky for. */
-  function pendingMasks(scene: THREE.Scene): number[] {
-    const masks: number[] = [];
-    for (let mask = takeNextRealTimeCapture(scene); mask !== undefined; mask = takeNextRealTimeCapture(scene))
-      masks.push(mask);
-    return masks;
+  /** A world whose sky records its steps, with `probes`. */
+  async function skyWorldWith(...probes: ReflectionProbeObject[]) {
+    const scene = await worldScene(WORLD);
+    return { sky: recordedSky(scene, WORLD, 'baked'), ...(await probesIn(scene, ...probes)) };
   }
 
-  it('notes six faces on the mask of each ALWAYS probe, last in tree order first (renderer_scene_cull.cpp:531)', async () => {
-    const { scene, facesDrawn } = await sceneWith(
+  it('steps the sky for six faces on the mask of each ALWAYS probe, last in tree order first (renderer_scene_cull.cpp:531)', async () => {
+    const { sky, facesDrawn } = await skyWorldWith(
       probeObject({ update_mode: '1', cull_mask: '2' }, [1]),
       probeObject({ update_mode: '1', cull_mask: '1' }, [0])
     );
     facesDrawn();
 
-    expect(pendingMasks(scene)).toEqual([...Array<number>(6).fill(2), ...Array<number>(6).fill(1)]);
+    expect(sky.steps).toEqual([...Array<number>(6).fill(2), ...Array<number>(6).fill(1)]);
   });
 
   it('captures every ALWAYS probe in a frame and one ONCE probe (renderer_scene_cull.cpp:3739-3763)', async () => {
@@ -457,20 +455,18 @@ describe('SceneProbes ALWAYS renders', () => {
   });
 
   it('keeps an ALWAYS capture while the sky state its faces start from stays', async () => {
-    const { scene, facesDrawn, settle } = await sceneWith(probeObject({ update_mode: '1' }));
-    noteRealTimeSkyState(scene, 'baked');
+    const { facesDrawn, settle } = await skyWorldWith(probeObject({ update_mode: '1' }));
     settle();
     facesDrawn();
-    noteRealTimeSkyState(scene, 'baked');
 
     expect(facesDrawn()).toBe(0);
   });
 
   it('captures an ALWAYS probe again once the sky state its faces start from changes', async () => {
-    const { scene, facesDrawn, settle } = await sceneWith(probeObject({ update_mode: '1' }));
+    const { sky, facesDrawn, settle } = await skyWorldWith(probeObject({ update_mode: '1' }));
     settle();
     facesDrawn();
-    noteRealTimeSkyState(scene, 'x');
+    sky.state = 'x';
 
     expect(facesDrawn()).toBe(6);
   });
@@ -492,19 +488,19 @@ describe('SceneProbes ALWAYS renders', () => {
   });
 
   it('keeps a ONCE capture when the sky state changes', async () => {
-    const { scene, facesDrawn, settle } = await sceneWith(probeObject());
+    const { sky, facesDrawn, settle } = await skyWorldWith(probeObject());
     settle();
     facesDrawn();
-    noteRealTimeSkyState(scene, 'x');
+    sky.state = 'x';
 
     expect(facesDrawn()).toBe(0);
   });
 
   it('counts no interior ALWAYS probe, which draws no sky (render_forward_clustered.cpp:1819)', async () => {
-    const { scene, facesDrawn } = await sceneWith(probeObject({ update_mode: '1', interior: 'true' }));
+    const { sky, facesDrawn } = await skyWorldWith(probeObject({ update_mode: '1', interior: 'true' }));
     facesDrawn();
 
-    expect(pendingMasks(scene)).toEqual([]);
+    expect(sky.steps).toEqual([]);
   });
 });
 

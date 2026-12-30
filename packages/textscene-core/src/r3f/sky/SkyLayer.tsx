@@ -50,17 +50,12 @@ import {
 } from '../../godot/rendering/environment/skyRadianceUpdate';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
 import { renderUnderWay } from '../viewportRender/worldRender';
-import {
-  noteRealTimeSkyState,
-  takeNextRealTimeCapture,
-  takeRealTimeCapture,
-} from '../reflectionProbe/realTimeCaptures';
+import { registerCapturedSky, takeRealTimeCapture } from '../reflectionProbe/realTimeCaptures';
 import { ENVIRONMENT_SWITCH } from './environmentSwitch';
 import { observeSceneRenderEnd } from '../sceneRenderCamera';
 import { useExposureFactor } from '../environment/worldExposure';
 import { followSceneExposure, worldExposureOfScene } from '../exposure/sceneExposure';
 import {
-  isOwnEnvironment,
   noteEnvironmentChange,
   registerEnvironmentPart,
   useEnvironmentKey,
@@ -273,8 +268,6 @@ export function SkyLayer({
       // A sky dirtied in each frame, as a TIME sky or two views at two exposures, never catches up.
       const isConverging = !isDrawnEachBake && !(isDirtiedEachFrame && frame === dirtiedFrame);
       skiesBehindChange.note(gl, update, isConverging && isSkyRadianceBehind(update, plan));
-      if (isOwnEnvironment(scene, environment))
-        noteRealTimeSkyState(scene, radianceStateOf(update, radiance.drawn.energies));
       // New lights note a change of the Environment, which probes capture again. An exposure alone does not.
       const notedOnMask = notedByMask.get(cullMask) ?? builtLights;
       if (isFrameRead || !readsLights || sceneRead === notedOnMask) return;
@@ -285,15 +278,6 @@ export function SkyLayer({
       notedLights = sceneRead;
       noteEnvironmentChange(scene, environment);
     };
-    // The world's first view of a frame replays the ALWAYS faces ours skipped, at the world's exposure.
-    const replaySkippedCaptures = () => {
-      const world = renderAt(worldExposureOfScene(scene) ?? 1);
-      let captureMask = takeNextRealTimeCapture(scene);
-      while (captureMask !== undefined) {
-        stepRadiance(world, captureMask);
-        captureMask = takeNextRealTimeCapture(scene);
-      }
-    };
     const showForRender = (drawn: number | null, camera: THREE.Camera) => {
       const render = renderAt(drawn ?? 1);
       const capture = renderUnderWay()?.probeCapture;
@@ -301,10 +285,7 @@ export function SkyLayer({
       const cullMask = cameraCullMask(camera);
       bake.followLights(lightsRead.current!.seenBy(cullMask));
       if (capture?.isRealTime && takeRealTimeCapture(scene, cullMask)) stepRadiance(render, cullMask);
-      if (!capture) {
-        if (isOwnEnvironment(scene, environment)) replaySkippedCaptures();
-        stepRadiance(render, cullMask, camera);
-      }
+      if (!capture) stepRadiance(render, cullMask, camera);
       scene.environmentIntensity = render.brightness;
       bake.showLightsAt(render.exposure);
       radiance.background?.drawIn(scene, render.brightness, skyRotation);
@@ -319,6 +300,10 @@ export function SkyLayer({
         }),
       });
     };
+    const stopCapturing = registerCapturedSky(scene, environment, {
+      step: (cullMask) => stepRadiance(renderAt(worldExposureOfScene(scene) ?? 1), cullMask),
+      state: () => radianceStateOf(update, radiance.drawn.energies),
+    });
     const stopRegistering = registerEnvironmentPart(scene, environment, () => {
       const previousEnvironment = scene.environment;
       const previousIntensity = scene.environmentIntensity;
@@ -338,6 +323,7 @@ export function SkyLayer({
 
     return () => {
       stopRegistering();
+      stopCapturing();
       skiesBehindChange.note(gl, update, false);
       release();
     };
