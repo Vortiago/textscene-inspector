@@ -388,9 +388,10 @@ const RAW_GL_BUFFER_COPY = {
 // A host can name optional and readonly fields. A logical expression can return a record.
 const PASS_CONDITION = {
   selector: [
-    'PropertyDefinition:not([accessibility="private"])[computed=false][key.name=/^[a-z]+$/][value.raw=/^(true|false)$/]',
-    'TSPropertySignature[readonly=false][optional=false][computed=false]' +
-      '[key.name=/^[a-z]+$/][typeAnnotation.typeAnnotation.type="TSBooleanKeyword"]',
+    ':matches(PropertyDefinition, TSPropertySignature)' +
+      '[readonly=false][optional=false][computed=false][key.type="Identifier"][key.name=/^[a-z]+$/]' +
+      ':not([accessibility=/^(private|protected)$/])' +
+      ':matches([value.raw=/^(true|false)$/], [typeAnnotation.typeAnnotation.type="TSBooleanKeyword"])',
     'VariableDeclaration[kind="const"] > VariableDeclarator[id.name=/^[a-z]+$/]' +
       ':matches([init.operator="==="], [init.operator="!=="], ' +
       '[init.type="CallExpression"][init.callee.computed=false][init.callee.property.name="has"])',
