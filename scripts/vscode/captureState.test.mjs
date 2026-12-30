@@ -269,11 +269,15 @@ describe('remainingCaptureMs', () => {
   it('allows an initial draw to outlast the pixel check once the webview reports pending', () => {
     const elapsed = QUICK.timeoutMs + 1;
     expect(remainingCaptureMs('pending', opening, elapsed)).toBe(SCENE_LOAD_WAIT_MS - elapsed);
+    expect(remainingCaptureMs('pending', QUICK, QUICK.timeoutMs - 1)).toBe(1);
     expect(remainingCaptureMs('pending', QUICK, elapsed)).toBe(0);
   });
 
   it('keeps the original deadline for a silent webview and stops on a failed viewport', () => {
+    expect(remainingCaptureMs(null, opening, QUICK.timeoutMs - 1)).toBe(1);
+    expect(remainingCaptureMs(undefined, opening, QUICK.timeoutMs - 1)).toBe(1);
     expect(remainingCaptureMs(null, opening, QUICK.timeoutMs)).toBe(0);
+    expect(remainingCaptureMs(undefined, opening, QUICK.timeoutMs)).toBe(0);
     expect(remainingCaptureMs('unavailable', opening, 1)).toBe(0);
     expect(remainingCaptureMs('ready', opening, 1)).toBe(0);
   });

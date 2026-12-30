@@ -17,7 +17,13 @@ describe('eventLine', () => {
     const timeline = new LoadTimeline();
     const opening = { kind: 'capture', at: 4100, state: 'ready' };
     const edit = { kind: 'capture', at: 5100, state: 'ready' };
-    for (const event of [NAVIGATE, CANVAS, LIT_DRAW, opening, edit]) timeline.add(event);
+    const pending = { kind: 'capture', at: 500, state: 'pending' };
+    for (const event of [NAVIGATE, CANVAS, pending, LIT_DRAW]) timeline.add(event);
+    expect(timeline.summary()).not.toContain('capture ready');
+    expect(eventLine(pending)).toContain('pending');
+    timeline.add(opening);
+    timeline.add({ ...pending, at: 4500 });
+    timeline.add(edit);
     expect(eventLine(edit)).toContain('5100 ms');
     expect(eventLine({ ...edit, state: 'unavailable' })).toContain('unavailable');
     expect(timeline.summary()).toContain('first capture ready at 4100 ms');
