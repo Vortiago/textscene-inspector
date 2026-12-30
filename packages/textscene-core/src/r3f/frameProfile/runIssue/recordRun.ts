@@ -1,10 +1,8 @@
 import { hasTimedViews, noTimedView, recordFramesThenDraws } from '../frameProfile.js';
 import { frameRecorders } from '../frameRecorders.js';
 import type { FrameRecording } from '../frameStats.js';
+import { RUN_FRAMES } from '../recordingLimits.js';
 import { startFunctionSampling, type FunctionProfile } from '../functionTimes/sampleFunctions.js';
-
-/** Two seconds at 60 frames a second. */
-const RUN_FRAMES = 120;
 
 /** What a run records: each timed view, and the time of each function the page ran meanwhile. */
 export interface Run {

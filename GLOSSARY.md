@@ -775,8 +775,10 @@ A settled view whose next frame draws another picture though nothing changes. It
 _Avoid_: "settling" (a view settles once its scene is whole). "Pending" (a pending view still waits for work).
 
 **Frame recording** (`recordFrames`):
-The **frame profile**'s numbers on each view with Performance on, averaged over a count of frames the caller names, with the GPU time of each draw call and each clear when asked. A recording can draw its frames without one part, such as `without: 'shadows'` for the 2D shadow atlas and its sampling, so the difference in frame time is that part's cost. A page opened with `?without=shadows` draws every frame without it, for a device with no console. The web previewer's console calls it as `await textscene.profile({ frames: 120, draws: true })`. Each recording gives the **busy share** when measurable and the number of frames per display frame. Request a **saturated recording** to draw extra frames.
-_Avoid_: "trace" (the recording summarizes the frames).
+A recording averages the **frame profile** over the requested frames for each view with Performance on. It can time each draw, clear and framebuffer blit on the GPU.
+
+In the web previewer's console, use `await textscene.profile({ frames: 120, draws: true })`. To measure the cost of the 2D shadow atlas and its sampling, compare with a recording that sets `without: 'shadows'`. On a device without a console, open the page with `?without=shadows`. Each recording gives the **busy share** when measurable and the number of frames per display frame. Request a **saturated recording** to draw extra frames.
+_Avoid_: "trace" (the recording summarises the frames).
 
 **Busy share**:
 The mean time the GPU spent on a view's frame divided by the mean interval between frames. A low share can indicate time for the GPU to idle.
@@ -787,7 +789,9 @@ A **frame recording** that draws several frames of the live view per display fra
 _Avoid_: "uncapped FPS" (the view draws a chosen count for each display frame).
 
 **Performance run**:
-A **frame recording** of each view with Performance on, then a second one that times each draw, sent as a GitHub issue. Over the first recording the browser's sampling profiler also times each JavaScript function, named through the build's source maps. The Performance panel's Record run button records it, and its Send to GitHub link opens the filled-in issue, so a phone sends one without a console. When a view draws no frame for 5 s, a run's recording ends early and keeps its frames if it has 2 or more, and the run is then partial. A stall in the first recording skips the draw recording. A stall in the draw recording keeps the first recording.
+The Performance panel's Record run button starts a **frame recording** for each view, then a second recording for draws, clears and blits. The browser's sampling profiler times JavaScript functions during the first recording and the build's source maps give their names. Send to GitHub opens a new issue with the results, even on a phone without a console.
+
+For whole frames, the recorder waits three display intervals for the next frame. It keeps the wait between 5 s and 15 s. For per-call timing, it waits 15 s because the earlier interval excludes the extra queries. A stalled recording with at least two frames keeps them and marks the run as partial. A stall in the first recording skips the second, and a stall in the second keeps the first.
 _Avoid_: "telemetry" (nothing leaves the page until the person submits the issue).
 
 **Render step**:

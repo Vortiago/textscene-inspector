@@ -15,6 +15,7 @@ import { Compositor } from './Compositor';
 import { GodotToneMapper } from './GodotToneMapper';
 import type { PostProcessSettings } from '../../shaders/effects/postProcess';
 import { applyGodotStencil } from '../../shaders/pipeline/stencilState';
+import { drawsTransmissionPass } from '../../shaders/pipeline/transmissionPass';
 import { StencilCompare, StencilFlag } from '../../godot/rendering/materials/stencil';
 import { PassToneMapProvider } from './passToneMap';
 import { usePublishCameraAttributes } from './worldExposure';
@@ -25,7 +26,7 @@ import { withProject } from '../testing/ProjectFixture';
 import { withStubbedGl } from '../testing/stubbedGl';
 import { CaptureRenderer } from '../testing/CaptureRenderer';
 import { InWorld } from '../testing/InWorld';
-import { DEPTH24_STENCIL8, fakeWebGL2Context, rendererOver, RGBA16F } from '../testing/fakeWebGL2Context';
+import { fourSampleWorldContext, rendererOver } from '../testing/fakeWebGL2Context';
 import { mipmapBiasUniform } from '../testing/mipmapBiasUniform';
 import { innermostStep } from '../frameProfile/frameProfile';
 import { startFrameProfile } from '../frameProfile/frameProfile.testkit';
@@ -38,6 +39,7 @@ type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 /** One `render` of a frame: the target bound, what it drew, and whether the render cleared first. */
 interface Draw {
   bound: THREE.WebGLRenderTarget | null;
+  transmission: boolean;
   scene: THREE.Object3D;
   autoClear: boolean;
   render: WorldRender | null;
@@ -116,6 +118,7 @@ async function mount({
             clipRowScale: camera.projectionMatrix.elements[5]!,
             inverseClipRowScale: camera.projectionMatrixInverse.elements[5]!,
             bound,
+            transmission: drawsTransmissionPass(captured.current!),
             step: innermostStep(captured.current!),
             scene,
             autoClear: captured.current!.autoClear,
@@ -137,12 +140,13 @@ function namesOf(draws: Draw[]): (string | null)[] {
 /** The chain loads on first use: a cold import under a loaded runner outlasts `waitFor`'s second. */
 beforeAll(() => import('../../shaders/effects/postProcess'));
 
-/** The draws of the first frame that tonemaps onto the canvas: the chain's passes load on first use. */
-async function toneMappedFrame(nextFrame: () => Promise<Draw[]>): Promise<Draw[]> {
+/** The passes and the project MSAA setting load independently. Wait for both in the same frame. */
+async function toneMappedFrame(nextFrame: () => Promise<Draw[]>, samples?: number): Promise<Draw[]> {
   let draws: Draw[] = [];
   await waitFor(async () => {
     draws = await nextFrame();
     expect(draws.at(-1)?.bound).toBeNull();
+    if (samples !== undefined) expect(draws[0]?.bound?.samples).toBe(samples);
   });
   return draws;
 }
@@ -162,6 +166,13 @@ function drawnSettings(): Promise<PostProcessSettings> {
 const GLOW_TARGET = 'PostProcess::glow';
 const LUMINANCE_TARGET = 'PostProcess::luminance';
 const AUTO_EXPOSURE: AutoExposure = { scale: 0.4, minLuminance: 0, maxLuminance: 1, speed: 0.5 };
+
+function multisampledWorld(): MountOptions {
+  return {
+    Wrapper: withProject('[rendering]\nanti_aliasing/quality/msaa_3d=2\n'),
+    context: fourSampleWorldContext(),
+  };
+}
 
 describe('<Compositor> on the root canvas', () => {
   it('draws the scene into the half-float world buffer, then tonemaps it onto the canvas', async () => {
@@ -234,7 +245,11 @@ describe('<Compositor> on the root canvas', () => {
     const draws = await nextFrame();
     material.dispose();
 
-    expect(draws[0]?.bound).toMatchObject({ depthBuffer: true, stencilBuffer: true });
+    expect(draws[0]?.bound).toMatchObject({
+      depthBuffer: true,
+      stencilBuffer: true,
+      resolveStencilBuffer: false,
+    });
   });
 
   it('adds the stencil buffer when a stencil material appears later, and drops it when it leaves', async () => {
@@ -260,13 +275,25 @@ describe('<Compositor> on the root canvas', () => {
     expect(namesOf(await toneMappedFrame(nextFrame))).toEqual(['Canvas::world', null]);
   });
 
-  it('multisamples the world buffer at the msaa_3d samples', async () => {
-    const { nextFrame } = await mount({
-      Wrapper: withProject('[rendering]\nanti_aliasing/quality/msaa_3d=2\n'),
-      context: fakeWebGL2Context({ counts: { [RGBA16F]: [4], [DEPTH24_STENCIL8]: [4] } }),
-    });
+  it('keeps depth testing but resolves only colour without depth of field', async () => {
+    const { nextFrame } = await mount(multisampledWorld());
+    const draws = await toneMappedFrame(nextFrame, 4);
 
-    await waitFor(async () => expect((await nextFrame())[0]?.bound?.samples).toBe(4));
+    expect(draws[0]?.bound).toMatchObject({
+      depthBuffer: true,
+      depthTexture: null,
+      resolveDepthBuffer: false,
+      resolveStencilBuffer: false,
+    });
+  });
+
+  it('keeps the four-sample world distinct from the transmission pass for screen and depth reads', async () => {
+    const { nextFrame } = await mount(multisampledWorld());
+    const [world] = await toneMappedFrame(nextFrame, 4);
+    expect(world).toMatchObject({
+      bound: { samples: 4, resolveDepthBuffer: false },
+      transmission: false,
+    });
   });
 
   it("draws the world as the root viewport's render, at the project's mipmap bias (viewport.cpp:5383)", async () => {
@@ -320,6 +347,7 @@ describe('<Compositor> preview quality', () => {
     expect(targets.includes(LUMINANCE_TARGET)).toBe(quality.autoExposure);
     expect(targets.includes('PostProcess::dof blurred')).toBe(quality.dof);
     expect(Boolean(draws[0]?.bound?.depthTexture)).toBe(quality.dof);
+    expect(draws[0]?.bound?.resolveDepthBuffer).toBe(quality.dof);
     await renderer.unmount();
   });
 });
@@ -365,12 +393,36 @@ describe('<Compositor> auto exposure', () => {
 describe('<Compositor> depth of field', () => {
   const FAR_BLUR: DofBlur = { ...PRACTICAL_DOF_DEFAULTS, farEnabled: true };
 
-  it('reads the depth the world drew, and blurs the frame before the tone map', async () => {
-    const { nextFrame } = await mount({ dofBlur: FAR_BLUR });
-    const draws = await toneMappedFrame(nextFrame);
+  it('resolves the multisampled depth texture for the blur', async () => {
+    const { nextFrame } = await mount({ ...multisampledWorld(), dofBlur: FAR_BLUR });
+    const draws = await toneMappedFrame(nextFrame, 4);
 
     expect(draws[0]?.bound?.depthTexture).toBeInstanceOf(THREE.DepthTexture);
+    expect(draws[0]?.bound).toMatchObject({ resolveDepthBuffer: true, stencilBuffer: false });
     expect(namesOf(draws)).toContain('PostProcess::dof blurred');
+  });
+
+  it('resolves packed depth and stencil together when a stencil material appears during blur', async () => {
+    const { nextFrame } = await mount({ ...multisampledWorld(), dofBlur: FAR_BLUR });
+    const initial = await toneMappedFrame(nextFrame, 4);
+    expect(initial[0]?.bound?.depthTexture?.format).toBe(THREE.DepthFormat);
+    const material = new THREE.MeshBasicMaterial();
+    applyGodotStencil(material, { flags: StencilFlag.WRITE, compare: StencilCompare.ALWAYS, reference: 1 });
+    try {
+      const packed = (await nextFrame())[0]?.bound;
+      expect(packed?.depthTexture?.format).toBe(THREE.DepthStencilFormat);
+      expect(packed).toMatchObject({
+        samples: 4,
+        stencilBuffer: true,
+        resolveDepthBuffer: true,
+        resolveStencilBuffer: true,
+      });
+    } finally {
+      material.dispose();
+    }
+    const restored = (await nextFrame())[0]?.bound;
+    expect(restored?.depthTexture?.format).toBe(THREE.DepthFormat);
+    expect(restored).toMatchObject({ samples: 4, stencilBuffer: false, resolveDepthBuffer: true });
   });
 
   it('keeps the depth in a renderbuffer and blurs nothing when the attributes blur nothing', async () => {

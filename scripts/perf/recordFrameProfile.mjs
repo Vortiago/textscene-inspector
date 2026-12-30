@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { flipDisplayToggle } from '../e2e/displayMenu.mjs';
 import { IN_GAME_BUTTON } from '../e2e/inGameScenario.mjs';
 import { switchFixture } from '../e2e/openFixture.mjs';
-import { openTimedFixture, RECORD_TIMEOUT_MS } from '../e2e/performanceRunScenario.mjs';
+import { openTimedFixture, RECORD_TIMEOUT_MS, recordWaitMs } from '../e2e/performanceRunScenario.mjs';
 import {
   clearDiagnostics,
   errorReport,
@@ -16,11 +16,15 @@ import { renderThreadParams } from './renderThread.mjs';
 import { STEADY_FRAMES } from './steadyWork.mjs';
 
 // Keep the deadline outside the page in case its renderer stops.
-export async function profiledViews(page, frames, options) {
+export async function profiledViews(page, frames, { frameMs, ...options } = {}) {
+  const waitMs = recordWaitMs(frames, frameMs, options);
   let timer;
   try {
     const deadline = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error('Timed out recording frames')), RECORD_TIMEOUT_MS);
+      timer = setTimeout(
+        () => reject(new Error(`Timed out recording ${frames} frames in ${waitMs} ms`)),
+        waitMs
+      );
     });
     const result = page.evaluate((request) => globalThis.textscene.profile(request), { frames, ...options });
     return await Promise.race([result, deadline]);
@@ -29,8 +33,24 @@ export async function profiledViews(page, frames, options) {
   }
 }
 
+// The page returns all views together. The last one to finish sets the pace.
+function slowestMs(intervals) {
+  return Math.max(0, ...intervals.filter(Number.isFinite));
+}
+
+/** Each panel shows Measuring until its first window arrives. Wait for the slow views too. */
+export async function slowestPanelMs(page) {
+  const panels = await page.getByTestId(PERFORMANCE_TESTIDS.overlay).all();
+  const intervals = await Promise.all(
+    panels.map((panel) =>
+      panel.getByTestId(PERFORMANCE_TESTIDS.frameMs).textContent({ timeout: RECORD_TIMEOUT_MS })
+    )
+  );
+  return slowestMs(intervals.map(Number.parseFloat));
+}
+
 async function waitForProfileScene(page, diagnostics, fixture, game) {
-  await page.getByTestId(PERFORMANCE_TESTIDS.overlay).waitFor();
+  await page.getByTestId(PERFORMANCE_TESTIDS.overlay).first().waitFor({ timeout: RECORD_TIMEOUT_MS });
   const loading = await viewStillOpening(page);
   if (loading) throw new Error(`[${fixture}] ${loading}`);
   if (loggedErrors(diagnostics).length) throw new Error(`[${fixture}] ${errorReport(diagnostics)}`);
@@ -61,15 +81,25 @@ export async function recordFrameProfile(
       await switchFixture(page, fixture);
     }
     await waitForProfileScene(page, diagnostics, fixture, game);
+    const frameMs = await slowestPanelMs(page);
     const motion = await recordCameraGesture(page, gesture);
-    await profiledViews(page, STEADY_FRAMES);
+    const warmup = await profiledViews(page, STEADY_FRAMES, { frameMs });
     const before = hostCounters();
-    const views = await profiledViews(page, frames, { waitForGpu: true });
+    const views = await profiledViews(page, frames, {
+      frameMs: slowestMs(warmup.map((view) => view.frameMs)),
+      waitForGpu: true,
+    });
     const host = hostActivity(before, hostCounters());
     if (!views.length || views.some((view) => view.stall || view.frames !== frames))
       throw new Error(`[${fixture}] incomplete frame recording`);
     // Keep the extra queries out of the frame sample. The second window can skip the gaps between draws.
-    const drawViews = draws && (await profiledViews(page, frames, { draws: 'only', waitForGpu: true }));
+    const drawViews =
+      draws &&
+      (await profiledViews(page, frames, {
+        frameMs: slowestMs(views.map((view) => view.frameMs)),
+        draws: 'only',
+        waitForGpu: true,
+      }));
     if (
       drawViews &&
       (drawViews.length !== views.length ||
