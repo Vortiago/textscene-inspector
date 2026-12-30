@@ -567,9 +567,14 @@ with timing off. The report includes the following measurements.
   alone remains busy. A later frame cannot renew the wait.
 
 The check stops after 180 seconds without progress. Program and queue
-progress can keep it open for at most 360 seconds. After 360 seconds, the
-check can continue for up to 180 seconds from the last new low in the
-frame count. The total limit is 540 seconds. All loading statuses must
+progress can keep it open for at most 360 seconds. If the frame count
+falls to a new low above one, the check can wait another 180 seconds,
+up to 540 seconds in total.
+
+If the count falls to one before 540 seconds, the last frame gets the
+full 180 seconds from that drop. For example, a drop to one at 470 seconds
+gives the worker until 650 seconds. Another report of one frame cannot
+renew the wait. The check stops by 720 seconds. All loading statuses must
 clear before the check compares two frames.
 
 The recorder reads back one pixel to wait for the GPU on each program's first draw.

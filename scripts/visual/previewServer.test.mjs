@@ -301,6 +301,28 @@ describe('openingAfterTimeout', () => {
     expect(openingAfterTimeout(360_000, { ...scene, attached: [WORKER_DRAWING_SELECTOR] }).timeout).toBe(0);
   });
 
+  it('lets the last frame finish within one interval from the drop to one', () => {
+    const scene = { attached: [screen], idleMs: 0, fewestFrames: 1 };
+    const remaining = (elapsed, lastDrop, state = scene) =>
+      openingAfterTimeout(elapsed, { ...state, frameIdleMs: elapsed - lastDrop }).timeout;
+    // A probe capture reached its last frame before the limit, with no new programs left to draw.
+    expect(remaining(540_000, 470_000)).toBe(110_000);
+    expect(remaining(649_999, 470_000)).toBe(1);
+    expect(remaining(650_000, 470_000)).toBe(0);
+    expect(remaining(540_000, 470_000, { ...scene, fewestFrames: 2 })).toBe(0);
+    expect(remaining(539_999, 539_999)).toBe(180_000);
+    expect(remaining(719_998, 539_999)).toBe(1);
+    expect(remaining(540_000, 540_000)).toBe(0);
+    expect(remaining(540_001, 540_001)).toBe(0);
+    expect(remaining(719_999, 539_999)).toBe(0);
+
+    const settling = { ...scene, attached: [WORKER_DRAWING_SELECTOR], hasSettled: true };
+    expect(remaining(640_000, 470_000, settling)).toBe(10_000);
+    expect(remaining(650_000, 470_000, settling)).toBe(0);
+    expect(remaining(540_000, 470_000, { ...scene, attached: [WORKER_DRAWING_SELECTOR] })).toBe(0);
+    expect(remaining(540_000, 470_000, { ...scene, idleMs: 180_000 })).toBe(0);
+  });
+
   it.each([null, undefined, -1, NaN, Infinity])(
     'ignores an invalid age of the last frame step, %s',
     (frameIdleMs) => {

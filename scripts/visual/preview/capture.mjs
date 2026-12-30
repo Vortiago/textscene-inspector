@@ -196,21 +196,29 @@ export function viewStillDrawing(page) {
 }
 
 // A still view can spend several frames capturing reflections after the last program compiles.
-function remainingOpenMs(elapsedMs, idleMs, frameIdleMs) {
+function remainingOpenMs(elapsedMs, { idleMs, frameIdleMs, fewestFrames }) {
   if (!Number.isFinite(idleMs) || idleMs < 0) return 0;
   const wait = SCENE_LOAD_WAIT_MS;
-  const frameWait = Number.isFinite(frameIdleMs) && frameIdleMs >= 0 ? wait - frameIdleMs : 0;
-  const remaining = Math.max(2 * wait - elapsedMs, frameWait);
-  return Math.max(0, Math.floor(Math.min(remaining, wait - idleMs, 3 * wait - elapsedMs)));
+  let deadline = 2 * wait;
+  if (Number.isFinite(frameIdleMs) && frameIdleMs >= 0) {
+    const lastDrop = elapsedMs - frameIdleMs;
+    const limit = 3 * wait;
+    // Only the first drop to one can extend the wait beyond three intervals.
+    const isLastFrame = fewestFrames === 1 && lastDrop < limit;
+    const frameDeadline = isLastFrame ? lastDrop + wait : Math.min(limit, lastDrop + wait);
+    deadline = Math.max(deadline, frameDeadline);
+  }
+  return Math.max(0, Math.floor(Math.min(deadline - elapsedMs, wait - idleMs)));
 }
 
 /** The last status can disappear between Playwright's timeout and the snapshot. */
-export function openingAfterTimeout(elapsedMs, { attached, idleMs, frameIdleMs, hasSettled }) {
+export function openingAfterTimeout(elapsedMs, state) {
+  const { attached, hasSettled } = state;
   if (attached?.length === 0) return { timeout: 0, reason: null };
   const isOpening = hasSettled
     ? attached?.length === 1 && attached[0] === WORKER_DRAWING_SELECTOR
     : attached?.includes(byTestId(LOADING_SCREEN_TESTID));
-  const timeout = isOpening ? remainingOpenMs(elapsedMs, idleMs, frameIdleMs) : 0;
+  const timeout = isOpening ? remainingOpenMs(elapsedMs, state) : 0;
   const reason = timeout
     ? null
     : `scene still loading after ${elapsedMs}ms: ${attached?.join(', ') ?? 'unknown'}`;
