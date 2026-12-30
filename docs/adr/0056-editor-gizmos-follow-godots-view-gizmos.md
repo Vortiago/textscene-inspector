@@ -23,8 +23,13 @@ choice, as it does for the grid. The web previewer and the VS Code extension sha
 Godot's View Gizmos is on by default and saved with the viewport state
 (`node_3d_editor_plugin.cpp:6255,6266,4853`).
 
-With the toggle off, no gizmo draws, 2D helpers included. Collision shapes follow only the
-Collisions toggle.
+With the toggle off, no gizmo draws, 2D helpers included. Collision shapes and
+polygons follow only the Collisions toggle.
+
+RayCast2D, ShapeCast2D and the 2D joints draw while either toggle is on, and once while both are.
+Godot draws them for every node in the editor, and in a running game under Visible Collision Shapes
+(`ray_cast_2d.cpp:166`, `shape_cast_2d.cpp:224`, `pin_joint_2d.cpp:42`). `useShowsEditorDrawing` holds
+this rule.
 
 ### The two variants
 
@@ -58,7 +63,8 @@ gates take the `useGizmoDrawn` shape and name their own look.
 | --- | --- |
 | Every node, faint when unselected | CPUParticles3D box and centre axes, Path3D curve, SpringArm3D line, VehicleWheel3D, SoftBody3D wireframe, Camera3D frustum, Decal box, VisibleOnScreenNotifier3D and Enabler edges and axes, FogVolume box, the GPU particles collision and attractor nodes (box, sphere circles, SDF cell grid), PinJoint3D cross, ConeTwistJoint3D cone of each resolved body, HingeJoint3D axis and circle of each resolved body, SliderJoint3D travel and circle of each resolved body, Generic6DOFJoint3D travel and circles of each resolved body, PhysicalBone3D joint |
 | Every node, full colour, its own material | RayCast3D line and pyramid, ShapeCast3D sweep line and shape wireframe (the node's debug material, never varied; grey at 0.18 while `enabled` is off) |
-| Every node, full colour | Marker3D (one material with no variants, `marker_3d_gizmo_plugin.cpp:80-92,115`), Marker2D, Path2D, LightOccluder2D, Bone2D kites (the outline turns red for the selected bone), the PinJoint2D, GrooveJoint2D and DampedSpringJoint2D markers |
+| Every node, full colour | Marker3D (one material with no variants, `marker_3d_gizmo_plugin.cpp:80-92,115`), Marker2D, Path2D, LightOccluder2D, Bone2D kites (the outline turns red for the selected bone) |
+| Every node, as the lit pixels of the node | RayCast2D, ShapeCast2D, PinJoint2D, GrooveJoint2D, DampedSpringJoint2D (a shape drawing, in the draw order of the canvas) |
 | Selected node only | Light helpers, the range and cone of AudioStreamPlayer3D, GPUParticles3D box, CPUParticles3D solid box, every emission shape, ReflectionProbe, VoxelGI, LightmapGI probes, PathFollow2D and PathFollow3D handle |
 
 The Notifier, Enabler, FogVolume and GPU particles collision and attractor rows follow their gizmo plugins
@@ -160,6 +166,7 @@ are Godot's own SVGs, listed in THIRD-PARTY-NOTICES.md.
 
 A SubViewport pass hides every editor chrome subtree, since Godot's gizmos live in the editor viewport alone,
 and an icon aligned to the editor camera would draw skewed through the camera of the viewport.
+A shape drawing belongs to its canvas item, so it draws in a SubViewport too.
 
 ### What the toggle and the selection do not change
 

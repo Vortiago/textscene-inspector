@@ -23,6 +23,15 @@ export type ShapeCommand =
 
 export type ShapeDrawing = readonly ShapeCommand[];
 
+/**
+ * `CanvasItem::draw_line` with a width, in the shape colour.
+ *
+ * @canonical A stroked line of a shape drawing
+ */
+export function lineCommand(from: Vector2, to: Vector2, width: number): ShapeCommand {
+  return { kind: 'stroke', points: [from, to], width, roles: ['shape', 'shape'] };
+}
+
 export function roleColour(role: ColourRole, colour: Rgba): Rgba {
   switch (role) {
     case 'shape':

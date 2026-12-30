@@ -122,19 +122,24 @@ export function CanvasMeshBody<Input>({
       hasUndrawnCommands={hasUndrawnCommands}
       pixelsRef={pixelsRef}
       shadedCommands={isDrawn ? shadedCommands : null}
-      body={({ tint, material, pixelMaterial }) => {
-        if (isCyclic) return <MissingResourcePlaceholder shape="plane" name={node.name} />;
-        if (!isDrawn) return null;
-        return (
-          <SurfaceDraw
-            texture={texture}
-            surfaces={drawn}
-            material={material}
-            tint={tint}
-            pixelMaterial={pixelMaterial}
-          />
-        );
-      }}
+      body={
+        // Without a body, a node that draws no surface mounts no light list.
+        surfaces === null
+          ? undefined
+          : ({ tint, material, pixelMaterial }) => {
+              if (isCyclic) return <MissingResourcePlaceholder shape="plane" name={node.name} />;
+              if (!isDrawn) return null;
+              return (
+                <SurfaceDraw
+                  texture={texture}
+                  surfaces={drawn}
+                  material={material}
+                  tint={tint}
+                  pixelMaterial={pixelMaterial}
+                />
+              );
+            }
+      }
     >
       {children}
     </CanvasItem2D>

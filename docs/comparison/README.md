@@ -220,7 +220,7 @@ The previewer asks the browser's driver for the same maximum. A comparison captu
 - [CheckBox](../../packages/textscene-core/src/nodes/2d/ui/checkbox/comparison.md): a theme icon followed by a text run
 - [CheckButton](../../packages/textscene-core/src/nodes/2d/ui/checkbutton/comparison.md): a toggle-switch icon followed by a text run
 - [CodeEdit](../../packages/textscene-core/src/nodes/2d/ui/codeedit/comparison.md): a TextEdit with a line-number gutter
-- [CollisionPolygon2D](../../packages/textscene-core/src/nodes/physics/2d/collisionpolygon2d/comparison.md): nothing (a transform-only group)
+- [CollisionPolygon2D](../../packages/textscene-core/src/nodes/physics/2d/collisionpolygon2d/comparison.md): a toggle-gated collision polygon
 - [CollisionShape2D](../../packages/textscene-core/src/nodes/physics/2d/collisionshape2d/comparison.md): a toggle-gated collision shape
 - [ColorPicker](../../packages/textscene-core/src/nodes/2d/ui/colorpicker/comparison.md): the shape row, the sample row, the RGB/HSV/Linear mode row, the channel slider grid, the hex field and the swatches rows
 - [ColorPickerButton](../../packages/textscene-core/src/nodes/2d/ui/colorpickerbutton/comparison.md): a Button with a checkerboard + colour swatch over its face
@@ -228,7 +228,7 @@ The previewer asks the browser's driver for the same maximum. A comparison captu
 - [Container](../../packages/textscene-core/src/nodes/2d/ui/container/comparison.md): nothing of its own; children stay at their own free/anchored rects
 - [Control](../../packages/textscene-core/src/nodes/2d/ui/control/comparison.md): a full-rect layout region
 - [CPUParticles2D](../../packages/textscene-core/src/nodes/2d/cpuparticles2d/comparison.md): one merged quad mesh holding a settled particle pose
-- [DampedSpringJoint2D](../../packages/textscene-core/src/nodes/physics/2d/dampedspringjoint2d/comparison.md): a transform group with an editor marker for every node
+- [DampedSpringJoint2D](../../packages/textscene-core/src/nodes/physics/2d/dampedspringjoint2d/comparison.md): a toggle-gated marker
 - [DirectionalLight2D](../../packages/textscene-core/src/nodes/2d/directionallight2d/comparison.md): one term over the whole light buffer that every lit CanvasItem multiplies in
 - [FlowContainer](../../packages/textscene-core/src/nodes/2d/ui/flowcontainer/comparison.md): children flowed along one axis and wrapped into lines
 - [FoldableContainer](../../packages/textscene-core/src/nodes/2d/ui/foldablecontainer/comparison.md): a collapsible titled panel (accordion)
@@ -238,7 +238,7 @@ The previewer asks the browser's driver for the same maximum. A comparison captu
 - [GraphFrame](../../packages/textscene-core/src/nodes/2d/ui/graphframe/comparison.md): a titled frame around its own content rect
 - [GraphNode](../../packages/textscene-core/src/nodes/2d/ui/graphnode/comparison.md): a titled panel with slot rows and left/right port icons
 - [GridContainer](../../packages/textscene-core/src/nodes/2d/ui/gridcontainer/comparison.md): children packed into a fixed column count
-- [GrooveJoint2D](../../packages/textscene-core/src/nodes/physics/2d/groovejoint2d/comparison.md): a transform group with an editor marker for every node
+- [GrooveJoint2D](../../packages/textscene-core/src/nodes/physics/2d/groovejoint2d/comparison.md): a toggle-gated marker
 - [HBoxContainer](../../packages/textscene-core/src/nodes/2d/ui/hboxcontainer/comparison.md): children laid out along a row
 - [HFlowContainer](../../packages/textscene-core/src/nodes/2d/ui/hflowcontainer/comparison.md): children flowed left to right, wrapping to a new row
 - [HScrollBar](../../packages/textscene-core/src/nodes/2d/ui/hscrollbar/comparison.md): a horizontal track with a rectangular grabber
@@ -274,7 +274,7 @@ The previewer asks the browser's driver for the same maximum. A comparison captu
 - [Path2D](../../packages/textscene-core/src/nodes/2d/path2d/comparison.md): nothing at runtime, a curve gizmo for every node
 - [PathFollow2D](../../packages/textscene-core/src/nodes/2d/pathfollow2d/comparison.md): a transform-only follower with a dot for the selected node
 - [PhysicalBone2D](../../packages/textscene-core/src/nodes/physics/2d/physicalbone2d/comparison.md): a transform-only Node2D group
-- [PinJoint2D](../../packages/textscene-core/src/nodes/physics/2d/pinjoint2d/comparison.md): a transform group with an editor marker for every node
+- [PinJoint2D](../../packages/textscene-core/src/nodes/physics/2d/pinjoint2d/comparison.md): a toggle-gated marker
 - [PointLight2D](../../packages/textscene-core/src/nodes/2d/pointlight2d/comparison.md): the light's cookie multiplied into every CanvasItem beneath it
 - [Polygon2D](../../packages/textscene-core/src/nodes/2d/polygon2d/comparison.md): a filled, optionally textured mesh
 - [Popup](../../packages/textscene-core/src/nodes/windows/popup/comparison.md): its viewport's target, drawn by its embedder with no frame
@@ -282,13 +282,13 @@ The previewer asks the browser's driver for the same maximum. A comparison captu
 - [PopupPanel](../../packages/textscene-core/src/nodes/windows/popuppanel/comparison.md): a panel StyleBox under its Controls, drawn by its embedder with no frame
 - [ProgressBar](../../packages/textscene-core/src/nodes/2d/ui/progressbar/comparison.md): a background and ratio-filled StyleBox pair, with a percentage label
 - [Range](../../packages/textscene-core/src/nodes/2d/ui/range/comparison.md): nothing of its own
-- [RayCast2D](../../packages/textscene-core/src/nodes/physics/2d/raycast2d/comparison.md): nothing (a transform-only group)
+- [RayCast2D](../../packages/textscene-core/src/nodes/physics/2d/raycast2d/comparison.md): a toggle-gated arrow
 - [ReferenceRect](../../packages/textscene-core/src/nodes/2d/ui/referencerect/comparison.md): a coloured border outline
 - [RemoteTransform2D](../../packages/textscene-core/src/nodes/2d/remotetransform2d/comparison.md): nothing itself, it copies its transform onto its remote_path target
 - [RichTextLabel](../../packages/textscene-core/src/nodes/2d/ui/richtextlabel/comparison.md): a run of shaped text with per-span styling
 - [RigidBody2D](../../packages/textscene-core/src/nodes/physics/2d/rigidbody2d/comparison.md): a transform-only group
 - [ScrollContainer](../../packages/textscene-core/src/nodes/2d/ui/scrollcontainer/comparison.md): a clipped content rect with themed scrollbars
-- [ShapeCast2D](../../packages/textscene-core/src/nodes/physics/2d/shapecast2d/comparison.md): nothing (a transform-only group)
+- [ShapeCast2D](../../packages/textscene-core/src/nodes/physics/2d/shapecast2d/comparison.md): a toggle-gated chain of shapes with an arrow
 - [Skeleton2D](../../packages/textscene-core/src/nodes/2d/skeleton2d/comparison.md): nothing itself, its modification stack poses its bones and its bones deform the Polygon2Ds bound to it
 - [SpinBox](../../packages/textscene-core/src/nodes/2d/ui/spinbox/comparison.md): an internal LineEdit field plus two arrow stepper icons
 - [SplitContainer](../../packages/textscene-core/src/nodes/2d/ui/splitcontainer/comparison.md): two children split at a computed offset, along the `vertical`-chosen axis

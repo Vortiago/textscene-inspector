@@ -1,23 +1,29 @@
 import * as THREE from 'three';
-import { triangulatePolygon } from '../../../../godot/math/triangulate';
-import type { Rgba } from '../../../../godot/math/math';
-import type { Vector2 } from '../../../../godot/math/vector';
-import { godotPolylineToSegments } from '../../../../r3f/gizmo/godotPolylineToSegments';
-import { polylineStrokeGeometry, type GeometryBuffers } from '../../../../godot/rendering/canvasPolyline.js';
+import { triangulatePolygon } from '../../godot/math/triangulate';
+import type { Rgba } from '../../godot/math/math';
+import type { Vector2 } from '../../godot/math/vector';
+import { godotPolylineToSegments } from '../gizmo/godotPolylineToSegments';
+import { polylineStrokeGeometry, type GeometryBuffers } from '../../godot/rendering/canvasPolyline.js';
 import {
   roleColour,
   type ColourRole,
   type ShapeCommand,
   type ShapeDrawing,
-} from '../../../../resources/shapes/shape2d/drawing';
+} from '../../resources/shapes/shape2d/drawing';
 
 export type ShapeLayer =
   | { kind: 'mesh'; geometry: THREE.BufferGeometry }
   | { kind: 'hairline'; positions: Float32Array; colour: Rgba };
 
-/** A layer before its meshes merge: the buffers of a mesh, not yet a geometry. */
+/** One drawing and the sRGB colour the node draws it in. */
+export interface ShapePart {
+  drawing: ShapeDrawing;
+  colour: Rgba;
+}
+
 const FLOATS_PER_COLOUR = 4;
 
+/** A layer before its meshes merge: the buffers of a mesh, not yet a geometry. */
 type Piece = { kind: 'mesh'; buffers: GeometryBuffers } | Extract<ShapeLayer, { kind: 'hairline' }>;
 
 function meshOf(positions: number[], colors: number[], indices: number[]): Piece {
@@ -103,7 +109,9 @@ function mergedLayers(pieces: readonly Piece[]): ShapeLayer[] {
   return layers;
 }
 
-/** The layers of `drawing` in the sRGB `colour` the node draws it in, as the numbers its material decodes. */
-export function shapeLayers(drawing: ShapeDrawing, colour: Rgba): ShapeLayer[] {
-  return mergedLayers(drawing.flatMap((command) => pieceOf(command, colour) ?? []));
+/** The layers of the parts in draw order, in sRGB colours that the material decodes. */
+export function shapeLayers(parts: readonly ShapePart[]): ShapeLayer[] {
+  return mergedLayers(
+    parts.flatMap(({ drawing, colour }) => drawing.flatMap((command) => pieceOf(command, colour) ?? []))
+  );
 }
