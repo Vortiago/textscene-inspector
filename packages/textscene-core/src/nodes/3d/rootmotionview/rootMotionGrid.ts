@@ -1,5 +1,5 @@
 import { storedReal } from '../../../godot/math/real';
-import { FLOATS_PER_VERTEX } from '../../../godot/math/vector';
+import { FLOATS_PER_VERTEX, vector3Length } from '../../../godot/math/vector';
 import { byteOf } from '../../../godot/project/image';
 import { RGBA_BYTES } from '../../../resources/processing/mipChain';
 import { cellReach } from './cellReach';
@@ -38,7 +38,7 @@ export function rootMotionGrid(look: RootMotionLook): RootMotionGrid | null {
       for (const [stepX, stepZ] of CELL_ENDS) {
         const x = storedReal((i + stepX) * cell_size);
         const z = storedReal((j + stepZ) * cell_size);
-        const fade = Math.max(0, 1 - storedReal(storedReal(Math.hypot(x, z)) / radius));
+        const fade = Math.max(0, 1 - storedReal(vector3Length(x, 0, z) / radius));
         positions[position] = x;
         positions[position + 2] = z;
         position += FLOATS_PER_VERTEX;

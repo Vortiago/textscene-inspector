@@ -37,7 +37,12 @@ describe('cellReach', () => {
   it('is nothing, with a warning, for one cell more (error case)', () => {
     expect(reachOf(512, 1)).toBeNull();
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('radius / cell_size gives 513 cells to each side, expected at most 512')
+      expect.stringContaining('need 513 cells to each side, expected at most 512')
     );
+  });
+
+  it('warns once for each refused count (edge case)', () => {
+    [600, 600, 700].forEach((radius) => reachOf(radius, 1));
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 });

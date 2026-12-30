@@ -14,9 +14,9 @@ export const GIZMO_SCENES = [
   // The three 2D joint markers at the default and a long length and offset, on a rotated and a scaled node.
   // Godot draws the markers and the two overlays after them for every node, so nothing is selected.
   { name: 'joint-2d-markers', file: 'unit-joint-2d-markers.tscn', gizmos: true, mode: '2d' },
-  // The variables: the rect, `show_rect` and the tints of a VisibleOnScreenNotifier2D and its Enabler.
+  // The variables: the rect, `show_rect`, tints, rotation and child order of a VisibleOnScreenNotifier2D and its Enabler.
   { name: 'visible-on-screen-overlay-2d', file: 'unit-visible-on-screen-overlay-2d.tscn', gizmos: true, mode: '2d' },
-  // The variables: the radius, the cell size and the colour of a RootMotionView grid.
+  // The variables: the radius, the cell size, the colour and the depth of a RootMotionView grid.
   { name: 'root-motion-view-grid', file: 'unit-root-motion-view-grid.tscn', gizmos: true },
   { name: 'marker2d-selected', file: 'unit-marker2d.tscn', gizmos: true, select: 'Marker2DRoot/DefaultMarker', mode: '2d' },
   // A Bone2D chain: Godot draws a kite from each bone to its Bone2D child in every state, and only the

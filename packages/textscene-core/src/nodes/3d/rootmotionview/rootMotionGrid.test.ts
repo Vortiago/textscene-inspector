@@ -56,6 +56,12 @@ describe('rootMotionGrid', () => {
     expect([alphaAt(grid, 6, 0), alphaAt(grid, 8, 0)]).toEqual([101, 50]);
   });
 
+  it('measures the distance in single precision (edge case)', () => {
+    const [radius, cellSize, a] = [4.2, 0.7, 0.8].map(Math.fround) as [number, number, number];
+    const grid = gridOf(radius, cellSize, { ...color, a });
+    expect(alphaAt(grid, Math.fround(-4 * cellSize), Math.fround(-3 * cellSize))).toBe(34);
+  });
+
   it('fades from the alpha of the colour', () => {
     expect(alphaAt(gridOf(10, 1, { ...color, a: 0.5 }), 0, 0)).toBe(127);
   });

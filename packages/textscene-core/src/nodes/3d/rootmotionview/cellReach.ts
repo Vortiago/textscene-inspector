@@ -19,7 +19,7 @@ export function cellReach({
   warnOnce(
     ROOT_MOTION_VIEW_DEFAULTS,
     `refused reach ${reach}`,
-    `[RootMotionView] Drawing no grid: radius / cell_size gives ${reach} cells to each side, expected at most ${MOST_REACH}`
+    `[RootMotionView] Drawing no grid: this radius and cell_size need ${reach} cells to each side, expected at most ${MOST_REACH}`
   );
   return null;
 }
