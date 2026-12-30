@@ -148,7 +148,11 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
         : null,
     [module, gl, item, textureState, sampling, sdf, snapsVerticesToPixel, layout, textureOwner]
   );
-  const plan = useMemo(() => setup && { ...setup, bound: { ...setup.unmapped, maps } }, [setup, maps]);
+  const plan = useMemo(() => {
+    if (!setup) return null;
+    const { unmapped, ...rest } = setup;
+    return { ...rest, bound: { ...unmapped, maps } };
+  }, [setup, maps]);
   const samplers = shaded?.samplers ?? null;
   const [loaded, textureSlots, slotStates] = useShaderTextures(
     useMemo(() => samplers && { references: shader.textures, samplers }, [samplers, shader.textures])
@@ -173,9 +177,10 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
   }, [plan, otherMaps, queue, drawnTexture]);
   const isUploaded = useTiledUploads(upload?.sources ?? NO_SOURCES, upload?.holdViews);
   // The layout effect below writes each plan it binds, and clears it when `slot` changes.
-  const shown = useRef<{ slot: typeof slot; plan: typeof plan } | null>(null);
-  const isComplete = isUploaded && !isArriving;
-  const kept = slot && !isComplete && shown.current?.slot === slot ? shown.current.plan : null;
+  const shown = useRef<{ slot: typeof slot; plan: typeof plan; isArriving: boolean } | null>(null);
+  const last = slot && shown.current?.slot === slot ? shown.current : null;
+  // A draw that lacks a map itself gives way to an edit before that map comes.
+  const kept = last && (!isUploaded || (isArriving && !last.isArriving)) ? last.plan : null;
   const drawnPlan = kept ?? plan;
   const isBindable = isUploaded && drawnPlan === plan;
   const tiled = upload !== null;
@@ -246,11 +251,11 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
     if (!draw) return;
     if (isBindable) {
       draw.setSource(drawnTexture, commands);
-      shown.current = { slot, plan };
+      shown.current = { slot, plan, isArriving };
     } else if (draw.source === drawnTexture) draw.setCommands(commands);
     else return;
     invalidate();
-  }, [draw, drawnTexture, commands, invalidate, slot, plan, isBindable]);
+  }, [draw, drawnTexture, commands, invalidate, slot, plan, isArriving, isBindable]);
 
   const jobs = useOptionalHierarchy()?.jobs;
   const visible = isUploaded || kept !== null;

@@ -12,7 +12,7 @@ interface ShaderMaps {
   readonly isArriving: boolean;
 }
 
-/** A CanvasTexture's whole maps, which the shader reads at the diffuse uv, or Godot's defaults. */
+/** A CanvasTexture's whole maps, read at the diffuse uv, or Godot's defaults, and if one is still due. */
 export function useCanvasShaderMaps(canvasTexture: CanvasItemTexture | undefined): ShaderMaps {
   const slot = canvasTexture?.slot;
   const padded = canvasTexture?.paddedMaps;
@@ -30,7 +30,7 @@ export function useCanvasShaderMaps(canvasTexture: CanvasItemTexture | undefined
   return { maps, isArriving: normal.isArriving || specular.isArriving };
 }
 
-/** `padded` where the caller has the map ready, null for one it lacks, else the loaded `reference`. */
+/** `padded` where the caller has the map, null for one it lacks, else `reference`, loaded or still due. */
 function useMapTexture(
   reference: ScopedReference | null | undefined,
   padded: THREE.Texture | null | undefined

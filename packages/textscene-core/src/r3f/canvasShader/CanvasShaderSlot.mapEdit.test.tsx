@@ -30,7 +30,7 @@ const propertiesAt = (x: number) =>
 type MapSlot = 'normal' | 'specular';
 
 /** A CanvasTexture on one sheet, with `file` as its one map. */
-const canvasOf = (slot: MapSlot, file?: string) =>
+const canvasOf = (slot: MapSlot, file?: string, shininess = 1) =>
   sceneTables(`
 [ext_resource type="Texture2D" path="res://sheet.png" id="sheet"]
 [ext_resource type="Texture2D" path="res://a.png" id="a"]
@@ -39,6 +39,7 @@ const canvasOf = (slot: MapSlot, file?: string) =>
 [sub_resource type="CanvasTexture" id="canvas"]
 diffuse_texture = ExtResource("sheet")
 ${file ? `${slot}_texture = ExtResource("${file}")` : ''}
+specular_shininess = ${shininess}
 `);
 
 function image(width: number): THREE.DataTexture {
@@ -56,8 +57,8 @@ async function mountSprite(slot: MapSlot, first?: string) {
   const { wrapper: Uploads, queue, pending } = fakeTiledUploads();
   queue.needsTiling = (texture) => (texture.image as { width: number }).width === LARGE;
   const bind = vi.spyOn(CanvasTextureBinding.prototype, 'bind');
-  const view = (map?: string, x = 0) => (
-    <SceneStack scene={canvasOf(slot, map)} loader={loader} workspace="2d">
+  const view = (map?: string, x = 0, shininess?: number) => (
+    <SceneStack scene={canvasOf(slot, map, shininess)} loader={loader} workspace="2d">
       <Uploads>
         <Sprite2D
           node={{ rawProperties: {}, name: 'S', type: 'Sprite2D', children: [], properties: propertiesAt(x) }}
@@ -75,7 +76,7 @@ async function mountSprite(slot: MapSlot, first?: string) {
       return geometry.boundingBox!.min.x;
     },
     meshes: () => renderer.scene.findAllByType('Mesh').length,
-    edit: (map: string, x?: number) => renderer.update(view(map, x)),
+    edit: (map: string, x?: number, shininess?: number) => renderer.update(view(map, x, shininess)),
     load: (path: string, texture: THREE.Texture) => act(async () => textures._resolve(path, texture)),
     fail: (path: string) => act(async () => textures._fail(path, 'no file')),
     unmount: () => renderer.unmount(),
@@ -119,6 +120,16 @@ describe('an edit that names another map', () => {
     await edit('b', 5);
 
     expect(left()).toBe(start + 5);
+    await unmount();
+  });
+
+  it('shows an edit of the shininess at once while the first map still loads', async () => {
+    const { bind, meshes, edit, unmount } = await mountSprite('normal', 'b');
+
+    await edit('b', 0, 0.25);
+
+    expect(meshes()).toBe(1);
+    expect(bind.mock.lastCall![2]!.specularShininess.a).toBe(0.25);
     await unmount();
   });
 
