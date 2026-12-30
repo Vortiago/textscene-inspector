@@ -350,6 +350,17 @@ describe('waitForCaptureSettled', () => {
   });
 
   it('ends at the short deadline if the opening frame is never readable', async () => {
-    expect(await waitForCaptureSettled(detached, opening)).toBeNull();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'performance'] });
+    try {
+      const states = [];
+      const capture = waitForCaptureSettled(detached, opening).then((state) => states.push(state));
+      await vi.advanceTimersByTimeAsync(opening.timeoutMs - 1);
+      expect(states).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(states).toEqual([null]);
+      await capture;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
