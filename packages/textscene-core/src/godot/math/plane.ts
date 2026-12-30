@@ -37,11 +37,11 @@ export function normalizedPlane({ normal, d }: Plane): Plane {
 }
 
 /** The cosine to the x axis above which a normal is too close to it to seed its perpendicular. */
-const NEAR_X_AXIS = 0.99;
+const NEAR_X_AXIS = Math.fround(0.99);
 
 // plane.cpp:56-71
 export function anyPerpendicularNormal(normal: Readonly<Vector3>): Vector3 {
-  const seed = Math.abs(normal.x) > NEAR_X_AXIS ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
+  const seed = Math.abs(Math.fround(normal.x)) > NEAR_X_AXIS ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
   const along = vector3Dot([seed.x, seed.y, seed.z], [normal.x, normal.y, normal.z]);
   const perpendicular = vector3Sub(seed, vector3Scaled(normal, along));
   const [x, y, z] = normalizedVector3(perpendicular.x, perpendicular.y, perpendicular.z);

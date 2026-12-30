@@ -23,6 +23,12 @@ describe('anyPerpendicularNormal', () => {
     expect(anyPerpendicularNormal({ x: -1, y: 0, z: 0 })).toEqual({ x: 0, y: 1, z: 0 });
   });
 
+  it('compares the normal as a float, so one that rounds to the limit still leans on the x axis', () => {
+    const { x, y } = anyPerpendicularNormal({ x: 0.99000001, y: 0.14, z: 0 });
+    expect(Math.abs(x)).toBeLessThan(Math.abs(y));
+    expect(x).toBeGreaterThan(0);
+  });
+
   it('gives the x axis for a zero normal', () => {
     expect(anyPerpendicularNormal({ x: 0, y: 0, z: 0 })).toEqual({ x: 1, y: 0, z: 0 });
   });
