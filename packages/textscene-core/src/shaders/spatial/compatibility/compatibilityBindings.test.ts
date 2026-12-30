@@ -14,6 +14,7 @@ import type { PositionalLight } from '../positionalLights.js';
 import { lightAt } from '../positionalLights.testkit.js';
 import type { EnvironmentFog } from '../../pipeline/environmentFog.js';
 import type { SceneSky } from '../sceneSky.js';
+import type { ShadowCast } from '../../pipeline/shadowCasters.js';
 import { generatedMaterialProgram } from '../../generatedShader.testkit.js';
 
 const LIT = 'shader_type spatial;\nvoid fragment() {\n\tALBEDO = vec3(0.5);\n}\n';
@@ -158,6 +159,16 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
     withMask(camera, 2);
     writeSpatialBindings(spatial, scene);
     expect(value('scene_data_block.data.camera_visible_layers')).toBe(2);
+  });
+
+  // rasterizer_scene_gles3.h:113
+  it('writes every layer in a shadow draw', () => {
+    installMaskHost(onTestFinished);
+    const { spatial, scene, camera, value } = written([]);
+    withMask(camera, 2);
+    const shadowCast: ShadowCast = { atlasColour: 'bytes', paraboloidSide: 1, usesPancake: false };
+    writeSpatialBindings(spatial, { ...scene, shadowCast });
+    expect(value('scene_data_block.data.camera_visible_layers')).toBe(0xffffffff);
   });
 
   it("writes an Environment's ambient light", () => {

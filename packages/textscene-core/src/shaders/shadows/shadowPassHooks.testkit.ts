@@ -9,6 +9,7 @@ export function installMaskHost(onEnd: (restore: () => void) => void): void {
     ...hooks,
     layers: (object) => object.userData.layers ?? 1,
     cameraMask: (camera) => camera.userData.cullMask,
+    cameraVisibleLayers: (camera) => camera.userData.cullMask,
   });
 }
 

@@ -10,7 +10,9 @@ import {
 import { canvasShaderTime } from './shaderTime/canvasShaderTime.js';
 import { isLiveTarget, liveTargetDrawCount } from './liveTargets.js';
 import { multiMeshRowsOf } from './materials/multiMeshRows.js';
+import { ALL_VISUAL_LAYERS } from '../godot/scene/visualLayers.js';
 import { cameraCullMask, visualLayersOf } from './visualLayers.js';
+import { renderUnderWay } from './viewportRender/worldRender.js';
 import { surfaceLightCullMask } from './surfaceLight/surfaceLight.js';
 import { CLASSIC_ATLAS_DEPTHS } from './positionalShadow/atlasDepthMaterials.js';
 
@@ -20,6 +22,10 @@ const PREVIEWER_HOOKS: ShadowPassHooks = {
   layers: visualLayersOf,
   cullMask: surfaceLightCullMask,
   cameraMask: cameraCullMask,
+  // renderer_scene_cull.cpp:3709
+  /** @perFrame */
+  cameraVisibleLayers: (camera) =>
+    renderUnderWay()?.probeCapture ? ALL_VISUAL_LAYERS : cameraCullMask(camera),
   instanceRows: multiMeshRowsOf,
   targetDraws: (texture) => (isLiveTarget(texture) ? liveTargetDrawCount(texture) : undefined),
   runStep: withFrameStep,

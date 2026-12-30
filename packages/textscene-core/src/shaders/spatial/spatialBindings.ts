@@ -54,7 +54,7 @@ import {
   POSITIONAL_SHADOW_SCENE_BINDINGS,
   type PositionalShadowAtlasTextures,
 } from './positionalShadows.js';
-import { shownLayersOf } from '../shadows/shadowPassHooks.js';
+import { cameraVisibleLayersOf } from '../shadows/shadowPassHooks.js';
 
 /** What decides which lights light an object in Compatibility. Read in a lit colour draw alone. */
 export interface PairedObject {
@@ -300,7 +300,7 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
     uniform: `${SCENE_DATA}.camera_visible_layers`,
     godot: 'render_scene_data_rd.cpp:127',
     /** @perFrame */
-    value: ({ camera }) => shownLayersOf(camera),
+    value: ({ camera }) => cameraVisibleLayersOf(camera),
   },
   // The opaque pass applies no alpha multiplier without motion vectors (`render_forward_clustered.cpp:2162`).
   /** @perFrame */

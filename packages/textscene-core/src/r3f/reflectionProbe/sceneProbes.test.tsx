@@ -438,14 +438,14 @@ describe('SceneProbes ALWAYS renders', () => {
     return masks;
   }
 
-  it("notes six faces on the mask of each ALWAYS probe for the sky's radiance update", async () => {
+  it('notes six faces on the mask of each ALWAYS probe, last in tree order first (renderer_scene_cull.cpp:531)', async () => {
     const { scene, facesDrawn } = await sceneWith(
-      probeObject({ update_mode: '1', cull_mask: '2' }),
-      probeObject({ update_mode: '1', cull_mask: '1' })
+      probeObject({ update_mode: '1', cull_mask: '2' }, [1]),
+      probeObject({ update_mode: '1', cull_mask: '1' }, [0])
     );
     facesDrawn();
 
-    expect(pendingMasks(scene).sort()).toEqual([...Array<number>(6).fill(1), ...Array<number>(6).fill(2)]);
+    expect(pendingMasks(scene)).toEqual([...Array<number>(6).fill(2), ...Array<number>(6).fill(1)]);
   });
 
   it('captures every ALWAYS probe in a frame and one ONCE probe (renderer_scene_cull.cpp:3739-3763)', async () => {

@@ -26,13 +26,16 @@ describe('takeNextRealTimeCapture', () => {
 });
 
 describe('takeRealTimeCapture', () => {
-  it('takes a render with the mask of the face and leaves the other probe its six', () => {
+  it.each([
+    { face: 1, left: 2 },
+    { face: 2, left: 1 },
+  ])('takes the six renders with mask $face and leaves the six with mask $left', ({ face, left }) => {
     const scene = sceneNoting(1, 2);
-    expect(Array.from({ length: 7 }, () => takeRealTimeCapture(scene, 2))).toEqual([
+    expect(Array.from({ length: 7 }, () => takeRealTimeCapture(scene, face))).toEqual([
       ...Array<boolean>(6).fill(true),
       false,
     ]);
-    expect(nextMasks(scene, 7)).toEqual([1, 1, 1, 1, 1, 1, undefined]);
+    expect(nextMasks(scene, 7)).toEqual([...Array<number>(6).fill(left), undefined]);
   });
 
   it('takes none for a mask that no probe has', () => {

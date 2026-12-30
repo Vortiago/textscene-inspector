@@ -2,7 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { drawWith, registerEnvironmentPart, ShownEnvironment } from './sceneEnvironment';
+import {
+  drawWith,
+  isOwnEnvironment,
+  registerEnvironmentPart,
+  ShownEnvironment,
+  useOwnEnvironment,
+} from './sceneEnvironment';
 
 /** A part that names the scene after `name` while it is on, and puts the old name back. */
 function namePart(scene: THREE.Scene, name: string) {
@@ -22,6 +28,36 @@ async function showing(world: object) {
   );
   return { scene: renderer.scene.instance as THREE.Scene, unmount: () => renderer.unmount() };
 }
+
+describe('isOwnEnvironment', () => {
+  function OwnEnvironment({ environment }: { environment: object | null }) {
+    useOwnEnvironment(environment);
+    return null;
+  }
+
+  async function sceneOwning(environment: object | null) {
+    const renderer = await ReactThreeTestRenderer.create(<OwnEnvironment environment={environment} />);
+    return { scene: renderer.scene.instance as THREE.Scene, unmount: () => renderer.unmount() };
+  }
+
+  it("holds for the world's own Environment alone", async () => {
+    const world = {};
+    const { scene } = await sceneOwning(world);
+    expect([isOwnEnvironment(scene, world), isOwnEnvironment(scene, {})]).toEqual([true, false]);
+  });
+
+  it('holds for none in a world that owns none', async () => {
+    const { scene } = await sceneOwning(null);
+    expect(isOwnEnvironment(scene, {})).toBe(false);
+  });
+
+  it('holds for none once the world leaves (edge case)', async () => {
+    const world = {};
+    const { scene, unmount } = await sceneOwning(world);
+    await unmount();
+    expect(isOwnEnvironment(scene, world)).toBe(false);
+  });
+});
 
 describe('sceneEnvironment', () => {
   it('puts the part of the shown Environment on the scene', async () => {

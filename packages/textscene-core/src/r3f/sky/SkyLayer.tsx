@@ -60,6 +60,7 @@ import { observeSceneRenderEnd } from '../sceneRenderCamera';
 import { useExposureFactor } from '../environment/worldExposure';
 import { followSceneExposure, worldExposureOfScene } from '../exposure/sceneExposure';
 import {
+  isOwnEnvironment,
   noteEnvironmentChange,
   registerEnvironmentPart,
   useEnvironmentKey,
@@ -239,7 +240,9 @@ export function SkyLayer({
     const isDrawnEachBake = isFrameRead || changingTextures.length > 0;
     const shaderTime = canvasShaderTime(gl);
     let seenJumps = shaderTime.jumps;
-    let wasDirtied = false;
+    /** Written only by `stepRadiance`: the last frame that dirtied the sky, and if the one before did. */
+    let dirtiedFrame = Number.NEGATIVE_INFINITY;
+    let isDirtiedEachFrame = false;
     const stepRadiance = (render: SkyRender, cullMask: number, camera?: THREE.Camera) => {
       const sceneRead = lightsRead.current!;
       const read = sceneRead.seenBy(cullMask);
@@ -256,29 +259,41 @@ export function SkyLayer({
         noteSkyFrame(update, frameReads, shaderTime.time, camera.getWorldPosition(cameraOrigin));
       const isBackingDirtied = shownBackings.noteChange();
       const isDirtied = isLightDirtied || isFrameDirtied || isBackingDirtied;
-      const isDirtiedEachRender = isDirtied && wasDirtied;
-      wasDirtied = isDirtied;
+      const { frame } = shaderTime;
+      if (isDirtied && frame !== dirtiedFrame) {
+        isDirtiedEachFrame = dirtiedFrame === frame - 1;
+        dirtiedFrame = frame;
+      }
       const step = beginSkyRadianceStep(update, plan, isDirtied);
       const position = update.previousPosition;
       const draw = { position, isDrawnEachBake, lightData: lightDataKey(lightData) };
       let isDrawn = false;
       withFrameStep(gl, 'Sky radiance', () => (isDrawn = bake.step(render, step, draw)));
       finishSkyRadianceStep(update, plan, render, step);
-      // A sky dirtied in each render, as a TIME sky or two views at two exposures, never catches up.
-      const isConverging = !isDrawnEachBake && !isDirtiedEachRender;
+      // A sky dirtied in each frame, as a TIME sky or two views at two exposures, never catches up.
+      const isConverging = !isDrawnEachBake && !(isDirtiedEachFrame && frame === dirtiedFrame);
       skiesBehindChange.note(gl, update, isConverging && isSkyRadianceBehind(update, plan));
-      noteRealTimeSkyState(scene, radianceStateOf(update, radiance.drawn.energies));
+      if (isOwnEnvironment(scene, environment))
+        noteRealTimeSkyState(scene, radianceStateOf(update, radiance.drawn.energies));
       // New lights note a change of the Environment, which probes capture again. An exposure alone does not.
       const notedOnMask = notedByMask.get(cullMask) ?? builtLights;
       if (isFrameRead || !readsLights || sceneRead === notedOnMask) return;
-      // A light off this mask changed, which only a probe can see, so no step here draws it.
+      // A light off this mask changed, which only a probe can see, so no step on this mask draws it.
       const isChangeOffMask = notedOnMask.seenBy(cullMask).key === read.key;
       if (isChangeOffMask ? sceneRead === notedLights : !isDrawn) return;
       notedByMask.set(cullMask, sceneRead);
       notedLights = sceneRead;
       noteEnvironmentChange(scene, environment);
     };
-    // The first view of a frame replays the ALWAYS faces ours skipped, at the world's exposure.
+    // The world's first view of a frame replays the ALWAYS faces ours skipped, at the world's exposure.
+    const replaySkippedCaptures = () => {
+      const world = renderAt(worldExposureOfScene(scene) ?? 1);
+      let captureMask = takeNextRealTimeCapture(scene);
+      while (captureMask !== undefined) {
+        stepRadiance(world, captureMask);
+        captureMask = takeNextRealTimeCapture(scene);
+      }
+    };
     const showForRender = (drawn: number | null, camera: THREE.Camera) => {
       const render = renderAt(drawn ?? 1);
       const capture = renderUnderWay()?.probeCapture;
@@ -287,12 +302,7 @@ export function SkyLayer({
       bake.followLights(lightsRead.current!.seenBy(cullMask));
       if (capture?.isRealTime && takeRealTimeCapture(scene, cullMask)) stepRadiance(render, cullMask);
       if (!capture) {
-        const world = renderAt(worldExposureOfScene(scene) ?? 1);
-        let captureMask = takeNextRealTimeCapture(scene);
-        while (captureMask !== undefined) {
-          stepRadiance(world, captureMask);
-          captureMask = takeNextRealTimeCapture(scene);
-        }
+        if (isOwnEnvironment(scene, environment)) replaySkippedCaptures();
         stepRadiance(render, cullMask, camera);
       }
       scene.environmentIntensity = render.brightness;

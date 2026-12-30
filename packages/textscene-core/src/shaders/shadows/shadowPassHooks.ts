@@ -16,6 +16,8 @@ export interface ShadowPassHooks {
   cullMask?(light: THREE.Light): number;
   /** The layers a render through `camera` draws. A host without it draws the lights of every layer. */
   cameraMask?(camera: THREE.Camera): number;
+  /** What a shader reads as `CAMERA_VISIBLE_LAYERS` in a render through `camera`. */
+  cameraVisibleLayers?(camera: THREE.Camera): number;
   /** Transforms and custom data a MultiMesh reads from its row texture. */
   instanceRows?(object: THREE.Object3D): THREE.DataTexture | null;
   /** Undefined for targets whose writes the host cannot observe. */
@@ -72,9 +74,9 @@ export function drawnCasterMask(
 }
 
 /**
- * @canonical The layers a camera shows, or those of a new Camera3D in a host with no camera mask
+ * @canonical The `CAMERA_VISIBLE_LAYERS` of a camera, those of a new Camera3D in a host that has none
  * @perFrame
  */
-export function shownLayersOf(camera: THREE.Camera): number {
-  return hooks.cameraMask?.(camera) ?? GODOT_EDITOR_LAYERS_MASK;
+export function cameraVisibleLayersOf(camera: THREE.Camera): number {
+  return hooks.cameraVisibleLayers?.(camera) ?? GODOT_EDITOR_LAYERS_MASK;
 }

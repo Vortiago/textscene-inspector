@@ -28,7 +28,8 @@ import type { SpecialisedRender } from '../packedSpecialisation.js';
 import { SCENE_DATA } from '../sceneDataBlock.js';
 import type { SpatialOptions, TranspiledSpatial } from '../transpileSpatial.js';
 import { INSTANCE_FLAGS_NON_UNIFORM_SCALE } from '../../../godot/rendering/forwardClustered.js';
-import { shownLayersOf } from '../../shadows/shadowPassHooks.js';
+import { cameraVisibleLayersOf } from '../../shadows/shadowPassHooks.js';
+import { ALL_VISUAL_LAYERS } from '../../../godot/scene/visualLayers.js';
 
 const LIGHTS = 'DirectionalLights.directional_lights';
 const RADIANCE_BINDINGS = [RADIANCE_SPECIALISATION] as const;
@@ -79,7 +80,7 @@ const SCENE_BINDINGS: readonly WriterBinding<CompatibilityFrame>[] = [
     uniform: `${SCENE_DATA}.camera_visible_layers`,
     godot: 'rasterizer_scene_gles3.cpp:1516',
     /** @perFrame */
-    value: ({ camera }) => shownLayersOf(camera),
+    value: ({ camera, shadowCast }) => (shadowCast ? ALL_VISUAL_LAYERS : cameraVisibleLayersOf(camera)),
   },
   {
     uniform: `${SCENE_DATA}.directional_light_count`,

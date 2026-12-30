@@ -10,6 +10,9 @@ export const GODOT_DEFAULT_VISUAL_LAYERS = 1;
  */
 export const GODOT_EDITOR_LAYERS_MASK = (1 << 20) - 1;
 
+/** renderer_scene_render.h:322, rasterizer_scene_gles3.h:113 */
+export const ALL_VISUAL_LAYERS = 0xffffffff;
+
 /** node_3d_editor_plugin.cpp:6148 */
 export const GODOT_EDITOR_CAMERA_CULL_MASK = 0x0f0fffff;
 
