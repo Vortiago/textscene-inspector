@@ -11,9 +11,29 @@ import {
   parsePackedInt32Arrays,
   parsePackedVector2Arrays,
   parsePackedFloat32Array,
+  parseStoredPackedFloat32Array,
   fanTriangulate,
 } from './packedArray';
 import { LINEAR_SCAN_CEILING_MS, msToRead, unclosedCalls } from '../../godot/testing/unclosedCalls';
+
+describe('parseStoredPackedFloat32Array', () => {
+  it('reads finite elements in each spelling', () => {
+    expect(parseStoredPackedFloat32Array('PackedFloat32Array(0, 0.5)')).toEqual([0, 0.5]);
+    expect(parseStoredPackedFloat32Array('[0, 0.5]')).toEqual([0, 0.5]);
+  });
+
+  it('keeps inf and nan elements', () => {
+    expect(parseStoredPackedFloat32Array('PackedFloat32Array(nan, inf, -inf)')).toEqual([
+      NaN,
+      Infinity,
+      -Infinity,
+    ]);
+  });
+
+  it('throws on an element that is no number', () => {
+    expect(() => parseStoredPackedFloat32Array('PackedFloat32Array(1, x)')).toThrow();
+  });
+});
 
 describe('parsePackedFloat32Array', () => {
   it('parses a comma-separated float run', () => {

@@ -1,10 +1,10 @@
 [gd_scene format=3]
 
-; The variables: the faint fill of each Shape3D class, `debug_fill`, and the colour that nodes on one shape share.
+; The variables: the fill of each Shape3D class, `debug_fill`, and the look that nodes on one shape share.
 ; The faces of a class: nodes/physics/shared/shapeDebugFaces.test.ts, convexDebugMesh.test.ts.
-; The alpha of the fill: nodes/physics/shared/debugColor.test.ts. The order of fill and lines: wholeFrame/collisionOrder.test.ts.
-; The two boxes at the lower right are one shape, whose last stored `debug_color` wins: collisionshape3d/debugLook.test.ts.
-; No other golden: the other collision goldens draw one class each at the default fill, and share no shape.
+; The alpha of the fill: nodes/physics/shared/debugColor.test.ts. The draw order: wholeFrame/collisionOrder.test.ts.
+; The two boxes at the lower right are one shape, red from the second: collisionshape3d/debugLook.test.ts.
+; No other golden: the other collision goldens never store `debug_fill` and never share a shape.
 
 [sub_resource type="BoxShape3D" id="Box"]
 size = Vector3(0.7, 0.7, 0.7)
@@ -71,33 +71,33 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.25, 0.7, 0)
 shape = SubResource("Prism")
 
 [node name="Soup" type="CollisionShape3D" parent="Bodies"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.25, -0.55, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.6, -0.55, 0)
 shape = SubResource("Soup")
 debug_color = Color(1, 1, 0, 1)
 
 [node name="Height" type="CollisionShape3D" parent="Bodies"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.125, -0.85, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.3, -0.85, -0.3)
 shape = SubResource("Height")
 debug_color = Color(0.2, 0.5, 1, 0.5)
 
 [node name="Ray" type="CollisionShape3D" parent="Bodies"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, -0.55, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.75, 0)
 shape = SubResource("Ray")
 debug_color = Color(1, 0.2, 0.2, 1)
 
 [node name="Unfilled" type="CollisionShape3D" parent="Bodies"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, -0.55, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.75, -0.55, 0)
 shape = SubResource("Unfilled")
 debug_color = Color(0.2, 1, 0.4, 1)
 debug_fill = false
 
 [node name="SharedFirst" type="CollisionShape3D" parent="Bodies"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.6, -0.55, 0.15)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.7, -0.55, 0.15)
 shape = SubResource("Shared")
 debug_color = Color(1, 1, 0, 1)
 
 [node name="SharedLast" type="CollisionShape3D" parent="Bodies"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, -0.35, -0.15)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.1, -0.35, -0.15)
 shape = SubResource("Shared")
 debug_color = Color(1, 0.2, 0.2, 1)
 
@@ -106,5 +106,5 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.2, 0)
 shape = SubResource("Floor")
 
 [node name="Camera" type="Camera3D" parent="."]
-transform = Transform3D(0.965926, -0.066987, 0.25, 0, 0.965926, 0.258819, -0.258819, -0.25, 0.933013, 1.5, 1.4, 5.2)
+transform = Transform3D(0.965926, -0.066987, 0.25, 0, 0.965926, 0.258819, -0.258819, -0.25, 0.933013, 1.1, 1, 4)
 current = true

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TscnParser } from '../../../../parser/TscnParser';
 import { liveTreeOf } from '../../../../r3f/liveSceneTree';
 import { contextOver, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
-import { debugLooks } from './debugLook';
+import { debugLooks, storedLook } from './debugLook';
 import './index';
 
 const YELLOW = 'debug_color = Color(1, 1, 0, 1)';
@@ -128,5 +128,22 @@ resource_local_to_scene = true
 [node name="Root" type="Node3D"]
 ${shapeNode('A', YELLOW)}${shapeNode('B', '')}`);
     expect(looks).toEqual({ 'Root/A': { color: yellow }, 'Root/B': { color: yellow } });
+  });
+});
+
+describe('storedLook', () => {
+  it('holds what the node stores', () => {
+    expect(storedLook({ name: 'A', debugColor: yellow, debugFill: true })).toEqual({
+      color: yellow,
+      isFilled: true,
+    });
+  });
+
+  it('keeps a fill stored as off', () => {
+    expect(storedLook({ name: 'A', debugFill: false })).toEqual({ isFilled: false });
+  });
+
+  it('has no key for a property the node does not store, so it overwrites no other node', () => {
+    expect(Object.keys(storedLook({ name: 'A', debugColor: undefined }))).toEqual([]);
   });
 });
