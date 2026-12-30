@@ -47,7 +47,7 @@ export const jobCost: JobCosts = {
     return { texels: triangles, bytes };
   },
   'padded-atlas': (input) => {
-    const { width, height } = paddedAtlasSize(input.layout, input.pixels);
+    const { width, height } = paddedAtlasSize(input.layout, input.layout.textureSize);
     const texels = width * height;
     const output = texels * RGBA_BYTES * input.pixels.data.BYTES_PER_ELEMENT;
     const bytes = jobBufferBytes(jobBuffers['padded-atlas'].input(input), output);

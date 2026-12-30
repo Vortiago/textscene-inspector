@@ -1,14 +1,7 @@
-/**
- * The texture a Node2D canvas item draws, as one hook: `useTexture2D` for the slot, and the
- * sampler its CanvasTexture draws with. A node passes `canvasTexture` on to `CanvasItem2D`, which
- * lights the item through the maps. A tile run, which lights its own mesh, mounts a
- * `CanvasItemSurfaceSource` for it. `canvasItemTexture.conformance.test.ts` fails a canvas item
- * that loads its texture any other way, so a new one cannot forget the maps.
- */
-
 import { useMemo } from 'react';
 import type { Node2DProperties } from '../nodes/base/node2d/types';
 import type { ScopedReference } from '../resources/reading';
+import type { CanvasMaps } from '../shaders/canvas/canvasTexture';
 import { useTexture2D, type CanvasTextureSlot, type Texture2DResult } from '../resources/useTexture2D';
 import {
   useCanvasTextureSampler,
@@ -20,9 +13,11 @@ import {
 export interface CanvasItemTexture {
   slot: CanvasTextureSlot;
   sampler: CanvasItemTextureSampler;
+  /** The maps a padded tile atlas samples in place of the slot's, null for a map the slot lacks. */
+  readonly paddedMaps?: Pick<CanvasMaps, 'normal' | 'specular'>;
 }
 
-interface CanvasItemTextureResult extends Omit<Texture2DResult, 'canvasTexture'> {
+export interface CanvasItemTextureResult extends Omit<Texture2DResult, 'canvasTexture'> {
   /** The sampler the texture draws with: the CanvasTexture's own filter and repeat win over the item's. */
   sampler: CanvasItemTextureSampler;
   /** Undefined while the slot names no CanvasTexture. */
