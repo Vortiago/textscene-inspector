@@ -56,10 +56,10 @@ export function minimapConnectionLines(
 ): MinimapConnectionLine[] {
   return connections.map((connection) => {
     const from = {
-      x: connection.from.graphPos.x - bounds.min.x,
-      y: connection.from.graphPos.y - bounds.min.y,
+      x: connection.from.pos.x - bounds.min.x,
+      y: connection.from.pos.y - bounds.min.y,
     };
-    const to = { x: connection.to.graphPos.x - bounds.min.x, y: connection.to.graphPos.y - bounds.min.y };
+    const to = { x: connection.to.pos.x - bounds.min.x, y: connection.to.pos.y - bounds.min.y };
     const points = tessellateConnectionLine(connectionControlPoints(from, to, curvature), curvature).map(
       (point) => {
         const mapped = minimapConvertFromGraph(transform, point);

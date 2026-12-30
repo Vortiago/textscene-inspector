@@ -1,0 +1,12 @@
+; A res:// root of its own, because the 2D pixel snap of the root viewport is a PROJECT setting, which no .tscn can carry.
+
+config_version=5
+
+[application]
+
+config/name="Snap 2D transforms"
+config/features=PackedStringArray("4.6")
+
+[rendering]
+
+2d/snap/snap_2d_transforms_to_pixel=true

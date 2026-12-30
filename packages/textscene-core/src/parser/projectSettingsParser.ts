@@ -593,6 +593,11 @@ export function projectSnaps2DTransformsToPixel(settings: ProjectSettings | null
   return boolSetting(settings, 'rendering/2d/snap/snap_2d_transforms_to_pixel', false);
 }
 
+// scene_tree.cpp:2109-2110
+export function projectSnaps2DVerticesToPixel(settings: ProjectSettings | null): boolean {
+  return boolSetting(settings, 'rendering/2d/snap/snap_2d_vertices_to_pixel', false);
+}
+
 /** `gui/theme/default_font_hinting`, which the default font takes (`theme_db.cpp:56`). Light by default (`text_server.cpp:2383`). */
 export function projectDefaultFontHinting(settings: ProjectSettings | null): FontHinting {
   return fontHintingOf(parseOptionalInt(projectSetting(settings, 'gui/theme/default_font_hinting')));

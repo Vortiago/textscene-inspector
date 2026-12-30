@@ -20,7 +20,7 @@ left-to-right pen.
 Each label wraps and trims at the width its row has when drawn, as `ItemList` sets it again in its
 draw pass. A TOP-mode label breaks at the last glyph that fits and shows `max_text_lines` lines. When
 lines hide, the last visible line ends in an ellipsis, unless `text_overrun_behavior` is
-`OVERRUN_NO_TRIMMING`. The list clips its rows to its rect, unless the scene sets `clip_contents = false`.
+`OVERRUN_NO_TRIMMING`. The list clips its panel and its rows to its rect, unless the scene sets `clip_contents = false`.
 
 The vertical scrollbar shows when the rows are taller than the list. The horizontal scrollbar shows when
 `wraparound_items` is off and the rows are wider. Each grabber sits at the start, since a `.tscn` stores no

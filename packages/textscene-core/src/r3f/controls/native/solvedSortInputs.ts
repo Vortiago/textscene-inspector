@@ -5,12 +5,14 @@
  */
 
 import { transform2DFromParts } from '../../../godot/math/transform2d';
+import type { Vector2 } from '../../../godot/math/vector';
+import { snappedItemPoint } from '../../../godot/rendering/pixelSnap';
 import { joinPath } from '../../../utils/nodePath';
 import { ysortsChildren } from '../../canvasPaintOrder';
 import type { ControlTransforms } from '../../contexts/YSortContext';
 import type { ExtraSortItem, ExtraSortItems } from '../../canvasItemPass/ySort';
 import type { SolvedControl } from './controlRectSolver';
-import { controlDrawTransformOf, controlItemOrigin } from './controlPixelSnap';
+import { builtControlOrigin, controlDrawTransformOf, controlItemOrigin } from './controlPixelSnap';
 import { controlProps, type SolveNode } from './solveTree';
 import { controlSolverRegistry } from './solverRegistry';
 
@@ -48,6 +50,12 @@ export function controlTransformsOf(
   return transforms;
 }
 
+/** What the viewport of a back piece rounds: the position of a Control, the origin of a canvas item. */
+interface BackPieceSnap {
+  readonly controls: boolean;
+  readonly transforms2D: boolean;
+}
+
 /**
  * The `INTERNAL_MODE_BACK` children each y-sorting Control draws itself, which its sort collects
  * after its authored children (`renderer_canvas_cull.cpp:110-160`), by the Control's live path
@@ -56,6 +64,7 @@ export function controlTransformsOf(
 export function backPiecesOf(
   tree: readonly SolveNode[],
   solved: ReadonlyMap<string, SolvedControl>,
+  snap: BackPieceSnap,
   livePath: string
 ): ExtraSortItems {
   const pieces = new Map<string, ExtraSortItem[]>();
@@ -66,13 +75,19 @@ export function backPiecesOf(
     const live = joinPath(livePath, node.path);
     const items = piecesOf(entry).map(({ name, origin }) => ({
       id: backPieceId(live, name),
-      origin,
+      origin: backPieceOrigin(origin, snap),
       size: 1,
       followsChildren: true,
     }));
     if (items.length > 0) pieces.set(live, items);
   });
   return pieces;
+}
+
+// control.cpp:731-734, renderer_canvas_cull.cpp:126-130
+function backPieceOrigin(position: Vector2, { controls, transforms2D }: BackPieceSnap): Vector2 {
+  const origin = builtControlOrigin(position, controls);
+  return transforms2D ? snappedItemPoint(origin) : origin;
 }
 
 /** The id the sort gives the back piece `name` of the Control at live path `livePath`. */

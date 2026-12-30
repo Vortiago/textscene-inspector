@@ -17,14 +17,14 @@ import type { Rect2 } from '../../../../godot/math/rect2.js';
 import type { GraphElementProperties } from '../graphelement/types.js';
 import { graphNodePorts } from './connectionPorts.js';
 import type { GraphEditProperties } from './types.js';
-import type { Vector2 } from '../../../../godot/math/vector.js';
+import { vector2Add, vector2Scaled, type Vector2 } from '../../../../godot/math/vector.js';
+import { storedReal, storedVector2 } from '../../../../godot/math/real.js';
 import type { Rgba } from '../../../../godot/math/math.js';
 
 interface ResolvedConnectionEndpoint {
-  /** In GraphEdit's local space, the frame `rect` is drawn in. */
+  // graph_edit.cpp:1652
+  /** In the zoomed graph, before the scroll. */
   pos: Vector2;
-  /** `conn->_cache.<from|to>_pos * zoom` (`graph_edit.cpp:1872-1873`) before the scroll subtraction: the minimap's frame. */
-  graphPos: Vector2;
   color: Rgba;
 }
 
@@ -33,17 +33,14 @@ export interface ResolvedConnection {
   to: ResolvedConnectionEndpoint;
 }
 
-// `connections_layer->set_position(-scroll_offset)` (`graph_edit.cpp:454`) translates and never
-// scales, so a zoomed point reaches GraphEdit's local space by subtracting the unscaled `scroll_offset`.
 function endpoint(
   portLocal: Vector2,
   positionOffset: Vector2,
   zoom: number,
-  scrollOffset: Vector2,
   color: Rgba
 ): ResolvedConnectionEndpoint {
-  const graphPos = { x: (portLocal.x + positionOffset.x) * zoom, y: (portLocal.y + positionOffset.y) * zoom };
-  return { pos: { x: graphPos.x - scrollOffset.x, y: graphPos.y - scrollOffset.y }, graphPos, color };
+  const inGraph = storedVector2(vector2Add(portLocal, storedVector2(positionOffset)));
+  return { pos: storedVector2(vector2Scaled(inGraph, zoom)), color };
 }
 
 export function resolveGraphEditConnections(
@@ -53,8 +50,7 @@ export function resolveGraphEditConnections(
   theme: NativeTheme,
   measureText: TextMeasurer | null
 ): ResolvedConnection[] {
-  const zoom = props.zoom ?? 1;
-  const scrollOffset = props.scrollOffset ?? { x: 0, y: 0 };
+  const zoom = storedReal(props.zoom ?? 1);
   const byName = new Map(graphEdit.children.map((c) => [c.node.name, c]));
 
   const resolved: ResolvedConnection[] = [];
@@ -77,8 +73,8 @@ export function resolveGraphEditConnections(
     const toOffset = (toChild.node.properties as GraphElementProperties).positionOffset ?? { x: 0, y: 0 };
 
     resolved.push({
-      from: endpoint(outputPort.pos, fromOffset, zoom, scrollOffset, outputPort.color),
-      to: endpoint(inputPort.pos, toOffset, zoom, scrollOffset, inputPort.color),
+      from: endpoint(outputPort.pos, fromOffset, zoom, outputPort.color),
+      to: endpoint(inputPort.pos, toOffset, zoom, inputPort.color),
     });
   }
   return resolved;

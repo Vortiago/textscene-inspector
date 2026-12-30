@@ -21,6 +21,18 @@ The texture never gets an image, so a Sprite2D draws Godot's 4 by 4 magenta and 
 divides the source rectangle by the placeholder's size, so the sprite shows the corner texel
 stretched. A TextureRect shows the whole checkerboard.
 
+## Transforms snapped to pixels
+
+<!-- compare: image=unit-snap-2d-transforms status=done fixture=snap-2d-transforms/unit-snap-2d-transforms.tscn -->
+
+With the project's `rendering/2d/snap/snap_2d_transforms_to_pixel`, each canvas item rounds its origin to a pixel of the canvas, and its child rounds from that place (`renderer_canvas_cull.cpp:360-365`). A sprite also rounds the corner of its drawn rect (`sprite_2d.cpp:118-120`). A light and an occluder keep their place. The canvas of a view rounds too, as a Camera2D or a CanvasLayer moves it.
+
+## Vertices snapped to pixels
+
+<!-- compare: image=unit-snap-2d-vertices status=done fixture=snap-2d-vertices/unit-snap-2d-vertices.tscn -->
+
+With the project's `rendering/2d/snap/snap_2d_vertices_to_pixel`, each corner of each drawn quad, line, polygon, StyleBox and glyph rounds to a pixel of the target (`canvas.glsl:289-290`). A light and an occluder keep their corners.
+
 ## A user's canvas_item shader
 
 <!-- compare: image=unit-sprite2d-canvas-shader status=done fixture=unit-sprite2d-canvas-shader.tscn -->

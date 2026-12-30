@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HSV_RECTANGLE } from './hsvRectangle';
-import { COLOR_HUE_STOPS } from '../svGradient';
+import { COLOR_HUE_COLUMN } from '../gradientRaster';
 import { controlTree, drawControl } from './shapeDrawing.testkit';
 
 const SQUARE = { x: 0, y: 0, w: 100, h: 100 };
@@ -49,7 +49,7 @@ describe('HSV_RECTANGLE', () => {
       hsv: { h: 0.6, s: 1, v: 1 },
       okhsl: OKHSL,
     });
-    expect(drawing.slider!.stops).toBe(COLOR_HUE_STOPS);
+    expect(drawing.slider!.strip).toBe(COLOR_HUE_COLUMN);
     expect(drawing.slider!.lineY).toBe(153);
   });
 

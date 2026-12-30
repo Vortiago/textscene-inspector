@@ -12,30 +12,18 @@
 
 import type { ControlProperties } from '../control/types';
 import type { GraphElementProperties } from '../graphelement/types';
+import { storedReal, storedVector2 } from '../../../../godot/math/real';
 import type { Rect2 } from '../../../../godot/math/rect2';
-import type { Vector2 } from '../../../../godot/math/vector';
+import { VECTOR2_ZERO, type Vector2 } from '../../../../godot/math/vector';
 import {
   controlSolverRegistry,
   type ContainerLayoutFn,
 } from '../../../../r3f/controls/native/solverRegistry';
 import { controlLayoutOrder } from '../../../../r3f/controls/native/solveTree';
-import { resolveControlLayout } from '../../../../r3f/controls/controlAnchors';
+import { anchoredRect, resolveControlLayout } from '../../../../r3f/controls/controlAnchors';
 import type { GraphEditProperties } from './types';
 
 const GRAPH_ELEMENT_TYPES = new Set(['GraphElement', 'GraphNode', 'GraphFrame']);
-
-/** `Control::_size_changed`'s anchor formula (`control.cpp:1531-1541`): `edge_pos[i] = offset[i] + anchor[i] * area`, area being the parent's own width/height. */
-function anchoredRect(
-  anchors: readonly [number, number, number, number],
-  offsets: readonly [number, number, number, number],
-  parentRect: Rect2
-): Rect2 {
-  const left = offsets[0] + anchors[0] * parentRect.w;
-  const top = offsets[1] + anchors[1] * parentRect.h;
-  const right = offsets[2] + anchors[2] * parentRect.w;
-  const bottom = offsets[3] + anchors[3] * parentRect.h;
-  return { x: left, y: top, w: right - left, h: bottom - top };
-}
 
 /**
  * `GraphEdit::_update_scroll_offset` (`:435-462`): the position of each GraphElement child, and its
@@ -44,8 +32,8 @@ function anchoredRect(
  */
 const graphEditLayout: ContainerLayoutFn = (n, children, contentRect, ctx) => {
   const props = n.node.properties as GraphEditProperties;
-  const zoom = props.zoom ?? 1;
-  const scrollOffset = props.scrollOffset ?? { x: 0, y: 0 };
+  const zoom = storedReal(props.zoom ?? 1);
+  const scrollOffset = storedVector2(props.scrollOffset ?? VECTOR2_ZERO);
 
   const rects = new Map<string, Rect2>();
   const childScales = new Map<string, Vector2>();
@@ -62,13 +50,11 @@ const graphEditLayout: ContainerLayoutFn = (n, children, contentRect, ctx) => {
     const natural = anchoredRect(layout.anchors, layout.offsets, contentRect);
 
     if (GRAPH_ELEMENT_TYPES.has(child.node.type)) {
-      const positionOffset = (child.node.properties as GraphElementProperties).positionOffset ?? {
-        x: 0,
-        y: 0,
-      };
+      const { positionOffset = VECTOR2_ZERO } = child.node.properties as GraphElementProperties;
+      const { x, y } = storedVector2(positionOffset);
       rects.set(child.path, {
-        x: positionOffset.x * zoom - scrollOffset.x,
-        y: positionOffset.y * zoom - scrollOffset.y,
+        x: storedReal(storedReal(x * zoom) - scrollOffset.x),
+        y: storedReal(storedReal(y * zoom) - scrollOffset.y),
         w: natural.w,
         h: natural.h,
       });

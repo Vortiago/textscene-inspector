@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Object3D, Scene } from 'three';
 import { useOnMixerPose } from './contexts/AnimatedValueContext.js';
+import { useSnaps2DTransformsToPixel } from './contexts/PixelSnapContext.js';
 import { useOptionalSelection } from './contexts/SelectionContext.js';
 import { trackTargetFinder } from './animation/trackTargets.js';
 import { liveGroupChain, liveRootPose, sortYOfChain, type GroupAt } from './ySortLiveItems.js';
@@ -72,6 +73,7 @@ function withLiveYs(items: readonly YSortItem[], ys: LiveYs): YSortItem[] {
  */
 export function useLiveYSort(items: readonly YSortItem[], basePath: string): readonly YSortItem[] {
   const selection = useOptionalSelection();
+  const snapsToPixel = useSnaps2DTransformsToPixel();
   const [live, setLive] = useState<{ items: readonly YSortItem[]; ys: LiveYs }>({ items, ys: NO_YS });
   const ys = live.items === items ? live.ys : NO_YS;
   /** Written only by the pose listener: the group found for each path, until it detaches. */
@@ -88,14 +90,14 @@ export function useLiveYSort(items: readonly YSortItem[], basePath: string): rea
     (posed: ReadonlySet<string> | null) => {
       if (!nodeObjects) return;
       const groupAt = cachedGroupAt(nodeObjects, groups.current);
-      const moves = readMovedYs(liveRead, basePath, groupAt, posed);
+      const moves = readMovedYs(liveRead, basePath, groupAt, posed, snapsToPixel);
       // Sorted only when some y moved: the frames of a held pose cost a read of each moved group.
       if (moves.length === 0) return;
       if (!applyMoves(liveRead, moves)) return;
       // A copy: the render keeps the ys it drew with while later poses write `liveRead.ys`.
       setLive({ items: liveRead.items, ys: new Map(liveRead.ys) });
     },
-    [nodeObjects, basePath, liveRead]
+    [nodeObjects, basePath, liveRead, snapsToPixel]
   );
   useOnMixerPose(onPose);
   // New items drop the poses read for the old ones, and a paused mixer announces no pose to read
@@ -110,7 +112,8 @@ function readMovedYs(
   liveRead: LiveRead,
   basePath: string,
   groupAt: GroupAt,
-  posed: ReadonlySet<string> | null
+  posed: ReadonlySet<string> | null,
+  snapsToPixel: boolean
 ): Array<[string, number]> {
   const moves: Array<[string, number]> = [];
   for (const item of liveRead.items) {
@@ -122,7 +125,7 @@ function readMovedYs(
     }
     // A pose that moved none of the item's groups leaves its y as it was read.
     if (!chain || (posed && !hasPosedGroup(chain, posed))) continue;
-    const y = sortYOfChain(chain, liveRootPose(item));
+    const y = sortYOfChain(chain, { rootPose: liveRootPose(item), snapsToPixel });
     if (y !== (liveRead.ys.get(id) ?? item.sortY)) moves.push([id, y]);
   }
   return moves;

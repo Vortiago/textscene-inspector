@@ -78,7 +78,7 @@ describe('the root pose of a tile row', () => {
     } as YSortItem;
     const layerGroup = new Object3D();
     layerGroup.position.set(0, -100, 0);
-    expect(sortYOfChain([layerGroup], liveRootPose(row))).toBe(100 + 80);
+    expect(sortYOfChain([layerGroup], { rootPose: liveRootPose(row), snapsToPixel: false })).toBe(100 + 80);
   });
 });
 
@@ -92,6 +92,19 @@ describe('the root pose of a scene tile', () => {
     } as LiveNode;
     const layerGroup = new Object3D();
     layerGroup.position.set(0, -100, 0);
-    expect(sortYOfChain([layerGroup], liveRootPose(itemOf(tile, [layer])))).toBe(100 + 51);
+    expect(
+      sortYOfChain([layerGroup], { rootPose: liveRootPose(itemOf(tile, [layer])), snapsToPixel: false })
+    ).toBe(100 + 51);
+  });
+});
+
+describe('the sort y of a chain in a viewport that snaps 2D transforms to pixels', () => {
+  it('rounds the y of each group in its parent (renderer_canvas_cull.cpp:125-127)', () => {
+    const groupAt = (y: number) => {
+      const group = new Object3D();
+      group.position.set(0, 0 - y, 0);
+      return group;
+    };
+    expect(sortYOfChain([groupAt(10.4), groupAt(10.4)], { snapsToPixel: true })).toBe(20);
   });
 });

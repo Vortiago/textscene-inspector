@@ -580,6 +580,10 @@ The **Live scene pass** that gives each canvas item its parent item and the **Ca
 A chain starts where the parent is no CanvasItem, at a `top_level` item and below a CanvasLayer. The pass holds no solved Control rect: a caller composes it.
 _Avoid_: folding a chain of ancestors by hand. Reading a CanvasItem field outside `canvasItemFieldsOf`.
 
+**Pixel snap** (`CanvasItemPixels` in `r3f/canvasItemPixels.ts`, `vertexSnapInjection` in `r3f/vertexSnap.ts`, ADR-0129):
+The rounding a viewport does under `snap_2d_transforms_to_pixel`, of the origin of each canvas item, or under `snap_2d_vertices_to_pixel`, of each drawn vertex. It moves what an item draws, never the item its lights, occluders and children read.
+_Avoid_: "snap" alone, which can also mean `snap_controls_to_pixels` or an editor grid.
+
 **Modulate cull** (`isCanvasItemCulled`, `r3f/canvasItemPass/canvasItemPass.ts`):
 A canvas item whose `modulate` product has an alpha under 0.007 draws nothing, and nor does its subtree, as `_cull_canvas_item` returns before both.
 A light below a culled item still lights: a canvas light is no item of the walk.
@@ -608,7 +612,7 @@ One of the instances a MultiMesh draws: the first `visible_instance_count`, or a
 _Avoid_: "visible instance" for the record, which names only the count.
 
 **Canvas mesh body** (`CanvasMeshBody`, `r3f/canvasMesh/`):
-The module a Node2D mesh drawer draws through: Sprite2D, AnimatedSprite2D, Polygon2D, Line2D, MeshInstance2D, MultiMeshInstance2D and CPUParticles2D. A drawer states its texture with `useCanvasMeshTexture` and hands over its **canvas surfaces**. The body holds the texture's load state, the placeholder for a ViewportTexture in a pass cycle, the CanvasTexture hand-back to the lighting, the light read, the material colour, the defines and the one material. The tile run and the CanvasGroup rect mount its material, `CanvasSurfaceMaterial`, without the body.
+The module a Node2D mesh drawer draws through: Sprite2D, AnimatedSprite2D, Polygon2D, Line2D, MeshInstance2D, MultiMeshInstance2D and CPUParticles2D. A drawer states its texture with `useCanvasMeshTexture` and hands over its **canvas surfaces**. The body holds the texture's load state, the placeholder for a ViewportTexture in a pass cycle, the CanvasTexture hand-back to the lighting, the light read, the material colour, the defines and the one material.
 _Avoid_: "canvas mesh item", "sprite material".
 
 **Canvas surface** (`CanvasSurface`, `r3f/canvasMesh/canvasSurface.ts`):
@@ -674,8 +678,8 @@ _Avoid_: "valid cell".
 A cell that names a tile of a `TileSetScenesCollectionSource`. Its layer instantiates the tile's scene as a child at the cell (`tile_map_layer.cpp:1569-1659`).
 _Avoid_: "scene cell", "instance tile".
 
-**Runtime atlas** (`useRuntimeAtlasTexture` in `r3f/canvasShader/paddedAtlasTexture.ts`):
-The texture a tile draw of an atlas source samples: with `use_texture_padding`, the padded copy Godot builds once from the source texture's image, each tile with a one-texel border (`tile_set.cpp:5622-5671`); without it, the source texture itself. A tile run under a user's canvas_item shader samples it. The default tile mesh still samples the source texture, so two tile paths exist until it moves onto the runtime atlas.
+**Runtime atlas** (`useRuntimeCanvasTexture` in `r3f/canvasShader/runtimeCanvasTexture.ts`):
+The textures a tile draw of an atlas source samples. With `use_texture_padding`, they are the padded copies that Godot builds once from the source's images, each tile with a one-texel border. A CanvasTexture source pads its diffuse, normal and specular maps on the one grid of its diffuse (`tile_set.cpp:5622-5721`). Without padding, the draw samples the source's own textures. The draw waits until every copy is built. While an edit changes a map, the draw keeps the last copies, as long as the tiles, the grid, the padding setting and the size of the diffuse stay the same, and the diffuse is the same resource or the same image. When the previewer cannot read one of the images, the draw samples them all unpadded.
 _Avoid_: "padded texture" for the hook's result, which can be the unpadded texture or the placeholder.
 
 **Unowned node** (`LiveNode.isUnowned`):
@@ -901,7 +905,7 @@ An optional wireframe of a CollisionShape3D's collision-shape resource in the 3D
 _Avoid_: "debug shape".
 
 **Shape drawing** (`resources/shapes/shape2d/drawing.ts`):
-The commands that a Shape2D class's `draw()` puts on the canvas item, in draw order: fills, one pixel lines and strokes. Each colour is a role against the colour the CollisionShape2D draws the shape in, so the drawing holds no colour. A CollisionShape2D draws it as its own lit pixels while `show.collisions` is on, and a TouchScreenButton as a gizmo.
+The commands that a Shape2D class, a CollisionPolygon2D, a cast or a 2D joint puts on the canvas item, in draw order: fills, one pixel lines and strokes. Each colour is a role against the colour the node gives, so the drawing holds no colour. The node draws it as its own lit pixels. CollisionShape2D, CollisionPolygon2D and TouchScreenButton draw while `show.collisions` is on. RayCast2D, ShapeCast2D and the 2D joints also draw while `show.gizmos` is on (ADR-0056).
 _Avoid_: "outline", because a polygon shape draws a fill as well.
 
 **Node icon** (`r3f/nodeIcon/`):

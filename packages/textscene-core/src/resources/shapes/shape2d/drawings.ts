@@ -1,9 +1,10 @@
-/**
- * The `draw()` of each Shape2D class (`scene/resources/2d/*_shape_2d.cpp`), as a drawing. Each
- * builder takes the decoded properties of its class and gives the commands in Godot's draw order.
- */
-
-import type { Vector2 } from '../../../godot/math/vector';
+import {
+  normalizedVector2,
+  vector2Length,
+  vector2Scaled,
+  vector2Sub,
+  type Vector2,
+} from '../../../godot/math/vector';
 import { clamp } from '../../../godot/math/math';
 import {
   transform2DBasisXform,
@@ -18,7 +19,7 @@ import type { RectangleShape2DProperties } from '../rectangleshape2d/types';
 import type { SegmentShape2DProperties } from '../segmentshape2d/types';
 import type { SeparationRayShape2DProperties } from '../separationrayshape2d/types';
 import type { WorldBoundaryShape2DProperties } from '../worldboundaryshape2d/types';
-import type { ShapeCommand, ShapeDrawing } from './drawing';
+import { lineCommand, type ShapeCommand, type ShapeDrawing } from './drawing';
 import { capsulePoints, circlePoints, rectanglePoints } from './outlines';
 import { WORLD_BOUNDARY_SHAPE_2D_SOLID_HALF_LENGTH } from '../../../godot/scene/worldBoundaryShape.js';
 
@@ -49,16 +50,12 @@ function rotation(angle: number, origin: Vector2 = ORIGIN) {
   return transform2DFromParts(angle, { x: 1, y: 1 }, 0, origin);
 }
 
-function line(from: Vector2, to: Vector2, width: number): ShapeCommand {
-  return { kind: 'stroke', points: [from, to], width, roles: ['shape', 'shape'] };
-}
-
 const SEGMENT_LINE_WIDTH = 3;
 const CONCAVE_LINE_WIDTH = 2;
 
 /** `segment_shape_2d.cpp:74-76`. */
 export function segmentDrawing({ a, b }: SegmentShape2DProperties): ShapeDrawing {
-  return [line(a, b, SEGMENT_LINE_WIDTH)];
+  return [lineCommand(a, b, SEGMENT_LINE_WIDTH)];
 }
 
 /** `convex_polygon_shape_2d.cpp:104-118`. */
@@ -70,7 +67,7 @@ export function convexPolygonDrawing({ points }: ConvexPolygonShape2DProperties)
 export function concavePolygonDrawing({ segments }: ConcavePolygonShape2DProperties): ShapeDrawing {
   if (segments.length % 2 === 1) return [];
   return Array.from({ length: segments.length / 2 }, (_, i) =>
-    line(segments[i * 2]!, segments[i * 2 + 1]!, CONCAVE_LINE_WIDTH)
+    lineCommand(segments[i * 2]!, segments[i * 2 + 1]!, CONCAVE_LINE_WIDTH)
   );
 }
 
@@ -114,17 +111,22 @@ export function worldBoundaryDrawing({ normal, distance }: WorldBoundaryShape2DP
   return [boundary, arrow];
 }
 
-const RAY_MAX_ARROW_SIZE = 6;
-const RAY_LINE_WIDTH = 1.4;
+const MAX_ARROW_SIZE = 6;
+const ARROW_LINE_WIDTH = 1.4;
 
-/** `separation_ray_shape_2d.cpp:44-71`: a line along +Y that stops where the arrow head begins. */
-export function separationRayDrawing({ length }: SeparationRayShape2DProperties): ShapeDrawing {
-  const reach = Math.abs(length);
-  const hasLine = reach >= RAY_LINE_WIDTH;
-  const headSize = hasLine ? clamp((reach * 2) / 3, RAY_LINE_WIDTH, RAY_MAX_ARROW_SIZE) : reach;
+// ray_cast_2d.cpp:236, shape_cast_2d.cpp:247, separation_ray_shape_2d.cpp:44
+/**
+ * A line from the origin that stops where the arrow head at `target` begins.
+ *
+ * @canonical The arrow of a ray, a cast and a separation ray
+ */
+export function arrowDrawing(target: Vector2): ShapeDrawing {
+  const reach = vector2Length(target);
+  const hasLine = reach >= ARROW_LINE_WIDTH;
+  const headSize = hasLine ? clamp((reach * 2) / 3, ARROW_LINE_WIDTH, MAX_ARROW_SIZE) : reach;
 
-  // `xf.translate_local` moves the origin along the rotated x axis (`:60`).
-  const angle = Math.atan2(length, 0);
+  // `xf.translate_local` moves the origin along the rotated x axis.
+  const angle = Math.atan2(target.y, target.x);
   const headOrigin = transform2DBasisXform(rotation(angle), { x: hasLine ? reach - headSize : 0, y: 0 });
   const toWorld = rotation(angle, headOrigin);
   const head: ShapeCommand = {
@@ -137,5 +139,10 @@ export function separationRayDrawing({ length }: SeparationRayShape2DProperties)
     role: 'shape',
   };
   if (!hasLine) return [head];
-  return [line(ORIGIN, { x: 0, y: Math.sign(length) * (reach - headSize) }, RAY_LINE_WIDTH), head];
+  const lineEnd = vector2Sub(target, vector2Scaled(normalizedVector2(target), headSize));
+  return [lineCommand(ORIGIN, lineEnd, ARROW_LINE_WIDTH), head];
+}
+
+export function separationRayDrawing({ length }: SeparationRayShape2DProperties): ShapeDrawing {
+  return arrowDrawing({ x: 0, y: length });
 }

@@ -1,20 +1,7 @@
 import { descendsFromClass } from '../../../godot/classdb/classBaseTypes';
 import { closestPointToSegment, isPointInPolygon } from '../../../godot/math/geometry2d';
-import { rect2Grow, rect2HasPoint } from '../../../godot/math/rect2';
-import {
-  vector2Add,
-  vector2DistanceTo,
-  vector2Length,
-  vector2Orthogonal,
-  vector2Scaled,
-  vector2Sub,
-  type Vector2,
-} from '../../../godot/math/vector';
-import { SEPARATION_RAY_SHAPE_2D_RECT_GROW } from '../../../godot/scene/separationRayShape';
-import {
-  WORLD_BOUNDARY_SHAPE_2D_PICK_HALF_LENGTH,
-  WORLD_BOUNDARY_SHAPE_2D_PICK_NORMAL_LENGTH,
-} from '../../../godot/scene/worldBoundaryShape';
+import { rect2HasPoint } from '../../../godot/math/rect2';
+import { vector2DistanceTo, vector2Length, type Vector2 } from '../../../godot/math/vector';
 import type { ResourceKind } from '../../reading';
 import { decodeCapsuleShape2D } from '../capsuleshape2d/decode';
 import { decodeCircleShape2D } from '../circleshape2d/decode';
@@ -25,6 +12,7 @@ import { decodeSegmentShape2D } from '../segmentshape2d/decode';
 import { decodeSeparationRayShape2D } from '../separationrayshape2d/decode';
 import { decodeWorldBoundaryShape2D } from '../worldboundaryshape2d/decode';
 import { capsulePoints } from './outlines';
+import { centredRect, separationRayRect, worldBoundaryLines } from './rects';
 
 /** A Shape2D's `_edit_is_selected_on_click`, at a point local to the shape. */
 export type ShapeHit = (local: Vector2, tolerance: number) => boolean;
@@ -67,8 +55,7 @@ function convexPolygonHit(properties: Properties): ShapeHit {
 
 /** shape_2d.h:47 over rectangle_shape_2d.cpp:91-93. */
 function rectangleHit(properties: Properties): ShapeHit {
-  const { size } = decodeRectangleShape2D(properties);
-  const rect = { x: -size.x * 0.5, y: -size.y * 0.5, w: size.x, h: size.y };
+  const rect = centredRect(decodeRectangleShape2D(properties).size);
   return (local) => rect2HasPoint(rect, local.x, local.y);
 }
 
@@ -80,22 +67,14 @@ function segmentHit(properties: Properties): ShapeHit {
 
 /** shape_2d.h:47 over separation_ray_shape_2d.cpp:73-79. */
 function separationRayHit(properties: Properties): ShapeHit {
-  const { length } = decodeSeparationRayShape2D(properties);
-  const bounds = { x: 0, y: Math.min(0, length), w: 0, h: Math.abs(length) };
-  const rect = rect2Grow(bounds, SEPARATION_RAY_SHAPE_2D_RECT_GROW);
+  const rect = separationRayRect(decodeSeparationRayShape2D(properties));
   return (local) => rect2HasPoint(rect, local.x, local.y);
 }
 
 /** world_boundary_shape_2d.cpp:37-54: near the flat line or the normal arrow. */
 function worldBoundaryHit(properties: Properties): ShapeHit {
-  const { normal, distance } = decodeWorldBoundaryShape2D(properties);
-  const centre = { x: distance * normal.x, y: distance * normal.y };
-  const along = vector2Scaled(vector2Orthogonal(normal), WORLD_BOUNDARY_SHAPE_2D_PICK_HALF_LENGTH);
-  const lineA = vector2Sub(centre, along);
-  const lineB = vector2Add(centre, along);
-  const arrowTip = vector2Add(centre, vector2Scaled(normal, WORLD_BOUNDARY_SHAPE_2D_PICK_NORMAL_LENGTH));
-  return (local, tolerance) =>
-    isNear(local, lineA, lineB, tolerance) || isNear(local, centre, arrowTip, tolerance);
+  const lines = worldBoundaryLines(decodeWorldBoundaryShape2D(properties));
+  return (local, tolerance) => lines.some(([from, to]) => isNear(local, from, to, tolerance));
 }
 
 const HITS: Readonly<Record<string, (properties: Properties) => ShapeHit>> = {

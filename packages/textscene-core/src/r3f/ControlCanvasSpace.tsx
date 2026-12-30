@@ -22,6 +22,7 @@ import { CanvasParentProvider, useDrawnCanvasItem } from './canvasItemPass/inher
 import { PushedModulatesProvider } from './canvasItemPass/pushedModulates.js';
 import { rgbaOf, useAnimatedValueAt } from './contexts/AnimatedValueContext.js';
 import { FixedMatrixGroup } from './fixedMatrix';
+import { canvasItemUserData } from './snappedCanvasTransform.js';
 import { Matrix4 } from 'three';
 
 /** The local transform of a Control with no solved transform yet. Read by copy only. */
@@ -45,7 +46,11 @@ function SolvedControlSpace({ node, path, children }: ControlCanvasSpaceProps) {
   const pushedModulate = useAnimatedValueAt(path, 'modulate', rgbaOf);
   // paint-order-safe: outside every keyed item group, it only moves and hides the Node2D items below.
   return (
-    <FixedMatrixGroup visible={isVisible} matrix={matrix ?? IDENTITY_MATRIX}>
+    <FixedMatrixGroup
+      visible={isVisible}
+      matrix={matrix ?? IDENTITY_MATRIX}
+      userData={canvasItemUserData(node)}
+    >
       <PushedModulatesProvider path={path} modulate={pushedModulate}>
         <CanvasParentProvider value={handedDown}>{children}</CanvasParentProvider>
       </PushedModulatesProvider>

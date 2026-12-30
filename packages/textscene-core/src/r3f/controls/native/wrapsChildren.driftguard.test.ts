@@ -9,17 +9,14 @@ import { describe, expect, it } from 'vitest';
 import '../index';
 import { controlComponentRegistry } from '../ControlComponentRegistry';
 
-/**
- * `CanvasLayer` and its subclass `ParallaxBackground` (`parallax_background.h:34`) publish a draw-order
- * band and a modulate scope. `ScrollContainer`, `GraphEdit` and `ItemList` publish clip planes, as each sets
- * `clip_contents`. A chrome-only painter does not wrap, so the walker places its children as siblings.
- */
+/** The first two publish a draw-order band and a modulate scope, the others the planes of `clip_contents`. */
 const WRAPS_CHILDREN = new Set([
   'CanvasLayer',
   'ParallaxBackground',
   'ScrollContainer',
   'GraphEdit',
   'ItemList',
+  'Tree',
 ]);
 
 describe('wrapsChildren ↔ ControlComponentRegistry drift guard', () => {

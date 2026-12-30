@@ -16,6 +16,7 @@ import { inverted } from '../../../../../godot/math/color';
 import { clamp } from '../../../../../godot/math/math';
 import { extractHsv } from '../colorModes';
 import { colorFromOkHsl, okHslOfColor, type Okhsl } from '../../../../../godot/math/okHsl';
+import type { GradientRaster } from '../gradientRaster';
 import type { ShapeFragment } from './shapeFragment';
 
 /**
@@ -55,10 +56,11 @@ export interface ShapeCursor {
   hasBackground: boolean;
 }
 
-/** A vertical slider: a strip of evenly spaced stops from top to bottom, and a 1 px line across it. */
+/** A vertical slider: a strip from top to bottom, and a 1 px line across it. */
 export interface ShapeSlider {
   rect: Rect2;
-  stops: readonly Rgba[];
+  /** The evenly spaced colours of a polygon, or a gradient texture over the whole rect. */
+  strip: readonly Rgba[] | GradientRaster;
   /** The line's row, from the slider's top. */
   lineY: number;
   lineColor: Rgba;
@@ -154,13 +156,13 @@ export function sliderLineY(height: number, fraction: number): number {
  */
 export function valueSlider(
   rect: Rect2,
-  stops: readonly Rgba[],
+  strip: readonly Rgba[],
   value: number,
   lineSource: Rgba
 ): ShapeSlider {
   return {
     rect,
-    stops,
+    strip,
     lineY: sliderLineY(rect.h, 1 - clamp(value, 0, 1)),
     lineColor: inverted(lineSource),
   };

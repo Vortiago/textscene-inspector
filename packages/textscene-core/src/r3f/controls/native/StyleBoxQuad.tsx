@@ -41,6 +41,7 @@ import { sizeWithArea } from '../../../resources/textures/textureSize';
 import type { Rgba } from '../../../godot/math/math';
 import { useDisposeOnRelease } from '../../useDisposeOnRelease';
 import { useCanvasColorSpace } from '../../canvasColorSpace';
+import { useSnaps2DVerticesToPixel } from '../../contexts/PixelSnapContext';
 
 interface StyleBoxQuadProps {
   styleBox: ResolvedStyleBox;
@@ -198,6 +199,7 @@ function StyleBoxTextureMesh({ texture, rect, tint, renderOrder, clippingPlanes 
   const binding = useRectTexture(texture.texture, { drawBase: true });
   const { texture: rawTexture, sheetCell, canvas } = binding;
 
+  const snapsVertices = useSnaps2DVerticesToPixel();
   const draw = useMemo(() => {
     const textureSize = sizeWithArea(imageSize(rawTexture?.image));
     if (!textureSize) return null;
@@ -215,10 +217,11 @@ function StyleBoxTextureMesh({ texture, rect, tint, renderOrder, clippingPlanes 
         axisH: texture.axisStretchHorizontal,
         axisV: texture.axisStretchVertical,
         drawCenter: texture.drawCenter,
+        snapsVertices,
       },
       drawRect
     );
-  }, [rawTexture, rect, texture, sheetCell]);
+  }, [rawTexture, rect, texture, sheetCell, snapsVertices]);
   useDisposeOnRelease(draw?.geometry);
 
   const sampler = useCanvasTextureSampler(useResolvedTextureSampler(), canvas);

@@ -1,10 +1,3 @@
-/**
- * The body a Node2D mesh drawer draws through: the CanvasItem ritual of `CanvasItem2D`, the
- * texture's load state, the cycle placeholder, the lighting hand-back and one material for each surface.
- * A drawer states its texture (`useCanvasMeshTexture`) and its surfaces, and nothing else.
- * The tile run (`TileSourceMesh`) and the CanvasGroup rect mount `CanvasSurfaceMaterial` alone.
- */
-
 import { useCallback, useMemo, type ReactNode, type RefObject } from 'react';
 import type * as THREE from 'three';
 import type { TscnNode } from '../../parser/types';
@@ -129,19 +122,24 @@ export function CanvasMeshBody<Input>({
       hasUndrawnCommands={hasUndrawnCommands}
       pixelsRef={pixelsRef}
       shadedCommands={isDrawn ? shadedCommands : null}
-      body={({ tint, material, pixelMaterial }) => {
-        if (isCyclic) return <MissingResourcePlaceholder shape="plane" name={node.name} />;
-        if (!isDrawn) return null;
-        return (
-          <SurfaceDraw
-            texture={texture}
-            surfaces={drawn}
-            material={material}
-            tint={tint}
-            pixelMaterial={pixelMaterial}
-          />
-        );
-      }}
+      body={
+        // Without a body, a node that draws no surface mounts no light list.
+        surfaces === null
+          ? undefined
+          : ({ tint, material, pixelMaterial }) => {
+              if (isCyclic) return <MissingResourcePlaceholder shape="plane" name={node.name} />;
+              if (!isDrawn) return null;
+              return (
+                <SurfaceDraw
+                  texture={texture}
+                  surfaces={drawn}
+                  material={material}
+                  tint={tint}
+                  pixelMaterial={pixelMaterial}
+                />
+              );
+            }
+      }
     >
       {children}
     </CanvasItem2D>

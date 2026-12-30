@@ -3,7 +3,7 @@
  * and the magnification, with anchor_mode and offset applied.
  */
 import { describe, it, expect } from 'vitest';
-import { camera2DView, type Camera2DTag } from './camera2DView';
+import { camera2DScales, camera2DView, halfScreenOnCanvas, type Camera2DTag } from './camera2DView';
 
 import { Camera2DAnchorMode } from '../../godot/scene/camera2d';
 
@@ -114,6 +114,52 @@ describe('a non-uniform zoom frames per axis, as the engine does', () => {
 
   it('leaves a uniform zoom framing what it always did', () => {
     expect(view({ x: 2, y: 2 }).size).toEqual({ x: 576, y: 324 });
+  });
+});
+
+describe('camera2DScales', () => {
+  it('holds each axis of a zoom that a float stores exactly', () => {
+    expect(camera2DScales({ x: 2, y: 4 })).toEqual({ perPixel: { x: 0.5, y: 0.25 }, canvas: { x: 2, y: 4 } });
+  });
+
+  it('scales the canvas by the float32 inverse of a float32 inverse (edge: 1.5)', () => {
+    expect(camera2DScales({ x: 1.5, y: 1.5 }).canvas.x).toBe(1.4999998807907104);
+  });
+
+  it('keeps (1, 1) for a zoom that set_zoom refuses (error)', () => {
+    expect(camera2DScales({ x: 0, y: 3 }).canvas).toEqual({ x: 1, y: 1 });
+  });
+});
+
+describe('halfScreenOnCanvas', () => {
+  it.each([
+    [1152, 0.5, 288],
+    [1152, Math.fround(1 / 3), 192],
+    [0, 1, 0],
+  ])('gives half of %f px at %f units a pixel as a stored float', (length, perPixel, half) => {
+    expect(halfScreenOnCanvas(length, perPixel)).toBe(half);
+  });
+});
+
+describe('a zoom that Godot stores in 32-bit floats', () => {
+  const canvasScaleOf = (zoom: number) => {
+    const view = camera2DView(props({ zoom: { x: zoom, y: zoom } }), { x: 0, y: 0 }, VIEWPORT);
+    return VIEWPORT.x / view.size.x;
+  };
+
+  it.each([
+    [1.5, 1.4999998807907104],
+    [2.5, 2.499999761581421],
+    [0.6, 0.6000000238418579],
+    [2, 2],
+  ])('scales the canvas for zoom %f by its float32 inverse', (zoom, scale) => {
+    expect(canvasScaleOf(zoom)).toBeCloseTo(scale, 12);
+  });
+
+  it('starts the view at a float32 corner', () => {
+    const view = camera2DView(props({ zoom: { x: 1.5, y: 1.5 } }), { x: 3.3, y: 0 }, VIEWPORT);
+    const left = view.center.x - view.size.x / 2;
+    expect(left).toBeCloseTo(Math.fround(3.3 - 384), 9);
   });
 });
 

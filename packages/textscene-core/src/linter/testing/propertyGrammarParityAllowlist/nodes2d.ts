@@ -178,6 +178,35 @@ export const nodes2dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'The one-way margin affects runtime physics only. The renderer reads shape, disabled, debug_color and one_way_collision for the outline and the arrow.',
   },
 
+  CollisionPolygon2D: {
+    linterOnly: ['disabled', 'one_way_collision_margin'],
+    reason: 'Godot draws a disabled polygon as any other, and the margin affects runtime physics only.',
+  },
+
+  RayCast2D: {
+    linterOnly: [
+      'collide_with_areas',
+      'collide_with_bodies',
+      'collision_mask',
+      'exclude_parent',
+      'hit_from_inside',
+    ],
+    reason: 'They steer the physics query (ADR-0005). The arrow reads only target_position and enabled.',
+  },
+
+  ShapeCast2D: {
+    linterOnly: [
+      'collide_with_areas',
+      'collide_with_bodies',
+      'collision_mask',
+      'exclude_parent',
+      'margin',
+      'max_results',
+    ],
+    reason:
+      'They steer the physics query (ADR-0005). The chain reads only shape, target_position and enabled.',
+  },
+
   Joint2D: {
     linterOnly: ['node_a', 'node_b', 'bias', 'disable_collision'],
     reason:

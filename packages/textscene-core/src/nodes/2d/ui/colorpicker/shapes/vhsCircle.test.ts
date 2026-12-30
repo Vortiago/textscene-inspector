@@ -48,7 +48,7 @@ describe('VHS_CIRCLE', () => {
       okhsl: OKHSL,
     });
     expect(drawing.slider!.rect).toEqual(SLIDER);
-    expect(drawing.slider!.stops).toEqual([
+    expect(drawing.slider!.strip).toEqual([
       { r: 1, g: 0.5, b: 0.5, a: 1 },
       { r: 0, g: 0, b: 0, a: 1 },
     ]);

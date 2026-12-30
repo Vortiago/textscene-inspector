@@ -76,10 +76,7 @@ function strip(stops: readonly Rgba[], edgeAt: StripEdge): QuadGeometry {
   return { positions, indices, colors };
 }
 
-/**
- * A horizontal gradient strip with N stops spaced evenly across `w`, for every
- * channel-slider draw of `color_mode.cpp` and `color_picker.cpp`. The colour varies along x only.
- */
+/** A horizontal strip with N stops spaced evenly across `w`: the polygon of a channel slider. */
 export function horizontalStripGeometry(w: number, h: number, stops: readonly Rgba[]): QuadGeometry {
   return strip(stops, (i, segments) => {
     const x = (w * i) / segments;
@@ -87,25 +84,10 @@ export function horizontalStripGeometry(w: number, h: number, stops: readonly Rg
   });
 }
 
-/**
- * A vertical gradient strip with N stops spaced evenly from the top to the bottom of `h`: the
- * `color_hue` rainbow of the HSV rectangle and the value sliders of the other shapes.
- */
+/** A vertical strip with N stops spaced evenly from the top to the bottom of `h`. */
 export function verticalStripGeometry(w: number, h: number, stops: readonly Rgba[]): QuadGeometry {
   return strip(stops, (i, segments) => {
     const y = -h * (i / segments);
     return [0, y, 0, w, y, 0];
   });
 }
-
-const COLOR_HUE_STOP_COUNT = 7;
-
-/**
- * The 7 stops of the `color_hue` `GradientTexture2D`, the default theme's `ColorPicker/color_hue` icon,
- * `Color::from_hsv(i / 6, 1, 1)`, in order. A hue sweep is piecewise linear in RGB
- * between multiples of 60 degrees, so a GPU lerp between the stops is exact.
- */
-export const COLOR_HUE_STOPS: readonly Rgba[] = Array.from({ length: COLOR_HUE_STOP_COUNT }, (_, i) => ({
-  ...hsvToRgb(i / (COLOR_HUE_STOP_COUNT - 1), 1, 1),
-  a: 1,
-}));

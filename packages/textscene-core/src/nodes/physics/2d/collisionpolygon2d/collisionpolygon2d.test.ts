@@ -1,28 +1,11 @@
-/**
- * CollisionPolygon2D registration: it is parsed, and it draws nothing on purpose
- * (ADR-0008) rather than for want of an implementation.
- */
-
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { nodeRegistry } from '../../../../core/NodeRegistry';
 import { nodeComponentRegistry } from '../../../../r3f/NodeComponentRegistry';
-import { parseNode2D } from '../../../base/node2d/parser';
-import { Node2D } from '../../../base/node2d/Component';
+import { parseCollisionPolygon2D } from './parser';
 import './index';
 import './index.r3f';
 
-describe('CollisionPolygon2D registration', () => {
-  it('registers the parseNode2D parse it reuses', () => {
-    const registration = nodeRegistry.getRegistration('CollisionPolygon2D');
-    expect(registration).not.toBeNull();
-    expect(registration!.parser).toBe(parseNode2D);
-  });
-
-  it('reuses the Node2D component so children keep their transform space', () => {
-    expect(nodeComponentRegistry.get('CollisionPolygon2D')).toBe(Node2D);
-  });
-
-  it('declares drawing nothing, so the sheet may claim linter-only', () => {
-    expect(nodeComponentRegistry.renderIntentOf('CollisionPolygon2D')).toBe('transform-only');
-  });
+it('registers a CollisionPolygon2D parser and a component that draws', () => {
+  expect(nodeRegistry.getRegistration('CollisionPolygon2D')!.parser).toBe(parseCollisionPolygon2D);
+  expect(nodeComponentRegistry.renderIntentOf('CollisionPolygon2D')).toBe('draws');
 });

@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { ControlProperties } from '../../nodes/2d/ui/control/types';
-import { appliedPreset, resolveControlLayout } from './controlAnchors';
+import { anchoredRect, appliedPreset, resolveControlLayout } from './controlAnchors';
 import { controlProps } from '../../nodes/2d/ui/control/testing/controlProps';
 
 const BEGIN = 0;
@@ -656,5 +656,27 @@ describe('resolveControlLayout grow direction — presets outside the table', ()
 
   it('defaults to END/END for bare properties', () => {
     expect(growOf(props({}))).toEqual([END, END]);
+  });
+});
+
+describe('anchoredRect (control.cpp:1762-1771)', () => {
+  const PARENT = { x: 30, y: 40, w: 1000, h: 600 };
+
+  it('adds each anchor times the size of the parent, whose origin does not enter', () => {
+    expect(anchoredRect([0.25, 0.5, 1, 1], [10, 20, -30, -40], PARENT)).toEqual({
+      x: 260,
+      y: 320,
+      w: 710,
+      h: 240,
+    });
+  });
+
+  it('spans 80 from 200.4 to 280.4, which a double puts just below', () => {
+    const { w, h } = anchoredRect([0, 0, 0, 0], [200.4, 200.4, 280.4, 280.4], PARENT);
+    expect([w, h]).toEqual([80, 80]);
+  });
+
+  it('keeps a negative extent, which the floor lifts later', () => {
+    expect(anchoredRect([0, 0, 0, 0], [50, 0, 20, 0], PARENT).w).toBe(-30);
   });
 });

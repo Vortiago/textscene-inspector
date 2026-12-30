@@ -11,6 +11,7 @@ import type { Rgba } from '../../../godot/math/math';
 import { snappedControlOrigin } from './controlPixelSnap';
 import { solvedDrawTransformOf } from './solvedSortInputs';
 import { CanvasItemGroup } from '../../components/CanvasItemGroup';
+import { CANVAS_ITEM_USER_DATA } from '../../snappedCanvasTransform';
 import { canvasHalves, canvasPieceSlot, type CanvasSlot } from '../../canvasItemState';
 import { useCanvasItemTint, WHITE_MODULATE } from '../../canvasItemModulate';
 import { useCanvasModulateFor } from '../../canvasModulate';
@@ -161,7 +162,11 @@ function InternalControlGroup({ node, solved, slots, env }: InternalControlGroup
     ))
   );
   return (
-    <CanvasItemGroup position={[origin.x, -origin.y, 0]} renderOrder={slot.key}>
+    <CanvasItemGroup
+      position={[origin.x, -origin.y, 0]}
+      renderOrder={slot.key}
+      userData={CANVAS_ITEM_USER_DATA}
+    >
       <LitCanvasItemPixels material={null} lightMask={props.lightMask} zFinal={env.zFinal}>
         {Painter && <Painter {...painterProps}>{children.inPainter}</Painter>}
         {Draws && <Draws {...painterProps} renderOrder={drawsSlot.key} slot={drawsSlot} />}

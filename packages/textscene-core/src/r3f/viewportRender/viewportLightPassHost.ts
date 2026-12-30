@@ -7,7 +7,7 @@
 import type * as THREE from 'three';
 import type { CanvasClip, LightPassHost } from '../lighting2d/lightPassHost';
 import type { Vector2 } from '../../godot/math/vector';
-import type { Rect2 } from '../../godot/math/rect2';
+import { rect2Equals, type Rect2 } from '../../godot/math/rect2';
 import { orthoViewRect } from './viewportFraming';
 
 /**
@@ -26,14 +26,7 @@ const viewScratch: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
 function isCurrent(clip: CanvasClip, camera: THREE.OrthographicCamera, size: Vector2): boolean {
   const { rect, scale } = clip;
   const view = orthoViewRect(camera, viewScratch);
-  return (
-    rect.x === view.x &&
-    rect.y === view.y &&
-    rect.w === view.w &&
-    rect.h === view.h &&
-    scale.x === size.x / rect.w &&
-    scale.y === size.y / rect.h
-  );
+  return rect2Equals(rect, view) && scale.x === size.x / rect.w && scale.y === size.y / rect.h;
 }
 
 /**

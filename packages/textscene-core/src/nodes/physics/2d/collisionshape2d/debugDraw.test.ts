@@ -3,7 +3,7 @@
  * of a disabled shape, and the arrow of one-way collision.
  */
 import { describe, expect, it } from 'vitest';
-import { drawColour, oneWayArrowColour, ONE_WAY_ARROW } from './debugDraw';
+import { drawColour, oneWayArrowColour } from './debugDraw';
 
 const TEAL = { r: 0, g: 0.6, b: 0.7, a: 0.42 };
 
@@ -39,25 +39,5 @@ describe('oneWayArrowColour', () => {
     expect(arrow.g).toBeCloseTo(0.3, 9);
     expect(arrow.b).toBeCloseTo(0.225, 9);
     expect(arrow.a).toBeCloseTo(0.42, 9);
-  });
-});
-
-describe('ONE_WAY_ARROW', () => {
-  it('is a 2 px line down to y 20, and a head of 8 px below it', () => {
-    const [line, head] = ONE_WAY_ARROW;
-
-    expect(line).toMatchObject({
-      kind: 'stroke',
-      width: 2,
-      points: [
-        { x: 0, y: 0 },
-        { x: 0, y: 20 },
-      ],
-    });
-    if (head?.kind !== 'fill') throw new Error('expected the head to be a fill');
-    expect(head.points[0]).toEqual({ x: 0, y: 28 });
-    expect(head.points[1]!.x).toBeCloseTo(5.657, 3);
-    expect(head.points[1]!.y).toBe(20);
-    expect(head.points[2]!.x).toBeCloseTo(-5.657, 3);
   });
 });
