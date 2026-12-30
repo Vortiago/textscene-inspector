@@ -1284,12 +1284,12 @@ describe('SkyLayer under a change of its lights', () => {
 
   it.each([
     {
-      draws: 'draws',
+      title: 'steps a sky that the world draws',
       steps: ['layer 0', 'filter 1', 'filter 2', 'filter 3', 'filter 4', 'filter 5', 'filter 6'],
       ownSky: () => proceduralSky,
     },
-    { draws: 'does not draw', steps: [], ownSky: () => panoramaSky },
-  ])('steps a sky that the world $draws in a view over a probe of other suns', async ({ steps, ownSky }) => {
+    { title: 'steps no sky that the world does not draw', steps: [], ownSky: () => panoramaSky },
+  ])('$title in a view over a probe of other suns', async ({ steps, ownSky }) => {
     const recorded = recordedEnvironment();
     built.next = recorded.build;
     const { scene } = await mount(

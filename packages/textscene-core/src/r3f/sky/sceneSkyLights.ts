@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
 import { MAX_SKY_LIGHTS } from '../../godot/rendering/environment/skyShader';
 import type { SkyLight } from '../../resources/sky/build';
 import { sceneLights } from '../../shaders/shadows/directional/lightLists';
 import { visualLayersOf } from '../visualLayers';
 import type { SkyLightsRead } from './skyBake';
 import { skyLightEnergy, skyLightSize } from './skyLight';
+
+type Writable<T> = { -readonly [Key in keyof T]: T[Key] };
 
 interface LayeredSkyLight {
   readonly light: SkyLight;
@@ -86,11 +89,28 @@ function skyLightKey({ direction: d, color: c, energy, size }: SkyLight): string
   return `${d.x},${d.y},${d.z},${c.r},${c.g},${c.b},${energy},${size}`;
 }
 
-/**
- * `sky.cpp:1086`
- * @canonical The sky lights of a render at an exposure
- * @notPerFrame a render draws with new light data
- */
-export function exposedSkyLights(lights: readonly SkyLight[], exposure: number): SkyLight[] {
-  return lights.map((light) => ({ ...light, energy: light.energy * exposure }));
+/** The lights of one sky at the exposure of each render, in storage that every render reuses. */
+export class ExposedSkyLights {
+  /** One for each sky slot, written only by `at`. */
+  private readonly slots: Writable<SkyLight>[] = [];
+  /** The first of `slots`, one for each light of the last render. Written only by `at`. */
+  private readonly shown: SkyLight[] = [];
+
+  /**
+   * sky.cpp:1086
+   * @perFrame
+   */
+  at(lights: readonly SkyLight[], exposure: number): readonly SkyLight[] {
+    truncate(this.shown, lights.length);
+    for (let index = 0; index < lights.length; index++) {
+      const { direction, color, energy, size } = lights[index]!;
+      const slot = (this.slots[index] ??= { direction, color, energy, size });
+      slot.direction = direction;
+      slot.color = color;
+      slot.energy = energy * exposure;
+      slot.size = size;
+      this.shown[index] = slot;
+    }
+    return this.shown;
+  }
 }

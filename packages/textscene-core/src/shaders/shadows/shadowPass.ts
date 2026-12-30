@@ -57,7 +57,7 @@ export function installShadowPass(
   if (reads === 'external') readers.external = true;
 }
 
-/** Calls `read` after each shadow pass of `renderer` that renders `scene`, until the disposer runs. */
+/** Calls `read` after each shadow pass that draws the maps of `scene`, until the disposer runs. */
 export function readShadowMaps(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Object3D,

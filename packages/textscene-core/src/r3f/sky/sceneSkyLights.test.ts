@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { visualLayersUserData } from '../visualLayers';
-import { exposedSkyLights, readSkyLights } from './sceneSkyLights';
+import { ExposedSkyLights, readSkyLights } from './sceneSkyLights';
 
 /** A scene with one sun on each of `layers`, whose energies are their tree order from 1. */
 function sunsOn(...layers: number[]): THREE.Scene {
@@ -50,16 +50,16 @@ describe('readSkyLights', () => {
   });
 });
 
-describe('exposedSkyLights', () => {
-  const energiesAt = (exposure: number, ...energies: number[]) => {
-    const suns = energies.map((energy) => ({
+describe('ExposedSkyLights', () => {
+  const sunsOf = (...energies: number[]) =>
+    energies.map((energy) => ({
       direction: new THREE.Vector3(0, 0, 1),
       color: new THREE.Color(),
       energy,
       size: 0,
     }));
-    return exposedSkyLights(suns, exposure).map(({ energy }) => energy);
-  };
+  const energiesAt = (exposure: number, ...energies: number[]) =>
+    new ExposedSkyLights().at(sunsOf(...energies), exposure).map(({ energy }) => energy);
 
   it('scales the energy of each light by the exposure, a negative one included', () => {
     expect(energiesAt(2, 1, -3)).toEqual([2, -6]);
@@ -71,5 +71,27 @@ describe('exposedSkyLights', () => {
 
   it('gives lights with no energy at an exposure of 0 (edge case)', () => {
     expect(energiesAt(0, 1)).toEqual([0]);
+  });
+
+  it('takes the direction, the colour and the size of each light', () => {
+    const sun = { ...sunsOf(1)[0]!, size: 0.5 };
+    expect(new ExposedSkyLights().at([sun], 1)).toEqual([sun]);
+  });
+
+  it('writes renders of two masks and exposures into the same lights, which builds no garbage', () => {
+    const exposed = new ExposedSkyLights();
+    const lights = exposed.at(sunsOf(1, 2), 1);
+    const second = lights[1];
+    exposed.at(sunsOf(3), 2);
+
+    expect(exposed.at(sunsOf(1, 2), 1)).toBe(lights);
+    expect(lights[1]).toBe(second);
+  });
+
+  it('shows no light of a render before that saw more', () => {
+    const exposed = new ExposedSkyLights();
+    exposed.at(sunsOf(1, 2), 1);
+
+    expect(exposed.at(sunsOf(3), 2).map(({ energy }) => energy)).toEqual([6]);
   });
 });

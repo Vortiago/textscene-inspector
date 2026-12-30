@@ -64,6 +64,18 @@ describe('steppedSkyOf', () => {
     }
   );
 
+  it('is the sky an Environment draws under depth fog', () => {
+    expect(fogOver(BackgroundMode.BG_SKY)).toBe(SKY);
+  });
+
+  // render_forward_clustered.cpp:2003, :2013
+  it.each([BackgroundMode.BG_CANVAS, BackgroundMode.BG_KEEP])(
+    'is null for a sky held under depth fog over background mode %i',
+    (mode) => {
+      expect(fogOver(mode)).toBeNull();
+    }
+  );
+
   it('is the sky an Environment draws with no fog', () => {
     const settings = settingsWith(overMode(BackgroundMode.BG_SKY));
     expect(steppedSkyOf({ settings, sky: SKY })).toBe(SKY);

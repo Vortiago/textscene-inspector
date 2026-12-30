@@ -9,7 +9,7 @@ import { followSceneExposure } from '../exposure/sceneExposure';
 import { useShaderErrorReport } from '../viewStatus/shaderErrorReport';
 import { renderClearsBlack, renderUnderWay } from '../viewportRender/worldRender';
 import { cameraCullMask } from '../visualLayers';
-import { exposedSkyLights, readSkyLights, type SceneSkyLights } from './sceneSkyLights';
+import { ExposedSkyLights, readSkyLights, type SceneSkyLights } from './sceneSkyLights';
 import { showSkyBackground } from './skyBackground';
 import { skyEuler } from './skyRotation';
 import { useSkyTranslator } from './skyTranspiler';
@@ -59,6 +59,7 @@ export function FogOnlySky({
       shownFactor = factor;
       sky.background.drawIn(scene, energyMultiplier * factor, skyRotation);
     };
+    const exposedSuns = new ExposedSkyLights();
     let shownKey: string | null = null;
     let shownExposure = 0;
     /** @perFrame */
@@ -68,7 +69,7 @@ export function FogOnlySky({
       if (key === shownKey && exposure === shownExposure) return;
       shownKey = key;
       shownExposure = exposure;
-      sky.background.setLights(exposedSkyLights(lights, exposure));
+      sky.background.setLights(exposedSuns.at(lights, exposure));
     };
     if (fogScattersSun) sceneSuns.current = readSkyLights(scene, sceneSuns.current);
     const stopRegistering = registerEnvironmentPart(scene, environment, () => {

@@ -29,7 +29,7 @@ interface SceneEnvironments {
   shown: Environment | null;
   /** The world's own Environment, which a probe captures with. Written only by `useOwnEnvironment`. */
   own: Environment | null;
-  /** The sky that Environment draws, null for none. Written only by `useOwnEnvironment`. */
+  /** The sky a capture with `own` steps, null for none. Written only by `useOwnEnvironment`. */
   ownSky: AuthoredSky | null;
   /**
    * Grows each time `own` or one of its parts changes, written by `useOwnEnvironment`,
@@ -180,7 +180,7 @@ export function ownEnvironmentChanges(scene: THREE.Scene): number {
 }
 
 /**
- * Whether `sky` is the one a probe of `scene` captures, which a camera's Environment can draw too.
+ * Whether a probe capture of `scene` steps `sky`, which a camera's Environment can draw too.
  * @perFrame
  */
 export function isOwnSky(scene: THREE.Scene, sky: AuthoredSky): boolean {
@@ -188,7 +188,7 @@ export function isOwnSky(scene: THREE.Scene, sky: AuthoredSky): boolean {
 }
 
 /**
- * Names the Environment and the sky that a probe captures the caller's scene with, null for none.
+ * Names the Environment a probe captures the caller's scene with and the sky that steps, null for none.
  *
  * @canonical The Environment and the exposure a draw of a scene takes
  */
@@ -197,15 +197,21 @@ export function useOwnEnvironment(environment: Environment | null, sky: Authored
   useLayoutEffect(() => {
     const environments = environmentsOf(scene);
     environments.own = environment;
-    environments.ownSky = sky;
     noteChangeOf(environments, environment);
     return () => {
       if (environments.own !== environment) return;
       noteChangeOf(environments, environment);
       environments.own = null;
-      environments.ownSky = null;
     };
-  }, [scene, environment, sky]);
+  }, [scene, environment]);
+  // The parts of a drawn sky note their own change.
+  useLayoutEffect(() => {
+    const environments = environmentsOf(scene);
+    environments.ownSky = sky;
+    return () => {
+      if (environments.ownSky === sky) environments.ownSky = null;
+    };
+  }, [scene, sky]);
 }
 
 /** The Environment the parts below belong to, null outside one. */

@@ -72,9 +72,10 @@ const decodeProceduralSky = () => decodeSky({}, skyMaterialText('ProceduralSkyMa
 function resolved(
   name: string,
   sky: AuthoredSky | null = null,
-  mode: number = BackgroundMode.BG_SKY
+  mode: number = BackgroundMode.BG_SKY,
+  fog: object | null = null
 ): EnvironmentResolution {
-  const settings = { name, background: { mode } } as unknown as EnvironmentLayerProps['settings'];
+  const settings = { name, background: { mode }, fog } as unknown as EnvironmentLayerProps['settings'];
   return {
     status: 'resolved',
     environment: { settings, sky, glowMap: null, colorCorrection: null },
@@ -205,6 +206,14 @@ describe('<WorldEnvironmentScope world="root">', () => {
       inRoot(<Publisher resolution={resolved('colour', sky, BackgroundMode.BG_COLOR)} />)
     );
     expect(isOwnSky(renderer.scene.instance as THREE.Scene, sky)).toBe(false);
+  });
+
+  it("names a sky that only depth fog over a colour reads the world's own", async () => {
+    const sky = decodeProceduralSky();
+    const renderer = await ReactThreeTestRenderer.create(
+      inRoot(<Publisher resolution={resolved('fogged', sky, BackgroundMode.BG_COLOR, {})} />)
+    );
+    expect(isOwnSky(renderer.scene.instance as THREE.Scene, sky)).toBe(true);
   });
 
   it('draws with no Environment for a WorldEnvironment whose Environment is missing', async () => {

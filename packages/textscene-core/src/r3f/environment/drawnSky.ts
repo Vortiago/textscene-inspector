@@ -17,7 +17,7 @@ export function showsBackgroundColor(mode: number): boolean {
 }
 
 // render_forward_clustered.cpp:1997
-/** The sky whose radiance a render with an Environment steps, as depth fog over a colour does too. */
+/** The sky whose radiance a probe capture steps, as depth fog over a colour does too. */
 export function steppedSkyOf(holder: SkyHolder): AuthoredSky | null {
   const { fog, background } = holder.settings;
   return fog && showsBackgroundColor(background.mode) ? holder.sky : drawnSkyOf(holder);

@@ -9,6 +9,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import {
   drawWith,
   isOwnSky,
+  ownEnvironmentChanges,
   registerEnvironmentPart,
   ShownEnvironment,
   useOwnEnvironment,
@@ -63,6 +64,32 @@ describe('isOwnSky', () => {
     const { scene, unmount } = await worldOf(sky);
     await unmount();
     expect(isOwnSky(scene, sky)).toBe(false);
+  });
+});
+
+describe('useOwnEnvironment', () => {
+  function World({ environment, sky }: { environment: object; sky: AuthoredSky | null }) {
+    useOwnEnvironment(environment, sky);
+    return null;
+  }
+
+  async function changesFrom(before: object, after: object) {
+    const sky = decodeSky({}, skyMaterialText('ProceduralSkyMaterial', {}, {})!)!;
+    const renderer = await ReactThreeTestRenderer.create(<World environment={before} sky={null} />);
+    const scene = renderer.scene.instance as THREE.Scene;
+    const changes = ownEnvironmentChanges(scene);
+    await renderer.update(<World environment={after} sky={sky} />);
+    expect(isOwnSky(scene, sky)).toBe(true);
+    return ownEnvironmentChanges(scene) - changes;
+  }
+
+  it('asks no probe to capture again for a sky that only a step reads', async () => {
+    const environment = {};
+    expect(await changesFrom(environment, environment)).toBe(0);
+  });
+
+  it('asks the probes to capture again for another Environment', async () => {
+    expect(await changesFrom({}, {})).toBeGreaterThan(0);
   });
 });
 
