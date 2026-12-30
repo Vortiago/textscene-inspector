@@ -640,15 +640,22 @@ jobs:
       - name: Check the packaged files
         run: |
           vsix=$(ls *.vsix)
+          files=$(unzip -Z1 "$vsix")
           for entry in extension/dist/extension.js extension/dist/extension.web.js \
+            extension/dist/webview/webview.js extension/dist/webview/webview.js.LEGAL.txt \
             extension/package.json extension/THIRD-PARTY-NOTICES.md extension.vsixmanifest; do
-            unzip -l "$vsix" | grep -q "$entry" || { echo "::error::$entry is missing from $vsix"; exit 1; }
+            grep -Fxq "$entry" <<< "$files" || { echo "::error::$entry is missing from $vsix"; exit 1; }
           done
+          unzip -p "$vsix" extension/dist/webview/webview.js \
+            | grep -Fx '/*! For license information please see webview.js.LEGAL.txt */' >/dev/null \
+            || { echo "::error::the webview script does not link its licence notices"; exit 1; }
+          unzip -p "$vsix" extension/dist/webview/webview.js.LEGAL.txt | grep '[^[:space:]]' >/dev/null \
+            || { echo "::error::the webview licence file is empty"; exit 1; }
           # The browser entry point runs the extension on vscode.dev.
-          unzip -p "$vsix" extension/package.json | grep -q '"browser"' \
+          unzip -p "$vsix" extension/package.json | grep -F '"browser"' >/dev/null \
             || { echo "::error::the packaged package.json has no browser entry"; exit 1; }
           # Build-only files stay out of what users install.
-          if unzip -l "$vsix" | grep -E '\.meta\.json$|\.map$|tsconfig[^/]*\.json$|\.test\.js$|/dist/test/'; then
+          if grep -E '\.meta\.json$|\.map$|tsconfig[^/]*\.json$|\.test\.js$|/dist/test/' <<< "$files"; then
             echo "::error::$vsix ships the build-only files listed above"
             exit 1
           fi
@@ -656,7 +663,7 @@ jobs:
   # Installs the package the build job made into a clean VS Code, with no development path, and
   # checks that it activates, registers its commands, lints and opens a preview. It checks the
   # language features and the agent tools against `scenes/language-features/answers.json`, then
-  # launches again with the agent tools turned off. The `vsix` job checks only the file names.
+  # launches again with the agent tools turned off. The `vsix` job checks the archive without installing it.
   installed:
     name: Installed package (VS Code ${{ matrix.vscode }})
     runs-on: ubuntu-latest
