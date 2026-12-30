@@ -552,11 +552,25 @@ another `pending` message restarts the clock. Until the webview reports a state 
 the current document, the host uses the shorter limit. Edits and the check for two
 identical frames also keep their shorter limits.
 
-If a visual check reaches its first wait limit, the opening report names the
-remaining statuses. `hasSettled` marks the first settled worker frame after
-loading progress. While only the worker canvas remains busy, `idleMs`
-measures the time since that first frame. Later frames do not restart the
-wait. The check allows 180 seconds without progress and 360 seconds in total.
+With timing on, a visual check reports the remaining statuses each time an
+opening reaches a wait limit. A failed opening prints the last report even
+with timing off. The report includes the following measurements.
+
+- `idleMs` measures time since the worker made progress. The first empty
+  queue after work and a new high in the program count both show progress.
+- `fewestFrames` is the lowest positive estimate from
+  `view.status().loading.framesToConverge` with an empty queue.
+  `frameIdleMs` measures time since the estimate fell below its previous low.
+  An unchanged count or a repeated sequence cannot restart this clock.
+- `hasSettled` marks the first settled worker frame after progress.
+  After that frame, the check extends the wait only if the worker canvas
+  alone remains busy. A later frame cannot renew the wait.
+
+The check stops after 180 seconds without progress. Program and queue
+progress can keep it open for at most 360 seconds. After 360 seconds, the
+check can continue for up to 180 seconds from the last new low in the
+frame count. The total limit is 540 seconds. All loading statuses must
+clear before the check compares two frames.
 
 The recorder reads back one pixel to wait for the GPU on each program's first draw.
 That wait can include queued work. Leave the switch off when measuring FPS or save times.

@@ -89,6 +89,56 @@ describe('WorkerOpening', () => {
     expect(opening.idleMs(fixture, 180_000)).toBe(49_000);
   });
 
+  it('counts each new low in the remaining frames of a still view only once', () => {
+    const opening = drawing(1);
+    const report = (now, frames, pending, view = 1) => {
+      const message = loading(view, 31, pending);
+      message.status.loading.framesToConverge = frames;
+      opening.report(message, now);
+    };
+    report(100, 7);
+    expect(opening.progress(fixture, 120)).toMatchObject({ idleMs: 20, frameIdleMs: null });
+    report(140, 6);
+    report(150, 7);
+    report(160, 6);
+    report(165, 5, {}, 2);
+    report(170, 2, { resources: 1 });
+    expect(opening.progress(fixture, 180)).toMatchObject({
+      idleMs: 40,
+      frameIdleMs: 40,
+      fewestFrames: 6,
+    });
+    report(190, 5);
+    report(200, 5);
+    report(205, 0);
+    report(210, -1);
+    report(215, 1.5);
+    report(220, NaN);
+    expect(opening.progress(fixture, 225)).toMatchObject({ frameIdleMs: 35, fewestFrames: 5 });
+    expect(opening.progress('other.tscn', 225).frameIdleMs).toBeNull();
+    opening.sent(source('changed'), () => {});
+    expect(opening.progress(fixture, 230).frameIdleMs).toBeNull();
+  });
+
+  it('keeps the frame budget with its mount, even if the next view needs fewer frames', () => {
+    const opening = drawing(1);
+    const report = (view, time, frames) => {
+      const message = loading(view, 0);
+      message.status.loading.framesToConverge = frames;
+      opening.report(message, time);
+    };
+    report(1, 5, 4);
+    expect(opening.idleMs(fixture, 7)).toBeNull();
+    report(1, 10, 3);
+    expect(opening.progress(fixture, 12)).toMatchObject({ idleMs: 2, frameIdleMs: 2 });
+    opening.sent(mount(2), () => {});
+    report(2, 15, 2);
+    expect(opening.progress(fixture, 16)).toMatchObject({ idleMs: null, frameIdleMs: null, fewestFrames: 2 });
+    report(2, 20, 1);
+    opening.report(converging(2), 25);
+    expect(opening.progress(fixture, 30)).toMatchObject({ idleMs: 5, frameIdleMs: 10, hasSettled: true });
+  });
+
   it.each([true, false])('counts the first settled frame once with isConverging %s', (isConverging) => {
     const opening = drawing(1);
     opening.report(loading(1, 18), 40_000);

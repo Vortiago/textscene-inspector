@@ -290,6 +290,42 @@ describe('openingAfterTimeout', () => {
     expect(stillOpening(360_000, 0).timeout).toBe(0);
   });
 
+  it('bounds a slow opening by the last drop in the number of frames left', () => {
+    const scene = { attached: [screen], idleMs: 50, frameIdleMs: 10_000 };
+    expect(openingAfterTimeout(360_000, scene)).toEqual({ timeout: 170_000, reason: null });
+    expect(openingAfterTimeout(400_000, { ...scene, frameIdleMs: 179_999 }).timeout).toBe(1);
+    expect(openingAfterTimeout(400_000, { ...scene, frameIdleMs: 180_000 }).timeout).toBe(0);
+    expect(openingAfterTimeout(539_999, scene).timeout).toBe(1);
+    expect(openingAfterTimeout(540_000, scene).timeout).toBe(0);
+    expect(openingAfterTimeout(360_000, { ...scene, idleMs: 180_000 }).timeout).toBe(0);
+    expect(openingAfterTimeout(360_000, { ...scene, attached: [WORKER_DRAWING_SELECTOR] }).timeout).toBe(0);
+  });
+
+  it.each([null, undefined, -1, NaN, Infinity])(
+    'ignores an invalid age of the last frame step, %s',
+    (frameIdleMs) => {
+      const result = openingAfterTimeout(360_000, { attached: [screen], idleMs: 0, frameIdleMs });
+      expect(result.timeout).toBe(0);
+      expect(result.reason).toContain(screen);
+    }
+  );
+
+  it('lets a fixed sequence of captures finish after the program count stops changing', async () => {
+    const reports = [
+      { elapsed: 180_000, idleMs: 60_000, frameIdleMs: null },
+      { elapsed: 300_000, idleMs: 20_000, frameIdleMs: 20_000 },
+      { elapsed: 460_000, idleMs: 30_000, frameIdleMs: 40_000 },
+    ];
+    const waits = [];
+    const reason = await waitForOpening((timeout) => {
+      waits.push(timeout);
+      const state = reports.shift();
+      return state && { ...state, attached: [screen], programs: 31 };
+    });
+    expect(reason).toBeNull();
+    expect(waits).toEqual([180_000, 120_000, 160_000, 80_000]);
+  });
+
   it('keeps waiting after genuine progress and reports the stall if the worker then stops', async () => {
     const reports = [
       { elapsed: 180_026, idleMs: 65_497, attached: [screen] },

@@ -123,7 +123,7 @@ export const UPDATE_BADGE_TESTID = 'update-badge';
  * so it shows no scene load status, and the work budget check waits for this one too.
  */
 export const FIXTURE_LOADING_TESTID = 'fixture-loading';
-// Page loads and idle workers get one interval. A worker showing progress gets at most two.
+// Page loads and idle workers get one interval. Only a falling frame estimate can take a third.
 export const SCENE_LOAD_WAIT_MS = 180000;
 
 // Capture at SceneTree load. AnimatedTexture fixtures pause rendering-time playback or finish a one-shot.

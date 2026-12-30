@@ -47,6 +47,8 @@ export class WorkerOpening {
   finishedWork = false;
   hasSettled = false;
   lastProgress = null;
+  fewestFrames = null;
+  lastFrameProgress = null;
 
   constructor(fixture) {
     this.fixture = fixture;
@@ -78,6 +80,8 @@ export class WorkerOpening {
       this.finishedWork = false;
       this.hasSettled = false;
       this.lastProgress = null;
+      this.fewestFrames = null;
+      this.lastFrameProgress = null;
       onMount(this);
     }
   }
@@ -86,12 +90,12 @@ export class WorkerOpening {
     if (this.closed || !this.hasSource || view !== this.view || this.hasSettled) return;
     if (!status.loading) {
       // The first settled report can precede the frame that clears the canvas's busy state.
-      const sawProgress = this.finishedWork || this.programs > 0;
+      const sawProgress = this.finishedWork || this.programs > 0 || this.lastFrameProgress !== null;
       this.hasSettled = sawProgress && Boolean(status.settled);
       this.lastProgress = this.hasSettled ? now : null;
       return;
     }
-    // Count only the first drained queue and new program highs. A loop cannot renew the wait.
+    // Only a new high or low counts. A repeated frame or a queue that fills again cannot renew the wait.
     const { resources, textures, modules, fonts } = status.pending;
     const pending = resources + textures + modules + fonts;
     if (pending > 0) this.hadWork = true;
@@ -104,11 +108,31 @@ export class WorkerOpening {
       this.programs = programs;
       this.lastProgress = now;
     }
+    const frames = status.loading.framesToConverge;
+    if (pending || !Number.isSafeInteger(frames) || frames <= 0) return;
+    if (this.fewestFrames !== null) {
+      if (frames >= this.fewestFrames) return;
+      this.lastFrameProgress = now;
+      this.lastProgress = now;
+    }
+    this.fewestFrames = frames;
   }
 
   idleMs(fixture, now) {
     if (this.fixture !== fixture || this.lastProgress === null) return null;
     return now - this.lastProgress;
+  }
+
+  progress(fixture, now) {
+    const idleMs = this.idleMs(fixture, now);
+    return {
+      idleMs,
+      frameIdleMs: idleMs === null || this.lastFrameProgress === null ? null : now - this.lastFrameProgress,
+      fewestFrames: this.fewestFrames,
+      programs: this.programs,
+      finishedWork: this.finishedWork,
+      hasSettled: this.hasSettled,
+    };
   }
 }
 
