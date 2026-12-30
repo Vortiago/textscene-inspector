@@ -59,7 +59,7 @@ export function applyGlbSkeletonOverrides(
     if (!frame || !group) continue;
     const object = frame.entry.object;
     const joint = godotJoint(object)!;
-    const joints = prepared.bound.get(joint.skeleton) ?? prepared.bySkeleton.get(joint.skeleton);
+    const joints = prepared.jointsOf(joint.skeleton);
     const target = joints && jointOfBone(joints, seat.bone)?.target;
     if (target === group.parent) continue;
     const skeleton = findGlbFrame(entries, joint.skeleton)!;

@@ -103,11 +103,13 @@ export async function mountWithPlayer(
     workspace = '3d',
     seed,
     withTree = false,
+    showGizmos,
     onCommit = () => {},
   }: {
     workspace?: '2d' | '3d';
     seed?: (fake: FakeResourceLoader) => void;
     withTree?: boolean;
+    showGizmos?: boolean;
     /** Runs on each React commit that renders a node of the scene. */
     onCommit?: () => void;
   } = {}
@@ -125,6 +127,7 @@ export async function mountWithPlayer(
               loader={fake.loader}
               workspace={workspace}
               selectedPath={playerPath}
+              showGizmos={showGizmos}
               around={(nodes) => (
                 <>
                   <Capture playerPath={playerPath} />
