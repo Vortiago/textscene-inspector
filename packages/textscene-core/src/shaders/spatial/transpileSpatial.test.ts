@@ -45,12 +45,12 @@ function program(source = DEFAULT_UNSHADED, options: SpatialOptions = {}) {
 }
 
 describe('transpileSpatial', () => {
-  it('builds a shader whose helper writes a local named VERTEX', () => {
+  it('builds a shader whose helper writes a local named after a sky built-in', () => {
     const source = `shader_type spatial;
-float one() { float VERTEX = 0.5; VERTEX += 0.5; return VERTEX; }
+float one() { float EYEDIR = 0.5; EYEDIR += 0.5; return EYEDIR; }
 void fragment() { ALBEDO = vec3(one()); }`;
 
-    expect(program(source).fragment).toBe(program(source.replaceAll('VERTEX', 'value')).fragment);
+    expect(program(source).fragment).toBe(program(source.replaceAll('EYEDIR', 'value')).fragment);
   });
 
   it('casts no shadow from a surface that draws only in the alpha pass', () => {
