@@ -36,6 +36,8 @@ import { ControlRasterPasses } from './ControlRasterPass';
 import { MAX_TEXTURE_EXTENT } from '../../../r3f/webglLimits.js';
 import { CaptureRenderer } from '../../../r3f/testing/CaptureRenderer';
 import { advanceFrameWithStubbedGl, withStubbedGl } from '../../../r3f/testing/stubbedGl';
+import { mutableTransform2D } from '../../../godot/math/transform2d';
+import { screenTransformInto } from '../../../r3f/canvasShader/sceneScreen';
 import { holdsSrgbBytes } from '../../../r3f/srgbByteTextures';
 import { sourcesOver } from '../../../r3f/liveSceneTree.testkit';
 import { HierarchyProvider } from '../../../r3f/contexts/HierarchyContext';
@@ -222,6 +224,21 @@ offset_bottom = 100.5
     const canvasBottom = new THREE.Vector3(160, -240, 0).project(drawn.camera!);
 
     expect([canvasTop.y, canvasBottom.y]).toEqual([-1, 1]);
+  });
+
+  it('tells its items how their canvas maps to the pixels of its target', async () => {
+    const stretched =
+      'size = Vector2i(320, 240)\nsize_2d_override = Vector2i(160, 120)\nsize_2d_override_stretch = true';
+    const { renderer, gl } = await mount(parse(GUI_SCENE.replace('size = Vector2i(320, 240)', stretched)));
+    const drawn: THREE.Object3D[] = [];
+    await withStubbedGl(gl, { onRender: (_, scene) => void drawn.push(scene) }, () =>
+      renderer.advanceFrames(1, 16)
+    );
+
+    expect(screenTransformInto(mutableTransform2D(), drawn[0]!, null)).toMatchObject({
+      a: expect.closeTo(2),
+      d: expect.closeTo(2),
+    });
   });
 
   // Godot lays Controls out by `size` (`viewport.cpp:1202-1210`); a capped target only shrinks the draw.

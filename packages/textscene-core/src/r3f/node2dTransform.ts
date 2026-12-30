@@ -85,7 +85,11 @@ export function threeMatrixFromTransform2D(t: Transform2DColumns, z = 0): THREE.
  * {@link threeMatrixFromTransform2D} written into `out`.
  * @perFrame
  */
-function threeMatrixFromTransform2DInto(out: THREE.Matrix4, t: Transform2DColumns, z: number): THREE.Matrix4 {
+export function threeMatrixFromTransform2DInto(
+  out: THREE.Matrix4,
+  t: Transform2DColumns,
+  z: number
+): THREE.Matrix4 {
   return out.set(
     t.a,
     -t.c,
@@ -120,7 +124,10 @@ export function transform2DFromThreeMatrix(matrix: THREE.Matrix4): Transform2DCo
  * {@link transform2DFromThreeMatrix} written into `out`, for a render that allocates nothing.
  * @perFrame
  */
-function transform2DFromThreeMatrixInto(out: MutableTransform2D, matrix: THREE.Matrix4): MutableTransform2D {
+export function transform2DFromThreeMatrixInto(
+  out: MutableTransform2D,
+  matrix: THREE.Matrix4
+): MutableTransform2D {
   const e = matrix.elements;
   out.a = e[0]!;
   out.b = 0 - e[1]!;
@@ -134,7 +141,7 @@ function transform2DFromThreeMatrixInto(out: MutableTransform2D, matrix: THREE.M
 /** Written by {@link transform2DWithin}, and read back before it returns. */
 const scratchMatrix = new THREE.Matrix4();
 
-/** Written only by {@link canvasTransformInto}: the ancestors below the frame, emptied before it returns. */
+/** Written only by {@link canvasTransformInto}, emptied before it returns. */
 const chain: THREE.Object3D[] = [];
 const scratchLocal = mutableTransform2D();
 
@@ -143,13 +150,34 @@ const scratchLocal = mutableTransform2D();
  * @perFrame
  */
 export function canvasTransformInto(out: MutableTransform2D, object: THREE.Object3D): MutableTransform2D {
-  const frame = canvasFrameOf(object);
-  for (let above = object.parent; above && isBelowCanvas(above, frame); above = above.parent)
-    chain.push(above);
+  pushCanvasChain(chain, object);
   copyTransform2DInto(out, TRANSFORM2D_IDENTITY);
   for (let index = chain.length - 1; index >= 0; index--) multiplyByLocal(out, chain[index]!);
   truncate(chain, 0);
-  return multiplyByLocal(out, object);
+  return out;
+}
+
+/**
+ * Pushes `object` and its ancestors below its canvas, innermost first, and returns `canvasObjectOf`.
+ * @perFrame
+ */
+export function pushCanvasChain(into: THREE.Object3D[], object: THREE.Object3D): THREE.Object3D | null {
+  const frame = canvasFrameOf(object);
+  into.push(object);
+  let above = object.parent;
+  for (; above && isBelowCanvas(above, frame); above = above.parent) into.push(above);
+  return above;
+}
+
+/**
+ * The object whose space is the canvas of `object`, or null for the world itself.
+ * @perFrame
+ */
+export function canvasObjectOf(object: THREE.Object3D): THREE.Object3D | null {
+  const frame = canvasFrameOf(object);
+  let above = object.parent;
+  while (above && isBelowCanvas(above, frame)) above = above.parent;
+  return above;
 }
 
 /**
@@ -161,7 +189,7 @@ function isBelowCanvas(above: THREE.Object3D, frame: THREE.Object3D | null): boo
 }
 
 /** @perFrame */
-function multiplyByLocal(out: MutableTransform2D, object: THREE.Object3D): MutableTransform2D {
+export function multiplyByLocal(out: MutableTransform2D, object: THREE.Object3D): MutableTransform2D {
   return multiplyTransform2DInto(out, out, transform2DFromThreeMatrixInto(scratchLocal, object.matrix));
 }
 

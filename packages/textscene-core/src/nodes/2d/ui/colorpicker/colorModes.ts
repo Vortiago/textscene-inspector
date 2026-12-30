@@ -13,16 +13,11 @@ import { stringNum } from '../../../../godot/string/stringNumber';
 import { colorHue, colorSaturation, colorValue, hsvToRgb } from '../../../../godot/math/color';
 import { storedReal } from '../../../../godot/math/real';
 import { colorFromOkHsl, okHslOfColor } from '../../../../godot/math/okHsl';
-import { COLOR_HUE_STOPS } from './svGradient';
+import { COLOR_HUE_ROW, evenGradient, gradientRow, type GradientRaster } from './gradientRaster';
 import type { Rgba } from '../../../../godot/math/math';
 import { ColorPickerColorMode } from '../../../../godot/scene/gui';
-import {
-  GradientColorSpace,
-  GradientInterpolationMode,
-  GradientTexture2DFill,
-  GradientTexture2DRepeat,
-} from '../../../../godot/scene/gradientTexture';
-import type { Gradient, GradientTexture2D } from '../../../../resources/textures/gradienttexture2d/types';
+import { GradientColorSpace } from '../../../../godot/scene/gradientTexture';
+import type { Gradient } from '../../../../resources/textures/gradienttexture2d/types';
 
 interface HsvColor {
   h: number;
@@ -177,17 +172,11 @@ function hsvChannelGradientStops(channel: 1 | 2, normalized: Rgba): [Rgba, Rgba]
   return [{ r: 0, g: 0, b: 0, a: 1 }, hsvToRgb(h, s, 1)];
 }
 
-/**
- * `ColorModeHSV::slider_draw`'s H channel (`color_mode.cpp:218-221`): a flat grey `base` at
- * `color.get_v()`, then the 7-stop `color_hue` rainbow over it with a `Color::from_hsv(0, 0, v, s)`
- * modulate. At `s` = 0 the rainbow vanishes. One extraction serves both.
- */
-function hsvHueChannelLayers(normalized: Rgba): { base: Rgba; stops: Rgba[] } {
+// color_mode.cpp:218-221
+/** The grey polygon at the value, under the rainbow, which a saturation of 0 hides. */
+function hueRow(normalized: Rgba): ChannelGradient {
   const { s, v } = extractHsv(normalized);
-  return {
-    base: { r: v, g: v, b: v, a: 1 },
-    stops: COLOR_HUE_STOPS.map((c) => ({ r: c.r * v, g: c.g * v, b: c.b * v, a: s })),
-  };
+  return { raster: COLOR_HUE_ROW, textureTint: { r: v, g: v, b: v, a: s }, grey: { r: v, g: v, b: v, a: 1 } };
 }
 
 /**
@@ -279,53 +268,36 @@ function alphaChannelGradientStops(normalized: Rgba): [Rgba, Rgba] {
   ];
 }
 
-/**
- * What a polygon row draws under its stops: the alpha row's `sample_bg` tiles (`color_picker.cpp:1434`),
- * or the HSV H row's grey polygon, over which the hue texture is modulated (`color_mode.cpp:218-221`).
- */
-type ChannelUnderlay = 'checkerboard' | { grey: Rgba } | null;
-
 /** What a channel slider's `draw` callback draws over its top `16 * base_scale` pixels. */
 export type ChannelGradient =
   | {
       /** Drawn with `draw_polygon`: these colours evenly spaced from left to right. */
       stops: readonly Rgba[];
-      underlay: ChannelUnderlay;
+      // color_picker.cpp:1434
+      /** Whether the `sample_bg` tiles lie under them. */
+      isOverCheckerboard: boolean;
     }
   | {
-      /** Drawn with `draw_texture_rect` from a gradient texture of this size. */
-      texture: GradientTexture2D;
-      gradient: Gradient;
+      /** Drawn with `draw_texture_rect`. */
+      raster: GradientRaster;
+      textureTint: Rgba;
+      /** The colour of the polygon under it, or null for none. */
+      grey: Rgba | null;
     };
 
-/**
- * The texture of an RGB, Linear and OKHSL H row: a `GradientTexture2D` of `set_width(400)` and
- * `set_height(6)` (`color_mode.cpp:102-103,302-303,432-433`). Every row of it holds the same texels,
- * so one row stands for the 6.
- */
-const CHANNEL_TEXTURE: GradientTexture2D = {
-  width: 400,
-  height: 1,
-  fill: GradientTexture2DFill.LINEAR,
-  fillFrom: { x: 0, y: 0 },
-  fillTo: { x: 1, y: 0 },
-  repeat: GradientTexture2DRepeat.NONE,
-  useHdr: false,
-};
+// color_mode.cpp:102-103,302-303,432-433
+const CHANNEL_TEXTURE = gradientRow(400);
+const WHITE: Rgba = { r: 1, g: 1, b: 1, a: 1 };
 
-const polygon = (stops: readonly Rgba[], underlay: ChannelUnderlay = null): ChannelGradient => ({
-  stops,
-  underlay,
-});
+const polygon = (stops: readonly Rgba[]): ChannelGradient => ({ stops, isOverCheckerboard: false });
 
-/** A row's texture: its stops evenly spaced in a linear `Gradient` that blends in `space`. */
+/** A row's texture: its stops evenly spaced in a gradient that blends in `space`. */
 function texture(stops: readonly Rgba[], space: Gradient['interpolationColorSpace']): ChannelGradient {
-  const gradient: Gradient = {
-    stops: stops.map((color, i) => ({ offset: Math.fround(i / (stops.length - 1)), color })),
-    interpolationMode: GradientInterpolationMode.LINEAR,
-    interpolationColorSpace: space,
+  return {
+    raster: { texture: CHANNEL_TEXTURE, gradient: evenGradient(stops, space) },
+    textureTint: WHITE,
+    grey: null,
   };
-  return { texture: CHANNEL_TEXTURE, gradient };
 }
 
 /** `ColorMode::slider_draw` of `mode` for the channel row `channel`, 0 to 2 (`color_mode.cpp`). */
@@ -333,8 +305,7 @@ export function channelGradient(mode: number, channel: 0 | 1 | 2, normalized: Rg
   switch (mode) {
     case ColorPickerColorMode.MODE_HSV: {
       if (channel !== 0) return polygon(hsvChannelGradientStops(channel, normalized));
-      const hue = hsvHueChannelLayers(normalized);
-      return polygon(hue.stops, { grey: hue.base });
+      return hueRow(normalized);
     }
     case ColorPickerColorMode.MODE_OKHSL:
       if (channel === 0) return texture(okhslHueChannelStops(normalized), GradientColorSpace.OKLAB);
@@ -349,5 +320,5 @@ export function channelGradient(mode: number, channel: 0 | 1 | 2, normalized: Rg
 
 /** `_alpha_slider_draw` (`color_picker.cpp:1423-1450`): the colour from alpha 0 to 1 over `sample_bg`. */
 export function alphaGradient(normalized: Rgba): ChannelGradient {
-  return polygon(alphaChannelGradientStops(normalized), 'checkerboard');
+  return { stops: alphaChannelGradientStops(normalized), isOverCheckerboard: true };
 }

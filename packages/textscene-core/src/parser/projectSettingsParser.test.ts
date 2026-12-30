@@ -12,6 +12,7 @@ import { PositionalShadowAtlas } from '../godot/rendering/lights/positionalShado
 import { ContentScaleAspect, ContentScaleMode, ContentScaleStretch } from '../godot/scene/window';
 import {
   projectSnaps2DTransformsToPixel,
+  projectSnaps2DVerticesToPixel,
   projectPrimitiveMeshTexelSize,
   projectTimeRolloverSeconds,
   projectSdfSettings,
@@ -1502,6 +1503,26 @@ describe('projectSnaps2DTransformsToPixel', () => {
 
   it('is off when the project omits it', () => {
     expect(projectSnaps2DTransformsToPixel({})).toBe(false);
+  });
+
+  it('is off with no project', () => {
+    expect(projectSnaps2DTransformsToPixel(null)).toBe(false);
+  });
+});
+
+describe('projectSnaps2DVerticesToPixel', () => {
+  it('reads the setting', () => {
+    expect(projectSnaps2DVerticesToPixel({ 'rendering/2d/snap/snap_2d_vertices_to_pixel': 'true' })).toBe(
+      true
+    );
+  });
+
+  it('is off when the project omits it', () => {
+    expect(projectSnaps2DVerticesToPixel({})).toBe(false);
+  });
+
+  it('is off with no project', () => {
+    expect(projectSnaps2DVerticesToPixel(null)).toBe(false);
   });
 });
 

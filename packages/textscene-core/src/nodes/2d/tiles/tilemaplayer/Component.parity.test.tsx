@@ -2,7 +2,7 @@ import { seedAtlasTexture } from '../../../../r3f/testing/seedAtlasTexture';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { mountedSlots, settleSlots } from '../../../../r3f/canvasShader/slotProps.testkit';
 import type { ReactElement } from 'react';
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { parseTileMapLayer } from './parser';
 import { TileMapLayer } from './Component';
@@ -102,16 +102,12 @@ async function render(node: TscnNode, options: { missingTextures?: string[]; chi
   );
 }
 
-/** The first rect drawn, in the layer's pixels: the run sits at its item origin. */
+/** The first rect drawn, in the layer's pixels: the canvas item of a quadrant sits at its origin. */
 function drawnCorner(renderer: Rendered): { x: number; y: number } {
   const { rect } = drawnRects()[0]!;
-  const root = renderer.scene.instance as THREE.Object3D;
-  const origin = new THREE.Vector3();
-  root.traverse((object) => {
-    if (object.type === 'Object3D' && (object.position.x !== 0 || object.position.y !== 0))
-      origin.copy(object.position);
-  });
-  return { x: rect.x + origin.x, y: rect.y - origin.y };
+  const items = renderer.scene.findAll(({ instance }) => 'canvasStep' in instance.userData);
+  const { position } = items.at(-1)!.instance as THREE.Object3D;
+  return { x: rect.x + position.x, y: rect.y - position.y };
 }
 
 /** The tile slots once `count` of them mount, which wait on their atlas textures. */

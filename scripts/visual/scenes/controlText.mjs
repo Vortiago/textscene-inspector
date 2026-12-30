@@ -238,6 +238,8 @@ export const CONTROL_TEXT_SCENES = [
   // The one variable: a line wider than the largest texture of a GPU, past a tab stop or of long text.
   { name: 'label-line-wider-than-texture', file: 'unit-label-line-wider-than-texture.tscn' },
   { name: 'label-fill-trim', file: 'unit-label-fill-trim.tscn' },
+  // The one variable: clip_text, which cuts the box of a Label too.
+  { name: 'label-clip-text-box', file: 'unit-label-clip-text-box.tscn' },
   { name: 'label-fill-lines-skipped', file: 'unit-label-fill-lines-skipped.tscn' },
   // A glyph Godot gives index 0 keeps no advance and rounds nothing.
   { name: 'text-zero-advance', file: 'unit-text-zero-advance.tscn' },

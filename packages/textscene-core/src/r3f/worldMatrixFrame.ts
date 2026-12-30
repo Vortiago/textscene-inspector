@@ -42,8 +42,11 @@ export function refreshWorld(object: THREE.Object3D): void {
   refreshed.frame = currentFrame;
 }
 
-/** @perFrame */
-function rootOf(object: THREE.Object3D): THREE.Object3D {
+/**
+ * @canonical The top ancestor of an object
+ * @perFrame
+ */
+export function rootOf(object: THREE.Object3D): THREE.Object3D {
   let root = object;
   while (root.parent) root = root.parent;
   return root;

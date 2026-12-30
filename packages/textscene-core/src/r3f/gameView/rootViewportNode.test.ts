@@ -88,6 +88,13 @@ describe('rootViewportNode', () => {
     expect(propertiesOf(nodeFor(settings, [])).snap_2d_transforms_to_pixel).toBe(true);
   });
 
+  it('snaps 2D vertices to pixels where the project does (`scene_tree.cpp:2109-2110`)', () => {
+    const settings = parseProjectSettings(
+      ['[rendering]', '2d/snap/snap_2d_vertices_to_pixel=true'].join('\n')
+    );
+    expect(propertiesOf(nodeFor(settings, [])).snap_2d_vertices_to_pixel).toBe(true);
+  });
+
   it("takes the project's SDF oversize and scale (`scene_tree.cpp:2145-2148`)", () => {
     const settings = parseProjectSettings(['[rendering]', '2d/sdf/oversize=3', '2d/sdf/scale=2'].join('\n'));
     expect(propertiesOf(nodeFor(settings, []))).toMatchObject({ sdf_oversize: 3, sdf_scale: 2 });

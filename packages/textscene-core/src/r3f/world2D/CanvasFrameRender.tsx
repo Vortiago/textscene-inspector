@@ -10,12 +10,14 @@
 
 import { useCallback } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
+import { Vector2 } from 'three';
 import { useRootViewportDescription } from '../viewportRender/useRootViewportDescription.js';
 import { createCanvasFrame } from './canvasFrame.js';
 import { useMultisampledTarget } from '../offscreen/multisampledTarget.js';
 import { viewportTransfer } from '../texelCopy.js';
 import { useRootCanvasColorSpace } from '../rootCanvasColorSpace.js';
 import { runCanvasFrame, type CanvasFrameSteps } from './canvasFrameSequence.js';
+import { frameOnScreen } from '../canvasShader/sceneScreen.js';
 import { isFirstLoadHeld } from '../firstLoad/firstLoadGate.js';
 
 /**
@@ -23,6 +25,9 @@ import { isFirstLoadHeld } from '../firstLoad/firstLoadGate.js';
  * the canvas frame sees the poses of the frame it draws.
  */
 const OWNS_THE_RENDER = 1;
+
+/** Written by each frame, and read back at once. */
+const drawingBufferSize = new Vector2();
 
 /** Draws the canvas through `steps`, the frame steps of the canvas it draws. */
 export function CanvasFrameRender({ steps }: { steps: CanvasFrameSteps }) {
@@ -41,7 +46,9 @@ export function CanvasFrameRender({ steps }: { steps: CanvasFrameSteps }) {
     [frame, gl, scene, camera, colour, isTransparent]
   );
   useFrame(() => {
-    if (!isFirstLoadHeld(gl)) runCanvasFrame(gl, steps, scene, drawItems);
+    if (isFirstLoadHeld(gl)) return;
+    frameOnScreen(scene, camera, gl.getDrawingBufferSize(drawingBufferSize));
+    runCanvasFrame(gl, steps, scene, drawItems);
   }, OWNS_THE_RENDER);
   return null;
 }

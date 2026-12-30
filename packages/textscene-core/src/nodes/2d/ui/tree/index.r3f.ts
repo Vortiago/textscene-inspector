@@ -3,4 +3,5 @@
 import { controlComponentRegistry } from '../../../../r3f/controls/ControlComponentRegistry';
 import { Tree } from './Component';
 
-controlComponentRegistry.register({ typeName: 'Tree', Component: Tree });
+// `wrapsChildren`: the clip reaches the subtree only as React children.
+controlComponentRegistry.register({ typeName: 'Tree', Component: Tree, wrapsChildren: true });

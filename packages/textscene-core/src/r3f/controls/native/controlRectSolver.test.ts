@@ -3,6 +3,7 @@
  * mock. Each expected number cites Godot source or is hand-worked from it, never
  * re-derived the way the code does.
  */
+import { skippedPast } from './testing/composedPlacement';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { TscnNode } from '../../../parser/types';
 import type { ParsedHeading } from '../../../parser/utils';
@@ -158,6 +159,19 @@ describe('solveControlTree: size floored at custom_minimum_size', () => {
     });
     const solved = solveControlTree([root], VIEWPORT, ctx());
     expect(solved.get('Root')?.rect).toEqual({ x: 501, y: 312, w: 80, h: 24 });
+  });
+
+  it('shifts by the shortfall of the stored sizes, so a half pixel stays one (control.cpp:1773-1782)', () => {
+    const root = node('Root', 'Control', {
+      anchorLeft: 1,
+      anchorRight: 1,
+      offsetLeft: -400.5,
+      offsetRight: -390.4,
+      customMinimumSize: { x: 10.1, y: 0 },
+      growHorizontal: 0,
+    });
+    const solved = solveControlTree([root], { x: 0, y: 0, w: 1000, h: 600 }, ctx());
+    expect(solved.get('Root')?.rect.x).toBe(599.5);
   });
 });
 
@@ -412,7 +426,7 @@ describe('solveControlTree: a promoted Control anchors against its DIRECT parent
   const NODE2D_PARENT = TRANSFORM2D_IDENTITY;
 
   function promoted(path: string, properties: Props, children: SolveNode[] = []): SolveNode {
-    return { ...node(path, 'Control', properties, children), skippedTransform: NODE2D_PARENT };
+    return { ...node(path, 'Control', properties, children), skippedItems: skippedPast(NODE2D_PARENT) };
   }
 
   it('anchors against a ZERO rect rather than the Control it was promoted to', () => {
@@ -579,6 +593,33 @@ describe("solveControlTree: a registered ContainerLayoutFn overrides its childre
 
     const solved = solveControlTree([root], VIEWPORT, ctx());
     expect(solved.get('Cells/Fractional')?.rect).toEqual({ x: 0, y: 0, w: 100.5, h: 20.5 });
+  });
+
+  it('keeps an assigned rect as wide as the stored minimum of its child (control.cpp:1773-1782)', () => {
+    const exactCell: ContainerLayoutFn = (_n, children) =>
+      new Map(children.map((c) => [c.node.path, { x: 0.5, y: 0, w: 10.1, h: 30 }]));
+    controlSolverRegistry.registerContainerLayout(TYPE, exactCell);
+
+    const child = node('Cells/Exact', 'Control', { customMinimumSize: { x: 10.1, y: 0 }, growHorizontal: 0 });
+    const root = node('Cells', TYPE, { anchorsPreset: 15 }, [child]);
+
+    const solved = solveControlTree([root], VIEWPORT, ctx());
+    expect(solved.get('Cells/Exact')?.rect.x).toBe(0.5);
+  });
+
+  it('gives a container the minimum its own rect stores, so a fitting child leaves no gap', () => {
+    const widths: number[] = [];
+    const measureWidths: ContainerLayoutFn = (_n, children, contentRect) => {
+      widths.push(contentRect.w, ...children.map(({ minSize }) => minSize.x));
+      return new Map();
+    };
+    controlSolverRegistry.registerContainerLayout(TYPE, measureWidths);
+
+    const child = node('Cells/Fitting', 'Control', { customMinimumSize: { x: 100.7, y: 20 } });
+    const root = node('Cells', TYPE, { customMinimumSize: { x: 100.7, y: 20 } }, [child]);
+
+    solveControlTree([root], VIEWPORT, ctx());
+    expect(new Set(widths)).toEqual(new Set([Math.fround(100.7)]));
   });
 
   it('applies the grow direction when re-flooring a container-assigned rect', () => {

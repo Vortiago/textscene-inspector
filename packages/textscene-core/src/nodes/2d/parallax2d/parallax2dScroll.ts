@@ -5,6 +5,7 @@
 
 import { clamp, fposmodp } from '../../../godot/math/math';
 import type { Vector2 } from '../../../godot/math/vector';
+import { snappedScreenOffset } from '../../../godot/rendering/pixelSnap';
 import type { ParallaxViewFraming } from '../parallaxbackground/parallaxScroll';
 import type { Parallax2DProperties } from './types';
 
@@ -55,13 +56,16 @@ export function parallax2DPosition(
   return { x: axis('x'), y: axis('y') };
 }
 
-/**
- * `camera_screen_center - screen_size * 0.5`: the view's world centre less half the viewport in
- * pixels, which the zoom does not divide.
- */
+// camera_2d.cpp:63
+/** The place of the view that scrolls a Parallax2D. The zoom does not divide the half viewport. */
 export function parallax2DCameraScreenOffset(view: ParallaxViewFraming): Vector2 {
+  return { x: view.centre.x - view.size.x / 2, y: view.centre.y - view.size.y / 2 };
+}
+
+// parallax_2d.cpp:84-93
+export function snappedParallax2DScreenOffset(offset: Vector2, viewportSize: Vector2): Vector2 {
   return {
-    x: view.topLeft.x + view.size.x / (2 * view.zoom) - view.size.x / 2,
-    y: view.topLeft.y + view.size.y / (2 * view.zoom) - view.size.y / 2,
+    x: snappedScreenOffset(offset.x, viewportSize.x),
+    y: snappedScreenOffset(offset.y, viewportSize.y),
   };
 }

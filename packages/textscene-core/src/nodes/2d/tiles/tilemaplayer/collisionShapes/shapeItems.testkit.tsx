@@ -22,7 +22,7 @@ const TWO_CELLS = [
   [1, 0],
 ] as const;
 
-/** Cells of a 16 px tile whose collision polygon is the whole cell. A coordinate fits a byte. */
+/** Cells of the tile, whose collision polygon is a square of 16 px. A coordinate fits a byte. */
 const tileMapData = (cells: NonNullable<LayerOptions['cells']>) =>
   `PackedByteArray(${[0, 0, ...cells.flatMap(([x, y]) => [x, 0, y, 0, 0, 0, 0, 0, 0, 0, 0, 0])].join(', ')})`;
 
@@ -35,6 +35,8 @@ export interface LayerOptions {
   layer?: string;
   /** The cells of the layer, which has (0, 0) and (1, 0) without them. */
   cells?: readonly (readonly [x: number, y: number])[];
+  /** The side of a tile, 16 px without it. */
+  tilePx?: number;
   /** Lines of a PointLight2D that covers the layer up to the largest z. The scene has none without them. */
   light?: string;
 }
@@ -44,6 +46,7 @@ export function layerScene({
   root = '',
   layer = '',
   cells = TWO_CELLS,
+  tilePx = 16,
   light,
 }: LayerOptions = {}): TscnScene {
   return new TscnParser().parse(`[gd_scene format=3]
@@ -55,6 +58,7 @@ export function layerScene({
 0:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-8, -8, 8, -8, 8, 8, -8, 8)
 
 [sub_resource type="TileSet" id="ts"]
+tile_size = Vector2i(${tilePx}, ${tilePx})
 physics_layer_0/collision_layer = 1
 sources/0 = SubResource("atlas")
 

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { TemplateBlock } from '../../shaders/template/templateBlock';
 import { BlockWords } from '../../shaders/uniforms/uniformBlock';
 import { World2DCamera, world2DCameraPose } from '../world2D/world2DCamera';
-import { canvasDataOf } from './canvasFrameBlocks';
+import { canvasDataOf, sameSettings } from './canvasFrameBlocks';
 
 const gl = {
   getRenderTarget: () => null,
@@ -11,7 +11,11 @@ const gl = {
 } as unknown as THREE.WebGLRenderer;
 
 const RED = { r: 1, g: 0, b: 0, a: 1 };
-const COLORS = { canvasModulate: { r: 0, g: 1, b: 0, a: 1 }, usesLinearColors: false };
+const SETTINGS = {
+  canvasModulate: { r: 0, g: 1, b: 0, a: 1 },
+  usesLinearColors: false,
+  snapsVerticesToPixel: false,
+};
 const BLUE = { r: 0, g: 0, b: 1, a: 1 };
 
 function cameraOf(): THREE.OrthographicCamera {
@@ -24,7 +28,7 @@ const blockOf = (colors: { canvasModulate: typeof RED }, frameId: number, camera
   canvasDataOf(
     gl,
     { frameId, object: new THREE.Object3D(), camera, canvas: null },
-    { ...colors, usesLinearColors: false }
+    { ...SETTINGS, ...colors }
   ).block;
 
 const modulationOf = (colors: { canvasModulate: typeof RED }, frameId: number, camera: THREE.Camera) =>
@@ -45,12 +49,29 @@ describe('canvasDataOf', () => {
     expect(modulationOf({ canvasModulate: BLUE }, 1, camera)).toEqual([0, 0, 1, 1]);
   });
 
+  it('gives a viewport that snaps its vertices a block of its own (renderer_canvas_render_rd.cpp:705)', () => {
+    const camera = cameraOf();
+    const blockThatSnaps = (snapsVerticesToPixel: boolean) =>
+      canvasDataOf(
+        gl,
+        { frameId: 1, object: new THREE.Object3D(), camera, canvas: null },
+        { ...SETTINGS, snapsVerticesToPixel }
+      ).block;
+    const [free, snapping] = [blockThatSnaps(false), blockThatSnaps(true)];
+
+    expect([free.usesPixelSnap, snapping.usesPixelSnap]).toEqual([false, true]);
+  });
+
   it('packs its words once a render, however many draws bind them', () => {
     const camera = cameraOf();
     const words = vi.fn(() => new BlockWords(1));
     const packed = { writers: new Map(), words } as unknown as TemplateBlock;
     const layout = { sameLayout: () => packed } as unknown as TemplateBlock;
-    const data = canvasDataOf(gl, { frameId: 1, object: new THREE.Object3D(), camera, canvas: null }, COLORS);
+    const data = canvasDataOf(
+      gl,
+      { frameId: 1, object: new THREE.Object3D(), camera, canvas: null },
+      SETTINGS
+    );
     data.wordsIn(layout);
     data.wordsIn(layout);
 
@@ -63,8 +84,8 @@ describe('canvasDataOf', () => {
     const packed = { writers: new Map(), words } as unknown as TemplateBlock;
     const layout = { sameLayout: () => packed } as unknown as TemplateBlock;
     const drawnAt = (frameId: number) => ({ frameId, object: new THREE.Object3D(), camera, canvas: null });
-    canvasDataOf(gl, drawnAt(1), COLORS).wordsIn(layout);
-    canvasDataOf(gl, drawnAt(2), COLORS).wordsIn(layout);
+    canvasDataOf(gl, drawnAt(1), SETTINGS).wordsIn(layout);
+    canvasDataOf(gl, drawnAt(2), SETTINGS).wordsIn(layout);
 
     expect(words).toHaveBeenCalledTimes(2);
   });
@@ -78,9 +99,9 @@ describe('canvasDataOf', () => {
       camera,
       canvas: frame,
     });
-    const first = canvasDataOf(gl, drawnIn(canvas), COLORS);
+    const first = canvasDataOf(gl, drawnIn(canvas), SETTINGS);
 
-    expect(canvasDataOf(gl, drawnIn(new THREE.Object3D()), COLORS)).not.toBe(first);
+    expect(canvasDataOf(gl, drawnIn(new THREE.Object3D()), SETTINGS)).not.toBe(first);
   });
 
   it('reuses the blocks of the last render in the next one', () => {
@@ -141,3 +162,23 @@ function stageCamera(pan: { x: number; y: number }, zoom: number): World2DCamera
   camera.updateMatrixWorld();
   return camera;
 }
+
+describe('sameSettings', () => {
+  it('compares the colour by value', () => {
+    expect(sameSettings(SETTINGS, { ...SETTINGS, canvasModulate: { ...SETTINGS.canvasModulate } })).toBe(
+      true
+    );
+  });
+
+  it.each([{ canvasModulate: RED }, { usesLinearColors: true }, { snapsVerticesToPixel: true }])(
+    'tells %j apart',
+    (changed) => {
+      expect(sameSettings(SETTINGS, { ...SETTINGS, ...changed })).toBe(false);
+    }
+  );
+
+  it('tells a colour of another alpha apart', () => {
+    const clear = { ...SETTINGS.canvasModulate, a: 0 };
+    expect(sameSettings(SETTINGS, { ...SETTINGS, canvasModulate: clear })).toBe(false);
+  });
+});

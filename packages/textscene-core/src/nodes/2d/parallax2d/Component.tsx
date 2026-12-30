@@ -14,8 +14,13 @@ import { useCurrentCamera2D } from '../../../r3f/currentCamera';
 import { useEnclosingViewportPath } from '../../../r3f/contexts/EnclosingViewportContext';
 import { Node2D } from '../../base/node2d/Component';
 import { currentCameraFraming } from '../parallaxbackground/currentCameraFraming';
-import { parallaxRepeatOffsets } from '../parallaxbackground/parallaxScroll';
-import { parallax2DCameraScreenOffset, parallax2DPosition } from './parallax2dScroll';
+import { parallaxRepeatOffsets, type ParallaxViewFraming } from '../parallaxbackground/parallaxScroll';
+import {
+  parallax2DCameraScreenOffset,
+  parallax2DPosition,
+  snappedParallax2DScreenOffset,
+} from './parallax2dScroll';
+import { useSnaps2DTransformsToPixel } from '../../../r3f/contexts/PixelSnapContext';
 import { RepeatCopies, useIsRepeatBaseCopy } from '../parallaxbackground/RepeatCopies';
 import type { Parallax2DProperties } from './types';
 
@@ -26,8 +31,13 @@ export function Parallax2D({ node, children }: NodeComponentProps) {
   const viewportSize = useViewportSize();
   const isOuterBaseCopy = useIsRepeatBaseCopy();
   const groupRef = useRef<THREE.Group>(null);
+  const snapsTransforms = useSnaps2DTransformsToPixel();
 
   useEffect(() => {
+    const cameraScreenOffset = (view: ParallaxViewFraming) => {
+      const offset = parallax2DCameraScreenOffset(view);
+      return snapsTransforms ? snappedParallax2DScreenOffset(offset, viewportSize) : offset;
+    };
     return observeSceneCamera(scene, (camera) => {
       const group = groupRef.current;
       if (!group) return;
@@ -35,7 +45,7 @@ export function Parallax2D({ node, children }: NodeComponentProps) {
       // The camera writes `screen_offset` unless `ignore_camera_scroll` is on
       // (`parallax_2d.cpp:84-96`); the main 2D stage frames no camera.
       const view = props.ignore_camera_scroll ? null : currentCameraFraming(scene, camera, cameraPath);
-      const screenOffset = view ? parallax2DCameraScreenOffset(view) : props.screen_offset;
+      const screenOffset = view ? cameraScreenOffset(view) : props.screen_offset;
       const position = parallax2DPosition(props, screenOffset, viewportSize);
       const x = position.x - props.position.x;
       const y = 0 - (position.y - props.position.y);
@@ -44,7 +54,7 @@ export function Parallax2D({ node, children }: NodeComponentProps) {
       group.position.set(x, y, 0);
       group.updateMatrixWorld(true);
     });
-  }, [scene, props, viewportSize, cameraPath]);
+  }, [scene, props, viewportSize, cameraPath, snapsTransforms]);
 
   const copies = useMemo(
     () => parallaxRepeatOffsets(props.repeat_size, props.repeat_times),

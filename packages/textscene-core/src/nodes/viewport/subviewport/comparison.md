@@ -22,6 +22,12 @@ The target's canvas content samples with the sub-viewport's own `canvas_item_def
 
 Every Texture2D slot resolves a `ViewportTexture` the same way: a material slot, a canvas item, a Control, a theme icon, a tile and a decal. Godot sets a ViewportTexture up only when every resource between the node and the texture is local to scene (`packed_scene.cpp:701-704`, `core/io/resource.cpp:497-503`). One it never sets up samples the magenta and black 4x4 placeholder (`viewport.cpp:168-173`).
 
+## Snap to pixel
+
+<!-- compare: image=unit-subviewport-snap-2d status=done fixture=unit-subviewport-snap-2d.tscn -->
+
+`snap_2d_transforms_to_pixel` and `snap_2d_vertices_to_pixel` belong to each sub-viewport and start off, whatever the project sets for the root (`viewport.h:268-269`). The first rounds the origin of each canvas item to a pixel, and the second rounds each corner. The four sub-viewports set none, the first, the second and both.
+
 ## 2D items over a 3D world
 
 <!-- compare: image=unit-sub-viewport-3d-canvas-item status=done fixture=unit-sub-viewport-3d-canvas-item.tscn -->

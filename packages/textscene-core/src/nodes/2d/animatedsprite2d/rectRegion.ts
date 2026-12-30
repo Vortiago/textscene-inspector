@@ -3,7 +3,7 @@ import type { CanvasRectRegion } from '../../../r3f/canvasShader/canvasCommands'
 import { spriteDestRect } from '../../../r3f/spriteFrame';
 import type { AnimatedSprite2DProperties } from './types';
 
-/** The rect a frame's texture of `size` draws with, unsnapped (`animated_sprite_2d.cpp:280-300`). */
+// animated_sprite_2d.cpp:280-300
 export function animatedSprite2DRectRegion(
   props: AnimatedSprite2DProperties,
   size: ImageSize

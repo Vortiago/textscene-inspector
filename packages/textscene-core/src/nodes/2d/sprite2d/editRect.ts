@@ -1,4 +1,5 @@
 import type { Rect2 } from '../../../godot/math/rect2.js';
+import { snappedItemOrigin } from '../../../godot/rendering/pixelSnap.js';
 import type { Vector2 } from '../../../godot/math/vector.js';
 import { frameSizePx, type SpriteFrameProps } from '../../../r3f/spriteFrame.js';
 import { atLeastOnePixel } from '../../../r3f/editRect/pointBounds.js';
@@ -21,5 +22,5 @@ export function sprite2DEditRect(
 /** The rect a viewport that snaps 2D transforms to pixels gives (sprite_2d.cpp:138-140). */
 export function pixelSnappedRect(rect: Rect2 | null): Rect2 | null {
   if (!rect) return null;
-  return { ...rect, x: Math.floor(rect.x + 0.5), y: Math.floor(rect.y + 0.5) };
+  return { ...rect, x: snappedItemOrigin(rect.x), y: snappedItemOrigin(rect.y) };
 }

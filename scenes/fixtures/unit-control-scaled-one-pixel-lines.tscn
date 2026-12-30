@@ -1,0 +1,39 @@
+[gd_scene format=3]
+
+; The one variable: the scale of a Control that draws lines without a width, which stay one screen pixel wide.
+; packages/textscene-core/src/r3f/controls/native/HairlineQuad.test.tsx holds the rule.
+; No other golden: the other GraphEdit and ItemList scenes draw at scale 1, where any width of 1 looks the same.
+
+[node name="Root" type="Node2D"]
+
+[node name="Grid" type="GraphEdit" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 340.0
+offset_bottom = 220.0
+scale = Vector2(1.5, 1.5)
+show_menu = false
+minimap_enabled = false
+
+[node name="SmallGrid" type="GraphEdit" parent="."]
+offset_left = 20.0
+offset_top = 360.0
+offset_right = 820.0
+offset_bottom = 860.0
+scale = Vector2(0.5, 0.5)
+show_menu = false
+minimap_enabled = false
+
+[node name="List" type="ItemList" parent="."]
+offset_left = 560.0
+offset_top = 20.0
+offset_right = 760.0
+offset_bottom = 120.0
+scale = Vector2(2, 2)
+theme_override_colors/guide_color = Color(1, 0.4, 0.1, 1)
+item_count = 5
+item_0/text = "one"
+item_1/text = "six"
+item_2/text = "ten"
+item_3/text = "one"
+item_4/text = "six"

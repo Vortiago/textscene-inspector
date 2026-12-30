@@ -1,6 +1,8 @@
+import type { ComponentProps, ComponentType } from 'react';
 import { extend } from '@react-three/fiber';
 import * as THREE from 'three';
 import { node2dPartsMatrixInto } from './node2dTransform.js';
+import type { CanvasStepUserData } from './snappedCanvasTransform.js';
 
 /** A Node2D's group: its matrix is Godot's float transform of its F-conjugated parts (`node_2d.cpp:136`). */
 class Node2DGroupObject extends THREE.Group {
@@ -47,4 +49,11 @@ class Node2DGroupObject extends THREE.Group {
 }
 
 /** An element, not a `<primitive>`, so R3F sets `position`, `rotation`, `scale` and `skew` on it. */
-export const Node2DGroup = extend(Node2DGroupObject);
+const Node2DGroupElement = extend(Node2DGroupObject);
+
+type Node2DGroupElementProps = Omit<ComponentProps<typeof Node2DGroupElement>, 'userData'> & {
+  // Required, so that no item misses its rounding in `snappedCanvasTransformInto`.
+  userData: CanvasStepUserData;
+};
+
+export const Node2DGroup = Node2DGroupElement as ComponentType<Node2DGroupElementProps>;

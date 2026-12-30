@@ -5,7 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import type * as THREE from 'three';
-import { useSpriteQuad, type SpritePlacement } from './spriteQuad';
+import type { SpritePlacement } from '../spriteFrame';
+import { useSpriteQuad } from './spriteQuad';
 
 const CENTRED: SpritePlacement = { offset: { x: 0, y: 0 }, centered: true, flip_h: false, flip_v: false };
 const SIZE = { width: 40, height: 20 };
