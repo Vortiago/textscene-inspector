@@ -8,6 +8,7 @@ import { colorOr } from '../../../utils/colorParser';
 import { v } from '../../../linter/validators/index.js';
 import type { PropertyValidator } from '../../../linter/ValidatorRegistry.js';
 import type { Rgba } from '../../../godot/math/math.js';
+import { customDebugColour } from '../../../godot/scene/debugCustomColor.js';
 
 /**
  * ProjectSettings `debug/shapes/collision/shape_color` (class_projectsettings.html),
@@ -23,16 +24,6 @@ export const DEFAULT_COLLISION_DEBUG_COLOR: Rgba = Object.freeze({
 
 export function parseDebugColor(raw: string | undefined): Rgba {
   return colorOr(raw, DEFAULT_COLLISION_DEBUG_COLOR);
-}
-
-/**
- * A node's custom debug colour, undefined for Godot's empty default `Color(0, 0, 0)`, whose alpha is 1.
- *
- * @canonical A node's custom debug colour, or none
- */
-export function customDebugColour(color: Rgba | undefined): Rgba | undefined {
-  const isEmpty = color?.r === 0 && color.g === 0 && color.b === 0 && color.a === 1;
-  return isEmpty ? undefined : color;
 }
 
 // ray_cast_3d.cpp:483-486, shape_cast_3d.cpp:565-568

@@ -82,16 +82,6 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'enabled and use_edge_connections gate the navmesh and edge-connection debug draw this previewer mirrors; the layer mask and the two costs only steer pathfinding.',
   },
 
-  Path3D: {
-    renderGap: [
-      // The curve gizmo's colour. This repo draws that gizmo (ADR-0056), the
-      // editor plugin reads this property for it, and Path3D.tsx hardcodes white.
-      'debug_custom_color',
-    ],
-    reason:
-      'debug_custom_color tints the curve gizmo the editor draws and this previewer reproduces; the component hardcodes its colour instead.',
-  },
-
   SpringArm3D: {
     renderGap: [
       // The arm's shape cast: the shape, the layers it hits and the margin it

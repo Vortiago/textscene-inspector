@@ -41,8 +41,8 @@ the colour alpha by 0.3 (`node_3d_editor_gizmos.cpp:919-920`). `gizmoAlpha` in
 A part declares whether Godot draws it for every node (`'every-node'`) or only for the selected node
 (`'selected-only'`).
 
-`<PluginGizmo drawnFor>` is the one gate of a Godot gizmo-plugin gizmo whose look varies. It is the
-only caller of `useGizmoState` for such a gizmo. It mounts its children for a visible state and hands
+`<PluginGizmo drawnFor>` is the one gate of a Godot gizmo-plugin gizmo whose look varies. Of the gizmos
+with a plugin material, it is the only caller of `useGizmoState`. It mounts its children for a visible state and hands
 them the look of their node through a context, so `GizmoLine` and `GizmoMesh` take no `variant` prop.
 A part whose look never varies, such as the 2D helpers, the follower handles, Marker3D and the cast
 nodes, gates through `useGizmoDrawn` alone and keeps its own colour. A part that Godot draws for the

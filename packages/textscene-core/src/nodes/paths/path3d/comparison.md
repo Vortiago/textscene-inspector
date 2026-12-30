@@ -9,7 +9,7 @@ renders_as: a curve gizmo for every node
 
 # Path3D
 
-Holds a `Curve3D` that its direct PathFollow3D children can ride. Its only visual is an editor gizmo drawn for every node, faint while unselected (ADR-0056). The line samples the baked curve every 0.1 units or less, and every fourth sample draws a fish bone that shows the direction and the roll. The gizmo takes the default project path colour, or `debug_custom_color` when it is not `Color(0, 0, 0, 1)`. A custom colour with no alpha draws nothing. A capture keeps the Gizmos toggle off, so a plain capture draws nothing for the path itself. The fixture's marker spheres trace the arch in both frames.
+Holds a `Curve3D` that its direct PathFollow3D children can ride. Its only visual is an editor gizmo drawn for every node, faint while unselected (ADR-0056). The line samples the baked curve every 0.1 units or less. Every fourth sample draws a fish bone, which shows the direction and the roll. The gizmo takes the default project path colour, or `debug_custom_color` when it is not `Color(0, 0, 0, 1)`. A custom colour with no alpha draws nothing. A capture keeps the Gizmos toggle off, so a plain capture draws nothing for the path itself. The fixture's marker spheres trace the arch in both frames.
 
 ## Linting
 

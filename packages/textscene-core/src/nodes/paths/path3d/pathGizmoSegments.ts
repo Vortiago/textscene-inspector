@@ -1,9 +1,9 @@
-import { basisColumnInto, basisMultiply } from '../../../godot/math/basis.js';
+import { basisColumnInto } from '../../../godot/math/basis.js';
 import { CMP_EPSILON } from '../../../godot/math/math.js';
 import { storedReal } from '../../../godot/math/real.js';
 import { vector3Add, vector3Scaled, vector3Sub, type Vector3 } from '../../../godot/math/vector.js';
 import type { BakedCurve3D, Curve3DPose } from '../../../resources/curves/curve3d/bake';
-import { tangentOf, twistBasis } from '../../../resources/curves/curve3d/posture';
+import { tiltedFrame } from '../../../resources/curves/curve3d/posture';
 import { setVector3At } from '../../../resources/shapes/packedElements';
 
 // path_3d_editor_plugin.cpp:329-382
@@ -43,7 +43,7 @@ export function pathGizmoSegments(curve: BakedCurve3D): Float32Array {
 }
 
 function boneEnds({ position, basis, tilt }: Curve3DPose): Vector3[] {
-  const frame = basisMultiply(twistBasis(tangentOf(basis), tilt), basis);
+  const frame = tiltedFrame(basis, basis, tilt);
   const [side, up, forward] = [0, 1, 2].map((column) => basisColumnInto({ x: 0, y: 0, z: 0 }, frame, column));
   const drop = vector3Scaled(up!, BONE_DROP);
   return [side!, vector3Scaled(side!, -1)].map((outward) =>

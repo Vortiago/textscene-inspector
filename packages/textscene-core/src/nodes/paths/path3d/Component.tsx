@@ -1,6 +1,7 @@
-import { useMemo } from 'react';
+import { perObject } from '@textscene/utils/perObject';
 import type * as THREE from 'three';
 import type { Rgba } from '../../../godot/math/math.js';
+import { customDebugColour } from '../../../godot/scene/debugCustomColor.js';
 import { DEBUG_PATHS_COLOR } from '../../../godot/scene/sceneTree.js';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { Node3D } from '../../base/node3d/Component';
@@ -13,11 +14,13 @@ import { useLiveNodeResource } from '../../../r3f/useLiveNodeResource';
 import { CURVE_3D, type Curve3DData } from '../../../resources/curves/curve3d';
 import { bakedCurve } from '../../../resources/curves/curve3d/bakedCurve.js';
 import { Path3DCurveProvider } from '../../../r3f/contexts/Path3DCurveContext';
-import { customDebugColour } from '../../physics/shared/debugColor';
 import { pathGizmoSegments } from './pathGizmoSegments';
 import type { Path3DProperties } from './types';
 
 const PATH_COLOR = godotColorToLinear(DEBUG_PATHS_COLOR);
+
+// Kept with the curve: a 10 km path takes 0.1 s, and the Gizmos toggle remounts the line.
+const gizmoSegments = perObject((curve: Curve3DData) => pathGizmoSegments(bakedCurve(curve)));
 
 export function Path3D({ node, children }: NodeComponentProps) {
   const props = node.properties as Path3DProperties;
@@ -55,6 +58,5 @@ interface PathLinesProps {
 }
 
 function PathLines({ curve, color, opacity }: PathLinesProps) {
-  const positions = useMemo(() => pathGizmoSegments(bakedCurve(curve)), [curve]);
-  return <GizmoLine positions={positions} color={color} opacity={opacity} />;
+  return <GizmoLine positions={gizmoSegments(curve)} color={color} opacity={opacity} />;
 }

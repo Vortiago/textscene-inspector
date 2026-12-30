@@ -50,6 +50,12 @@ export function twistBasis(tangent: Vector3, tilt: number): BasisComponents {
   return basisSetAxisAngle([...IDENTITY_BASIS], tangent, tilt);
 }
 
+// curve.cpp:1970-1981
+/** @canonical Tilt a Curve3D frame round the tangent of the sampled `basis` */
+export function tiltedFrame(frame: BasisComponents, basis: BasisComponents, tilt: number): BasisComponents {
+  return basisMultiply(twistBasis(tangentOf(basis), tilt), frame);
+}
+
 // curve.cpp:1795-1855
 export function transportUp(
   positions: Float32Array,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { customDebugColour } from './debugColor';
+import { customDebugColour } from './debugCustomColor';
 
 describe('customDebugColour', () => {
   it('is the authored colour', () => {
