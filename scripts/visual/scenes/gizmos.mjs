@@ -25,6 +25,8 @@ export const GIZMO_SCENES = [
   { name: 'marker3d-selected', file: 'unit-marker-3d.tscn', gizmos: true, select: 'Root/MyMarker3D' },
   { name: 'path3d-selected', file: 'unit-pathfollow-3d.tscn', gizmos: true, select: 'PathFollow3DRoot/TrackPath' },
   { name: 'path3d-unselected', file: 'unit-pathfollow-3d.tscn', gizmos: true },
+  // The variables: the sampling, the fish bones and the colour of the Path3D gizmo. The custom colour is selected.
+  { name: 'path3d-gizmo', file: 'unit-path3d-gizmo.tscn', gizmos: true, select: 'Path3DGizmo/Custom' },
   // Chapter: the selected half of a gizmo pair.
   { name: 'pathfollow3d-selected', file: 'unit-pathfollow-3d.tscn', gizmos: true, select: 'PathFollow3DRoot/TrackPath/Follower' },
   // The VehicleWheel3D gizmo: radius circle, spring coil, travel line, axle
