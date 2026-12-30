@@ -20,6 +20,7 @@ import { sceneSplitsHold } from '../../shaders/shadows/directional/fitSceneDirec
 import { compareTreeOrder, type TreeOrder } from '../contexts/TreeOrderContext';
 import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum';
 import { occludeInstances, type OccludedInstance } from '../occlusion/viewOcclusion';
+import { cameraCullMask } from '../visualLayers';
 import { truncate } from '@textscene/utils/truncate';
 
 /** Where an instance's node sits in the scene tree, and which node it names as visibility parent. */
@@ -42,6 +43,8 @@ export interface VisibilityInstance extends OccludedInstance {
   /** A new object whenever a field changes, so the cull rebuilds its topology only then. */
   readonly links: VisibilityLinks;
   readonly range: VisibilityRange;
+  /** `layers`, which the camera's `cull_mask` tests. */
+  readonly layers: number;
   /**
    * Whether its pose and its box are known. The cull keeps the last result of an instance it cannot
    * place, and of each of its dependants, and hides one it has never measured. Godot never holds
@@ -149,7 +152,8 @@ function cullBounds(registry: SceneInstances, camera: THREE.Camera): void {
 /** @perFrame */
 function cullScene(scene: THREE.Scene, registry: SceneInstances, camera: THREE.Camera): void {
   const { members, parents, unculled } = currentTopology(registry);
-  for (let i = 0; i < unculled.length; i++) unculled[i]!.apply(true, 1);
+  const cullMask = cameraCullMask(camera);
+  for (let i = 0; i < unculled.length; i++) unculled[i]!.apply((unculled[i]!.layers & cullMask) !== 0, 1);
   if (members.length === 0) return;
 
   cameraPosition.setFromMatrixPosition(camera.matrixWorld);
@@ -172,7 +176,8 @@ function cullScene(scene: THREE.Scene, registry: SceneInstances, camera: THREE.C
     }
     state.hasResult = true;
     state.wasVisible.set(camera, results[i]!.wasVisible);
-    members[i]!.apply(results[i]!.isVisible, results[i]!.fade);
+    const isOnMask = (members[i]!.layers & cullMask) !== 0;
+    members[i]!.apply(results[i]!.isVisible && isOnMask, results[i]!.fade);
   }
 }
 

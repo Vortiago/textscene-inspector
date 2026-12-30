@@ -16,6 +16,7 @@ import { withProject } from '../testing/ProjectFixture';
 import { SkyLayer } from './SkyLayer';
 import { ownEnvironmentChanges, ShownEnvironment, useOwnEnvironment } from '../environment/sceneEnvironment';
 import { skyLightUserData } from './skyLight';
+import { visualLayersUserData } from '../visualLayers';
 import { observeSceneCamera } from '../sceneRenderCamera';
 import { renderedSky, skyEnergies, skyRotation } from './skyRadiance';
 import { REFLECTION_SLOT, shownValues, skyLayersSlot } from './skyRadiance.testkit';
@@ -197,7 +198,7 @@ async function mount(element: React.ReactNode): Promise<Mounted> {
 
 /** Starts a render of `scene`, and gives the layer array every lit material samples in it. */
 function sampledInRender(gl: THREE.WebGLRenderer, scene: THREE.Scene): unknown {
-  (scene.onBeforeRender as () => void)();
+  fireSceneRender(scene, new THREE.PerspectiveCamera());
   return boundHandle(gl, skyLayersSlot);
 }
 
@@ -854,7 +855,7 @@ describe('SkyLayer under an exposure', () => {
 
     it('shows no sky to an interior capture, which draws without the environment', async () => {
       const { scene } = await viewedAtFour();
-      const restore = stageCapture(scene, { cullMask: 0xfffff, interior: true }, CLEAR_COLOR);
+      const restore = stageCapture(scene, { interior: true }, CLEAR_COLOR);
       capturedAmbient(scene, { isInterior: true });
       const shown = [scene.environmentIntensity, scene.background];
       restore();
@@ -1203,6 +1204,36 @@ describe('SkyLayer under a change of its lights', () => {
     const { bakeKeys } = await stepsAfterSunMoves({ ...proceduralSky, processMode: 'quality' }, 1);
 
     expect(bakeKeys.at(-1)).toMatch(/@1\|1$/);
+  });
+
+  /** The light counts the bake drew in renders through cameras of `masks`, over suns on layers 1 and 2. */
+  async function lightCountsSeenBy(masks: readonly number[]) {
+    const recorded = recordedEnvironment();
+    built.next = recorded.build;
+    const mounted = await mount(
+      <>
+        <OwnEnvironment />
+        <ShownSkyLayer sky={{ ...proceduralSky, processMode: 'quality' }} rotation={NO_ROTATION} />
+        <directionalLight position={[1, 2, 3]} userData={visualLayersUserData(1)} />
+        <directionalLight position={[3, 2, 1]} userData={visualLayersUserData(2)} />
+      </>
+    );
+    const changes = ownEnvironmentChanges(mounted.scene);
+    const counts = masks.map((cullMask) => {
+      const masked = new THREE.PerspectiveCamera();
+      masked.userData = { cullMask };
+      fireSceneRender(mounted.scene, masked);
+      return recorded.lightCounts.at(-1);
+    });
+    return { counts, changes: ownEnvironmentChanges(mounted.scene) - changes };
+  }
+
+  it("draws the suns on each camera's cull mask", async () => {
+    expect((await lightCountsSeenBy([1, 3, 0, 2])).counts).toEqual([1, 2, 0, 1]);
+  });
+
+  it('asks no probe to capture again for two cameras of other masks over still suns', async () => {
+    expect((await lightCountsSeenBy([1, 3, 1, 3])).changes).toBe(0);
   });
 
   it('builds no new bake for the change', async () => {

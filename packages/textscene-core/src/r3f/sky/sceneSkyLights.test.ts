@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { visualLayersUserData } from '../visualLayers';
+import { readSkyLights } from './sceneSkyLights';
+
+/** A scene with one sun on each of `layers`, whose energies are their tree order from 1. */
+function sunsOn(...layers: number[]): THREE.Scene {
+  const scene = new THREE.Scene();
+  layers.forEach((mask, index) => {
+    const sun = new THREE.DirectionalLight(0xffffff, Math.PI * (index + 1));
+    sun.userData = visualLayersUserData(mask);
+    scene.add(sun);
+  });
+  return scene;
+}
+
+const energiesSeenBy = (scene: THREE.Scene, cullMask: number) =>
+  readSkyLights(scene, null)
+    .seenBy(cullMask)
+    .lights.map(({ energy }) => Math.round(energy));
+
+describe('readSkyLights', () => {
+  it('gives a camera the lights on its mask, in tree order', () => {
+    const scene = sunsOn(1, 2, 3, 4);
+
+    expect([1, 2, 3, 4].map((mask) => energiesSeenBy(scene, mask))).toEqual([[1, 3], [2, 3], [1, 2, 3], [4]]);
+  });
+
+  it('gives the four slots to lights the camera draws (edge case)', () => {
+    expect(energiesSeenBy(sunsOn(2, 2, 1, 1, 1, 1, 1), 1)).toEqual([3, 4, 5, 6]);
+  });
+
+  it('gives a camera with a mask of 0 no light (error case)', () => {
+    expect(readSkyLights(sunsOn(1), null).seenBy(0)).toEqual({ lights: [], key: '' });
+  });
+
+  it('answers the lights it read before while they hold still', () => {
+    const scene = sunsOn(1, 2);
+    const first = readSkyLights(scene, null);
+
+    expect(readSkyLights(scene, first)).toBe(first);
+  });
+
+  it('answers new lights once a light moves to another layer', () => {
+    const scene = sunsOn(1, 2);
+    const first = readSkyLights(scene, null);
+    scene.children[0]!.userData = visualLayersUserData(2);
+
+    expect(readSkyLights(scene, first).seenBy(1).lights).toEqual([]);
+  });
+});

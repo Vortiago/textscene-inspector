@@ -20,6 +20,18 @@ Godot draws nothing for a camera at runtime. The previewer matches that, so a ca
 
 `dof_blur_far_enabled` at distance 8 and transition 6 over boxes at four depths. The boxes past the distance blur, and the emissive sparks spread to hexagons, as in Godot. Godot's `bokeh_dof.glsl` runs through the shader package for every shape and quality, near and far blur, a physical camera's lens and an orthogonal camera. The project's `depth_of_field_bokeh_shape` and `depth_of_field_bokeh_quality` choose the passes. A viewport with a transparent background draws no blur, as in Godot.
 
+## Cull mask
+
+<!-- compare: image=in-game-cull-mask status=done fixture=in-game/unit-in-game-cull-mask.tscn -->
+
+A camera draws the nodes whose `layers` share a bit with its `cull_mask`: the geometry, the lights, the decals, the fog volumes, the lightmaps, the reflection probes and the particles (`renderer_scene_cull.cpp:2845`). The box, the lights and the decal on layer 2 stay out of the golden.
+
+- A light off the mask takes no place among the eight directional lights, the four sky suns or the volumetric fog.
+- A caster needs a bit of both the camera's mask and the light's `shadow_caster_mask` (`:2415`, `:2498`, `:2566`, `:3143`).
+- Each SubViewport and each preview draws with the mask of its own camera.
+- A reflection probe captures with its own `cull_mask` (`:3712`).
+- The 3D view's own camera draws layers 1 to 20 and 25 to 28 (`node_3d_editor_plugin.cpp:6148`).
+
 ## Linting
 
 <!-- lint:begin Camera3D -->

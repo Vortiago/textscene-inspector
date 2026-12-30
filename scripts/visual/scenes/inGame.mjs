@@ -10,6 +10,13 @@ export const IN_GAME_SCENES = [
     mode: 'in-game',
     canvas: GAME_WINDOW,
   },
+  // The variables: a cull_mask that leaves out a box, two lights and a decal, and a caster the sun's mask leaves out.
+  {
+    name: 'in-game-cull-mask',
+    file: 'in-game/unit-in-game-cull-mask.tscn',
+    mode: 'in-game',
+    canvas: GAME_WINDOW,
+  },
   // The one variable: the view. The 2D editor holds shader TIME at 0, where the In-game view runs it.
   { name: 'in-game-shader-time-editor-hold', file: 'in-game/unit-in-game-shader-time.tscn', mode: '2d' },
   // The Camera2D's offset moves the view, and a CanvasLayer bar stays at the top of the window.

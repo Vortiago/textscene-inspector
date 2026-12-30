@@ -32,9 +32,10 @@ function spatial(castShadow: number = ShadowCastingSetting.ON) {
   const { scene, view, parent, draw } = test;
   const instance = new CulledInstance();
   instance.hasBase = true;
+  instance.layers = 2;
   instance.placement = boxPlacement({ current: parent }, BOX);
   onTestFinished(registerVisibilityInstance(scene, instance));
-  const stop = observeSpatialEmitter(scene, { instance, view, draw, layers: 2, castShadow, emitting: true });
+  const stop = observeSpatialEmitter(scene, { instance, view, draw, castShadow, emitting: true });
   onTestFinished(stop);
   const camera = manualCameraAt({ x: 0, y: 0, z: 5 });
   return { ...test, camera, instance, stop };
@@ -168,7 +169,6 @@ describe('spatial particle requests', () => {
         instance,
         view,
         draw,
-        layers: 2,
         castShadow: ShadowCastingSetting.SHADOWS_ONLY,
         emitting: true,
       })

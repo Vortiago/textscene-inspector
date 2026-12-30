@@ -18,6 +18,7 @@ import { shownProbes } from './probeSlots';
 import { SCENE_ROW_TEXELS } from '../sceneRows/sceneRowTexels';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { drawAtExposure, useSceneExposure } from '../exposure/sceneExposure';
+import { cameraCullMask } from '../visualLayers';
 import { observeSceneCamera, observeSceneCull } from '../sceneRenderCamera';
 import type { FastFilterQuality } from '../../godot/rendering/environment/skyReflection';
 import { useEffect, useMemo } from 'react';
@@ -197,6 +198,19 @@ describe('SceneProbes.update', () => {
     settle();
 
     expect([facesDrawn(), facesDrawn(), facesDrawn()]).toEqual([6, 6, 0]);
+  });
+
+  it('captures what the cull_mask of the probe shows, whatever the camera of the view draws', async () => {
+    const { renderer, scene, facesDrawn, settle } = await sceneWith(probeObject({ cull_mask: '6' }));
+    const view = new THREE.PerspectiveCamera();
+    view.userData.cullMask = 0;
+    const masks: number[] = [];
+    observeSceneCamera(scene, (camera) => masks.push(cameraCullMask(camera)));
+    settle();
+    expect(facesDrawn()).toBe(6);
+    expect(masks).toEqual([6, 6, 6, 6, 6, 6]);
+    renderer.render(scene, view);
+    expect(masks.at(-1)).toBe(0);
   });
 
   it('captures the probes in reverse tree order, whatever order they mount in (renderer_scene_cull.cpp:531)', async () => {

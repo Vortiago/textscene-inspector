@@ -66,7 +66,7 @@ light_intensity_lumens = 600`)
   expect(light.color.g).toBeCloseTo(new THREE.Color().setRGB(0, 0.7202296257, 0, THREE.SRGBColorSpace).g, 6);
   expect(light.color.b).toBe(0);
   const surfaces = () => {
-    publishSceneSuns(scene, [{ light, isVisible: true }]);
+    publishSceneSuns(scene, [{ light, isVisible: true, isVisibleInTree: true }]);
     return sceneSuns(scene);
   };
   await renderer.update(

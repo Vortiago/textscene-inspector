@@ -35,6 +35,7 @@ export interface DirectionalShadowProperties {
   readonly directional_shadow_max_distance?: number;
   readonly directional_shadow_pancake_size?: number;
   readonly directional_shadow_fade_start?: number;
+  readonly shadow_caster_mask?: number;
 }
 
 /** gl_compatibility: GLES3 biases the casters (`scene.glsl:794-797`) and never reads `pancake_shadows`. */
@@ -82,5 +83,6 @@ export function directionalShadowDeclaration(
     ],
     blendSplits: properties.directional_shadow_blend_splits ?? DIRECTIONAL_LIGHT_3D_DEFAULTS.blendSplits,
     sharesAtlas: sharesDirectionalShadowAtlas(properties.shadow_enabled, skyMode),
+    ...(properties.shadow_caster_mask !== undefined && { casterMask: properties.shadow_caster_mask }),
   };
 }

@@ -15,20 +15,18 @@ import { useTiledUploads } from '../tiledUpload/useTiledUploads';
 import { useShaderGlobals } from '../shaderGlobals/ShaderGlobalsScope';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { visibleInTree } from '../visibleInTree';
 import { useContextRestores } from '../hooks/useContextRestores';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { AuthoredSky, ShaderSkyProperties } from '../../resources/sky/types';
-import type { SkyLight } from '../../resources/sky/build';
 import {
   lightDataKey,
   NO_SKY_LIGHT_DATA,
   noteSkyLights,
   type SkyLightData,
   skyLightDataAt,
-  skyLightEnergy,
-  skyLightSize,
 } from './skyLight';
+import { readSkyLights, type SceneSkyLights } from './sceneSkyLights';
+import { cameraCullMask } from '../visualLayers';
 import { skyEuler } from './skyRotation';
 import { hideShownSky } from './skyRadiance';
 import {
@@ -114,9 +112,6 @@ interface SkyLayerProps {
   toneMapping?: CubemapToneMapping;
 }
 
-/** Godot's sky shader has four light slots. The other lights do not reach it. */
-const LIGHT_SLOTS = 4;
-
 /** Scratch for one render's camera origin. */
 const cameraOrigin = new THREE.Vector3();
 
@@ -134,6 +129,7 @@ export function SkyLayer({
 }: SkyLayerProps) {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
+  const get = useThree((state) => state.get);
   const exposure = useExposureFactor();
   const environment = useEnvironmentKey();
 
@@ -192,7 +188,7 @@ export function SkyLayer({
     // A sky waits for the transpiler, the nodes handler, and its parse options with their decoders.
     if (!sky || !shaderOptions || !transpiler || !isTranslatorReady) return undefined;
 
-    const lights = lightsRead.current;
+    const lights = lightsRead.current.seenBy(cameraCullMask(get().camera));
     const skyRotation = skyEuler({ x: rotationX, y: rotationY, z: rotationZ });
     const input = {
       sky,
@@ -221,7 +217,7 @@ export function SkyLayer({
       readsLights ? skyLightDataAt(read.lights, read.key, drawn) : NO_SKY_LIGHT_DATA;
     const firstExposure = update.baked?.exposure ?? exposure;
     const radiance = bake.bakeNow(firstExposure, lightDataKey(lightDataAt(lights, firstExposure)));
-    let notedLights = lightDataAt(lights, firstExposure).lights;
+    let notedLights = lightsRead.current;
     if (!radiance) {
       release();
       return undefined;
@@ -241,9 +237,7 @@ export function SkyLayer({
     const shaderTime = canvasShaderTime(gl);
     let seenJumps = shaderTime.jumps;
     let wasDirtied = false;
-    const stepRadiance = (render: SkyRender, camera?: THREE.Camera) => {
-      const read = lightsRead.current!;
-      bake.followLights(read);
+    const stepRadiance = (render: SkyRender, read: SkyLightsRead, camera?: THREE.Camera) => {
       const lightData = lightDataAt(read, render.exposure);
       const isLightDirtied = noteSkyLights(gl, lightData.lights, lightData.exposure);
       if (shaderTime.jumps !== seenJumps) {
@@ -269,8 +263,8 @@ export function SkyLayer({
       skiesBehindChange.note(gl, update, isConverging && isSkyRadianceBehind(update, plan));
       noteRealTimeSkyState(scene, radianceStateOf(update, radiance.drawn.energies));
       // New lights note a change of the Environment, which probes capture again. An exposure alone does not.
-      if (!isDrawn || isFrameRead || lightData.lights === notedLights) return;
-      notedLights = lightData.lights;
+      if (!isDrawn || isFrameRead || !readsLights || lightsRead.current === notedLights) return;
+      notedLights = lightsRead.current!;
       noteEnvironmentChange(scene, environment);
     };
     // The first view of a frame replays the ALWAYS faces ours skipped, at the world's exposure.
@@ -278,12 +272,14 @@ export function SkyLayer({
       const render = renderAt(drawn ?? 1);
       const capture = renderUnderWay()?.probeCapture;
       if (capture?.isInterior) return;
-      if (capture?.isRealTime && takeRealTimeCaptureRender(scene)) stepRadiance(render);
+      const read = lightsRead.current!.seenBy(cameraCullMask(camera));
+      bake.followLights(read);
+      if (capture?.isRealTime && takeRealTimeCaptureRender(scene)) stepRadiance(render, read);
       if (!capture) {
         const captureRenders = takeRealTimeCaptureRenders(scene);
         const world = renderAt(worldExposureOfScene(scene) ?? 1);
-        for (let replayed = 0; replayed < captureRenders; replayed += 1) stepRadiance(world);
-        stepRadiance(render, camera);
+        for (let replayed = 0; replayed < captureRenders; replayed += 1) stepRadiance(world, read);
+        stepRadiance(render, read, camera);
       }
       scene.environmentIntensity = render.brightness;
       bake.showLightsAt(render.exposure);
@@ -323,6 +319,7 @@ export function SkyLayer({
     };
   }, [
     gl,
+    get,
     scene,
     environment,
     sky,
@@ -388,80 +385,19 @@ function withTextures(
   return new Set([...drawn, ...textures]);
 }
 
-/** The lights the sky draws, read every frame as Godot reads them in each render (`sky.cpp:1059-1143`). */
 function useSkyLights(scene: THREE.Scene): {
-  lightsRead: React.RefObject<SkyLightsRead | null>;
+  lightsRead: React.RefObject<SceneSkyLights | null>;
   areLightsRead: boolean;
 } {
-  const lightsRead = useRef<SkyLightsRead | null>(null);
+  const lightsRead = useRef<SceneSkyLights | null>(null);
   const [areLightsRead, setAreLightsRead] = useFrameState(false);
   useFrame(() => {
-    const lights = directionalLights(scene);
-    const key = skyLightsKey(lights);
-    if (key === lightsRead.current?.key) return;
-    lightsRead.current = { lights, key };
+    const lights = readSkyLights(scene, lightsRead.current);
+    if (lights === lightsRead.current) return;
+    lightsRead.current = lights;
     setAreLightsRead(true);
   });
   return { lightsRead, areLightsRead };
-}
-
-/** @perFrame */
-function skyLightsKey(lights: readonly SkyLight[]): string {
-  let key = '';
-  for (let index = 0; index < lights.length; index++) {
-    const { direction: d, color: c, energy, size } = lights[index]!;
-    key += `${index > 0 ? ';' : ''}${d.x},${d.y},${d.z},${c.r},${c.g},${c.b},${energy},${size}`;
-  }
-  return key;
-}
-
-/**
- * The scene's directional lights, as Godot's sky shader wants them: the
- * direction towards the light (where its disc appears), its colour, and its
- * energy. three's `DirectionalLight` shines from its own world position toward
- * its target's, so the sky direction is that vector reversed.
- * @perFrame
- */
-function directionalLights(scene: THREE.Scene): SkyLight[] {
-  const lights: SkyLight[] = [];
-  collectDirectionalLights(scene, lights);
-  return lights;
-}
-
-/** Scratch for the light being read, written only by `collectDirectionalLights`. */
-const lightFrom = new THREE.Vector3();
-const lightTo = new THREE.Vector3();
-
-/** Walks in tree order while `lights` holds fewer than `LIGHT_SLOTS`. */
-function collectDirectionalLights(object: THREE.Object3D, lights: SkyLight[]): void {
-  appendDirectionalLight(object, lights);
-  for (let index = 0; index < object.children.length; index++) {
-    collectDirectionalLights(object.children[index]!, lights);
-  }
-}
-
-/** @perFrame */
-function appendDirectionalLight(object: THREE.Object3D, lights: SkyLight[]): void {
-  if (lights.length >= LIGHT_SLOTS) return;
-  if (!(object as THREE.DirectionalLight).isDirectionalLight) return;
-  // The walk enters hidden subtrees, which three skips when lighting, so a hidden light draws no disc.
-  if (!visibleInTree(object)) return;
-  const light = object as THREE.DirectionalLight;
-  const energy = skyLightEnergy(light);
-  if (energy === null) return;
-
-  light.getWorldPosition(lightFrom);
-  light.target.getWorldPosition(lightTo);
-  const direction = lightFrom.clone().sub(lightTo);
-  if (direction.lengthSq() === 0) direction.set(0, 1, 0);
-
-  lights.push({
-    direction: direction.normalize(),
-    color: light.color.clone(),
-    // `sky.cpp` sets `sky_light_data.energy` from LIGHT_PARAM_ENERGY with no PI, unlike the scene shader.
-    energy,
-    size: skyLightSize(light),
-  });
 }
 
 /** The texture parameters of the sky's shader, or null while the transpiler reads it. */

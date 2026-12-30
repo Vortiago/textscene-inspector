@@ -64,6 +64,9 @@ const casterBox = new THREE.Box3();
 
 /** Caster planes tested on the instance's world box (`dynamic_bvh.h:137-177`). */
 export class CasterVolume extends THREE.Frustum {
+  /** The layers it draws, from {@link drawnCasterMask}. */
+  mask: number = LIGHT_3D_DEFAULTS.shadowCasterMask;
+
   constructor(
     private readonly splits?: CasterSplits,
     private readonly bit = 1
@@ -75,6 +78,7 @@ export class CasterVolume extends THREE.Frustum {
     const splits = this.splits;
     const caster = splits?.pass && (object.onBeforeShadow as CasterHook)[BOUNDS];
     if (caster && caster.pass === splits.pass) return (caster.slots & this.bit) !== 0;
+    if (!(this.mask & (shadowPassHooks().layers?.(object) ?? object.layers.mask))) return false;
     const shared = casterWorldBox(object as Drawable, casterBox);
     if (!caster || !shared) return this.intersectsBox(casterBox);
     caster.slots = splits.slotsFor(casterBox);
@@ -86,12 +90,6 @@ export class CasterVolume extends THREE.Frustum {
 /** renderer_scene_cull.cpp:2405-2410, :2488-2493, :2556-2561 */
 export class PositionalCasterVolume extends CasterVolume {
   tight: CasterPlanes | null = null;
-  mask: number = LIGHT_3D_DEFAULTS.shadowCasterMask;
-
-  override intersectsObject(object: THREE.Object3D): boolean {
-    const layers = shadowPassHooks().layers?.(object) ?? object.layers.mask;
-    return Boolean(this.mask & layers) && super.intersectsObject(object);
-  }
 
   override intersectsBox(box: THREE.Box3): boolean {
     return super.intersectsBox(box) && (!this.tight || this.tight.holds(box));

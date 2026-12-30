@@ -1,13 +1,6 @@
-/**
- * Takes a declared directional light out of three's render while it stands past Godot's eighth
- * drawn directional light. Godot draws no such light (`renderer_scene_cull.cpp:3262`), so it
- * neither lights nor casts. The light leaves through its layers, as it does while a split sun
- * shades for it.
- */
-
 import type * as THREE from 'three';
-import { hideLight, showLight } from './hiddenLight.js';
-import { releaseSplitSun } from './splitSun.js';
+import { hideLight, ownLayerMask, showLight } from './hiddenLight.js';
+import { splitSunOf } from './splitSun.js';
 
 /**
  * The dropped lights. Written only by `dropLight`. An entry clears when `restoreDroppedLight` shows
@@ -26,8 +19,8 @@ export function isDropped(light: THREE.DirectionalLight): boolean {
  */
 export function dropLight(light: THREE.DirectionalLight): void {
   if (isDropped(light)) return;
-  // The sun hands the light its own layers back first, so the drop saves those.
-  releaseSplitSun(light);
+  // Another camera can draw the light in the same frame, so it keeps its split sun.
+  splitSunOf(light)?.layers.disableAll();
   hideLight(light);
   droppedLights.add(light);
   light.addEventListener('removed', restoreRemovedLight);
@@ -41,7 +34,9 @@ export function restoreDroppedLight(light: THREE.DirectionalLight): void {
   if (!isDropped(light)) return;
   light.removeEventListener('removed', restoreRemovedLight);
   droppedLights.delete(light);
-  showLight(light);
+  const sun = splitSunOf(light);
+  if (sun) sun.layers.mask = ownLayerMask(light);
+  else showLight(light);
 }
 
 /** A light that leaves the scene leaves the fitter's reach, so it takes its own layers back. */

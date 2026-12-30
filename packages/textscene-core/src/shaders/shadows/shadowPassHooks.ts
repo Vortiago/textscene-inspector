@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LIGHT_3D_DEFAULTS } from '../../godot/scene/light.js';
 import type { AtlasDepthKind } from './positional/atlasDepthKinds.js';
 
 /** The frame steps a profile times the pass's parts as. */
@@ -12,6 +13,8 @@ export interface ShadowPassHooks {
   countAtlas?(renderer: THREE.WebGLRenderer, colour: boolean): void;
   layers?(object: THREE.Object3D): number;
   cullMask?(light: THREE.Light): number;
+  /** The layers a render through `camera` draws. A host without it draws the lights of every layer. */
+  cameraMask?(camera: THREE.Camera): number;
   /** Transforms and custom data a MultiMesh reads from its row texture. */
   instanceRows?(object: THREE.Object3D): THREE.DataTexture | null;
   /** Undefined for targets whose writes the host cannot observe. */
@@ -53,4 +56,16 @@ export function setShadowPassHooks(next: ShadowPassHooks): void {
  */
 export function shadowPassHooks(): ShadowPassHooks {
   return hooks;
+}
+
+/**
+ * renderer_scene_cull.cpp:2415, :2498, :2566, :3143
+ * @canonical The layers of the casters a light draws for a camera
+ * @perFrame
+ */
+export function drawnCasterMask(
+  camera: THREE.Camera,
+  casterMask: number = LIGHT_3D_DEFAULTS.shadowCasterMask
+): number {
+  return casterMask & (hooks.cameraMask?.(camera) ?? LIGHT_3D_DEFAULTS.shadowCasterMask);
 }

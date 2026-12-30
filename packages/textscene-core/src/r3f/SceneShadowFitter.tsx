@@ -52,10 +52,10 @@ function prepareSceneLights(
   maxTextureSize: number,
   tighterCasterCulling: boolean
 ): void {
-  let shadedLights = sceneLights(scene);
+  let shadedLights = sceneLights(scene, camera);
   if (positionalAtlas) {
     fitGodotShadows(scene, camera, positionalAtlas, tickMsec, shadedLights, tighterCasterCulling);
-    shadedLights = sceneLights(scene);
+    shadedLights = sceneLights(scene, camera);
     setSunSoftShadowAngles(shadedLights, drawsDirectionalSoftShadows(shadedLights, camera));
   } else {
     // Godot still caps the visible directional lights when none casts a shadow.

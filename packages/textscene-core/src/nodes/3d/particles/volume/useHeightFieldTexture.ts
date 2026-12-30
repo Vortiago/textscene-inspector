@@ -10,7 +10,6 @@ import { isEngineDraw } from '../../../../shaders/pipeline/engineDraw';
 import { BLACK, renderToOffscreenTarget } from '../../../../r3f/offscreen/draw';
 import { isParticleDraw } from '../../../../r3f/particleCollisions/particleDraw';
 import { TrackedObjects } from '../../../../r3f/trackedObjects';
-import { isInMask } from '../../../../r3f/visualLayers';
 import type { HeightFieldProperties } from './types';
 import { useFrameState } from '../../../../r3f/frameState/useFrameState';
 import { isFirstLoadHeld } from '../../../../r3f/firstLoad/firstLoadGate';
@@ -87,7 +86,9 @@ function drawnHeightField(
   const [width, height] = gpuParticlesCollisionHeightFieldSize(size, resolution);
   const target = createHeightTarget(width, height);
   try {
-    drawHeightField(gl, scene, target, heightfieldMask, heightFieldCamera(size, transform));
+    const camera = heightFieldCamera(size, transform);
+    camera.userData.cullMask = heightfieldMask;
+    drawHeightField(gl, scene, target, camera);
   } catch (error) {
     target.dispose();
     throw error;
@@ -113,16 +114,9 @@ function drawHeightField(
   gl: THREE.WebGLRenderer,
   scene: THREE.Scene,
   target: THREE.WebGLRenderTarget,
-  heightfieldMask: number,
   camera: THREE.Camera
 ): void {
-  const hidden = hideObjects(
-    scene,
-    (object) =>
-      isEditorHelper(object) ||
-      isParticleDraw(object) ||
-      (isMesh(object) && !isInMask(object, heightfieldMask))
-  );
+  const hidden = hideObjects(scene, (object) => isEditorHelper(object) || isParticleDraw(object));
   const { overrideMaterial, background } = scene;
   try {
     // three r187 has no per-render object filter, so the pass lends the scene its override.

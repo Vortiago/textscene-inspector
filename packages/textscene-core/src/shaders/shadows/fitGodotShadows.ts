@@ -13,7 +13,7 @@ export function fitGodotShadows(
   camera: THREE.Camera,
   atlas: ViewportShadowAtlas,
   tickMsec: number,
-  lights: readonly SceneLight[] = sceneLights(scene),
+  lights: readonly SceneLight[] = sceneLights(scene, camera),
   tighterCasterCulling?: boolean
 ): void {
   fitSceneDirectionalShadows(scene, camera, lights, tighterCasterCulling);

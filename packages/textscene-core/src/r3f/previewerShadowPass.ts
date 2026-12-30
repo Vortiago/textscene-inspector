@@ -10,7 +10,7 @@ import {
 import { canvasShaderTime } from './shaderTime/canvasShaderTime.js';
 import { isLiveTarget, liveTargetDrawCount } from './liveTargets.js';
 import { multiMeshRowsOf } from './materials/multiMeshRows.js';
-import { visualLayersOf } from './visualLayers.js';
+import { cameraCullMask, visualLayersOf } from './visualLayers.js';
 import { surfaceLightCullMask } from './surfaceLight/surfaceLight.js';
 import { CLASSIC_ATLAS_DEPTHS } from './positionalShadow/atlasDepthMaterials.js';
 
@@ -19,6 +19,7 @@ const PREVIEWER_HOOKS: ShadowPassHooks = {
   frame: (renderer) => canvasShaderTime(renderer).frame,
   layers: visualLayersOf,
   cullMask: surfaceLightCullMask,
+  cameraMask: cameraCullMask,
   instanceRows: multiMeshRowsOf,
   targetDraws: (texture) => (isLiveTarget(texture) ? liveTargetDrawCount(texture) : undefined),
   runStep: withFrameStep,

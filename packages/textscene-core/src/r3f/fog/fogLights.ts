@@ -21,6 +21,7 @@ import { AtlasOmniShadow } from '../../shaders/shadows/positional/atlasOmniShado
 import { AtlasSpotShadow } from '../../shaders/shadows/positional/atlasSpotShadow.js';
 import type { SlottedShadow } from '../../shaders/shadows/positional/slotOpacity.js';
 import { visibleInTree } from '../visibleInTree.js';
+import { cameraCullMask, isInMask } from '../visualLayers.js';
 import { readFogLightDeclaration } from './fogLightDeclaration.js';
 import { AREA_LIGHT_AXES, areaLightViewAxis, readAreaLightFalloff } from '../areaLight/areaLightFalloff.js';
 import { RowBuffer } from '../rowTexture/packedRows.js';
@@ -101,8 +102,9 @@ export class FogLightRows extends RowBuffer {
     this.begin();
     this.readsDirectionalAtlas = false;
     this.readsPositionalAtlas = false;
+    const cullMask = cameraCullMask(camera);
     for (const light of lights) {
-      if (!visibleInTree(light) || !writeRow(light, camera)) continue;
+      if (!isInMask(light, cullMask) || !visibleInTree(light) || !writeRow(light, camera)) continue;
       if (row[Cone.SHADOW_OPACITY]! > VOLUMETRIC_FOG_SHADOW_OPACITY_MIN) {
         if (row[Cone.KIND] === FogLightKind.DIRECTIONAL) this.readsDirectionalAtlas = true;
         else this.readsPositionalAtlas = true;

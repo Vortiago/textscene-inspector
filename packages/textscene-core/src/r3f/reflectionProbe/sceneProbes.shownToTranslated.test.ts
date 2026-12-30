@@ -5,6 +5,8 @@ import { parseReflectionProbe } from '../../nodes/3d/reflectionprobe/parser';
 import { heading } from '../../parser/testing/parserKit';
 import { bakeAtlasLayers } from '../../shaders/sky/radiance/skyLayers';
 import { nodeTestRenderer } from '../../testing/nodeTestRenderer';
+import { fireSceneRender } from '../testing/fireSceneRender';
+import { setVisualLayers } from '../visualLayers';
 import { drawAsProbeCapture } from '../testing/worldRenders';
 import { rootViewportDescription } from '../viewportRender/viewportDescription';
 import { ReflectionProbeObject } from './reflectionProbeObject';
@@ -33,24 +35,45 @@ async function probesOver(...probes: ReflectionProbeObject[]) {
         bakeAtlasLayers,
       });
   };
-  return { sceneProbes, settle };
+  /** The probes a translated surface reads in a render through a camera of `cullMask`. */
+  const shownThrough = (cullMask?: number) => {
+    const camera = new THREE.Camera();
+    camera.userData.cullMask = cullMask;
+    fireSceneRender(scene, camera);
+    return sceneProbes.shownToTranslated();
+  };
+  return { sceneProbes, settle, shownThrough };
 }
 
 describe('SceneProbes.shownToTranslated', () => {
   it('shows no probe of a scene with none', async () => {
-    const { sceneProbes, settle } = await probesOver();
+    const { settle, shownThrough } = await probesOver();
     settle();
 
-    expect(sceneProbes.shownToTranslated()).toBeUndefined();
+    expect(shownThrough()).toBeUndefined();
   });
 
   it('shows a captured probe, with the atlas it was captured in', async () => {
-    const { sceneProbes, settle } = await probesOver(probeObject());
+    const { settle, shownThrough } = await probesOver(probeObject());
     settle();
 
-    const shown = sceneProbes.shownToTranslated();
+    const shown = shownThrough();
 
     expect([shown?.probes.length, shown?.atlas instanceof THREE.Texture]).toEqual([1, true]);
+  });
+
+  it('shows each camera the probes on its mask, with the layer each captured into', async () => {
+    const other = probeObject();
+    other.treeOrder = [1];
+    setVisualLayers(other, 2);
+    const { settle, shownThrough } = await probesOver(probeObject(), other);
+    settle();
+    settle();
+
+    const layersThrough = (cullMask: number) =>
+      shownThrough(cullMask)?.probes.map(({ atlasLayer }) => atlasLayer) ?? [];
+
+    expect([3, 1, 2, 4, 3].map(layersThrough)).toEqual([[1, 0], [0], [1], [], [1, 0]]);
   });
 
   it('shows no probe to a capture, as Godot captures without them (edge case)', async () => {

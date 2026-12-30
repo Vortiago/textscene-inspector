@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { castsShadowUserData } from '../../pipeline/castsShadow.js';
 import { sceneLights } from '../directional/lightLists.js';
+import type { PositionalCasterVolume } from '../casterVolume.js';
+import { setShadowPassHooks, shadowPassHooks } from '../shadowPassHooks.js';
 import { AtlasAreaShadow, type AreaShadowLight } from './atlasAreaShadow.js';
 import { positionalShadowUserData } from './declaration.js';
 import { fitScenePositionalShadows } from './fitScenePositionalShadows.js';
@@ -16,7 +18,19 @@ function viewport(size = 1024): ViewportShadowAtlas {
   return atlas;
 }
 
+const plainHooks = shadowPassHooks();
+
+/** A host that keeps `cullMask` on the camera and `layers` on each object. */
+function useMasks(): void {
+  setShadowPassHooks({
+    ...plainHooks,
+    layers: (object) => object.userData.layers ?? 1,
+    cameraMask: (camera) => camera.userData.cullMask,
+  });
+}
+
 afterEach(() => {
+  setShadowPassHooks(plainHooks);
   for (const atlas of atlases) atlas.dispose();
   atlases.length = 0;
 });
@@ -56,7 +70,7 @@ function stage(...lights: PositionalLight[]) {
     if (next) frame++;
     scene.updateMatrixWorld();
     camera.updateMatrixWorld();
-    fitScenePositionalShadows(sceneLights(scene), camera, atlas, frame * 16, tighter);
+    fitScenePositionalShadows(sceneLights(scene, camera), camera, atlas, frame * 16, tighter);
     const visible = lights.filter((light) => light.visible && light.castShadow && light.parent);
     const selected = updates.select(visible, scene, camera, frame, read);
     const copy = updates.colourCopy();
@@ -289,6 +303,53 @@ describe('positional shadow slots', () => {
       casterMask: 1,
     });
     expect(render().draws).toEqual([cone.id]);
+  });
+
+  it.each([omni(true), spot(), area()])(
+    'draws the casters both the camera and shadow_caster_mask show, case %#',
+    (lamp) => {
+      useMasks();
+      Object.assign(
+        lamp.userData,
+        positionalShadowUserData({ normalBias: 1, qualityRadius: 1, casterMask: 6 })
+      );
+      const { caster, render, view } = stage(lamp);
+      view.userData.cullMask = 3;
+      render();
+      const { shadow } = lamp as THREE.SpotLight;
+      const half = (shadow as unknown as { halfLights?: THREE.SpotLight[] | null }).halfLights?.[0];
+      const volume = (half?.shadow ?? shadow).getFrustum() as PositionalCasterVolume;
+      const masked = [1, 2, 4].map((layers) => {
+        caster.userData.layers = layers;
+        return (volume.mask & layers) !== 0;
+      });
+      expect(masked).toEqual([false, true, false]);
+    }
+  );
+
+  it('keeps a map through a change of the camera mask, as Godot dirties no light for it', () => {
+    useMasks();
+    const lamp = spot();
+    const { caster, render, view, settle } = stage(lamp);
+    view.userData.cullMask = 3;
+    settle();
+    view.userData.cullMask = 2;
+    lamp.userData.layers = 3;
+    expect(render().draws).toEqual([]);
+    caster.userData.layers = 2;
+    expect(render().draws).toEqual([lamp.id]);
+  });
+
+  it('leaves the slot of a light off the camera mask intact', () => {
+    useMasks();
+    const lamp = spot();
+    const { render, view, settle } = stage(lamp);
+    view.userData.cullMask = 1;
+    settle();
+    view.userData.cullMask = 2;
+    expect(render().draws).toEqual([]);
+    view.userData.cullMask = 1;
+    expect(render().draws).toEqual([]);
   });
 
   it('admits only whole shadow maps into the 512-view budget and retries the rest', () => {

@@ -6,6 +6,7 @@ import { MAX_UPDATE_SHADOWS, ShadowUpdates } from '../../../godot/rendering/ligh
 import type { PositionalShadowSlot } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
 import { KeptAtlasColour } from '../atlasColour.js';
 import { CasterPlanes, ShadowView } from '../casterPlanes.js';
+import { drawnCasterMask } from '../shadowPassHooks.js';
 import type { PositionalCasterVolume } from '../casterVolume.js';
 import { isPointLight, isSpotLight } from '../isLight.js';
 import { DirectionalSplitShadow } from '../directional/splitShadow.js';
@@ -275,7 +276,7 @@ export class PositionalUpdates {
       this.tight++;
       state.planes.set(this.view, this.position, false);
     }
-    setPlanes(light, tight ? state.planes : null, state.casterMask);
+    setPlanes(light, tight ? state.planes : null, drawnCasterMask(camera, state.casterMask));
     slot.state = state;
     slot.generation = generation;
     slot.layers = camera.layers.mask;

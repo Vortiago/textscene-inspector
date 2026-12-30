@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { directionalShadowUserData, type DirectionalShadowDeclaration } from './declaration';
+import { setShadowPassHooks, shadowPassHooks } from '../shadowPassHooks';
+import { attachSplitSun } from './splitSun';
 import { declaredDirectionalLights, declaredLights, directionalLightLists, sceneLights } from './lightLists';
 
 const DECLARATION: DirectionalShadowDeclaration = {
@@ -47,12 +49,12 @@ describe('sceneLights', () => {
     second.visible = false;
     expect(sceneLights(scene)).toBe(lights);
     expect(lights).toEqual([
-      { light: second, isVisible: false },
-      { light: first, isVisible: true },
+      { light: second, isVisible: false, isVisibleInTree: false },
+      { light: first, isVisible: true, isVisibleInTree: true },
     ]);
     expect(sceneLights(new THREE.Scene())).not.toBe(lights);
     first.removeFromParent();
-    expect(sceneLights(scene)).toEqual([{ light: second, isVisible: false }]);
+    expect(sceneLights(scene)).toEqual([{ light: second, isVisible: false, isVisibleInTree: false }]);
   });
 
   it('lists every light in pre-order, as three visits them', () => {
@@ -77,8 +79,8 @@ describe('sceneLights', () => {
     const shown = new THREE.DirectionalLight();
     scene.add(parent, shown);
     expect(sceneLights(scene)).toEqual([
-      { light: hidden, isVisible: false },
-      { light: shown, isVisible: true },
+      { light: hidden, isVisible: false, isVisibleInTree: false },
+      { light: shown, isVisible: true, isVisibleInTree: true },
     ]);
   });
 
@@ -86,6 +88,63 @@ describe('sceneLights', () => {
     const scene = new THREE.Scene();
     scene.add(new THREE.Mesh(), new THREE.Group());
     expect(sceneLights(scene)).toEqual([]);
+  });
+});
+
+describe('sceneLights through a camera', () => {
+  const plainHooks = shadowPassHooks();
+  afterEach(() => setShadowPassHooks(plainHooks));
+
+  /** A host that keeps `cullMask` on the camera and `layers` on each light. */
+  function useMasks(): void {
+    setShadowPassHooks({
+      ...plainHooks,
+      layers: (object) => object.userData.layers ?? 1,
+      cameraMask: (camera) => camera.userData.cullMask,
+    });
+  }
+
+  function viewOf(cullMask: number): THREE.Camera {
+    const camera = new THREE.Camera();
+    camera.userData.cullMask = cullMask;
+    return camera;
+  }
+
+  function lightOn(layers: number): THREE.DirectionalLight {
+    const light = new THREE.DirectionalLight();
+    light.userData.layers = layers;
+    return light;
+  }
+
+  it('hides a light off the mask of the camera, and keeps it visible in the tree', () => {
+    useMasks();
+    const scene = new THREE.Scene().add(lightOn(1), lightOn(2));
+    const [first, second] = sceneLights(scene, viewOf(2));
+    expect([first!.isVisible, second!.isVisible]).toEqual([false, true]);
+    expect([first!.isVisibleInTree, second!.isVisibleInTree]).toEqual([true, true]);
+  });
+
+  it('gives a split sun the layers of the light it shades for', () => {
+    useMasks();
+    const light = lightOn(2);
+    attachSplitSun(light);
+    const scene = new THREE.Scene().add(light);
+    expect(sceneLights(scene, viewOf(2)).map(({ isVisible }) => isVisible)).toEqual([true, true]);
+    expect(sceneLights(scene, viewOf(1)).map(({ isVisible }) => isVisible)).toEqual([false, false]);
+  });
+
+  it('draws every light in a host with no camera mask (edge case)', () => {
+    const scene = new THREE.Scene().add(lightOn(2));
+    expect(sceneLights(scene, viewOf(1))[0]!.isVisible).toBe(true);
+  });
+
+  it('keeps eight lights on the mask, whatever lights off it come first', () => {
+    useMasks();
+    const scene = new THREE.Scene();
+    for (let index = 0; index < 8; index++) addDeclaredLight(scene).userData.layers = 2;
+    const seen = addDeclaredLight(scene);
+    const lights = declaredDirectionalLights(sceneLights(scene, viewOf(1)));
+    expect([...directionalLightLists(lights, 4096).drawn]).toEqual([seen]);
   });
 });
 
@@ -107,7 +166,7 @@ describe('declaredDirectionalLights', () => {
     const scene = new THREE.Scene();
     const light = addDeclaredLight(scene);
     expect(declaredDirectionalLights(sceneLights(scene))).toEqual([
-      { light, declaration: DECLARATION, isVisible: true },
+      { light, declaration: DECLARATION, isVisible: true, isVisibleInTree: true },
     ]);
   });
 
@@ -139,8 +198,8 @@ describe('declaredLights', () => {
     second.name = 'second';
     scene.add(first, second);
     expect(declaredLights(sceneLights(scene), isSpotLight, readName, [])).toEqual([
-      { light: first, declaration: 'first', isVisible: true },
-      { light: second, declaration: 'second', isVisible: true },
+      { light: first, declaration: 'first', isVisible: true, isVisibleInTree: true },
+      { light: second, declaration: 'second', isVisible: true, isVisibleInTree: true },
     ]);
   });
 
@@ -151,7 +210,7 @@ describe('declaredLights', () => {
     light.visible = false;
     scene.add(light);
     expect(declaredLights(sceneLights(scene), isSpotLight, readName, [])).toEqual([
-      { light, declaration: 'hidden', isVisible: false },
+      { light, declaration: 'hidden', isVisible: false, isVisibleInTree: false },
     ]);
   });
 

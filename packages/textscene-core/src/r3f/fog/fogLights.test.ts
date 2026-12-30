@@ -8,6 +8,7 @@ import { holdPositionalShadowAtlas } from '../../shaders/shadows/positional/shad
 import { FOG_LIGHT_TEXELS, FogLightKind, FogLightRows, FogLightTexel } from './fogLights';
 import { fogLightUserData } from './fogLightDeclaration';
 import { areaLightUserData } from '../areaLight/areaLightFalloff';
+import { setVisualLayers } from '../visualLayers';
 import { texelOfRow } from '../rowTexture/rowTexture.testkit';
 import {
   areaTextureUserData,
@@ -76,6 +77,32 @@ function omni(): THREE.PointLight {
   light.position.set(0, 8, 0);
   return light;
 }
+
+describe('FogLightRows through a camera mask', () => {
+  it.each([
+    [1, [FogLightKind.OMNI, FogLightKind.DIRECTIONAL]],
+    [2, [FogLightKind.SPOT, FogLightKind.AREA]],
+    [0, []],
+  ])('packs the lights on a mask of %i', (cullMask, kinds) => {
+    const [omni, spot, sun, panel] = [
+      new THREE.PointLight(0xffffff, 1, 5),
+      new THREE.SpotLight(0xffffff, 1, 5),
+      new THREE.DirectionalLight(),
+      area(),
+    ];
+    setVisualLayers(spot, 2);
+    setVisualLayers(panel, 6);
+    const view = camera();
+    view.userData.cullMask = cullMask;
+    const rows = new FogLightRows();
+    rows.pack(placed(omni, spot, sun, panel), view);
+    const packedKinds = Array.from(
+      { length: rows.count },
+      (_, row) => texel(rows, row, FogLightTexel.CONE)[1]
+    );
+    expect(packedKinds).toEqual(kinds);
+  });
+});
 
 describe('FogLightRows.pack', () => {
   it('puts an omni light in view space with its range, decay and colour times energy', () => {

@@ -53,6 +53,20 @@ describe('useHeightFieldTexture', () => {
     expect(textures).toHaveLength(2);
   });
 
+  it('draws through a camera that draws the layers of heightfield_mask', async () => {
+    let view!: RootState;
+    const renderer = await ReactThreeTestRenderer.create(
+      <>
+        <ViewProbe onView={(found) => (view = found)} />
+        <Probe properties={{ ...heightField(), heightfieldMask: 6 }} textures={[]} />
+      </>
+    );
+    const render = vi.spyOn(view.gl, 'render');
+    await advance(renderer, 2);
+
+    expect(render.mock.calls.map(([, camera]) => camera.userData.cullMask)).toContain(6);
+  });
+
   it('keeps its texture while the scene holds the same meshes', async () => {
     const textures: THREE.Texture[] = [];
     const renderer = await ReactThreeTestRenderer.create(

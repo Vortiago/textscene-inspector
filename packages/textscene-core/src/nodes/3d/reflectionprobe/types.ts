@@ -9,11 +9,11 @@ import type {
   ReflectionProbeUpdateMode,
 } from '../../../godot/rendering/environment/reflectionProbe';
 import type { Vector3 } from '../../../godot/math/vector';
-import type { Node3DProperties } from '../../base/node3d/types';
+import type { VisualInstance3DProperties } from '../visualinstance3d/types';
 import type { Rgba } from '../../../godot/math/math';
 import type { EnumValue } from '../../../godot/classdb/enumNames.js';
 
-export interface ReflectionProbeProperties extends Node3DProperties {
+export interface ReflectionProbeProperties extends VisualInstance3DProperties {
   updateMode: EnumValue<typeof ReflectionProbeUpdateMode>;
   intensity: number;
   blendDistance: number;
