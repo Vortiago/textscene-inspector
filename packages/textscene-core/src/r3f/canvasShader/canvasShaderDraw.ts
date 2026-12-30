@@ -360,6 +360,8 @@ export function canvasShaderDraw(
   // Written by `setSource`, and bound again by `setLighting`: the lit stages read the light atlas too.
   let source: THREE.Texture | undefined;
   let releaseSource: (() => void) | undefined;
+  // Written by the first `setSource`.
+  let releaseMaps: (() => void) | undefined;
   let isLit = false;
   // A proxy can resize without a version change. An ordinary image can resize on its next upload.
   let changingBacking = false;
@@ -455,6 +457,7 @@ export function canvasShaderDraw(
         source = next;
         releaseSource = next?.[HOLD_TEXTURE]?.();
       }
+      releaseMaps ??= holdMaps(bound.maps);
       bindSource();
       setCommands(commands);
     },
@@ -505,8 +508,15 @@ export function canvasShaderDraw(
       for (const batch of batches) batch.dispose();
       for (const { binding } of variants) binding.dispose();
       releaseSource?.();
+      releaseMaps?.();
     },
   };
+}
+
+/** Holds the maps of a draw, which can outlast the item's use of them, until the returned release. */
+function holdMaps({ normal, specular }: CanvasMaps): () => void {
+  const releases = [normal, specular].map((map: HoldableTexture | null) => map?.[HOLD_TEXTURE]?.());
+  return () => releases.forEach((release) => release?.());
 }
 
 interface SamplerHold {

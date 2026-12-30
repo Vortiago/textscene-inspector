@@ -30,7 +30,7 @@ import { DEFAULT_SHADER } from './defaultShaders';
 import { loadCanvasShaderDraw } from './loadCanvasShaderDraw';
 import { useCanvasLinks } from './useCanvasLinks';
 import { topDownTexture } from '../../resources/textures/topDownTexture';
-import { useCanvasShaderMaps } from './useCanvasShaderMaps';
+import { useCanvasShaderMaps, type LackingMaps } from './useCanvasShaderMaps';
 import { useTiledUploads } from '../tiledUpload/useTiledUploads';
 import { TiledUploadContext } from '../tiledUpload/TiledUploadContext';
 import type { CanvasItemTexture } from '../canvasItemTexture';
@@ -127,26 +127,32 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
     () => canvasTextureState(sampler, usesLinearColors),
     [sampler, usesLinearColors]
   );
-  const maps = useCanvasShaderMaps(canvasTexture);
+  const { maps, lacking } = useCanvasShaderMaps(canvasTexture);
   // A new frame of an animation keeps its draw: only a new layout builds new batches.
   const layout = useCommandLayout(commands);
   const { sdf } = useCanvasLighting2D();
   const snapsVerticesToPixel = useSnaps2DVerticesToPixel();
   const material = useRef(shader);
-  const plan = useMemo(
+  // What a draw is built from, except its maps.
+  const setup = useMemo(
     () =>
       module && item && sampling
         ? {
             module,
             gl,
             item,
-            bound: { maps, textureState, sampling, material, sdf, snapsVerticesToPixel },
+            unmapped: { textureState, sampling, material, sdf, snapsVerticesToPixel },
             layout,
             textureOwner,
           }
         : null,
-    [module, gl, item, maps, textureState, sampling, sdf, snapsVerticesToPixel, layout, textureOwner]
+    [module, gl, item, textureState, sampling, sdf, snapsVerticesToPixel, layout, textureOwner]
   );
+  const plan = useMemo(() => {
+    if (!setup) return null;
+    const { unmapped, ...rest } = setup;
+    return { ...rest, bound: { ...unmapped, maps } };
+  }, [setup, maps]);
   const samplers = shaded?.samplers ?? null;
   const [loaded, textureSlots, slotStates] = useShaderTextures(
     useMemo(() => samplers && { references: shader.textures, samplers }, [samplers, shader.textures])
@@ -154,24 +160,30 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
   const textures = useByValue(loaded, module?.sameCanvasSamplers ?? Object.is);
   const drawnTexture = texture && topDownTexture(texture);
   const queue = useContext(TiledUploadContext);
-  // A save can replace one sheet while the same draw keeps reading its other samplers.
-  const slot = useMemo(() => {
-    if (!plan || !queue) return null;
+  // The last draw stays only while its sheet or its maps change.
+  const slot = useMemo(() => setup && { setup, textures, queue }, [setup, textures, queue]);
+  const otherMaps = useMemo(() => {
     const inputs = [maps.normal, maps.specular, ...Object.values(textures).flat()];
-    const otherMaps = inputs.filter((input): input is THREE.Texture => !!input && queue.needsTiling(input));
-    return { plan, queue, otherMaps, id: Symbol() };
-  }, [plan, maps, textures, queue]);
+    return inputs.filter((input): input is THREE.Texture => !!input && !!queue?.needsTiling(input));
+  }, [maps, textures, queue]);
   const upload = useMemo(() => {
-    if (!slot) return null;
-    const diffuse = drawnTexture && slot.queue.needsTiling(drawnTexture) ? drawnTexture : null;
-    if (!diffuse && !slot.otherMaps.length) return null;
-    const sources = diffuse ? [diffuse, ...slot.otherMaps] : slot.otherMaps;
-    const { module, item, bound, layout } = slot.plan;
+    if (!plan || !queue) return null;
+    const diffuse = drawnTexture && queue.needsTiling(drawnTexture) ? drawnTexture : null;
+    if (!diffuse && !otherMaps.length) return null;
+    const { module, item, bound, layout } = plan;
     const holdViews = (tiled: readonly THREE.Texture[]) =>
       module.holdCanvasViews(item, bound, layout, diffuse, tiled);
-    return { sources, holdViews };
-  }, [slot, drawnTexture]);
+    return { sources: diffuse ? [diffuse, ...otherMaps] : otherMaps, holdViews };
+  }, [plan, otherMaps, queue, drawnTexture]);
   const isUploaded = useTiledUploads(upload?.sources ?? NO_SOURCES, upload?.holdViews);
+  // The layout effect below writes each plan it binds, and clears it when `slot` changes.
+  const shown = useRef<{ slot: typeof slot; plan: typeof plan; lacking: LackingMaps } | null>(null);
+  const last = slot && shown.current?.slot === slot ? shown.current : null;
+  const lacksNewMap =
+    last && ((lacking.normal && !last.lacking.normal) || (lacking.specular && !last.lacking.specular));
+  const kept = last && (!isUploaded || lacksNewMap) ? last.plan : null;
+  const drawnPlan = kept ?? plan;
+  const isBindable = isUploaded && drawnPlan === plan;
   const tiled = upload !== null;
   const links = useMemo(
     () => (tiled && module && shaded ? module.canvasLinkSteps(shaded, layout) : null),
@@ -179,8 +191,11 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
   );
   const linked = useCanvasLinks(links);
   const draw = useMemo(
-    () => (linked && plan ? plan.module.canvasShaderDraw(plan.gl, plan.item, plan.bound, plan.layout) : null),
-    [linked, plan]
+    () =>
+      linked && drawnPlan
+        ? drawnPlan.module.canvasShaderDraw(drawnPlan.gl, drawnPlan.item, drawnPlan.bound, drawnPlan.layout)
+        : null,
+    [linked, drawnPlan]
   );
   useDisposeOnRelease(draw);
   useLayoutEffect(() => {
@@ -232,18 +247,20 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
     invalidate();
   }, [module, item, shader, textures, slotStates, invalidate]);
 
-  // Keep the last complete sheet only on the same draw, with the same maps, uniforms and GPU.
-  const shown = useRef<symbol | null>(null);
   useLayoutEffect(() => {
-    if (!isUploaded || !draw) return;
-    draw.setSource(drawnTexture, commands);
-    shown.current = slot?.id ?? null;
+    if (shown.current?.slot !== slot) shown.current = null;
+    if (!draw) return;
+    if (isBindable) {
+      draw.setSource(drawnTexture, commands);
+      shown.current = { slot, plan, lacking };
+    } else if (draw.source === drawnTexture) draw.setCommands(commands);
+    else return;
     invalidate();
-  }, [draw, drawnTexture, commands, invalidate, slot, isUploaded]);
+  }, [draw, drawnTexture, commands, invalidate, slot, plan, lacking, isBindable]);
 
   const jobs = useOptionalHierarchy()?.jobs;
-  const visible = isUploaded || shown.current === slot?.id;
-  const sampled = draw && visible && (isUploaded ? drawnTexture : draw.source);
+  const visible = isUploaded || kept !== null;
+  const sampled = draw && visible && (isBindable ? drawnTexture : draw.source);
   const { jobSlot } = props;
   useEffect(() => (sampled ? jobs?.holdDraw(sampled, jobSlot) : undefined), [jobs, sampled, jobSlot]);
 
