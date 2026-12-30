@@ -1279,6 +1279,28 @@ describe('SkyLayer under a change of its lights', () => {
     expect(ownEnvironmentChanges(scene)).toBeGreaterThan(changes);
   });
 
+  it('notes a change of its Environment for a moved sun that no view sees, which a probe can see', async () => {
+    built.next = recordedEnvironment().build;
+    const sunOffView = (sun: [number, number, number]) => (
+      <>
+        <OwnEnvironment />
+        <ShownSkyLayer sky={proceduralSky} rotation={NO_ROTATION} />
+        <directionalLight position={sun} userData={visualLayersUserData(2)} />
+      </>
+    );
+    const view = new THREE.PerspectiveCamera();
+    view.userData = { cullMask: 1 };
+    const { scene, update, advanceFrames } = await mount(sunOffView([1, 2, 3]));
+    for (let render = 0; render < 10; render += 1) fireSceneRender(scene, view);
+    const changes = ownEnvironmentChanges(scene);
+    await update(sunOffView([3, 2, 1]));
+    await advanceFrames(1);
+
+    for (let render = 0; render < 3; render += 1) fireSceneRender(scene, view);
+
+    expect(ownEnvironmentChanges(scene)).toBe(changes + 1);
+  });
+
   // The exposure scales the light energies, so a render at another exposure dirties the sky (`sky.cpp:1086`).
   it('bakes layer 0 in place at the exposure of a render that changes the exposure alone', async () => {
     const recorded = recordedEnvironment();

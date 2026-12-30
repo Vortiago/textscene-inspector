@@ -180,6 +180,7 @@ function endRender(exposure: SceneExposure): void {
  */
 function applyRenderExposure(scene: THREE.Scene, exposure: SceneExposure, camera: THREE.Camera): void {
   endRender(exposure);
+  if (scene.overrideMaterial) return;
   exposure.isRendering = true;
   const drawn = drawnExposureOf(scene);
   const factor = drawn ?? 1;

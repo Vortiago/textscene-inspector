@@ -8,6 +8,7 @@ import { heading } from '../../../../parser/testing/parserKit';
 import type { HeightFieldProperties } from './types';
 import { useHeightFieldTexture } from './useHeightFieldTexture';
 import '../../../../parser/TscnParser';
+import { readsLight } from '../../../../shaders/pipeline/unlitMaterials';
 import { createFirstOpaqueSentinel } from '../../../../shaders/pipeline/opaqueSentinel';
 
 const TYPE = 'GPUParticlesCollisionHeightField3D';
@@ -65,6 +66,25 @@ describe('useHeightFieldTexture', () => {
     await advance(renderer, 2);
 
     expect(render.mock.calls.map(([, camera]) => camera.userData.cullMask)).toContain(6);
+  });
+
+  it('draws with a material that reads no light, so its render draws no shadow map', async () => {
+    let view!: RootState;
+    const renderer = await ReactThreeTestRenderer.create(
+      <>
+        <ViewProbe onView={(found) => (view = found)} />
+        <Probe properties={heightField()} textures={[]} />
+      </>
+    );
+    const drawnLit: (boolean | null)[] = [];
+    vi.spyOn(view.gl, 'render').mockImplementation((scene) => {
+      const { overrideMaterial } = scene as THREE.Scene;
+      drawnLit.push(overrideMaterial && readsLight(overrideMaterial));
+    });
+    await advance(renderer, 2);
+
+    expect(drawnLit).toContain(false);
+    expect(drawnLit).not.toContain(true);
   });
 
   it('keeps its texture while the scene holds the same meshes', async () => {

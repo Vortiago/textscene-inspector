@@ -111,9 +111,11 @@ function setPlanes(light: AtlasLight, planes: CasterPlanes | null, mask: number)
   const { shadow } = light;
   const halves = shadow instanceof AtlasOmniShadow && shadow.halfLights;
   for (let index = 0; index < (halves ? halves.length : 1); index++) {
-    const volume = (halves ? halves[index]!.shadow : shadow).getFrustum() as PositionalCasterVolume;
+    const drawn = halves ? halves[index]!.shadow : shadow;
+    const volume = drawn.getFrustum() as PositionalCasterVolume;
     volume.tight = planes;
     volume.mask = mask;
+    drawn.camera.layers.mask = mask;
   }
 }
 

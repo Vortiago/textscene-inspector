@@ -6,6 +6,7 @@ import { gpuParticlesCollisionHeightFieldSize } from '../../../../godot/scene/pa
 import { basisOfTransform3D, type Transform3D } from '../../../../godot/math/transform3d';
 import { hideObjects, isEditorHelper, showObjects } from '../../../../r3f/editorHelpers';
 import { isMesh } from '../../../../shaders/pipeline/drawable';
+import { setAtlasRead } from '../../../../shaders/pipeline/unlitMaterials';
 import { isEngineDraw } from '../../../../shaders/pipeline/engineDraw';
 import { BLACK, renderToOffscreenTarget } from '../../../../r3f/offscreen/draw';
 import { isParticleDraw } from '../../../../r3f/particleCollisions/particleDraw';
@@ -34,6 +35,9 @@ void main() {
   gl_FragColor = vec4(1.0 - gl_FragCoord.z, 0.0, 0.0, 1.0);
 }`,
 });
+
+// A material that declares no read draws every shadow map of the scene first.
+setAtlasRead(HEIGHT_MATERIAL, 'unlit');
 
 /** Godot's height field draws no particle and no editor gizmo (`renderer_scene_cull.cpp:4006`). */
 function isHeightFieldMesh(object: THREE.Object3D): object is THREE.Mesh {

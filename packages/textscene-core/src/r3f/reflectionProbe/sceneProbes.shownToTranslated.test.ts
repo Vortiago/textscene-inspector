@@ -77,8 +77,9 @@ describe('SceneProbes.shownToTranslated', () => {
   });
 
   it('shows no probe to a capture, as Godot captures without them (edge case)', async () => {
-    const { sceneProbes, settle } = await probesOver(probeObject());
+    const { sceneProbes, settle, shownThrough } = await probesOver(probeObject());
     settle();
+    expect(shownThrough()?.probes).toHaveLength(1);
     let shown: unknown = 'unread';
 
     drawAsProbeCapture(

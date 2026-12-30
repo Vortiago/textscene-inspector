@@ -317,14 +317,29 @@ describe('the layers a camera draws', () => {
 
   it('keeps the fade of a dependant whose parent the mask hides', () => {
     const scene = new THREE.Scene();
-    const parent = instanceAt({ begin: 10 }, { path: 'P', layers: 2 });
+    const range = { begin: 4, beginMargin: 2, fadeMode: VisibilityRangeFadeMode.DEPENDENCIES };
+    const parent = instanceAt(range, { path: 'P', layers: 2 });
     const child = instanceAt({}, { path: 'P/C', parentPath: 'P', order: [0] });
     registerVisibilityInstance(scene, parent);
     registerVisibilityInstance(scene, child);
     const camera = cameraAt(5);
     camera.userData.cullMask = 1;
     fireSceneRender(scene, camera);
-    expect([parent.last?.isVisible, child.last?.isVisible]).toEqual([false, true]);
+    expect([parent.last?.isVisible, child.last]).toEqual([false, { isVisible: true, fade: 0.25 }]);
+  });
+
+  it('leaves the hysteresis of an instance off the mask as it was (renderer_scene_cull.cpp:2853)', () => {
+    const scene = new THREE.Scene();
+    const instance = instanceAt({ end: 10, endMargin: 2 }, { layers: 2 });
+    registerVisibilityInstance(scene, instance);
+    const camera = cameraAt(5);
+    camera.userData.cullMask = 1;
+    fireSceneRender(scene, camera);
+    camera.userData.cullMask = 2;
+    camera.position.z = 11;
+    camera.updateMatrixWorld();
+    fireSceneRender(scene, camera);
+    expect(instance.last?.isVisible).toBe(false);
   });
 
   it('gives each camera its own mask', () => {

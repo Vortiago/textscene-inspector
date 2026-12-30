@@ -70,10 +70,13 @@ describe('scenePositionalLights', () => {
     expect(rowsOf(new THREE.RectAreaLight())).toEqual([]);
   });
 
-  it('leaves out a light the light pass found hidden', () => {
+  it.each([
+    ['in the tree', false],
+    ["by the camera's cull mask alone", true],
+  ])('leaves out a light hidden %s', (_reason, isVisibleInTree) => {
     const scene = new THREE.Scene();
     publishScenePositionalLights(scene, [
-      { light: new THREE.PointLight(), isVisible: false, isVisibleInTree: false },
+      { light: new THREE.PointLight(), isVisible: false, isVisibleInTree },
     ]);
 
     expect(sceneLightPairs(scene).rows).toEqual([]);

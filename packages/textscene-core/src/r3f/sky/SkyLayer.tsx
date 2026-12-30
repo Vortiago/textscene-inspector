@@ -237,7 +237,9 @@ export function SkyLayer({
     const shaderTime = canvasShaderTime(gl);
     let seenJumps = shaderTime.jumps;
     let wasDirtied = false;
-    const stepRadiance = (render: SkyRender, read: SkyLightsRead, camera?: THREE.Camera) => {
+    const stepRadiance = (render: SkyRender, cullMask: number, camera?: THREE.Camera) => {
+      const sceneRead = lightsRead.current!;
+      const read = sceneRead.seenBy(cullMask);
       const lightData = lightDataAt(read, render.exposure);
       const isLightDirtied = noteSkyLights(gl, lightData.lights, lightData.exposure);
       if (shaderTime.jumps !== seenJumps) {
@@ -263,8 +265,11 @@ export function SkyLayer({
       skiesBehindChange.note(gl, update, isConverging && isSkyRadianceBehind(update, plan));
       noteRealTimeSkyState(scene, radianceStateOf(update, radiance.drawn.energies));
       // New lights note a change of the Environment, which probes capture again. An exposure alone does not.
-      if (!isDrawn || isFrameRead || !readsLights || lightsRead.current === notedLights) return;
-      notedLights = lightsRead.current!;
+      if (isFrameRead || !readsLights || sceneRead === notedLights) return;
+      // A light off this mask changed, which only a probe can see, so no step here draws it.
+      const isChangeOffMask = notedLights.seenBy(cullMask).key === read.key;
+      if (!isDrawn && !isChangeOffMask) return;
+      notedLights = sceneRead;
       noteEnvironmentChange(scene, environment);
     };
     // The first view of a frame replays the ALWAYS faces ours skipped, at the world's exposure.
@@ -272,14 +277,14 @@ export function SkyLayer({
       const render = renderAt(drawn ?? 1);
       const capture = renderUnderWay()?.probeCapture;
       if (capture?.isInterior) return;
-      const read = lightsRead.current!.seenBy(cameraCullMask(camera));
-      bake.followLights(read);
-      if (capture?.isRealTime && takeRealTimeCaptureRender(scene)) stepRadiance(render, read);
+      const cullMask = cameraCullMask(camera);
+      bake.followLights(lightsRead.current!.seenBy(cullMask));
+      if (capture?.isRealTime && takeRealTimeCaptureRender(scene)) stepRadiance(render, cullMask);
       if (!capture) {
         const captureRenders = takeRealTimeCaptureRenders(scene);
         const world = renderAt(worldExposureOfScene(scene) ?? 1);
-        for (let replayed = 0; replayed < captureRenders; replayed += 1) stepRadiance(world, read);
-        stepRadiance(render, read, camera);
+        for (let replayed = 0; replayed < captureRenders; replayed += 1) stepRadiance(world, cullMask);
+        stepRadiance(render, cullMask, camera);
       }
       scene.environmentIntensity = render.brightness;
       bake.showLightsAt(render.exposure);

@@ -15,6 +15,7 @@ import {
 import { areaLightShadowDepthScale } from '../../godot/rendering/lights/areaLightShadow.js';
 import { DIRECTIONAL_SHADOW_MAX_SPLITS } from '../../godot/rendering/lights/directionalShadow.js';
 import { lightBufferRange } from '../../godot/rendering/lights/lightBufferRange.js';
+import { isDropped } from '../../shaders/shadows/directional/droppedLight.js';
 import { splitSunOf } from '../../shaders/shadows/directional/splitSun.js';
 import { AtlasAreaShadow } from '../../shaders/shadows/positional/atlasAreaShadow.js';
 import { AtlasOmniShadow } from '../../shaders/shadows/positional/atlasOmniShadow.js';
@@ -104,7 +105,8 @@ export class FogLightRows extends RowBuffer {
     this.readsPositionalAtlas = false;
     const cullMask = cameraCullMask(camera);
     for (const light of lights) {
-      if (!isInMask(light, cullMask) || !visibleInTree(light) || !writeRow(light, camera)) continue;
+      if (isDropped(light) || !isInMask(light, cullMask) || !visibleInTree(light)) continue;
+      if (!writeRow(light, camera)) continue;
       if (row[Cone.SHADOW_OPACITY]! > VOLUMETRIC_FOG_SHADOW_OPACITY_MIN) {
         if (row[Cone.KIND] === FogLightKind.DIRECTIONAL) this.readsDirectionalAtlas = true;
         else this.readsPositionalAtlas = true;

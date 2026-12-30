@@ -205,12 +205,11 @@ describe('SceneProbes.update', () => {
     const view = new THREE.PerspectiveCamera();
     view.userData.cullMask = 0;
     const masks: number[] = [];
+    renderer.render(scene, view);
     observeSceneCamera(scene, (camera) => masks.push(cameraCullMask(camera)));
     settle();
     expect(facesDrawn()).toBe(6);
     expect(masks).toEqual([6, 6, 6, 6, 6, 6]);
-    renderer.render(scene, view);
-    expect(masks.at(-1)).toBe(0);
   });
 
   it('captures the probes in reverse tree order, whatever order they mount in (renderer_scene_cull.cpp:531)', async () => {

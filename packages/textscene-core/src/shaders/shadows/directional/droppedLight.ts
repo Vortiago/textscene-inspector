@@ -6,10 +6,10 @@ import { splitSunOf } from './splitSun.js';
  * The dropped lights. Written only by `dropLight`. An entry clears when `restoreDroppedLight` shows
  * the light again or the light leaves its parent.
  */
-const droppedLights = new WeakSet<THREE.DirectionalLight>();
+const droppedLights = new WeakSet<THREE.Light>();
 
 /** @perFrame */
-export function isDropped(light: THREE.DirectionalLight): boolean {
+export function isDropped(light: THREE.Light): boolean {
   return droppedLights.has(light);
 }
 

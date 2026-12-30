@@ -85,6 +85,8 @@ export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalSh
     if (!scene) return undefined;
     const ownAtlas = shadows ? new ViewportShadowAtlas(settings) : null;
     const stopObserving = observeSceneCamera(scene, (camera) => {
+      // renderer_scene_render_rd.cpp:1479
+      if (scene.overrideMaterial) return;
       prepareSceneLights(
         scene,
         camera,

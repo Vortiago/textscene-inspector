@@ -38,6 +38,7 @@ import {
   fogProjection,
   writeFogVolumeView,
 } from '../../shaders/fog/volumetric/fogView.js';
+import { cameraCullMask } from '../visualLayers.js';
 import { froxelTarget } from '../../shaders/fog/volumetric/froxelTarget.js';
 import type { FogDensityMaps } from '../../shaders/fog/fogDensityMaps.js';
 import { fogSceneParams } from '../../shaders/fog/fogSceneParams.js';
@@ -108,6 +109,7 @@ class VolumeKey {
   private width = 0;
   private height = 0;
   private inputs: Omit<VolumetricFogInputs, 'lights' | 'casters' | 'volumes'> | null = null;
+  private cullMask = 0;
   private sky: WebGLTexture | undefined;
 
   /**
@@ -120,8 +122,10 @@ class VolumeKey {
     inputs: VolumetricFogInputs,
     layers: WebGLTexture | undefined
   ): boolean {
+    const cullMask = cameraCullMask(camera);
     let hasChanged =
       this.inputs === null ||
+      this.cullMask !== cullMask ||
       this.width !== viewport.z ||
       this.height !== viewport.w ||
       this.sky !== layers ||
@@ -133,6 +137,7 @@ class VolumeKey {
     if (this.take(CAMERA_MATRICES + skyRotation.length, skyEnergies)) hasChanged = true;
     this.width = viewport.z;
     this.height = viewport.w;
+    this.cullMask = cullMask;
     this.sky = layers;
     this.inputs = inputs;
     return hasChanged;
@@ -341,7 +346,8 @@ export class VolumetricFogPass {
     // After the pack, which finds the shaders that read TIME, and never skipped, so each draw records TIME.
     const hasTimeMovedNow = hasTimeMoved(renderer, state);
     const haveVolumesChanged = hasTimeMovedNow || haveVolumesMoved;
-    const haveShadowsMoved = state.lights.readsShadowAtlas && state.casters.update(inputs.casters);
+    const haveShadowsMoved =
+      state.lights.readsShadowAtlas && state.casters.update(inputs.casters, inputs.lights);
     const hasViewChanged = state.key.update(camera, this.viewport, inputs, shownLayers(renderer));
     const hasChanged = hasViewChanged || hasLightsChanged || haveVolumesChanged || haveShadowsMoved;
     const sampling = samplingFor(hasChanged, inputs.fog.temporalReprojection, state.isSettling);

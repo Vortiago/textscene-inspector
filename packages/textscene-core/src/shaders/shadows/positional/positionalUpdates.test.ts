@@ -306,12 +306,16 @@ describe('positional shadow slots', () => {
       render();
       const { shadow } = lamp as THREE.SpotLight;
       const half = (shadow as unknown as { halfLights?: THREE.SpotLight[] | null }).halfLights?.[0];
-      const volume = (half?.shadow ?? shadow).getFrustum() as PositionalCasterVolume;
+      const drawn = half?.shadow ?? shadow;
+      const volume = drawn.getFrustum() as PositionalCasterVolume;
+      volume.tight = null;
+      volume.planes.forEach((plane) => plane.setComponents(0, 0, 0, 1));
       const masked = [1, 2, 4].map((layers) => {
         caster.userData.layers = layers;
-        return (volume.mask & layers) !== 0;
+        return volume.intersectsObject(caster);
       });
       expect(masked).toEqual([false, true, false]);
+      expect(drawn.camera.layers.mask).toBe(2);
     }
   );
 

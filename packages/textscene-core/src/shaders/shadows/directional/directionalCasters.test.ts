@@ -194,7 +194,6 @@ describe('the casters a directional light draws', () => {
   ])('share a layer with both shadow_caster_mask and the camera mask, case %#', (masks) => {
     installMaskHost();
     const { scene, sun, box, fit } = counted();
-    sun.userData.layers = 0xffffffff;
     const shadow = fit(withMask(perspective(), masks.cullMask), masks.mode, 0, true, masks.casterMask);
     const drawn = [1, 2, 4].map((layers) => {
       box.userData.layers = layers;
@@ -202,6 +201,8 @@ describe('the casters a directional light draws', () => {
       return draws(shadow, box) > 0;
     });
     expect(drawn).toEqual(masks.drawn);
+    const cameraMask = shadow.getCamera(shadow.splitCount - 1).layers.mask;
+    expect([1, 2, 4].map((layers) => (cameraMask & layers) !== 0)).toEqual(masks.drawn);
     releaseSceneLights(scene);
   });
 });

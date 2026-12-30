@@ -173,7 +173,8 @@ function fitSplitLight(
   shadow.setSplits(declaration.splitCount, lightRect);
   shadow.flattensNearCasters = declaration.flattensNearCasters;
   shadow.casterBias = declaration.casterBias;
-  shadow.casterCull.set(view, splits.fitter.axes, drawnCasterMask(camera, declaration.casterMask));
+  const casterMask = drawnCasterMask(camera, declaration.casterMask);
+  shadow.casterCull.set(view, splits.fitter.axes, casterMask);
   for (let slot = 0; slot < splits.ends.length; slot++) {
     const box = splits.box(slot);
     if (slot < shadow.splitCount) {
@@ -183,6 +184,7 @@ function fitSplitLight(
       splitCamera.lookAt(input.targetPosition);
       applyShadowCameraBox(splitCamera, box);
       splitCamera.updateMatrixWorld();
+      splitCamera.layers.mask = casterMask;
     }
     shadow._cascadeData[slot]!.set(splits.ends[slot]!, 0, box.normalBias, 0);
     shadow.depthBiases.setComponent(slot, box.depthBias);

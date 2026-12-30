@@ -220,8 +220,9 @@ in the shadow list draws its map through two parts, whatever its split count:
 - `SplitSunLight` (`splitSun.ts`), a child of the declared light on the sun path. The fitter
   attaches it with the light's first successful fit, and then hides the declared light from the
   render through its layers. Each fit copies the declared light's colour, intensity and shadow
-  strength onto it. A light that stops casting or leaves the shadow list, and the fitter's
-  unmount, remove it and restore the declared light.
+  strength onto it. A light that casts no shadow, that is hidden in the tree or that leaves
+  the scene, and the fitter's unmount, remove it and restore the declared light. A light that this
+  camera does not draw keeps it with its layers off.
 - `DirectionalSplitShadow` (`splitShadow.ts`), the sun's shadow: one orthographic camera per
   slot, and a world-to-atlas matrix per slot. It draws into the light's share of the atlas, with
   the splits where Godot puts them in that share. A slot past the light's last split draws nothing

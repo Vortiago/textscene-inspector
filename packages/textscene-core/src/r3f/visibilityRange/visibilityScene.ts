@@ -153,7 +153,7 @@ function cullBounds(registry: SceneInstances, camera: THREE.Camera): void {
 function cullScene(scene: THREE.Scene, registry: SceneInstances, camera: THREE.Camera): void {
   const { members, parents, unculled } = currentTopology(registry);
   const cullMask = cameraCullMask(camera);
-  for (let i = 0; i < unculled.length; i++) unculled[i]!.apply((unculled[i]!.layers & cullMask) !== 0, 1);
+  for (let i = 0; i < unculled.length; i++) unculled[i]!.apply(isOnMask(unculled[i]!, cullMask), 1);
   if (members.length === 0) return;
 
   cameraPosition.setFromMatrixPosition(camera.matrixWorld);
@@ -166,6 +166,8 @@ function cullScene(scene: THREE.Scene, registry: SceneInstances, camera: THREE.C
         ? measuredInput(scene, camera, members[i]!, registry.instances.get(members[i]!)!, parents[i]!)
         : unmeasuredInput(parents[i]!)
     );
+    // renderer_scene_cull.cpp:2853
+    if (!isOnMask(members[i]!, cullMask)) inputs[i]!.isInView = false;
   }
   const results = cullVisibility(inputs);
   for (let i = 0; i < results.length; i++) {
@@ -176,9 +178,12 @@ function cullScene(scene: THREE.Scene, registry: SceneInstances, camera: THREE.C
     }
     state.hasResult = true;
     state.wasVisible.set(camera, results[i]!.wasVisible);
-    const isOnMask = (members[i]!.layers & cullMask) !== 0;
-    members[i]!.apply(results[i]!.isVisible && isOnMask, results[i]!.fade);
+    members[i]!.apply(results[i]!.isVisible && isOnMask(members[i]!, cullMask), results[i]!.fade);
   }
+}
+
+function isOnMask({ layers }: VisibilityInstance, cullMask: number): boolean {
+  return (layers & cullMask) !== 0;
 }
 
 /** @perFrame */

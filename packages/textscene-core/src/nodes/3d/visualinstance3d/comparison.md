@@ -27,4 +27,4 @@ Strict parsing format-checks these `VisualInstance3D` properties, plus 17 inheri
 | `valid-node3d-visibility` (type-family match) | `valid-node3d-visibility` | error |
 <!-- lint:end -->
 
-A non-numeric or negative `layers` fails strict validation. The lenient parser reads `layers` on top of the Node3D fields. A malformed value keeps Godot's default, layer 1, with no warning. A Camera3D's `cull_mask`, a Decal's `cull_mask` and a ReflectionProbe's `cull_mask` and `reflection_mask` test it.
+A non-numeric or negative `layers` fails strict validation. The lenient parser reads `layers` on top of the Node3D fields. A malformed value keeps Godot's default, layer 1, with no warning. The nodes test it with their masks: `cull_mask` of a Camera3D, a Decal and a ReflectionProbe, `reflection_mask` of a ReflectionProbe, `light_cull_mask` and `shadow_caster_mask` of a light, and `heightfield_mask` of a height field.

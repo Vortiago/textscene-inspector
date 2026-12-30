@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { castingSun } from '../testing/castingSun';
+import { dropLight } from '../../shaders/shadows/directional/droppedLight';
 import { AtlasAreaShadow, type AreaShadowLight } from '../../shaders/shadows/positional/atlasAreaShadow';
 import { AtlasOmniShadow } from '../../shaders/shadows/positional/atlasOmniShadow';
 import { AtlasSpotShadow } from '../../shaders/shadows/positional/atlasSpotShadow';
@@ -105,6 +106,13 @@ describe('FogLightRows through a camera mask', () => {
 });
 
 describe('FogLightRows.pack', () => {
+  it('leaves out a sun past the eighth, which Godot gives no slot (renderer_scene_cull.cpp:3257)', () => {
+    const [kept, ninth] = [new THREE.DirectionalLight(), new THREE.DirectionalLight()];
+    dropLight(ninth);
+
+    expect(packed(placed(kept, ninth)).count).toBe(1);
+  });
+
   it('puts an omni light in view space with its range, decay and colour times energy', () => {
     const rows = packed(placed(omni()));
 

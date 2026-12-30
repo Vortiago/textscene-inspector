@@ -336,6 +336,21 @@ describe('VolumetricFogPass.prepare', () => {
     expect(renderer.take()).toEqual({ lightDraws: [], copies: 0 });
   });
 
+  it('draws again for a still view whose camera takes another cull mask', () => {
+    const renderer = new RecordingRenderer();
+    const pass = new VolumetricFogPass();
+    const scene = new THREE.Scene();
+    const view = camera();
+    const fog = inputs();
+    settle(pass, renderer, scene, view, fog);
+    renderer.take();
+    view.userData.cullMask = 1;
+
+    pass.prepare(renderer.asWebGL, scene, view, fog);
+
+    expect(renderer.take().lightDraws).toHaveLength(PROJECT.volumeDepth);
+  });
+
   it('blends a moving view into its history at the reprojection amount, one jitter a frame', () => {
     const renderer = new RecordingRenderer();
     const pass = new VolumetricFogPass();

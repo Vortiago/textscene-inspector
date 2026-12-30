@@ -10,6 +10,7 @@ import { drawnSurfaceLods } from './meshLod/lodDraw';
 import { noteLodSaving, noteSkippedDraw } from './frameProfile/uncountedDraws';
 import { repeatedDrawOf, type RepeatedDraw } from '../shaders/pipeline/repeats/repeatedDraw';
 import { setRepeatInstance, type RepeatInstance } from '../shaders/pipeline/repeats/repeatSources';
+import { isInMask } from './visualLayers';
 import { DEFAULT_SORTING } from '../godot/scene/geometryInstance';
 import type { InstanceSorting } from '../godot/rendering/sortDepth';
 
@@ -121,6 +122,8 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       // three gives only a DirectionalLight's shadow an orthographic camera.
       if (
         isUnindexed(instance) ||
+        // three asks no caster volume for an object with no frustum cull (r187 `WebGLShadowMap.js:528`).
+        !isInMask(object as unknown as THREE.Object3D, shadowCamera.layers.mask) ||
         (!instance.isVisible && (shadowCamera as THREE.OrthographicCamera).isOrthographicCamera)
       ) {
         skipDraw(geometry);

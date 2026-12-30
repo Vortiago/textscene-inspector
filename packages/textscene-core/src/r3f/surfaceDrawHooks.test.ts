@@ -12,6 +12,7 @@ import {
   TEST_CAMERA as camera,
   TEST_SHADOW_CAMERA as shadowCamera,
 } from './testing/threePasses';
+import { setVisualLayers } from './visualLayers';
 import { surfaceDrawHooks, UNRANGED_INSTANCE, type CastRule, type DrawnInstance } from './surfaceDrawHooks';
 import { repeatInstanceOf } from '../shaders/pipeline/repeats/repeatSources';
 import { RepeatedDraw } from '../shaders/pipeline/repeats/repeatedDraw';
@@ -49,6 +50,26 @@ describe('surfaceDrawHooks — shadow pass membership', () => {
     castsFrom(mesh, NOT_CASTING);
     expect(mesh.geometry.drawRange.count).toBe(count);
   });
+});
+
+describe('surfaceDrawHooks — the layers of a shadow camera', () => {
+  it.each([
+    [1, 1, true],
+    [2, 1, false],
+    [6, 2, true],
+    [0x80000000, 0xffffffff, true],
+    [1, 0, false],
+  ])(
+    'draws a caster three tests no frustum for on layers %i into a mask of %i: %s',
+    (layers, mask, casts) => {
+      const mesh = surfacesMesh();
+      mesh.frustumCulled = false;
+      setVisualLayers(mesh, layers);
+      const masked = shadowCamera.clone();
+      masked.layers.mask = mask;
+      expect(drawShadowGroup(mesh, camera, masked, CASTING, (state) => state.draws)).toBe(casts);
+    }
+  );
 });
 
 describe('surfaceDrawHooks — cast_shadow', () => {

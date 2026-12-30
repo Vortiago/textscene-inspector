@@ -25,12 +25,17 @@ describe('dropLight', () => {
     expect(light.visible).toBe(true);
   });
 
-  it('takes the light’s split sun off every layer and frees the light’s map', () => {
+  it('takes the light’s split sun off every layer', () => {
     const light = castingLightOnLayer(0);
-    light.shadow.map = new THREE.WebGLRenderTarget(4, 4);
     const sun = attachSplitSun(light);
     dropLight(light);
     expect([sun.layers.mask, light.layers.mask]).toEqual([0, 0]);
+  });
+
+  it('frees the map of a light with no split sun', () => {
+    const light = castingLightOnLayer(0);
+    light.shadow.map = new THREE.WebGLRenderTarget(4, 4);
+    dropLight(light);
     expect(light.shadow.map).toBeNull();
   });
 
