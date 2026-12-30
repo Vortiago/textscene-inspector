@@ -8,6 +8,7 @@ import { colorOr } from '../../../utils/colorParser';
 import { v } from '../../../linter/validators/index.js';
 import type { PropertyValidator } from '../../../linter/ValidatorRegistry.js';
 import type { Rgba } from '../../../godot/math/math.js';
+import { customDebugColour } from '../../../godot/scene/debugCustomColor.js';
 
 /**
  * ProjectSettings `debug/shapes/collision/shape_color` (class_projectsettings.html),
@@ -25,18 +26,10 @@ export function parseDebugColor(raw: string | undefined): Rgba {
   return colorOr(raw, DEFAULT_COLLISION_DEBUG_COLOR);
 }
 
-/**
- * The colour a cast node's gizmo material takes: the node's `debug_shape_custom_color`, or
- * the project collision colour when it is absent or equals Godot's empty default, whose literal
- * carries an alpha of 1 (`ray_cast_3d.cpp:483-486`, `shape_cast_3d.cpp:565-568`, `color.h:75`).
- *
- * @canonical A cast node's debug shape colour
- */
+// ray_cast_3d.cpp:483-486, shape_cast_3d.cpp:565-568
+/** @canonical A cast node's debug shape colour */
 export function debugShapeColour(customColor: Rgba | undefined): Rgba {
-  return customColor &&
-    (customColor.r !== 0 || customColor.g !== 0 || customColor.b !== 0 || customColor.a !== 1)
-    ? customColor
-    : DEFAULT_COLLISION_DEBUG_COLOR;
+  return customDebugColour(customColor) ?? DEFAULT_COLLISION_DEBUG_COLOR;
 }
 
 /**

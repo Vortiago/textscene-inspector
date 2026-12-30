@@ -1,0 +1,68 @@
+[gd_scene format=3]
+
+; The variables: the sampling, the fish bones and the colour of the Path3D gizmo.
+; A follower on a tight turn, a tilted curve whose bones roll, and a custom colour beside the project path colour.
+; path3d/pathGizmoSegments.test.ts holds the samples and the bones.
+; path3d/Component.test.tsx holds the colours.
+; No other golden: path3d-selected and path3d-unselected draw straight spans with no tilt in the project colour.
+
+[sub_resource type="Curve3D" id="Turn"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 3, 0, -0.2, 0, 0, 0, 3, 0, 0, 0, 0, 0.2, 0, 0),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="Curve3D" id="Tilted"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, -1, -1, 0, 0, 0, 0, -1, 0, 0, 1, 1, 0.5, 0),
+"tilts": PackedFloat32Array(0, 3)
+}
+point_count = 2
+
+[sub_resource type="Curve3D" id="Arc"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 1, -1, 0, 0, 0, 0, 1, 0, 0, -1, 1, 0, 0),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="StandardMaterial3D" id="Orange"]
+albedo_color = Color(1, 0.5, 0.1, 1)
+
+[sub_resource type="BoxMesh" id="Box"]
+material = SubResource("Orange")
+size = Vector3(0.08, 0.08, 0.08)
+
+[sub_resource type="StandardMaterial3D" id="Dark"]
+shading_mode = 0
+albedo_color = Color(0.12, 0.12, 0.14, 1)
+
+[sub_resource type="QuadMesh" id="Backdrop"]
+material = SubResource("Dark")
+size = Vector2(3.6, 2.8)
+
+[node name="Path3DGizmo" type="Node3D"]
+
+[node name="Backdrop" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.9, 1.1, -1.2)
+mesh = SubResource("Backdrop")
+
+[node name="Turn" type="Path3D" parent="."]
+curve = SubResource("Turn")
+
+[node name="Follower" type="PathFollow3D" parent="Turn"]
+progress = 2.1
+rotation_mode = 0
+
+[node name="Box" type="MeshInstance3D" parent="Turn/Follower"]
+mesh = SubResource("Box")
+
+[node name="Tilted" type="Path3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, 0.8, 0)
+curve = SubResource("Tilted")
+
+[node name="Custom" type="Path3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, 0.4, 0)
+curve = SubResource("Arc")
+debug_custom_color = Color(1, 0.3, 0.6, 1)
