@@ -176,11 +176,11 @@ export function ownEnvironmentChanges(scene: THREE.Scene): number {
 }
 
 /**
- * The world's own Environment on `scene`, which a probe captures with, null for none.
+ * Whether `environment` is the world's own on `scene`, which a probe captures with.
  * @perFrame
  */
-export function ownEnvironmentOf(scene: THREE.Scene): Environment | null {
-  return environmentsOf(scene).own;
+export function isOwnEnvironment(scene: THREE.Scene, environment: Environment): boolean {
+  return environmentsOf(scene).own === environment;
 }
 
 /**

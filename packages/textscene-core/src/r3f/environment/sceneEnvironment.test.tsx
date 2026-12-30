@@ -2,8 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { drawWith, ownEnvironmentOf, registerEnvironmentPart, ShownEnvironment } from './sceneEnvironment';
-import { worldScene } from '../reflectionProbe/realTimeCaptures.testkit';
+import {
+  drawWith,
+  isOwnEnvironment,
+  registerEnvironmentPart,
+  ShownEnvironment,
+  useOwnEnvironment,
+} from './sceneEnvironment';
 
 /** A part that names the scene after `name` while it is on, and puts the old name back. */
 function namePart(scene: THREE.Scene, name: string) {
@@ -24,19 +29,33 @@ async function showing(world: object) {
   return { scene: renderer.scene.instance as THREE.Scene, unmount: () => renderer.unmount() };
 }
 
-describe('ownEnvironmentOf', () => {
-  it("is the world's own Environment, not one the scene shows", async () => {
+describe('isOwnEnvironment', () => {
+  function OwnEnvironment({ environment }: { environment: object | null }) {
+    useOwnEnvironment(environment);
+    return null;
+  }
+
+  async function sceneOwning(environment: object | null) {
+    const renderer = await ReactThreeTestRenderer.create(<OwnEnvironment environment={environment} />);
+    return { scene: renderer.scene.instance as THREE.Scene, unmount: () => renderer.unmount() };
+  }
+
+  it("holds for the world's own Environment alone", async () => {
     const world = {};
-    const scene = await worldScene(world);
-    drawWith(scene, {}, null, () => expect(ownEnvironmentOf(scene)).toBe(world));
+    const { scene } = await sceneOwning(world);
+    expect([isOwnEnvironment(scene, world), isOwnEnvironment(scene, {})]).toEqual([true, false]);
   });
 
-  it('is null in a world that owns none', async () => {
-    expect(ownEnvironmentOf(await worldScene(null))).toBeNull();
+  it('holds for none in a world that owns none', async () => {
+    const { scene } = await sceneOwning(null);
+    expect(isOwnEnvironment(scene, {})).toBe(false);
   });
 
-  it('is null in a scene no world draws in (edge case)', () => {
-    expect(ownEnvironmentOf(new THREE.Scene())).toBeNull();
+  it('holds for none once the world leaves (edge case)', async () => {
+    const world = {};
+    const { scene, unmount } = await sceneOwning(world);
+    await unmount();
+    expect(isOwnEnvironment(scene, world)).toBe(false);
   });
 });
 
