@@ -81,6 +81,68 @@ describe('parse: functions', () => {
   });
 });
 
+describe('parse: built-in names', () => {
+  it.each([
+    ['spatial', 'helper', 'float EYEDIR = 0.5; EYEDIR += 0.5;'],
+    ['spatial', 'vertex', '{ float VELOCITY; }'],
+    ['spatial', 'fragment', 'for (int INDEX = 0; INDEX < 2; INDEX++) {}'],
+    ['spatial', 'helper', 'float a, SIZE;'],
+    ['canvas_item', 'helper', 'float ALBEDO;'],
+    ['particles', 'start', 'float EYEDIR;'],
+    ['fog', 'helper', 'float EYEDIR;'],
+    ['canvas_item', 'fragment', 'float texture_sdf;'],
+    ['particles', 'process', 'float emit_subparticle;'],
+  ])('accepts a local no built-in of its shader type names in %s.%s: %s', (type, stage, body) => {
+    const shader = parse(tokenize(`shader_type ${type}; void ${stage}() { ${body} }`));
+
+    expect(shader.functions[0]!.rname).toBe(stage);
+  });
+
+  it.each([
+    ['spatial', 'vertex', 'float VERTEX;', 'VERTEX'],
+    ['spatial', 'vertex', 'float ALBEDO;', 'ALBEDO'],
+    ['spatial', 'vertex', '{ float FRAGCOORD; }', 'FRAGCOORD'],
+    ['spatial', 'vertex', 'float a, VERTEX;', 'VERTEX'],
+    ['spatial', 'fragment', '{ float ALBEDO; }', 'ALBEDO'],
+    ['spatial', 'fragment', 'for (int INSTANCE_CUSTOM = 0; INSTANCE_CUSTOM < 2;) {}', 'INSTANCE_CUSTOM'],
+    ['spatial', 'helper', 'float VERTEX = 0.5; VERTEX += 0.5;', 'VERTEX'],
+    ['spatial', 'helper', 'float TIME;', 'TIME'],
+    ['spatial', 'helper', 'float PI;', 'PI'],
+    ['canvas_item', 'helper', 'float COLOR;', 'COLOR'],
+    ['particles', 'start', 'float COLLIDED;', 'COLLIDED'],
+    ['fog', 'helper', 'float ALBEDO;', 'ALBEDO'],
+  ])('refuses a local named after a built-in of its shader type in %s.%s: %s', (type, stage, body, name) => {
+    expect(refusal(`shader_type ${type}; void ${stage}() { ${body} }`)).toThrow(`Redefinition of '${name}'.`);
+  });
+
+  it.each(['sin', 'mix', 'texture', 'dot', 'ALBEDO'])('refuses a function named %s', (name) => {
+    expect(refusal(`shader_type spatial; float ${name}() { return 1.0; }`)).toThrow(
+      `Redefinition of '${name}'.`
+    );
+  });
+
+  it.each([
+    ['canvas_item', 'texture_sdf'],
+    ['particles', 'emit_subparticle'],
+    ['spatial', 'EYEDIR'],
+    ['spatial', 'OP_ADD'],
+  ])('accepts a %s function named %s', (type, name) => {
+    const shader = parse(tokenize(`shader_type ${type}; float ${name}() { return 1.0; }`));
+
+    expect(shader.functions[0]!.rname).toBe(name);
+  });
+
+  it.each([
+    ['helper', 'VERTEX'],
+    ['vertex', 'ALBEDO'],
+    ['fragment', 'EYEDIR'],
+  ])('refuses a read outside the built-in scope in spatial.%s: %s', (stage, name) => {
+    expect(refusal(`shader_type spatial; void ${stage}() { ${name}; }`)).toThrow(
+      `Unknown identifier in expression: '${name}'.`
+    );
+  });
+});
+
 describe('parse: operators', () => {
   it('types an operator by its row of the instruction table', () => {
     const result = resultOf('vec3 f(vec3 a, float b) { return a * b; }');
