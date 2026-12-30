@@ -122,21 +122,30 @@ ${shapeNode('B', '')}`,
   });
 
   // packed_scene.cpp:707
-  it('shares a local shape with a node the main scene adds below an instance', () => {
+  it('shares a local shape with a node its scene adds below an instance, in each copy of the scene', () => {
     const looks = looksIn(
       `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://middle.tscn" id="middle"]
+[node name="Root" type="Node3D"]
+[node name="First" parent="." instance=ExtResource("middle")]
+[node name="Second" parent="." instance=ExtResource("middle")]
+`,
+      {
+        'res://middle.tscn': `[gd_scene format=3]
 [ext_resource type="PackedScene" path="res://part.tscn" id="part"]
 [sub_resource type="BoxShape3D" id="Box"]
 resource_local_to_scene = true
-[node name="Root" type="Node3D"]
+[node name="Middle" type="Node3D"]
 ${shapeNode('A', YELLOW)}
 [node name="Part" parent="." instance=ExtResource("part")]
 [node name="B" type="CollisionShape3D" parent="Part"]
 shape = SubResource("Box")
 `,
-      { 'res://part.tscn': '[gd_scene format=3]\n[node name="Part" type="Node3D"]\n' }
+        'res://part.tscn': '[gd_scene format=3]\n[node name="Part" type="Node3D"]\n',
+      }
     );
-    expect(looks).toEqual({ 'Root/A': { color: yellow }, 'Root/Part/B': { color: yellow } });
+    expect(looks['Root/First/Part/B']).toEqual({ color: yellow });
+    expect(looks['Root/First/Part/B']).not.toBe(looks['Root/Second/Part/B']);
   });
 
   it('shares a shape that the main scene keeps local', () => {

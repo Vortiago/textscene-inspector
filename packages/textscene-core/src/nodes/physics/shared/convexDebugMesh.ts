@@ -7,6 +7,7 @@ import {
   vector3Dot,
   type Vector3,
 } from '../../../godot/math/vector.js';
+import { vector3At, vector3Count } from '../../../resources/shapes/packedElements';
 import { flatHullMesh, type ConvexDebugMesh } from './flatHull';
 
 /** An angle under 0.1 degrees, which float rounding in a coplanar triangulation stays within. */
@@ -67,33 +68,22 @@ function solidHullLines(triangles: ArrayLike<number>): Float32Array {
   return Float32Array.from(lines);
 }
 
-function tuple({ x, y, z }: Vector3): [number, number, number] {
-  return [x, y, z];
-}
-
 /** The finite points once each: a builder throws on a repeated or non-finite point. */
-function distinctFinitePoints(points: Float32Array): Float32Array {
-  const seen = new Set<string>();
-  const kept: number[] = [];
-  for (let index = 0; index < points.length / FLOATS_PER_VERTEX; index += 1) {
-    const point = tuple(vertexAt(points, index));
-    const key = point.join(',');
-    if (!point.every(Number.isFinite) || seen.has(key)) continue;
-    seen.add(key);
-    kept.push(...point);
+function distinctFinitePoints(points: Float32Array): THREE.Vector3[] {
+  const kept = new Map<string, THREE.Vector3>();
+  for (let index = 0; index < vector3Count(points); index += 1) {
+    const { x, y, z } = vector3At(points, index);
+    const key = `${x},${y},${z}`;
+    if ([x, y, z].every(Number.isFinite) && !kept.has(key)) kept.set(key, new THREE.Vector3(x, y, z));
   }
-  return Float32Array.from(kept);
+  return [...kept.values()];
 }
 
 /** Builds the hull of `points` as flat non-indexed triangles, which is what three's ConvexGeometry gives. */
 export type HullBuilder = new (points: THREE.Vector3[]) => THREE.BufferGeometry;
 
-function hullTriangles(points: Float32Array, Builder: HullBuilder): ArrayLike<number> {
-  const vectors: THREE.Vector3[] = [];
-  for (let index = 0; index < points.length / FLOATS_PER_VERTEX; index += 1) {
-    vectors.push(new THREE.Vector3(...tuple(vertexAt(points, index))));
-  }
-  const hull = new Builder(vectors);
+function hullTriangles(points: THREE.Vector3[], Builder: HullBuilder): ArrayLike<number> {
+  const hull = new Builder(points);
   const triangles = hull.getAttribute('position').array;
   hull.dispose();
   return triangles;

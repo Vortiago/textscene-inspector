@@ -5,11 +5,8 @@ import type { Rgba } from '../../../godot/math/math.js';
 import { quantizeVertexColor } from '../../../godot/rendering/vertexColorQuantize.js';
 import { SHAPE_3D_DEBUG_FILL_ALPHA } from '../../../godot/scene/shape3d.js';
 
-/**
- * ProjectSettings `debug/shapes/collision/shape_color` (class_projectsettings.html),
- * read by scene/3d/physics/collision_shape_3d.cpp `_get_default_debug_color()`
- * through `SceneTree::get_debug_collisions_color()`.
- */
+// collision_shape_3d.cpp:237-240
+/** `debug/shapes/collision/shape_color`. The class reference prints a placeholder of zeros in its place. */
 export const DEFAULT_COLLISION_DEBUG_COLOR: Rgba = Object.freeze({
   r: 0,
   g: 0.6,
@@ -17,7 +14,6 @@ export const DEFAULT_COLLISION_DEBUG_COLOR: Rgba = Object.freeze({
   a: 0.42,
 });
 
-// class_collisionshape3d prints Color(0, 0, 0, 0), a placeholder: Godot stores no value equal to the default.
 export function parseDebugColor(raw: string | undefined): Rgba {
   return colorOr(raw, DEFAULT_COLLISION_DEBUG_COLOR);
 }

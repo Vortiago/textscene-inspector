@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { flatHullMesh } from './flatHull';
 import { areaByFacing, undirectedEdges } from './godotDebugLines.testkit';
 
 const SQUARE = [0, 0, 0, 2, 0, 0, 2, 2, 0, 0, 2, 0];
 
-const meshOf = (...points: number[]) => flatHullMesh(new Float32Array(points));
+function meshOf(...points: number[]) {
+  const vertices = Array.from({ length: points.length / 3 }, (_, index) =>
+    new THREE.Vector3().fromArray(points, index * 3)
+  );
+  return flatHullMesh(vertices);
+}
 
 describe('flatHullMesh', () => {
   it('draws the rim of a polygon and fills both its sides', () => {
@@ -21,6 +27,11 @@ describe('flatHullMesh', () => {
 
   it('takes a point off the plane by float rounding as on it', () => {
     expect(meshOf(...SQUARE, 1, 1, 1e-6)).toEqual(meshOf(...SQUARE));
+  });
+
+  it('draws a thin tilted triangle, whose plane a float rounds off its corners', () => {
+    const sliver = [0, 0, 0, -0.66304952, 0.61540127, -0.42620018, -0.3308852, 0.3084622, -0.21299545];
+    expect(undirectedEdges(meshOf(...sliver)!.lines)).toHaveLength(3);
   });
 
   it('gives null for points that span a volume', () => {
