@@ -57,7 +57,7 @@ export function installShadowPass(
   if (reads === 'external') readers.external = true;
 }
 
-/** Calls `read` after each shadow pass of `scene`, except one with an unlit override material. */
+/** Calls `read` after each shadow pass of `scene` until the disposer runs, but after no unlit override. */
 export function readShadowMaps(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Object3D,
