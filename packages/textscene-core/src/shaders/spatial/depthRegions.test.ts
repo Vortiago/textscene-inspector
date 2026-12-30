@@ -193,7 +193,7 @@ describe('camera and target fallbacks', () => {
     camera.position.z = 5;
     camera.updateMatrixWorld();
     expect(read(camera)).toHaveLength(1);
-    // The front corners stay in view while the other corners pass behind the eye.
+    // The front edge crosses the viewport while the back edge passes behind the eye.
     camera.position.z = 0.15;
     camera.updateMatrixWorld();
     expect(read(camera)).toBeNull();
