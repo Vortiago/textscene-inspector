@@ -14,11 +14,11 @@ import { restoreAfterNestedDraw } from './nestedMaterial.js';
 import { beforeEachDraw, writeSpatialBindings } from './spatialBindings.js';
 
 describe('restoreAfterNestedDraw', () => {
-  it.each(['first bind', 'live update', 'block upload'])(
+  it.each(['first bind', 'live update', 'block upload', 'node update', 'node update on another renderer'])(
     'keeps the outer samplers when a live screen read renders the same shader during a %s',
     (when) => {
       const outer = new PassView();
-      const inner = when === 'live update' ? outer : new PassView();
+      const inner = when === 'live update' || when === 'node update' ? outer : new PassView();
       const spatial = outer.directSurface(`shader_type spatial;
 render_mode unshaded;
 uniform sampler2D screen : hint_screen_texture, filter_nearest;
@@ -76,6 +76,8 @@ void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb + texture(clamped, SCR
         if (when === 'block upload') drawInner();
         interrupt = true;
         if (when === 'block upload') outer.bound(spatial, 'scene_data_block');
+        else if (when === 'node update' || when === 'node update on another renderer')
+          twin.update(outer.frame);
         else outer.draw(spatial);
         expect(nested).toBe(1);
         expect(reads).toBe(when === 'first bind' ? 1 : 2);

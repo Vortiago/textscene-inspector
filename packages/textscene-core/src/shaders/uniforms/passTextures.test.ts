@@ -22,6 +22,34 @@ describe('bindTexture', () => {
     expect(node.value).toBe(live.texture);
   });
 
+  it('allows a second sampler and another source to read while the first is still binding', () => {
+    const first = new TextureNode(new Texture());
+    const second = new TextureNode(new Texture());
+    const outer = new Texture();
+    const inner = new Texture();
+    const fallback = new Texture();
+    let reads = 0;
+    const other = {
+      get texture(): Texture {
+        bindTexture(first, fallback, live);
+        return inner;
+      },
+    };
+    const live = {
+      get texture(): Texture {
+        if (++reads !== 1) return inner;
+        bindTexture(second, fallback, live);
+        bindTexture(first, fallback, other);
+        expect(first.value).toBe(inner);
+        return outer;
+      },
+    };
+    bindTexture(first, fallback, live);
+    expect(reads).toBe(2);
+    expect(first.value).toBe(outer);
+    expect(second.value).toBe(inner);
+  });
+
   it('replaces a stale copy with the fallback when the buffer is unavailable', () => {
     const node = new TextureNode(new Texture());
     const fallback = new Texture();
@@ -59,6 +87,26 @@ describe('PassTextures', () => {
     live.texture = null;
     pass.restore();
     expect(node.value).toBe(fallback);
+  });
+
+  it('releases a failed read and keeps the sampler stable during a nested restore', () => {
+    const pass = new PassTextures();
+    const initial = new Texture();
+    const next = new Texture();
+    const node = new TextureNode(initial);
+    let reads = 0;
+    const live = {
+      get texture() {
+        if (++reads === 1) throw new Error('Copy unavailable');
+        if (reads === 2) pass.restore();
+        expect(node.value).toBe(initial);
+        return next;
+      },
+    };
+    expect(() => pass.bind(node, new Texture(), live)).toThrow('Copy unavailable');
+    pass.restore();
+    expect(reads).toBe(2);
+    expect(node.value).toBe(next);
   });
 
   it('keeps live and fallback sources when another sampler arrives during the draw', () => {

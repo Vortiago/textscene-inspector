@@ -118,6 +118,7 @@ function interruptedDraw(spatial: TranspiledSpatial, draws: StatePerRender<DrawI
 
 /** @notPerFrame once for a material */
 export function restoreAfterNestedDraw(spatial: TranspiledSpatial, draws: StatePerRender<DrawInputs>): void {
+  for (const buffer of backBufferHintsOf(spatial.parameters)) buffer.readEachRender(spatial.drawHooks);
   let draw: DrawScope | undefined;
   /** @perFrame */
   spatial.drawHooks.beforeNested = (frame) => {

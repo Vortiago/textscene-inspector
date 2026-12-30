@@ -32,6 +32,7 @@ import {
 import { TextureNode, type Node, type NodeBuilder, type UniformNode } from 'three/webgpu';
 import type { BackBufferHint, UniformNode as ShaderUniform } from '../language/shaderTree.js';
 import { SizeNode } from '../language/textureSize.js';
+import type { DrawHooks } from '../template/templateUniforms.js';
 import { storedRow, type TargetRows } from '../template/vulkanStage.js';
 import type { Vec2, Vec4 } from '../tslTypes.js';
 import { samplerSettings, type SamplerSettings } from './samplerTextures.js';
@@ -377,7 +378,6 @@ export class BackBufferBinding implements TranspiledUniform {
       !this.sampling.repeats;
     this.node = this.screenNode(store);
     this.unboundNode = this.screenNode(store);
-    if (this.clampsStoredSampler) this.readsEachRender();
   }
 
   private screenNode(store: BufferStore): ScreenTextureNode {
@@ -434,15 +434,18 @@ export class BackBufferBinding implements TranspiledUniform {
     this.live = this.interrupted!.pop()!;
   }
 
-  /** Its own uniform, which the read's twin can rebind after the build, and the update that rebinds it. */
-  private readsEachRender(): void {
-    // The node handler runs only the updates a program was built with (`WebGLNodesHandler.js:390`).
-    this.node.onRenderUpdate(() => this.readLive());
-  }
-
-  /** @perFrame */
-  private readLive(): void {
-    if (this.live) this.node.value = this.live.texture ?? this.unbound;
+  /** A live source can render the same material during three's node update, outside the hook. */
+  readEachRender(hooks: DrawHooks): void {
+    if (!this.clampsStoredSampler) return;
+    const read = () => {
+      if (this.live) bindTexture(this.node, this.unbound, this.live);
+    };
+    // three r187 WebGLNodesHandler.js:390
+    this.node.onRenderUpdate((frame) => {
+      if (!this.live) return;
+      if (hooks.currentFrame()) read();
+      else hooks.withFrame(frame, read);
+    });
   }
 
   dispose(): void {
