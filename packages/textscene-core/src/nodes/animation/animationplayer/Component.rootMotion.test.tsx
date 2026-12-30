@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
-  bindForAnotherMixer,
+  bindForAnotherMixerOverMount,
   mountWithPlayer,
   objectAt,
   play,
@@ -135,7 +135,7 @@ describe('root_motion_track of an AnimationTree', () => {
     expect(await boxHalfwayUnder(TREE, { player: 'Box' })).toBeCloseTo(5);
   });
 
-  it('leaves the relays of its AnimationPlayer on the node that the player moves', async () => {
+  it('leaves the relays of its AnimationPlayer on the targets that the player bound', async () => {
     const scene = ribbonScene({
       bones: ribbonBonesText(),
       extra: walkClip(
@@ -156,7 +156,7 @@ libraries/ = SubResource("Lib")
 `,
     });
     const { renderer } = await mountWithPlayer(scene, PLAYER, { withTree: true });
-    await bindForAnotherMixer('Target');
+    await bindForAnotherMixerOverMount('Root/Target');
     await play();
     await renderer.advanceFrames(2, 0.25);
     expect(objectAt(sceneRoot(renderer), 'Target').position.x).toBeCloseTo(5);

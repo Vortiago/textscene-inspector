@@ -10,6 +10,7 @@ import {
   type AnimationDriverEntry,
 } from '../contexts/AnimationDriverContext';
 import { afterEach, onTestFinished, vi } from 'vitest';
+import { Object3D } from 'three';
 import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { DispatchedScene } from './DispatchedScene';
@@ -185,9 +186,13 @@ export async function pauseAt(time: number): Promise<void> {
   });
 }
 
-/** Binds the clips of the selected player for another mixer, as an AnimationTree does. */
-export async function bindForAnotherMixer(rootMotionTrack: string): Promise<void> {
-  await ReactThreeTestRenderer.act(async () => void driver!.bind(rootMotionTrack));
+/** Binds the clips of the selected player for another mixer as `path` mounts another object. */
+export async function bindForAnotherMixerOverMount(path: string): Promise<void> {
+  const objects = selection!.nodeObjectMap;
+  const object = objects.get(path)!;
+  objects.set(path, new Object3D());
+  await ReactThreeTestRenderer.act(async () => void driver!.bind(''));
+  objects.set(path, object);
 }
 
 export async function stop(): Promise<void> {
