@@ -1,11 +1,3 @@
-/**
- * The exposure each render of a scene draws at, through one path. A scene holds its world's factor,
- * and `drawAtExposure` draws it at another, as Godot captures a reflection probe at the exposure of
- * the world and not of the camera. Each render scales every light's energy and the emission by the
- * factor it draws at, and runs each follower with it, as Godot fills its buffers for each render
- * (`light_storage.cpp:656-658`, `:884-886`, `scene_forward_clustered.glsl:1679-1683`).
- */
-
 import { useLayoutEffect } from 'react';
 import type * as THREE from 'three';
 import { useThree } from '@react-three/fiber';

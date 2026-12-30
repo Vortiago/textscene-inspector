@@ -1315,6 +1315,10 @@ describe('SkyLayer under a change of its lights', () => {
     expect(await changesAfterSunMoves(1, 2)).toBe(2);
   });
 
+  it('notes no change for a view that leaves the sun out once another view noted it', async () => {
+    expect(await changesAfterSunMoves(2, 1)).toBe(1);
+  });
+
   // The exposure scales the light energies, so a render at another exposure dirties the sky (`sky.cpp:1086`).
   it('bakes layer 0 in place at the exposure of a render that changes the exposure alone', async () => {
     const recorded = recordedEnvironment();

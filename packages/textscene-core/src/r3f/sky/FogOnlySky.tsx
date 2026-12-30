@@ -70,6 +70,7 @@ export function FogOnlySky({
       shownExposure = exposure;
       sky.background.setLights(exposedSkyLights(lights, exposure));
     };
+    if (fogScattersSun) sceneSuns.current = readSkyLights(scene, sceneSuns.current);
     const stopRegistering = registerEnvironmentPart(scene, environment, () => {
       const stopShowing = showSkyBackground(scene);
       const stopFollowing = followSceneExposure(scene, (drawn, camera) => {
