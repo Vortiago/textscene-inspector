@@ -1,13 +1,9 @@
-/**
- * CollisionPolygon3D draws nothing of its own (ADR-0008), so it reuses the Node3D
- * component, and its children still land in the right transform space.
- */
-
 import { nodeComponentRegistry } from '../../../../r3f/NodeComponentRegistry';
-import { Node3D } from '../../../base/node3d/Component';
+import { CollisionPolygon3D } from './Component';
 
+// Its collision gizmo is no runtime output (ADR-0008).
 nodeComponentRegistry.register({
   typeName: 'CollisionPolygon3D',
-  Component: Node3D,
+  Component: CollisionPolygon3D,
   renderIntent: 'transform-only',
 });

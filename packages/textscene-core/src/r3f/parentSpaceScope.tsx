@@ -9,7 +9,7 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { extend } from '@react-three/fiber';
 import * as THREE from 'three';
-import { SpaceAnchoredObject } from './SpaceAnchoredObject';
+import { NodeOverlayObject, SpaceAnchoredObject } from './SpaceAnchoredObject';
 import type { TscnNode } from '../parser/types.js';
 import { spaceFamilyOf, type SpaceFamily } from '../godot/scene/parentSpace.js';
 import { isTopLevelItem } from './canvasPaintOrder.js';
@@ -47,9 +47,17 @@ export function WorldRoot({ children }: { children: ReactNode }) {
 const ParentTypeContext = createContext<string | null>(null);
 ParentTypeContext.displayName = 'ParentTypeContext';
 
-/** The type of the node rendering this subtree, which only that node knows. Null outside a dispatcher. */
-export function useParentType(): string | null {
+/** The type of the node that renders this subtree, which is the node itself inside its own component. */
+function useParentType(): string | null {
   return useContext(ParentTypeContext);
+}
+
+const OwnParentTypeContext = createContext<string | null>(null);
+OwnParentTypeContext.displayName = 'OwnParentTypeContext';
+
+/** @canonical The type of the parent of the node whose component calls this, null for a scene root */
+export function useOwnParentType(): string | null {
+  return useContext(OwnParentTypeContext);
 }
 
 /** The space family of the node rendering this subtree. */
@@ -58,8 +66,13 @@ export function useParentSpaceFamily(): SpaceFamily | null {
   return parentType === null ? null : spaceFamilyOf(parentType);
 }
 
+/** Gives the type of a node to its children, and that of its parent to its own component. */
 export function ParentTypeProvider({ value, children }: { value: string; children: ReactNode }) {
-  return <ParentTypeContext.Provider value={value}>{children}</ParentTypeContext.Provider>;
+  return (
+    <OwnParentTypeContext.Provider value={useParentType()}>
+      <ParentTypeContext.Provider value={value}>{children}</ParentTypeContext.Provider>
+    </OwnParentTypeContext.Provider>
+  );
 }
 
 /**
@@ -122,4 +135,21 @@ export function TopLevelScope({ node, children }: { node: TscnNode; children: Re
   const isTopLevel = isTopLevelItem(node) && spaceFamilyOf(node.type) === 'Node3D';
   if (!isTopLevel || !worldRoot) return <>{children}</>;
   return <SpaceAnchored args={[worldRoot]}>{children}</SpaceAnchored>;
+}
+
+const NodeOverlay = extend(NodeOverlayObject);
+
+/** Draws `children` in the space of the node that renders it, whether or not that node is visible. */
+export function VisibleOverlay({ children }: { children: ReactNode }) {
+  const worldRoot = useWorldRoot();
+  const [frame] = useState(() => new THREE.Object3D());
+  if (!worldRoot) return <>{children}</>;
+  return (
+    <>
+      <primitive object={frame} />
+      <AttachedToObject target={worldRoot}>
+        <NodeOverlay args={[frame]}>{children}</NodeOverlay>
+      </AttachedToObject>
+    </>
+  );
 }

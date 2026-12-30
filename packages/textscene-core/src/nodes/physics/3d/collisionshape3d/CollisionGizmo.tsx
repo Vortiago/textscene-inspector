@@ -1,10 +1,11 @@
 import { perObject } from '@textscene/utils/perObject';
 import type { Rgba } from '../../../../godot/math/math';
 import type { Shape3DResource } from '../../../../resources/shapes/shape3d';
+import { ConvexHullMesh } from '../../shared/ConvexHullMesh';
 import { ShapeDebugMesh } from '../../shared/ShapeDebugMesh';
 import { shapeDebugFaces } from '../../shared/shapeDebugFaces';
 import { shapeDebugLines } from '../../shared/shapeDebugLines';
-import { useConvexDebugMesh } from '../../shared/useConvexDebugMesh';
+import { convexShapePoints } from '../../shared/useConvexDebugMesh';
 
 interface CollisionGizmoProps {
   shape: Shape3DResource;
@@ -18,17 +19,11 @@ interface CollisionGizmoProps {
 const linesOf = perObject(shapeDebugLines);
 const facesOf = perObject(shapeDebugFaces);
 
-export function CollisionGizmo(props: CollisionGizmoProps) {
-  return props.shape.type === 'ConvexPolygonShape3D' ? <HullMesh {...props} /> : <ShapeMesh {...props} />;
-}
-
-function ShapeMesh({ shape, color, isFilled }: CollisionGizmoProps) {
+export function CollisionGizmo({ shape, ...look }: CollisionGizmoProps) {
+  if (shape.type === 'ConvexPolygonShape3D')
+    return <ConvexHullMesh points={convexShapePoints(shape)} {...look} />;
   const lines = linesOf(shape);
-  return lines && <ShapeDebugMesh lines={lines} faces={isFilled ? facesOf(shape) : null} color={color} />;
-}
-
-/** The mesh of a convex shape, which draws once the lazy hull builder loads. */
-function HullMesh({ shape, color, isFilled }: CollisionGizmoProps) {
-  const hull = useConvexDebugMesh(shape);
-  return hull && <ShapeDebugMesh lines={hull.lines} faces={isFilled ? hull.faces : null} color={color} />;
+  return (
+    lines && <ShapeDebugMesh lines={lines} faces={look.isFilled ? facesOf(shape) : null} color={look.color} />
+  );
 }

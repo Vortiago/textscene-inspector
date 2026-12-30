@@ -12,3 +12,7 @@ margin = 0.1
 disabled = false
 debug_color = Color(0, 0.6, 0.7, 0.42)
 debug_fill = true
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 4)
+current = true

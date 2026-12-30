@@ -24,3 +24,16 @@ export class SpaceAnchoredObject extends THREE.Object3D {
     else this.matrixWorld.copy(this.matrix);
   }
 }
+
+/** An overlay below a world root, where no ancestor hides it, that stands in the space of its node. */
+export class NodeOverlayObject extends SpaceAnchoredObject {
+  constructor(override readonly space: THREE.Object3D) {
+    super(space);
+  }
+
+  override updateMatrixWorld(force?: boolean): void {
+    // Three updates a world root before the nodes, so the space is still a frame old.
+    this.space.updateWorldMatrix(true, false);
+    super.updateMatrixWorld(force);
+  }
+}

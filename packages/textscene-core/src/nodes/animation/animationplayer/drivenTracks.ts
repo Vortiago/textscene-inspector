@@ -20,6 +20,7 @@ import { componentsOf, sampleSetupOf, trackKeyOf } from './trackSampling';
 const VALUE_PUSH_PROPERTIES: Record<string, boolean> = {
   frame: false,
   visible: false,
+  disabled: false,
   modulate: true,
   self_modulate: true,
   size: true,
@@ -102,7 +103,7 @@ export function boneCandidatePaths(
 function valueTargetOf(track: GodotTrack, path: string, animation: GodotAnimation): ValueTarget {
   const { property } = track;
   const keys = track.keys.map((key) => trackKeyOf(key, componentsOf));
-  // `frame` and `visible` hold a key until the next one, whatever `interp` says.
+  // A frame number and a bool hold a key until the next one, whatever `interp` says.
   const setup = sampleSetupOf(track, animation);
   if (!VALUE_PUSH_PROPERTIES[property]) setup.interp = 0;
   const isDiscrete = track.updateMode === AnimationUpdateMode.DISCRETE;

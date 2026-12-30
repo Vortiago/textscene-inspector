@@ -1,28 +1,16 @@
-/**
- * CollisionPolygon3D registration: it is parsed, and it draws nothing on purpose
- * (ADR-0008) rather than for want of an implementation.
- */
-
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { nodeRegistry } from '../../../../core/NodeRegistry';
 import { nodeComponentRegistry } from '../../../../r3f/NodeComponentRegistry';
-import { parseNode3D } from '../../../base/node3d/parser';
-import { Node3D } from '../../../base/node3d/Component';
+import { CollisionPolygon3D } from './Component';
+import { parseCollisionPolygon3D } from './parser';
 import './index';
 import './index.r3f';
 
-describe('CollisionPolygon3D registration', () => {
-  it('registers the parseNode3D parse it reuses', () => {
-    const registration = nodeRegistry.getRegistration('CollisionPolygon3D');
-    expect(registration).not.toBeNull();
-    expect(registration!.parser).toBe(parseNode3D);
-  });
+it('registers the parser of CollisionPolygon3D', () => {
+  expect(nodeRegistry.getRegistration('CollisionPolygon3D')!.parser).toBe(parseCollisionPolygon3D);
+});
 
-  it('reuses the Node3D component so children keep their transform space', () => {
-    expect(nodeComponentRegistry.get('CollisionPolygon3D')).toBe(Node3D);
-  });
-
-  it('declares drawing nothing, so the sheet may claim linter-only', () => {
-    expect(nodeComponentRegistry.renderIntentOf('CollisionPolygon3D')).toBe('transform-only');
-  });
+it('registers the component of CollisionPolygon3D as transform-only, with no output in a game', () => {
+  expect(nodeComponentRegistry.get('CollisionPolygon3D')).toBe(CollisionPolygon3D);
+  expect(nodeComponentRegistry.renderIntentOf('CollisionPolygon3D')).toBe('transform-only');
 });

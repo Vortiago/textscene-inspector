@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { BodyChild } from '../../shared/BodyChild.testkit';
 import { CollisionShape3D } from './Component';
 import { SceneResourcesProvider } from '../../../../r3f/SceneResourcesContext';
 import { lineOpacities, linePositions } from '../../../../r3f/testing/GizmoScene';
@@ -33,6 +34,12 @@ const concaveShape: TscnInternalResource = {
   data: { data: 'PackedVector3Array(-0.5, 0, -0.5, 0.5, 0, -0.5, 0, 0, 0.5)' },
 };
 
+const ShapeOnBody = (properties: Partial<CollisionShape3DProperties>) => (
+  <BodyChild type="CollisionShape3D">
+    <CollisionShape3D node={makeNode(properties)} />
+  </BodyChild>
+);
+
 function makeNode(properties: Partial<CollisionShape3DProperties> = {}): TscnNode {
   const props: CollisionShape3DProperties = {
     name: 'Col',
@@ -52,7 +59,7 @@ async function render(
   return ReactThreeTestRenderer.create(
     <ViewShowProvider show={{ collisions: showCollisions }}>
       <SceneResourcesProvider internalResources={internalResources}>
-        <CollisionShape3D node={makeNode(properties)} />
+        <ShapeOnBody {...properties} />
       </SceneResourcesProvider>
     </ViewShowProvider>
   );
@@ -67,9 +74,7 @@ async function renderConvexHull(properties: Partial<CollisionShape3DProperties> 
       <probe.Probe />
       <ViewShowProvider show={{ collisions: true }}>
         <SceneResourcesProvider internalResources={[convexShape]}>
-          <CollisionShape3D
-            node={makeNode({ shape: 'SubResource("ConvexPolygonShape3D_1")', ...properties })}
-          />
+          <ShapeOnBody shape={'SubResource("ConvexPolygonShape3D_1")'} {...properties} />
         </SceneResourcesProvider>
       </ViewShowProvider>
     </ResourceLoaderProvider>
@@ -111,8 +116,8 @@ describe('<CollisionShape3D> gizmo', () => {
     const renderer = await ReactThreeTestRenderer.create(
       <ViewShowProvider show={{ collisions: true }}>
         <SceneResourcesProvider internalResources={[boxShape]}>
-          <CollisionShape3D node={makeNode()} />
-          <CollisionShape3D node={makeNode({ debugLook: { isFilled: true } })} />
+          <ShapeOnBody />
+          <ShapeOnBody debugLook={{ isFilled: true }} />
         </SceneResourcesProvider>
       </ViewShowProvider>
     );
@@ -146,11 +151,6 @@ describe('<CollisionShape3D> gizmo', () => {
     const renderer = await render(true, { shape: undefined }, [boxShape]);
     const meshes = renderer.scene.findAll((n) => n.type === 'Mesh');
     expect(meshes).toHaveLength(0);
-  });
-
-  it('still renders the gizmo when disabled=true and showCollisions is on', async () => {
-    const renderer = await render(true, { disabled: true });
-    expect(renderer.scene.findAllByType('LineSegments')).toHaveLength(1);
   });
 
   it('draws its lines at the alpha of the project collision colour by default', async () => {

@@ -192,9 +192,10 @@ describe('splitTracks', () => {
     expect(target!.sample(1, false)).toBeNull();
   });
 
-  it('holds a frame or visible key until the next, whatever interp says, and reads a bool as 1 or 0', () => {
-    const flips = (property: string) =>
-      track({
+  it.each(['visible', 'disabled'])(
+    'holds a %s key until the next, whatever interp says, and reads a bool as 1 or 0',
+    (property) => {
+      const flips = track({
         type: 'value',
         targetPath: 'Decal',
         subnames: [],
@@ -205,14 +206,15 @@ describe('splitTracks', () => {
           { time: 2, transition: 1, value: true },
         ],
       });
-    const [visible] = splitTracks(clip(flips('visible')), SCENE).values;
+      const [flag] = splitTracks(clip(flips), SCENE).values;
 
-    expect([visible!.sample(0, false), visible!.sample(1.9, false), visible!.sample(2, false)]).toEqual([
-      [0],
-      [0],
-      [1],
-    ]);
-  });
+      expect([flag!.sample(0, false), flag!.sample(1.9, false), flag!.sample(2, false)]).toEqual([
+        [0],
+        [0],
+        [1],
+      ]);
+    }
+  );
 
   it('keys each value by its node and property, once', () => {
     const [fade] = splitTracks(clip(FADE()), SCENE).values;

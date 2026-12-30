@@ -44,7 +44,9 @@ The outline draws in `debug_color` at its alpha. The fill draws at a sixteenth o
 
 Both draw in the scene, as Godot's collision material does (`scene_tree.cpp:1019-1038`). A nearer surface hides them, and no light and no fog reaches them. A transparent surface with a render priority above -127 draws over them.
 
-`debug_color` and `debug_fill` belong to the shape resource. Where several CollisionShape3D nodes use one shape, the last value that loads sets it for all of them (`collision_shape_3d.cpp:200-209`, `:252-279`). In one scene that is the last node in tree order. A value that an outer scene sets on a node of an instance loads after each value inside the instance. The instances of a scene share its shapes too, unless the shape sets `resource_local_to_scene` (`packed_scene.cpp:701-729`).
+A shape draws while its direct parent is a CollisionObject3D and it is not `disabled`, also when an animation sets `disabled` (`collision_object_3d.cpp:347-389`). `visible` does not matter: a hidden shape, or one below a hidden node, draws as in a game (`unit-collision-visibility.tscn`). The Godot editor hides that one.
+
+`debug_color` and `debug_fill` belong to the shape resource. Where several CollisionShape3D nodes use one shape, the last value that loads sets it for all of them (`collision_shape_3d.cpp:200-209`, `:252-279`). In one scene that is the last heading in the file that stores a value. A value that an outer scene sets on a node of an instance loads after each value inside the instance. The instances of a scene share its shapes too, unless the shape sets `resource_local_to_scene` (`packed_scene.cpp:701-729`).
 
 ## Known limitations
 
