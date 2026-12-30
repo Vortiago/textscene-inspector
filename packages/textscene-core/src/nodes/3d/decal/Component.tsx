@@ -17,6 +17,7 @@ import { GizmoLine } from '../../../r3f/components/GizmoLine';
 import { NodeAabb } from '../../../r3f/components/NodeAabb';
 import { DecalObject } from '../../../r3f/decal/decalObject';
 import { useSceneDecals } from '../../../r3f/decal/useSceneDecals';
+import { visualLayersUserData } from '../../../r3f/visualLayers';
 import { useHeldTexture } from '../../../r3f/textureAtlas/useHeldTexture';
 import type { DecalProperties } from './types';
 import { holdDecalTexture, releaseDecalTexture } from './decalAtlas';
@@ -58,7 +59,12 @@ export function Decal({ node, children }: NodeComponentProps) {
 
   return (
     <Node3D node={node}>
-      <DecalElement look={decal} textures={textures} treeOrder={treeOrder} />
+      <DecalElement
+        look={decal}
+        textures={textures}
+        treeOrder={treeOrder}
+        userData={visualLayersUserData(properties.layers)}
+      />
       <NodeAabb aabb={aabb} />
       {/* Godot's editor draws the projector box for every decal, faint while it is not selected
           (`decal_gizmo_plugin.cpp:128`), and its runtime, which the reference renders, draws none. */}

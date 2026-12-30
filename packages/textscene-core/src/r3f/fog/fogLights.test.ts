@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { castingSun } from '../testing/castingSun';
+import { dropLight } from '../../shaders/shadows/directional/droppedLight';
 import { AtlasAreaShadow, type AreaShadowLight } from '../../shaders/shadows/positional/atlasAreaShadow';
 import { AtlasOmniShadow } from '../../shaders/shadows/positional/atlasOmniShadow';
 import { AtlasSpotShadow } from '../../shaders/shadows/positional/atlasSpotShadow';
@@ -8,6 +9,7 @@ import { holdPositionalShadowAtlas } from '../../shaders/shadows/positional/shad
 import { FOG_LIGHT_TEXELS, FogLightKind, FogLightRows, FogLightTexel } from './fogLights';
 import { fogLightUserData } from './fogLightDeclaration';
 import { areaLightUserData } from '../areaLight/areaLightFalloff';
+import { setCameraCullMask, setVisualLayers } from '../visualLayers';
 import { texelOfRow } from '../rowTexture/rowTexture.testkit';
 import {
   areaTextureUserData,
@@ -77,7 +79,40 @@ function omni(): THREE.PointLight {
   return light;
 }
 
+describe('FogLightRows through a camera mask', () => {
+  it.each([
+    [1, [FogLightKind.OMNI, FogLightKind.DIRECTIONAL]],
+    [2, [FogLightKind.SPOT, FogLightKind.AREA]],
+    [0, []],
+  ])('packs the lights on a mask of %i', (cullMask, kinds) => {
+    const [omni, spot, sun, panel] = [
+      new THREE.PointLight(0xffffff, 1, 5),
+      new THREE.SpotLight(0xffffff, 1, 5),
+      new THREE.DirectionalLight(),
+      area(),
+    ];
+    setVisualLayers(spot, 2);
+    setVisualLayers(panel, 6);
+    const view = camera();
+    setCameraCullMask(view, cullMask);
+    const rows = new FogLightRows();
+    rows.pack(placed(omni, spot, sun, panel), view);
+    const packedKinds = Array.from(
+      { length: rows.count },
+      (_, row) => texel(rows, row, FogLightTexel.CONE)[1]
+    );
+    expect(packedKinds).toEqual(kinds);
+  });
+});
+
 describe('FogLightRows.pack', () => {
+  it('leaves out a sun past the eighth, which Godot gives no slot (renderer_scene_cull.cpp:3257)', () => {
+    const [kept, ninth] = [new THREE.DirectionalLight(), new THREE.DirectionalLight()];
+    dropLight(ninth);
+
+    expect(packed(placed(kept, ninth)).count).toBe(1);
+  });
+
   it('puts an omni light in view space with its range, decay and colour times energy', () => {
     const rows = packed(placed(omni()));
 

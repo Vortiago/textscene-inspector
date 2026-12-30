@@ -18,6 +18,7 @@ import { DEFAULT_FAST_FILTER_QUALITY } from '../../godot/rendering/environment/s
 import { perObject } from '@textscene/utils/perObject';
 import { holdUntilReleased } from '../useDisposeOnRelease';
 import { SkyRadiance } from './skyRadiance';
+import { ExposedSkyLights } from './sceneSkyLights';
 import type { SkyBackdrop } from './skyBackground';
 
 /** A baked sky: its background and the radiance its readers sample. */
@@ -135,6 +136,7 @@ class SkyBake {
   private lights: SkyLightsRead;
   /** The exposure the bake's lights show now, null once `followLights` takes new lights. */
   private shownExposure: number | null;
+  private readonly exposedLights = new ExposedSkyLights();
 
   constructor(
     private readonly gl: THREE.WebGLRenderer,
@@ -165,7 +167,7 @@ class SkyBake {
   showLightsAt(exposure: number): void {
     if (exposure === this.shownExposure) return;
     this.shownExposure = exposure;
-    this.baked?.setLights?.(exposed(this.lights.lights, exposure));
+    this.baked?.setLights?.(this.exposedLights.at(this.lights.lights, exposure));
   }
 
   /** Runs `step` of `render` on the layer energies and the bake in place, and answers whether it drew. */
@@ -208,7 +210,11 @@ function bakeSky(
 ): BakedSky | null {
   const { energyMultiplier, rotation, lights, buildEnvironment, ...sky } = input;
   const energy = energyMultiplier * exposure;
-  const built = buildEnvironment(gl, { ...sky, lights: exposed(lights.lights, exposure), energy });
+  const built = buildEnvironment(gl, {
+    ...sky,
+    lights: new ExposedSkyLights().at(lights.lights, exposure),
+    energy,
+  });
   if (!built) return null;
   const { layers, radianceCube, ...baked } = built;
   const energies = layerEnergiesOf(sky.sky.radianceFilter, energy);
@@ -274,10 +280,6 @@ function drawStep(
 /** What a full bake's texels follow, beside the bake's input: none for a sky drawn each bake. */
 function texelKeyOf(draw: LayersDraw, energy: number): string | undefined {
   return draw.isDrawnEachBake ? undefined : `${draw.lightData}|${energy}`;
-}
-
-function exposed(lights: readonly SkyLight[], exposure: number): SkyLight[] {
-  return lights.map((light) => ({ ...light, energy: light.energy * exposure }));
 }
 
 function samplerKey(value: SamplerValue): string {

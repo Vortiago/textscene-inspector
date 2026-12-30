@@ -111,12 +111,12 @@ function slotRequests(
   const frustum = cameraFrustum(camera, scratchFrustum);
   let count = 0;
   for (let index = declared.length - 1; index >= 0; index--) {
-    const { light, isVisible } = declared[index]!;
+    const { light, isVisible, isVisibleInTree } = declared[index]!;
     const fit = shadowFitOf(light);
-    const visible = isVisible && light.castShadow;
+    const visible = isVisibleInTree && light.castShadow;
     if (visible !== fit.visible) fit.visibilityChanges++;
     fit.visible = visible;
-    fit.inView = visible && frustum.intersectsBox(lightVolume(light, fit.volume));
+    fit.inView = visible && isVisible && frustum.intersectsBox(lightVolume(light, fit.volume));
     if (!fit.inView) continue;
     if (count === 0) coverage.set(camera);
     measureCoverage(fit.request, coverage);

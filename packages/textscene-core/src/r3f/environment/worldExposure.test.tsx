@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PRACTICAL_DOF_DEFAULTS } from '../../godot/rendering/environment/depthOfField';
 import type { ReactNode } from 'react';
 import * as THREE from 'three';
+import { BackgroundMode } from '../../godot/scene/environment';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { ViewShowProvider } from '../viewShow/ViewShowContext';
 import { EnclosingViewportProvider } from '../contexts/EnclosingViewportContext';
@@ -64,7 +65,10 @@ function attributes(exposureMultiplier: number): CameraAttributesResolution {
 }
 
 function environment(name: string): EnvironmentResolution {
-  const settings = { name } as unknown as EnvironmentLayerProps['settings'];
+  const settings = {
+    name,
+    background: { mode: BackgroundMode.BG_SKY },
+  } as unknown as EnvironmentLayerProps['settings'];
   return {
     status: 'resolved',
     environment: { settings, sky: null, glowMap: null, colorCorrection: null },
@@ -238,7 +242,7 @@ describe('the exposure of a world', () => {
       )
     );
     const layer = renderer.scene.find((node) => node.props.name === 'EnvironmentLayer');
-    expect(layer.props.userData.settings).toEqual({ name: 'first' });
+    expect(layer.props.userData.settings).toMatchObject({ name: 'first' });
     expect(read(renderer).factor).toBe(2);
   });
 

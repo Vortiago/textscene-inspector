@@ -6,7 +6,7 @@
  */
 
 import type * as THREE from 'three';
-import { GODOT_DEFAULT_VISUAL_LAYERS } from '../godot/scene/visualLayers.js';
+import { GODOT_DEFAULT_VISUAL_LAYERS, GODOT_EDITOR_CAMERA_CULL_MASK } from '../godot/scene/visualLayers.js';
 
 /**
  * The `userData` key the mask travels under, not `THREE.Object3D.layers`: that is
@@ -39,6 +39,20 @@ export function visualLayersOf(object: THREE.Object3D): number {
  */
 export function isInMask(object: THREE.Object3D, mask: number): boolean {
   return (mask & visualLayersOf(object)) !== 0;
+}
+
+/**
+ * @canonical The layers a render through a camera draws
+ * @perFrame
+ */
+export function cameraCullMask(camera: THREE.Camera): number {
+  const { cullMask } = camera.userData;
+  return typeof cullMask === 'number' ? cullMask : GODOT_EDITOR_CAMERA_CULL_MASK;
+}
+
+/** @canonical Set the layers a render through a camera draws */
+export function setCameraCullMask(camera: THREE.Camera, cullMask: number): void {
+  camera.userData.cullMask = cullMask;
 }
 
 /** Gives `object` the mask of `source` as it is at each read, for a draw that stands in for its parent's. */

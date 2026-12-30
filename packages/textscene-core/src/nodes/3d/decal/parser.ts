@@ -6,7 +6,7 @@
  */
 
 import type { ParsedHeading } from '../../../parser/utils';
-import { parseNode3D } from '../../base/node3d/parser';
+import { parseVisualInstance3D } from '../visualinstance3d/parser';
 import { parseColor } from '../../../utils/colorParser';
 import { parseVector3 } from '../../../parser/vectors';
 import { boolOr, floatOr, intOr } from '../../../parser/valueParsers';
@@ -22,7 +22,7 @@ const DEFAULT_SIZE: Vector3 = { x: 2, y: 2, z: 2 };
 const DEFAULT_CULL_MASK = GODOT_EDITOR_LAYERS_MASK;
 
 export function parseDecal(heading: ParsedHeading, properties: Record<string, string>): DecalProperties {
-  const baseProperties = parseNode3D(heading, properties);
+  const baseProperties = parseVisualInstance3D(heading, properties);
 
   let size: Vector3 = { ...DEFAULT_SIZE };
   if (properties.size) {

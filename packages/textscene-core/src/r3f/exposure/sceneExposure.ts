@@ -1,11 +1,3 @@
-/**
- * The exposure each render of a scene draws at, through one path. A scene holds its world's factor,
- * and `drawAtExposure` draws it at another, as Godot captures a reflection probe at the exposure of
- * the world and not of the camera. Each render scales every light's energy and the emission by the
- * factor it draws at, and runs each follower with it, as Godot fills its buffers for each render
- * (`light_storage.cpp:656-658`, `:884-886`, `scene_forward_clustered.glsl:1679-1683`).
- */
-
 import { useLayoutEffect } from 'react';
 import type * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
@@ -173,18 +165,18 @@ function endRender(exposure: SceneExposure): void {
 }
 
 /**
- * Scales each exposed light and the emission of a render of `scene` by the factor it draws at, 1
- * with no exposure, and runs each follower. A render that never ended is put back first, so a light's
- * energy is scaled once. The emission buffer reads 1 again after the render, as outside any.
+ * Shows `scene` at the factor a render draws at, and runs each follower. None for an override material.
  * @perFrame
  */
 function applyRenderExposure(scene: THREE.Scene, exposure: SceneExposure, camera: THREE.Camera): void {
   endRender(exposure);
+  if (scene.overrideMaterial) return;
   exposure.isRendering = true;
   const drawn = drawnExposureOf(scene);
   const factor = drawn ?? 1;
+  // scene_forward_clustered.glsl:1679-1683
   EMISSION_EXPOSURE[0] = factor;
-  // A factor of 1 leaves every light as it holds, so most renders scale none.
+  // light_storage.cpp:656-658, :884-886
   if (factor !== 1) exposure.scaled.scale(exposedLightsOf(scene, exposure), factor);
   // Kept and put back: a follower may render a scene whose exposure is hooked.
   const outerExposure = followedRender.exposure;
@@ -211,9 +203,7 @@ function runFollower(follower: ExposureFollower): void {
 }
 
 /**
- * Runs `follower` in each render of `scene` with the exposure the render draws at, until the
- * returned function runs. A consumer whose state follows the exposure follows it here, so a draw
- * at another exposure shows it too.
+ * Runs `follower` in each render of `scene` with no override material, until the returned function runs.
  *
  * @canonical The state a scene draws for the exposure of a render
  * @notPerFrame a consumer follows once each time its Environment goes on a scene

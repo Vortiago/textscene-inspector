@@ -7,6 +7,7 @@ import { CulledInstance } from '../../../r3f/visibilityRange/culledInstance';
 import { boxPlacement } from '../../../r3f/visibilityRange/placements';
 import { registerVisibilityInstance } from '../../../r3f/visibilityRange/visibilityScene';
 import { observeCanvasEmitter, observeSpatialEmitter, ParticleView } from './particleView';
+import { setCameraCullMask } from '../../../r3f/visualLayers';
 
 const BOX = { position: { x: -1, y: -1, z: -1 }, size: { x: 2, y: 2, z: 2 } };
 const RECT = { x: 0, y: 0, width: 10, height: 10 };
@@ -32,9 +33,10 @@ function spatial(castShadow: number = ShadowCastingSetting.ON) {
   const { scene, view, parent, draw } = test;
   const instance = new CulledInstance();
   instance.hasBase = true;
+  instance.layers = 2;
   instance.placement = boxPlacement({ current: parent }, BOX);
   onTestFinished(registerVisibilityInstance(scene, instance));
-  const stop = observeSpatialEmitter(scene, { instance, view, draw, layers: 2, castShadow, emitting: true });
+  const stop = observeSpatialEmitter(scene, { instance, view, draw, castShadow, emitting: true });
   onTestFinished(stop);
   const camera = manualCameraAt({ x: 0, y: 0, z: 5 });
   return { ...test, camera, instance, stop };
@@ -47,14 +49,14 @@ describe('spatial particle requests', () => {
     const start = vi.fn();
     view.onCulledParent = defer;
     view.onFirstRequest = start;
-    camera.userData.cullMask = 1;
+    setCameraCullMask(camera, 1);
     render(camera);
     render(camera);
     await Promise.resolve();
     expect(defer).toHaveBeenCalledOnce();
     expect(start).not.toHaveBeenCalled();
     expect(view.take()).toBe(false);
-    camera.userData.cullMask = 2;
+    setCameraCullMask(camera, 2);
     render(camera);
     expect(start).toHaveBeenCalledOnce();
     expect(view.take()).toBe(true);
@@ -96,10 +98,10 @@ describe('spatial particle requests', () => {
 
   it('respects the camera mask', () => {
     const { camera, view, render } = spatial();
-    camera.userData.cullMask = 1;
+    setCameraCullMask(camera, 1);
     render(camera);
     expect(view.take()).toBe(false);
-    camera.userData.cullMask = 2;
+    setCameraCullMask(camera, 2);
     render(camera);
     expect(view.take()).toBe(true);
   });
@@ -168,7 +170,6 @@ describe('spatial particle requests', () => {
         instance,
         view,
         draw,
-        layers: 2,
         castShadow: ShadowCastingSetting.SHADOWS_ONLY,
         emitting: true,
       })
