@@ -342,8 +342,11 @@ describe('frameSceneBounds — near plane', () => {
   });
 });
 
-describe('frameSceneBounds — a gizmo that a skeleton poses', () => {
-  it('frames on the bones of a skeleton at their pose, not at their rest', () => {
+describe('frameSceneBounds — lines that a skeleton poses', () => {
+  it.each([
+    ['a gizmo on the pose of its bones', editorHelperUserData(), 20],
+    ['a mesh surface on its bind pose', {}, 0],
+  ])('frames %s', (_, userData, z) => {
     const bone = new THREE.Bone();
     bone.position.set(0, 0, 20);
     const geometry = new THREE.BufferGeometry()
@@ -352,13 +355,13 @@ describe('frameSceneBounds — a gizmo that a skeleton poses', () => {
       .setAttribute('skinWeight', new THREE.Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0], 4));
     const lines = Object.assign(new THREE.LineSegments(geometry), {
       godotSkeleton: new THREE.Skeleton([bone], [new THREE.Matrix4()]),
+      userData,
     });
-    lines.userData = editorHelperUserData();
     const scene = new THREE.Scene().add(lines, bone);
     const controls = { target: new THREE.Vector3(), update: () => {} };
 
     frameSceneBounds(scene, makeCamera(), controls);
 
-    expect(controls.target.distanceTo(new THREE.Vector3(0, 0.5, 20))).toBeCloseTo(0, 4);
+    expect(controls.target.distanceTo(new THREE.Vector3(0, 0.5, z))).toBeCloseTo(0, 4);
   });
 });

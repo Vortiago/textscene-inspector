@@ -17,7 +17,7 @@ With `show_rest_only`, every bone uses its rest transform (`skeleton_3d.cpp:551`
 
 ## The bone gizmo
 
-The **Gizmos** toggle shows the bones as Godot's editor draws them (`skeleton_3d_editor_plugin.cpp:1784`). An octahedron runs from each bone to each of its children. Three short axes draw at each bone that has a child, and at the last child of each bone. The skin of the skeleton moves the lines to the pose. They follow a clip, a pose in the scene file and the skeleton modifiers. A skeleton in an instanced GLB draws its bones too.
+The **Gizmos** toggle shows the bones as Godot's editor draws them (`skeleton_3d_editor_plugin.cpp:1784`). An octahedron runs from each bone to each of its children. Three short axes draw at each bone that has a child, and at the last child of each bone. The skin of the skeleton moves the lines to the pose. They follow a clip, a pose in the scene file and the skeleton modifiers. A skeleton in an instanced GLB draws its bones too. The previewer draws no edit handles.
 
 An unselected skeleton draws in `skeleton` orange behind the meshes in front of it. A selected one draws in the lighter vertex colours, over the scene. Neither takes the grey of an instanced scene, because the plugin makes both materials itself.
 
@@ -50,4 +50,4 @@ The parser reads `show_rest_only` and the bone table: `name`, `parent`, `rest`, 
 ## Known limitations
 
 - **Needs runtime** Godot runs every SkeletonModifier3D type, but here only the bone pose and a CopyTransformModifier3D act.
-- **Editor only** Godot's skeleton edit mode draws a handle on each bone and highlights the picked one, but here both are absent.
+- **Editor only** The bones draw for every skeleton when the Gizmos toggle is on, which a capture keeps off.
