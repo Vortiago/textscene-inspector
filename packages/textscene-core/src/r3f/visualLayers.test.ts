@@ -6,7 +6,14 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GODOT_DEFAULT_VISUAL_LAYERS } from '../godot/scene/visualLayers';
-import { isInMask, setVisualLayers, visualLayersOf, visualLayersUserData } from './visualLayers';
+import {
+  cameraCullMask,
+  setCameraCullMask,
+  isInMask,
+  setVisualLayers,
+  visualLayersOf,
+  visualLayersUserData,
+} from './visualLayers';
 
 describe('visualLayersUserData', () => {
   it('carries an authored layers mask', () => {
@@ -98,5 +105,44 @@ describe('isInMask', () => {
     setVisualLayers(mesh, 0x8000_0000);
 
     expect(isInMask(mesh, 0xffff_ffff)).toBe(true);
+  });
+});
+
+describe('cameraCullMask', () => {
+  it("reads a Camera3D's cull_mask, 0 included", () => {
+    const camera = new THREE.Camera();
+    expect(
+      [1, 0].map((cullMask) => cameraCullMask(Object.assign(camera, { userData: { cullMask } })))
+    ).toEqual([1, 0]);
+  });
+
+  it("gives a camera with none the mask of the editor's own camera", () => {
+    expect(cameraCullMask(new THREE.Camera())).toBe(0x0f0fffff);
+  });
+
+  it('gives a camera with a mask that is no number the same (error case)', () => {
+    const camera = new THREE.Camera();
+    camera.userData.cullMask = 'all';
+    expect(cameraCullMask(camera)).toBe(0x0f0fffff);
+  });
+});
+
+describe('setCameraCullMask', () => {
+  const setMasks = (...masks: number[]) => {
+    const camera = new THREE.Camera();
+    for (const mask of masks) setCameraCullMask(camera, mask);
+    return cameraCullMask(camera);
+  };
+
+  it('gives the camera all 32 bits of the mask', () => {
+    expect(setMasks(0xffffffff)).toBe(0xffffffff);
+  });
+
+  it('gives the camera no layer at 0 (edge case)', () => {
+    expect(setMasks(0)).toBe(0);
+  });
+
+  it('takes the place of the mask before it', () => {
+    expect(setMasks(1, 6)).toBe(6);
   });
 });

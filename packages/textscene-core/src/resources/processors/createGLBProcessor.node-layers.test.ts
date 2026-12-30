@@ -125,6 +125,14 @@ describe('createGLBProcessor — import sidecar node layers', () => {
     expect(visualLayersOf(theMesh(root))).toBe(1);
   });
 
+  it('stamps the mesh of a node that holds a camera too', async () => {
+    const asset = nodesGlb([{ name: 'Viewer', mesh: 0, camera: 0 }], {
+      cameras: [{ type: 'perspective', perspective: { yfov: 1, znear: 0.1 } }],
+    });
+    const root = await loadWith({ [`${GLTF_PATH}.import`]: SIDECAR.replace(NODE_PATH, 'Viewer') }, '', asset);
+    expect(visualLayersOf(theMesh(root))).toBe(2);
+  });
+
   it('warns of a path that names a node with no mesh', async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     onTestFinished(() => warn.mockRestore());

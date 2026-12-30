@@ -54,8 +54,9 @@ export class DirectionalCasterCull implements CasterSplits {
   }
 
   /** @perFrame */
-  set(view: ShadowView | null, axes: LightAxes): void {
+  set(view: ShadowView | null, axes: LightAxes, mask: number): void {
     this.pass = 0;
+    for (let i = 0; i < this.splits.length; i++) this.splits[i]!.mask = mask;
     const { x, y, z } = this.axes;
     if (view && !(x.equals(axes.x) && y.equals(axes.y) && z.equals(axes.z))) {
       x.copy(axes.x);

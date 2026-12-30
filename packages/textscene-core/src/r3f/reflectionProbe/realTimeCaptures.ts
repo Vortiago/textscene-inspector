@@ -1,39 +1,40 @@
 import type * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
+import { truncate } from '@textscene/utils/truncate';
 import { REFLECTION_PROBE_CAPTURE_FACES } from '../../godot/rendering/environment/reflectionProbe.js';
 
-/**
- * The capture renders of each scene's frame that no view has replayed yet. Written by
- * `noteRealTimeProbes` once a frame, and cleared by the first view that takes them.
- */
-// eslint-disable-next-line no-restricted-syntax -- the taking view deletes the scene's entry
-const pendingRenders = new WeakMap<THREE.Scene, number>();
-
-/** Takes one of `scene`'s capture renders for an ALWAYS face that draws: false when none is left. */
-export function takeRealTimeCaptureRender(scene: THREE.Scene): boolean {
-  const renders = takeRealTimeCaptureRenders(scene);
-  if (renders > 1) pendingRenders.set(scene, renders - 1);
-  return renders > 0;
-}
+/** The cull mask of each capture render no view has replayed yet, in the order Godot draws them. */
+const pendingMasks = perObject((_: THREE.Scene): number[] => []);
 
 /**
- * Notes that `scene` draws `count` probes that update ALWAYS in this frame.
+ * Notes that `scene` draws a probe that updates ALWAYS for each of `cullMasks` in this frame.
  * @perFrame
  */
-export function noteRealTimeProbes(scene: THREE.Scene, count: number): void {
-  if (count === 0) pendingRenders.delete(scene);
-  else pendingRenders.set(scene, count * REFLECTION_PROBE_CAPTURE_FACES);
+export function noteRealTimeProbes(scene: THREE.Scene, cullMasks: readonly number[]): void {
+  const pending = pendingMasks(scene);
+  let count = 0;
+  for (let probe = 0; probe < cullMasks.length; probe++) {
+    for (let face = 0; face < REFLECTION_PROBE_CAPTURE_FACES; face++) pending[count++] = cullMasks[probe]!;
+  }
+  truncate(pending, count);
+}
+
+/** Takes a pending render with `cullMask` for an ALWAYS face that draws: false when none is left. */
+export function takeRealTimeCapture(scene: THREE.Scene, cullMask: number): boolean {
+  const pending = pendingMasks(scene);
+  const taken = pending.indexOf(cullMask);
+  if (taken === -1) return false;
+  pending.copyWithin(taken, taken + 1);
+  pending.pop();
+  return true;
 }
 
 /**
- * The renders of `scene` Godot draws for its ALWAYS probes at the world's exposure in this frame,
- * before its first view. Answers them once a frame, so a second view of the scene replays none.
- *
+ * Takes the first pending render for a view to replay, and answers its cull mask, undefined with none.
  * @canonical The renders an ALWAYS reflection probe draws in each frame
  */
-export function takeRealTimeCaptureRenders(scene: THREE.Scene): number {
-  const renders = pendingRenders.get(scene) ?? 0;
-  pendingRenders.delete(scene);
-  return renders;
+export function takeNextRealTimeCapture(scene: THREE.Scene): number | undefined {
+  return pendingMasks(scene).shift();
 }
 
 /** Written only by `noteRealTimeSkyState`, and kept for the scene's life. */

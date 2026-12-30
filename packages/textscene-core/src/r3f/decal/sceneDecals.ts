@@ -26,6 +26,7 @@ import { holdSceneRows, type SceneRows } from '../sceneRows/sceneRows.js';
 import { leaveSlot, showInSlot } from '../sharedTexture.js';
 import { TrackedObjects } from '../trackedObjects.js';
 import { visibleInTree } from '../visibleInTree.js';
+import { cameraCullMask, isInMask } from '../visualLayers.js';
 import { isDecal, type DecalObject } from './decalObject.js';
 import { EditorChromeLayers } from './editorChromeLayers.js';
 import { DecalRows } from './decalRows.js';
@@ -47,7 +48,7 @@ export class SceneDecals {
   private readonly releaseSceneRows: () => void;
   /** How the atlas is sampled in this scene's renders, set by `setFilter`. */
   private filter = godotTextureFilterState(projectDecalFilter(null));
-  /** The visible decals in tree order, rewritten by each `show`. */
+  /** The decals the camera draws, in tree order, rewritten by each `show`. */
   private readonly ordered: DecalObject[] = [];
   private readonly stopObserving: (() => void)[];
   /** The decals of the render under way, which a translated surface reads. Cleared as the render ends. */
@@ -93,7 +94,7 @@ export class SceneDecals {
   /** Points every program at this scene's decals for a render from `camera`. */
   private show(camera: THREE.Camera): void {
     this.chrome.place();
-    this.orderVisibleDecals();
+    this.orderVisibleDecals(cameraCullMask(camera));
     if (this.ordered.length === 0) return this.endRender();
     if (!areAtlasesUpdatedPerFrame()) updateDecalAtlas(this.renderer.capabilities.maxTextureSize);
     if (this.rows.pack(this.ordered, camera.matrixWorld)) this.sceneRows.setDecals(this.rows);
@@ -113,9 +114,10 @@ export class SceneDecals {
     this.shown = { sources: this.ordered, atlas, linearAtlas };
   }
 
-  private orderVisibleDecals(): void {
+  private orderVisibleDecals(cullMask: number): void {
     this.ordered.length = 0;
-    for (const decal of this.decals.current()) if (visibleInTree(decal)) this.ordered.push(decal);
+    for (const decal of this.decals.current())
+      if (isInMask(decal, cullMask) && visibleInTree(decal)) this.ordered.push(decal);
     this.ordered.sort((a, b) => compareTreeOrder(a.treeOrder, b.treeOrder));
   }
 

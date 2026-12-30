@@ -17,16 +17,19 @@ import { textureTexel } from '../testing/backgroundTexel';
 import { LIGHT_INTENSITY_SCALE } from '../lightConstants';
 import { sRGBToLinearRGB } from '../../utils/colorSpace';
 import { shownAmbientLights } from '../testing/ambientLights';
+import { godotEnergyOfIntensity } from '../../nodes/3d/lights/shared/lightStrength';
+import { skyLightUserData } from '../sky/skyLight';
+import { setCameraCullMask, visualLayersUserData } from '../visualLayers';
 import { drawAsProbeCapture } from '../testing/worldRenders';
 
 vi.mock('../fog/FogLayer', () => ({ FogLayer: () => <group name="FogLayer" /> }));
 
-const fogSky = vi.hoisted(() => ({ drawIn: vi.fn(), setClearColor: vi.fn() }));
+const fogSky = vi.hoisted(() => ({ drawIn: vi.fn(), setClearColor: vi.fn(), setLights: vi.fn() }));
 vi.mock('../sky/skyTranspiler', () => ({
   useSkyTranslator: () => ({
     transpiler: {
       buildFogOnlySky: () => ({
-        background: { drawIn: fogSky.drawIn, dispose: () => {} },
+        background: { drawIn: fogSky.drawIn, setLights: fogSky.setLights, dispose: () => {} },
         setClearColor: fogSky.setClearColor,
       }),
     },
@@ -169,6 +172,72 @@ describe('<EnvironmentLayer> colour background under an exposure', () => {
     expect(fogSky.setClearColor).toHaveBeenLastCalledWith({ r: 0.8, g: 0.8, b: 0.8, a: 1 });
     expect(fogSky.drawIn).toHaveBeenLastCalledWith(scene, 4, expect.any(THREE.Euler));
     expect(scene.background).toBeNull();
+  });
+});
+
+describe('<EnvironmentLayer> fogged colour background under a sun', () => {
+  /** A sun whose energy and layer mask are both `mask`. */
+  function layeredSun(mask: number): THREE.DirectionalLight {
+    const sun = new THREE.DirectionalLight();
+    sun.userData = {
+      ...visualLayersUserData(mask),
+      ...skyLightUserData({ drawsInSky: true, energy: mask, size: 0 }),
+    };
+    return sun;
+  }
+
+  /** The energies the fog sky's lights hold in a render at an exposure of 2, or null for none set. */
+  async function sunEnergies(
+    fog: Record<string, string>,
+    cullMask: number,
+    suns: readonly THREE.DirectionalLight[] = [layeredSun(1), layeredSun(2)]
+  ): Promise<number[] | null> {
+    fogSky.setLights.mockClear();
+    fogSky.drawIn.mockClear();
+    const { renderer, scene } = await mount({ ...BACKGROUND_COLOR, fog_enabled: 'true', ...fog }, 2);
+    scene.add(...suns);
+    const view = new THREE.PerspectiveCamera();
+    setCameraCullMask(view, cullMask);
+    await vi.waitFor(async () => {
+      await renderer.advanceFrames(1, 0);
+      drawAtExposure(scene, 2, () => fireSceneRender(scene, view));
+      expect(fogSky.drawIn).toHaveBeenCalled();
+    });
+    const lights = fogSky.setLights.mock.lastCall?.[0] as { energy: number }[] | undefined;
+    return lights?.map(({ energy }) => energy) ?? null;
+  }
+
+  it('scatters the suns on the mask of the camera, each at its exposed energy (sky.cpp:1059-1087)', async () => {
+    expect(await sunEnergies({ fog_sun_scatter: '0.5' }, 3)).toEqual([2, 4]);
+    expect(await sunEnergies({ fog_sun_scatter: '0.5' }, 2)).toEqual([4]);
+  });
+
+  it('scales a sun that declares no sky energy once, as a GLB sun', async () => {
+    const energy = godotEnergyOfIntensity(3);
+    const suns = [new THREE.DirectionalLight(0xffffff, 3)];
+    expect(await sunEnergies({ fog_sun_scatter: '0.5' }, 1, suns)).toEqual([2 * energy]);
+  });
+
+  it('reads the suns before its first render, which a reflection probe can capture', async () => {
+    fogSky.setLights.mockClear();
+    fogSky.drawIn.mockClear();
+    const { renderer, scene } = await mount(BACKGROUND_COLOR, 1);
+    await renderer.update(
+      <>
+        {layer({ ...BACKGROUND_COLOR, fog_enabled: 'true', fog_sun_scatter: '0.5' }, 1)}
+        <primitive object={layeredSun(1)} />
+      </>
+    );
+    await vi.waitFor(() => {
+      fireSceneRender(scene, new THREE.PerspectiveCamera());
+      expect(fogSky.drawIn).toHaveBeenCalled();
+    });
+    expect(fogSky.setLights).toHaveBeenCalledBefore(fogSky.drawIn);
+    expect(fogSky.setLights.mock.calls[0]![0]).toMatchObject([{ energy: 1 }]);
+  });
+
+  it('reads no sun at a sun scatter of 0', async () => {
+    expect(await sunEnergies({ fog_sun_scatter: '0' }, 3)).toBeNull();
   });
 });
 

@@ -18,7 +18,7 @@ import { clipLoopMode, setClipLoopMode } from '../../r3f/animation/clipLoopMode'
 import { AnimationLoopMode } from '../../godot/scene/animation.js';
 import { setImportedGiMode, setImportedLayers, setImportedRootClass } from '../formats/glb/godotNodes';
 import { applyRootScale } from '../formats/glb/rootScale';
-import { isMeshInstance, stampMeshInstanceLayers } from '../formats/glb/meshInstances';
+import { importedMeshInstance, stampMeshInstanceLayers } from '../formats/glb/meshInstances';
 import type { GltfExtensionRules } from '../formats/glb/types';
 import { flattenGlbObjects } from '../../r3f/internal/glb-scene-root/glbHierarchy';
 import { matchGlbNode } from '../../r3f/internal/glb-scene-root/glbPathLookup';
@@ -194,12 +194,13 @@ function applySidecarNodeLayers(object: THREE.Object3D, path: string, parsed: Pa
   const entries = flattenGlbObjects(object);
   for (const [nodePath, mask] of masks) {
     const target = matchGlbNode(entries, nodePath);
-    if (!target || !isMeshInstance(target.object)) {
+    const mesh = target && importedMeshInstance(target.object);
+    if (!mesh) {
       logger.warn(`[GLBProcessor] ${path}: import sidecar layers path '${nodePath}' names no mesh`);
       continue;
     }
     logger.info(`[GLBProcessor] ${path}: import sidecar layers ${mask} on '${nodePath}'`);
-    stampMeshInstanceLayers(target.object, mask);
+    stampMeshInstanceLayers(mesh, mask);
   }
 }
 

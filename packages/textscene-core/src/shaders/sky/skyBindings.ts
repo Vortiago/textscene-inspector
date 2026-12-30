@@ -6,6 +6,7 @@ import { uprightProjection } from '../pipeline/godotRows.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import { RADIANCE_ENERGY } from '../template/radianceCalls.js';
 import type { Vector3 } from '../../godot/math/vector.js';
+import { MAX_SKY_LIGHTS } from '../../godot/rendering/environment/skyShader.js';
 
 /** A directional light as Godot hands it to the sky (`sky.cpp:1070-1098`). */
 export interface SkyLight {
@@ -63,9 +64,6 @@ export interface SkyScene {
   /** The energy the bound radiance's layer 0 was baked at, which `RADIANCE` reads. None reads as 1. */
   readonly radianceEnergy?: number;
 }
-
-/** The four lights of a sky's light buffer, `MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS`. */
-const SKY_LIGHTS = 4;
 
 /** Each uniform the background pass reads. The others hold zero, as they do for this pass. */
 export const SKY_BINDINGS: readonly Binding<SkyScene>[] = [
@@ -156,7 +154,7 @@ export const SKY_BINDINGS: readonly Binding<SkyScene>[] = [
     uniform: 'sky_scene_data.directional_light_count',
     godot: 'sky.cpp:1098',
     /** @perFrame */
-    value: (scene) => Math.min(scene.lights.length, SKY_LIGHTS),
+    value: (scene) => Math.min(scene.lights.length, MAX_SKY_LIGHTS),
   },
   {
     uniform: 'directional_lights.data.direction_energy',
@@ -256,7 +254,7 @@ function isEnabled(): boolean {
  */
 function lightSlots<T>(scene: SkyScene, valueOf: (light: SkyLight) => T, empty?: T): T[] {
   const slots: T[] = [];
-  for (let index = 0; index < SKY_LIGHTS; index++) {
+  for (let index = 0; index < MAX_SKY_LIGHTS; index++) {
     const light = scene.lights[index];
     slots.push(light ? valueOf(light) : (empty ?? (new THREE.Vector4() as T)));
   }

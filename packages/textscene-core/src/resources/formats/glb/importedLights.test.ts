@@ -1,6 +1,7 @@
 import { it, expect } from 'vitest';
 import * as THREE from 'three';
 import { applyPhysicalLightUnits, importLightEnergies } from './importedLights';
+import { setVisualLayers, visualLayersOf } from '../../../r3f/visualLayers';
 import { skyLightEnergy } from '../../../r3f/sky/skyLight';
 
 it('applies the project defaults to each imported light and restores the clone', () => {
@@ -25,4 +26,13 @@ it('applies the project defaults to each imported light and restores the clone',
   expect(sun.color.g).toBe(1);
   expect(sun.intensity).toBe(2 * Math.PI);
   expect(skyLightEnergy(sun)).toBe(2);
+});
+
+it('keeps the layers written to a sun while the project defaults apply', () => {
+  const sun = new THREE.DirectionalLight();
+  setVisualLayers(sun, 2);
+  const restore = applyPhysicalLightUnits(new Map([[sun, {}]]));
+  setVisualLayers(sun, 1);
+  restore();
+  expect(visualLayersOf(sun)).toBe(1);
 });

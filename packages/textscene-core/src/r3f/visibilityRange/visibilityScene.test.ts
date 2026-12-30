@@ -14,6 +14,7 @@ import {
   VisibilityRangeFadeMode,
   type VisibilityRange,
 } from '../../godot/rendering/visibilityRange';
+import { setCameraCullMask } from '../visualLayers';
 
 /** A camera on +Z at `distance` from the origin, looking at it, or away from it. */
 function cameraAt(distance: number, isLookingAway = false): THREE.PerspectiveCamera {
@@ -65,17 +66,20 @@ function instanceAt(
     parentPath = null,
     order = [],
     centre = new THREE.Vector3(),
+    layers = 1,
   }: Partial<{
     path: string | null;
     parentPath: string | null;
     order: TreeOrder;
     centre: THREE.Vector3;
+    layers: number;
   }> = {}
 ): VisibilityInstance & { last: Applied | null; isPlaced: boolean } {
   const fullRange = { ...NO_VISIBILITY_RANGE, ...range };
   return {
     links: { path, parentPath, order, hasRange: hasVisibilityRange(fullRange) },
     range: fullRange,
+    layers,
     isPlaced: true,
     isIndexed: true,
     isOccluded: false,
@@ -278,5 +282,77 @@ describe('registerVisibilityInstance', () => {
     const unregister = registerVisibilityInstance(scene, instanceAt({ end: 10 }));
     unregister();
     expect(scene.onBeforeRender).toBe(original);
+  });
+});
+
+describe('the layers a camera draws', () => {
+  function drawnAt(layers: number, cullMask?: number, range: Partial<VisibilityRange> = {}): boolean {
+    const scene = new THREE.Scene();
+    const instance = instanceAt(range, { layers });
+    registerVisibilityInstance(scene, instance);
+    const camera = cameraAt(5);
+    if (cullMask !== undefined) setCameraCullMask(camera, cullMask);
+    fireSceneRender(scene, camera);
+    return instance.last!.isVisible;
+  }
+
+  it.each([
+    [1, 1, true],
+    [2, 1, false],
+    [3, 2, true],
+    [1, 0, false],
+    [0, 0xffffffff, false],
+    [0x80000000, 0xffffffff, true],
+  ])('draws layers %i through a mask of %i: %s', (layers, cullMask, expected) => {
+    expect(drawnAt(layers, cullMask)).toBe(expected);
+    expect(drawnAt(layers, cullMask, { end: 20 })).toBe(expected);
+  });
+
+  it.each([
+    [1, true],
+    [1 << 20, false],
+    [1 << 24, true],
+  ])("draws layers %i through the editor's own camera: %s", (layers, expected) => {
+    expect(drawnAt(layers)).toBe(expected);
+  });
+
+  it('keeps the fade of a dependant whose parent the mask hides', () => {
+    const scene = new THREE.Scene();
+    const range = { begin: 4, beginMargin: 2, fadeMode: VisibilityRangeFadeMode.DEPENDENCIES };
+    const parent = instanceAt(range, { path: 'P', layers: 2 });
+    const child = instanceAt({}, { path: 'P/C', parentPath: 'P', order: [0] });
+    registerVisibilityInstance(scene, parent);
+    registerVisibilityInstance(scene, child);
+    const camera = cameraAt(5);
+    setCameraCullMask(camera, 1);
+    fireSceneRender(scene, camera);
+    expect([parent.last?.isVisible, child.last]).toEqual([false, { isVisible: true, fade: 0.25 }]);
+  });
+
+  it('leaves the hysteresis of an instance off the mask as it was (renderer_scene_cull.cpp:2853)', () => {
+    const scene = new THREE.Scene();
+    const instance = instanceAt({ end: 10, endMargin: 2 }, { layers: 2 });
+    registerVisibilityInstance(scene, instance);
+    const camera = cameraAt(5);
+    setCameraCullMask(camera, 1);
+    fireSceneRender(scene, camera);
+    setCameraCullMask(camera, 2);
+    camera.position.z = 11;
+    camera.updateMatrixWorld();
+    fireSceneRender(scene, camera);
+    expect(instance.last?.isVisible).toBe(false);
+  });
+
+  it('gives each camera its own mask', () => {
+    const scene = new THREE.Scene();
+    const instance = instanceAt({}, { layers: 2 });
+    registerVisibilityInstance(scene, instance);
+    const drawn = [1, 2, 1].map((cullMask) => {
+      const camera = cameraAt(5);
+      setCameraCullMask(camera, cullMask);
+      fireSceneRender(scene, camera);
+      return instance.last?.isVisible;
+    });
+    expect(drawn).toEqual([false, true, false]);
   });
 });
