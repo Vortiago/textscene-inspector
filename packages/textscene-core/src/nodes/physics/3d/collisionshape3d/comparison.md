@@ -40,7 +40,7 @@ Strict parsing format-checks these `CollisionShape3D` properties, plus 17 inheri
 
 A `shape` reads the same from the scene, from a `.tres` and from a sub-resource of a `.tres`. A resource that is no Shape3D leaves the slot empty and draws nothing, as in Godot.
 
-The outline draws in `debug_color` at its alpha. The fill draws at a sixteenth of that alpha (`shape_3d.cpp:100-141`). Godot cuts each channel to a byte, so an alpha above 1 gives a stronger fill (`rendering_server.cpp:703-718`). A face shows from its front only, so a shape with the camera inside it and a WorldBoundaryShape3D from below show no fill. A SeparationRayShape3D has no face, and `debug_fill = false` draws the outline alone.
+The outline draws in `debug_color` at its alpha. The fill draws at a sixteenth of that alpha (`shape_3d.cpp:100-141`). Godot then cuts each channel to a byte (`rendering_server.cpp:703-718`). An alpha above 1 thus gives a stronger fill and the same outline. A face shows from its front only, so a shape with the camera inside it and a WorldBoundaryShape3D from below show no fill. A SeparationRayShape3D has no face, and `debug_fill = false` draws the outline alone.
 
 Both draw in the scene, as Godot's collision material does (`scene_tree.cpp:1019-1038`). A nearer surface hides them, and no light and no fog reaches them. A transparent surface with a render priority above -127 draws over them.
 

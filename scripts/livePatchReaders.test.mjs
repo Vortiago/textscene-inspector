@@ -109,7 +109,7 @@ const NEEDS_NO_OVERLAY = new Map([
   ],
   [
     'nodes/physics/3d/collisionshape3d/debugLook.ts',
-    'Reads the stored shape, `debug_color` and `debug_fill` in load order, before a scene pass runs.',
+    'Reads the type, `shape`, `debug_color` and `debug_fill`, which no pass patches.',
   ],
   ['r3f/liveSceneTree.ts', 'Builds the tree that the patches are keyed by.'],
   ['r3f/uniqueNameOwner.ts', 'Reads the `%Name` tables, which no pass patches.'],
