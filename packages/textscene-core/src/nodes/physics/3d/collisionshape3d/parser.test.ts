@@ -18,4 +18,19 @@ describe('parseCollisionShape3D', () => {
     });
     expect(props.disabled).toBe(true);
   });
+
+  it('keeps the debug properties the node stores', () => {
+    const props = parseCollisionShape3D(heading('CollisionShape3D', { name: 'Col' }), {
+      debug_color: 'Color(1, 0.5, 0, 0.25)',
+      debug_fill: 'false',
+    });
+    expect(props.debugColor).toEqual({ r: 1, g: 0.5, b: 0, a: 0.25 });
+    expect(props.debugFill).toBe(false);
+  });
+
+  it('leaves the debug properties the node does not store undefined', () => {
+    const props = parseCollisionShape3D(heading('CollisionShape3D', { name: 'Col' }), {});
+    expect(props.debugColor).toBeUndefined();
+    expect(props.debugFill).toBeUndefined();
+  });
 });

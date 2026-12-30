@@ -12,7 +12,7 @@ import type { Vector3 } from '../../../../godot/math/vector.js';
 import { castTargetLine } from '../../shared/castTarget';
 import { useCastGizmoLook, type CastGizmoLook } from '../../shared/castGizmoLook';
 import { shapeDebugLines } from '../../shared/shapeDebugLines';
-import { useConvexDebugLines } from '../../shared/useConvexDebugLines';
+import { useConvexDebugMesh } from '../../shared/useConvexDebugMesh';
 
 interface ShapeCastGizmoProps {
   /** The effective `target_position`, Godot's default when unauthored. */
@@ -64,7 +64,7 @@ function SyncWireframe({ shape, target, look }: WireframeGizmoProps & { shape: S
 
 /** The wireframe of a convex shape, which draws once the lazy hull builder loads. */
 function ConvexHullWireframe({ shape, target, look }: WireframeGizmoProps & { shape: Shape3DResource }) {
-  return <Wireframe wire={useConvexDebugLines(shape)} target={target} look={look} />;
+  return <Wireframe wire={useConvexDebugMesh(shape)?.lines ?? null} target={target} look={look} />;
 }
 
 /** The built wireframe at the sweep's end: each vertex plus the whole target. */

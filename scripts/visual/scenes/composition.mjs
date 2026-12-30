@@ -143,6 +143,13 @@ export const SCENE_COMPOSITION_SCENES = [
     collisions: true,
     camera: 'PolygonRoot/Camera',
   },
+  // The variables: the fill of every Shape3D class, `debug_fill` off, and a shape two nodes colour.
+  {
+    name: 'collision-fill',
+    file: 'unit-collision-fill.tscn',
+    collisions: true,
+    camera: 'CollisionFill/Camera',
+  },
   // Decal projects a local SVG checkerboard onto the floor its box intersects
   // (mixed per fragment), one plain and one tinted. The box gizmo
   // is a gizmo, which a capture draws only with `gizmos: true` (ADR-0056), so this is the runtime

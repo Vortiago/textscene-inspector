@@ -1,13 +1,9 @@
-/**
- * `CollisionShape2D/3D.debug_color`, the colour Godot draws the shape in, and the cast nodes' debug
- * shape colour. The documented `Color(0, 0, 0, 0)` is a placeholder: `_validate_property` strips a
- * value equal to the project colour, so an absent key means that translucent teal.
- */
-
 import { colorOr } from '../../../utils/colorParser';
 import { v } from '../../../linter/validators/index.js';
 import type { PropertyValidator } from '../../../linter/ValidatorRegistry.js';
 import type { Rgba } from '../../../godot/math/math.js';
+import { quantizeVertexColor } from '../../../godot/rendering/vertexColorQuantize.js';
+import { SHAPE_3D_DEBUG_FILL_ALPHA } from '../../../godot/scene/shape3d.js';
 
 /**
  * ProjectSettings `debug/shapes/collision/shape_color` (class_projectsettings.html),
@@ -23,6 +19,15 @@ export const DEFAULT_COLLISION_DEBUG_COLOR: Rgba = Object.freeze({
 
 export function parseDebugColor(raw: string | undefined): Rgba {
   return colorOr(raw, DEFAULT_COLLISION_DEBUG_COLOR);
+}
+
+/**
+ * The colour of the fill of a debug shape whose lines have `color`.
+ *
+ * @canonical A debug shape's fill colour, as its vertices store it
+ */
+export function debugFillColour(color: Rgba): Rgba {
+  return quantizeVertexColor({ ...color, a: color.a * SHAPE_3D_DEBUG_FILL_ALPHA });
 }
 
 /**

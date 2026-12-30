@@ -3,22 +3,20 @@ import type { Shape3DResource } from '../../../resources/shapes/shape3d';
 import { decodeConvexPolygonShape3D } from '../../../resources/shapes/convexpolygonshape3d';
 import { memoisedImport } from '../../../resources/memoisedImport';
 import { useLazyModule } from '../../../resources/useLazyModule';
-import { convexDebugLines } from './convexDebugLines';
+import { convexDebugMesh, type ConvexDebugMesh } from './convexDebugMesh';
 
 // Lazy: the hull builder lives in three's examples bundle, off the static-paint closure until a gizmo shows.
 const loadConvexGeometry = memoisedImport(() => import('three/addons/geometries/ConvexGeometry.js'));
 
 /**
- * The hull edges of the shape's points, empty for a single point. `shape` must hold its identity
- * across renders: a new one rebuilds the hull.
+ * `shape` must hold its identity across renders: a new one rebuilds the hull.
  *
- * @canonical A ConvexPolygonShape3D's debug lines, loaded lazily
+ * @canonical A ConvexPolygonShape3D's debug lines and faces, loaded lazily
  */
-export function useConvexDebugLines(shape: Shape3DResource): Float32Array | null {
+export function useConvexDebugMesh(shape: Shape3DResource): ConvexDebugMesh | null {
   const hullModule = useLazyModule(loadConvexGeometry);
   return useMemo(() => {
     if (!hullModule) return null;
-    const lines = convexDebugLines(decodeConvexPolygonShape3D(shape.data).points, hullModule.ConvexGeometry);
-    return lines.length > 0 ? lines : null;
+    return convexDebugMesh(decodeConvexPolygonShape3D(shape.data).points, hullModule.ConvexGeometry);
   }, [hullModule, shape]);
 }

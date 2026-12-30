@@ -6,10 +6,8 @@ export interface CollisionShape3DProperties extends Node3DProperties {
   shape?: string;
   /** When true the shape is inactive in physics; still drawn as a gizmo. */
   disabled?: boolean;
-  /**
-   * Wireframe colour for the editor overlay. Absent means the project default
-   * (a translucent teal), not the `Color(0, 0, 0, 0)` placeholder the class
-   * reference prints. See `physics/shared/debugColor.ts`.
-   */
+  /** Undefined where the node stores none, since a stored one also colours the shape's other nodes. */
   debugColor?: Rgba;
+  /** Undefined where the node stores none, for the reason `debugColor` is. */
+  debugFill?: boolean;
 }

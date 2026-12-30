@@ -8,16 +8,7 @@ import { aabbEdges, centredAabb } from '../../../godot/math/aabb.js';
 import type { Plane } from '../../../godot/math/plane.js';
 import { degToRadf } from '../../../godot/math/math.js';
 import { storedReal } from '../../../godot/math/real.js';
-import {
-  FLOATS_PER_VERTEX,
-  normalizedVector3,
-  vector3Add,
-  vector3Cross,
-  vector3Dot,
-  vector3Scaled,
-  vector3Sub,
-  type Vector3,
-} from '../../../godot/math/vector.js';
+import { FLOATS_PER_VERTEX, vector3Add, vector3Scaled, type Vector3 } from '../../../godot/math/vector.js';
 import { decodeBoxShape3D } from '../../../resources/shapes/boxshape3d';
 import { decodeCapsuleShape3D } from '../../../resources/shapes/capsuleshape3d';
 import { decodeConcavePolygonShape3D } from '../../../resources/shapes/concavepolygonshape3d';
@@ -30,7 +21,7 @@ import { decodeSeparationRayShape3D } from '../../../resources/shapes/separation
 import { decodeSphereShape3D } from '../../../resources/shapes/sphereshape3d';
 import { decodeWorldBoundaryShape3D } from '../../../resources/shapes/worldboundaryshape3d';
 import type { Shape3DResource } from '../../../resources/shapes/shape3d';
-import { WORLD_BOUNDARY_SHAPE_3D_SQUARE_HALF_SIDE } from '../../../godot/scene/worldBoundaryShape.js';
+import { worldBoundarySquare } from '../../../godot/scene/worldBoundaryShape.js';
 
 /**
  * Godot's `AABB::get_edge` (`aabb.cpp:357-416`): the 12 edges of `-size/2, size`, in index order.
@@ -139,37 +130,11 @@ const NORMAL_RAY_LENGTH = 3;
 const SQUARE_CORNERS = 4;
 const VERTICES = SQUARE_CORNERS * 2 + 2;
 
-/** `Plane::get_any_perpendicular_normal` (`plane.cpp:56-71`): 0.99 is the "too close to x" cut. */
-function anyPerpendicularNormal(normal: Vector3): Vector3 {
-  const seed = Math.abs(normal.x) > 0.99 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
-  const along = vector3Dot([seed.x, seed.y, seed.z], [normal.x, normal.y, normal.z]);
-  const perpendicular = vector3Sub(seed, vector3Scaled(normal, along));
-  const [x, y, z] = normalizedVector3(perpendicular.x, perpendicular.y, perpendicular.z);
-  return { x, y, z };
-}
-
-/**
- * `WorldBoundaryShape3D::get_debug_mesh_lines` (`world_boundary_shape_3d.cpp:36-63`): four square
- * edges, then the normal ray. A zero normal gives a zero second axis, as Godot's `normalized()`
- * does, so the square collapses to a line.
- */
-function worldBoundaryDebugLines({ normal, d }: Plane): Float32Array {
-  const first = anyPerpendicularNormal(normal);
-  const [bx, by, bz] = normalizedVector3(
-    ...vector3Cross([normal.x, normal.y, normal.z], [first.x, first.y, first.z])
-  );
-  const second = { x: bx, y: by, z: bz };
-
+// world_boundary_shape_3d.cpp:36-63
+function worldBoundaryDebugLines(plane: Plane): Float32Array {
+  const { normal, d } = plane;
   const centre = vector3Scaled(normal, d);
-  const corner = (alongFirst: number, alongSecond: number) =>
-    vector3Add(
-      centre,
-      vector3Add(
-        vector3Scaled(first, alongFirst * WORLD_BOUNDARY_SHAPE_3D_SQUARE_HALF_SIDE),
-        vector3Scaled(second, alongSecond * WORLD_BOUNDARY_SHAPE_3D_SQUARE_HALF_SIDE)
-      )
-    );
-  const corners = [corner(1, 1), corner(1, -1), corner(-1, -1), corner(-1, 1)];
+  const corners = worldBoundarySquare(plane);
 
   const vertices = new Float32Array(VERTICES * FLOATS_PER_VERTEX);
   const setVertex = (index: number, { x, y, z }: Vector3) =>

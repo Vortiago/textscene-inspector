@@ -1,42 +1,31 @@
 import { useMemo } from 'react';
-import * as THREE from 'three';
+import type { Rgba } from '../../../../godot/math/math';
 import type { Shape3DResource } from '../../../../resources/shapes/shape3d';
-import { useConvexDebugLines } from '../../shared/useConvexDebugLines';
+import { ShapeDebugMesh } from '../../shared/ShapeDebugMesh';
+import { shapeDebugFaces } from '../../shared/shapeDebugFaces';
 import { shapeDebugLines } from '../../shared/shapeDebugLines';
-import { GizmoLine } from '../../../../r3f/components/GizmoLine';
+import { useConvexDebugMesh } from '../../shared/useConvexDebugMesh';
 
 interface CollisionGizmoProps {
   shape: Shape3DResource;
-  /** The node's `debug_color`, already resolved to a three colour. */
-  color: THREE.Color;
-  /** The alpha of the node's `debug_color`, which the lines blend at. */
-  opacity: number;
+  /** The `debug_color` of the shape. */
+  color: Rgba;
+  /** The `debug_fill` of the shape. */
+  isFilled: boolean;
 }
 
-export function CollisionGizmo({ shape, color, opacity }: CollisionGizmoProps) {
-  switch (shape.type) {
-    case 'BoxShape3D':
-    case 'CapsuleShape3D':
-    case 'SphereShape3D':
-    case 'CylinderShape3D':
-    case 'WorldBoundaryShape3D':
-    case 'HeightMapShape3D':
-    case 'SeparationRayShape3D':
-    case 'ConcavePolygonShape3D':
-      return <ShapeLines shape={shape} color={color} opacity={opacity} />;
-    case 'ConvexPolygonShape3D':
-      return <ConvexHullLines shape={shape} color={color} opacity={opacity} />;
-  }
+export function CollisionGizmo(props: CollisionGizmoProps) {
+  return props.shape.type === 'ConvexPolygonShape3D' ? <HullMesh {...props} /> : <ShapeMesh {...props} />;
 }
 
-/** The lines of Godot's `get_debug_mesh_lines()`, which its editor collision overlay draws for a shape. */
-function ShapeLines({ shape, color, opacity }: CollisionGizmoProps) {
-  const positions = useMemo(() => shapeDebugLines(shape), [shape]);
-  return positions && <GizmoLine positions={positions} color={color} opacity={opacity} />;
+function ShapeMesh({ shape, color, isFilled }: CollisionGizmoProps) {
+  const lines = useMemo(() => shapeDebugLines(shape), [shape]);
+  const faces = useMemo(() => (isFilled ? shapeDebugFaces(shape) : null), [shape, isFilled]);
+  return lines && <ShapeDebugMesh lines={lines} faces={faces} color={color} />;
 }
 
-/** The hull edges of a convex shape, which draw once the lazy hull builder loads. */
-function ConvexHullLines({ shape, color, opacity }: CollisionGizmoProps) {
-  const positions = useConvexDebugLines(shape);
-  return positions && <GizmoLine positions={positions} color={color} opacity={opacity} />;
+/** The mesh of a convex shape, which draws once the lazy hull builder loads. */
+function HullMesh({ shape, color, isFilled }: CollisionGizmoProps) {
+  const hull = useConvexDebugMesh(shape);
+  return hull && <ShapeDebugMesh lines={hull.lines} faces={isFilled ? hull.faces : null} color={color} />;
 }

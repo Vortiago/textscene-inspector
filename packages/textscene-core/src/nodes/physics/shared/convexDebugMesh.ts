@@ -1,11 +1,6 @@
-/**
- * The hull edges `ConvexPolygonShape3D::get_debug_mesh_lines` draws (`convex_polygon_shape_3d.cpp:36-56`):
- * one segment per edge of the hull's polygon faces. A hull builder triangulates those faces, so an
- * edge between coplanar triangles is not an edge of the hull and is not drawn.
- */
-
 import { maxOf, minOf } from '../../../godot/math/extremes.js';
 import * as THREE from 'three';
+import { FLOATS_PER_TRIANGLE } from './shapeDebugFaces';
 import {
   FLOATS_PER_VERTEX,
   normalizedVector3,
@@ -20,8 +15,6 @@ import {
  * under 0.1 degrees, which float rounding in a coplanar triangulation stays within.
  */
 const COPLANAR_NORMAL_DOT = 1 - 1e-6;
-
-const FLOATS_PER_TRIANGLE = 3 * FLOATS_PER_VERTEX;
 
 /** The share of a line's length the other points may stray from it and still count as collinear. */
 const COLLINEAR_TOLERANCE = 1e-5;
@@ -75,6 +68,7 @@ function isHullEdge({ normals }: HullEdge): boolean {
   return normals.length === 2 && vector3Dot(normals[0]!, normals[1]!) < COPLANAR_NORMAL_DOT;
 }
 
+// A builder triangulates each polygon face, so an edge between coplanar triangles is no hull edge.
 function solidHullLines(triangles: ArrayLike<number>): Float32Array {
   const lines: number[] = [];
   for (const edge of edgesOfTriangles(triangles).values()) {
@@ -131,6 +125,9 @@ function lineEnds(points: Float32Array): [Vector3, Vector3] | null {
   return [at(Math.min(0, minOf(offsets))), at(Math.max(0, maxOf(offsets)))];
 }
 
+/** The floats of the three segments round one triangle. */
+const TRIANGLE_SIDES = 6 * FLOATS_PER_VERTEX;
+
 function triangleSides(points: Float32Array): Float32Array {
   const sides = [0, 1, 1, 2, 2, 0].flatMap((corner) => tuple(vertexAt(points, corner)));
   return Float32Array.from(sides);
@@ -182,9 +179,38 @@ function hullTriangles(points: Float32Array, Builder: HullBuilder): ArrayLike<nu
   }
 }
 
-/** The segments of the convex hull of `points`, built through `Builder`. Empty for fewer than two points. */
-export function convexDebugLines(points: Float32Array, Builder: HullBuilder): Float32Array {
+/** The fan of a flat hull of three points, one front to each side. */
+function doubledTriangle(points: Float32Array): Float32Array {
+  return Float32Array.from([0, 1, 2, 2, 1, 0].flatMap((corner) => tuple(vertexAt(points, corner))));
+}
+
+/** `triangles` with each front turned from counter-clockwise, as a builder winds it, to clockwise. */
+function clockwise(triangles: ArrayLike<number>): Float32Array {
+  const turned = Float32Array.from(triangles);
+  for (let first = 0; first < turned.length; first += FLOATS_PER_TRIANGLE) {
+    const second = first + FLOATS_PER_VERTEX;
+    for (let axis = 0; axis < FLOATS_PER_VERTEX; axis += 1) {
+      turned[second + axis] = triangles[second + FLOATS_PER_VERTEX + axis]!;
+      turned[second + FLOATS_PER_VERTEX + axis] = triangles[second + axis]!;
+    }
+  }
+  return turned;
+}
+
+/** The debug mesh of a convex shape: its hull edges as segment ends, and its faces wound as Godot does. */
+export interface ConvexDebugMesh {
+  readonly lines: Float32Array;
+  readonly faces: Float32Array;
+}
+
+// convex_polygon_shape_3d.cpp:36-93
+/** The debug mesh of the hull of `points`, built through `Builder`. Empty for fewer than two points. */
+export function convexDebugMesh(points: Float32Array, Builder: HullBuilder): ConvexDebugMesh {
   const distinct = distinctFinitePoints(points);
   const triangles = hullTriangles(distinct, Builder);
-  return triangles.length >= FLOATS_PER_TRIANGLE ? solidHullLines(triangles) : degenerateHullLines(distinct);
+  if (triangles.length >= FLOATS_PER_TRIANGLE) {
+    return { lines: solidHullLines(triangles), faces: clockwise(triangles) };
+  }
+  const lines = degenerateHullLines(distinct);
+  return { lines, faces: lines.length === TRIANGLE_SIDES ? doubledTriangle(distinct) : new Float32Array(0) };
 }

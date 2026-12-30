@@ -11,7 +11,6 @@ import { settlePendingLoads } from '../../../../r3f/testing/settleLoads';
 import { ResourceLoaderProvider } from '../../../../resources/ResourceLoaderContext';
 import { createPendingProbe } from '../../../../resources/testing/pendingProbe';
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
-import { DEFAULT_COLLISION_DEBUG_COLOR } from '../../shared/debugColor';
 
 const boxShape: TscnInternalResource = {
   id: 'BoxShape3D_1',
@@ -93,6 +92,16 @@ describe('<CollisionShape3D> gizmo', () => {
     const renderer = await render(true);
     expect(renderer.scene.findAllByType('LineSegments')).toHaveLength(1);
     expect(linePositions(renderer)).toHaveLength(24 * 3);
+  });
+
+  it('fills its shape', async () => {
+    const renderer = await render(true);
+    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(1);
+  });
+
+  it('draws the lines alone with debug_fill off', async () => {
+    const renderer = await render(true, { debugFill: false });
+    expect(renderer.scene.findAllByType('LineSegments')).toHaveLength(1);
     expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
   });
 
@@ -127,17 +136,17 @@ describe('<CollisionShape3D> gizmo', () => {
 
   it('draws its lines at the alpha of the project collision colour by default', async () => {
     const renderer = await render(true);
-    expect(lineOpacities(renderer)).toEqual([DEFAULT_COLLISION_DEBUG_COLOR.a]);
+    expect(lineOpacities(renderer)).toEqual([107 / 255]);
   });
 
   it('draws its lines at the alpha of its debug_color', async () => {
     const renderer = await render(true, { debugColor: HALF_RED });
-    expect(lineOpacities(renderer)).toEqual([HALF_RED.a]);
+    expect(lineOpacities(renderer)).toEqual([127 / 255]);
   });
 
   it('draws the hull edges of a convex shape at the alpha of its debug_color', async () => {
     const renderer = await renderConvexHull({ debugColor: HALF_RED });
-    expect(lineOpacities(renderer)).toEqual([HALF_RED.a]);
+    expect(lineOpacities(renderer)).toEqual([127 / 255]);
   });
 
   it('applies the node transform to the gizmo group', async () => {
