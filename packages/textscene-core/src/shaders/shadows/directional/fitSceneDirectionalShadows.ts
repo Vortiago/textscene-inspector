@@ -31,6 +31,8 @@ import {
 } from './splitSun.js';
 import { NO_SHADOW_FADE } from './splitShadow.js';
 import { ShadowView } from '../casterPlanes.js';
+import { setShadowCameraMask } from '../casterVolume.js';
+import { drawnCasterMask } from '../shadowPassHooks.js';
 import { updateShadowProjection } from '../shadowProjection.js';
 import { DEFAULT_TIGHTER_SHADOW_CASTER_CULLING } from '../../../godot/rendering/lights/shadowCasterCull.js';
 
@@ -57,10 +59,7 @@ export function sceneSplitsHold(scene: THREE.Object3D, box: THREE.Box3): boolean
 }
 
 /**
- * A camera without a depth range (a bare `THREE.Camera`) fits nothing. A light without a declaration
- * keeps its shadow camera untouched and casts unfaded. A declared light casts only from Godot's list
- * of shadowed lights, and a light past Godot's eighth leaves the render. `lights` is
- * `sceneLights(scene)`.
+ * `lights` is `sceneLights(scene, camera)`. A camera with no depth range fits nothing.
  * @perFrame
  */
 export function fitSceneDirectionalShadows(
@@ -106,18 +105,16 @@ export function releaseSceneLights(scene: THREE.Object3D): void {
 }
 
 /**
- * A visible light past Godot's eighth leaves the render. A light in Godot's list of shadowed lights
- * casts in its share of the atlas through its split sun, in one, two or four splits. Any other
- * declared light gets no fit and no split sun, and its declaration leaves its `castShadow` off.
+ * renderer_scene_cull.cpp:3257-3277
  * @perFrame
  */
 function fitDeclaredLight(
-  { light, declaration, isVisible }: DeclaredDirectionalLight,
+  { light, declaration, isVisibleInTree }: DeclaredDirectionalLight,
   lists: DirectionalLightLists,
   camera: ViewingCamera,
   view: ShadowView | null
 ): void {
-  if (isVisible && !lists.drawn.has(light)) {
+  if (isVisibleInTree && !lists.drawn.has(light)) {
     dropLight(light);
     return;
   }
@@ -177,7 +174,8 @@ function fitSplitLight(
   shadow.setSplits(declaration.splitCount, lightRect);
   shadow.flattensNearCasters = declaration.flattensNearCasters;
   shadow.casterBias = declaration.casterBias;
-  shadow.casterCull.set(view, splits.fitter.axes);
+  const casterMask = drawnCasterMask(camera, declaration.casterMask);
+  shadow.casterCull.set(view, splits.fitter.axes, casterMask);
   for (let slot = 0; slot < splits.ends.length; slot++) {
     const box = splits.box(slot);
     if (slot < shadow.splitCount) {
@@ -187,6 +185,7 @@ function fitSplitLight(
       splitCamera.lookAt(input.targetPosition);
       applyShadowCameraBox(splitCamera, box);
       splitCamera.updateMatrixWorld();
+      setShadowCameraMask(splitCamera, casterMask);
     }
     shadow._cascadeData[slot]!.set(splits.ends[slot]!, 0, box.normalBias, 0);
     shadow.depthBiases.setComponent(slot, box.depthBias);

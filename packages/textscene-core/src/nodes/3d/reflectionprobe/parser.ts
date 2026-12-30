@@ -1,8 +1,3 @@
-/**
- * ReflectionProbe parser: the Node3D parse plus every property the probe draws with, as Godot's
- * setters leave them (`scene/3d/reflection_probe.cpp`).
- */
-
 import { DEFAULT_MESH_LOD_THRESHOLD } from '../../../godot/rendering/meshLod';
 import {
   loadedOriginOffset,
@@ -18,7 +13,7 @@ import { clamp } from '../../../godot/math/math';
 import type { ParsedHeading } from '../../../parser/utils';
 import { boolOr, enumOr, floatOr, intOr, vec3Or } from '../../../parser/valueParsers';
 import { colorOr } from '../../../utils/colorParser';
-import { parseNode3D } from '../../base/node3d/parser';
+import { parseVisualInstance3D } from '../visualinstance3d/parser';
 import type { ReflectionProbeProperties } from './types';
 import { enumMember, type EnumValue } from '../../../godot/classdb/enumNames.js';
 
@@ -28,7 +23,7 @@ export function parseReflectionProbe(
 ): ReflectionProbeProperties {
   const { size, originOffset } = parseBox(properties);
   return {
-    ...parseNode3D(heading, properties),
+    ...parseVisualInstance3D(heading, properties),
     updateMode: enumOr(
       properties.update_mode,
       ReflectionProbeUpdateMode.ONCE,

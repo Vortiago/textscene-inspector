@@ -18,6 +18,7 @@ import { godotColorToLinear } from '../godotColor';
 import { useDraws3D } from './draws3D';
 import { useViewQuality, useViewShow } from '../viewShow/ViewShowContext';
 import { SkyLayer } from '../sky/SkyLayer';
+import { drawnSkyOf, showsBackgroundColor } from './drawnSky';
 import { NodePathProvider } from '../contexts/NodePathContext';
 import { FogLayer } from '../fog/FogLayer';
 import { ScreenSpaceEffectsLayer } from '../screenSpaceEffects/ScreenSpaceEffectsLayer';
@@ -74,7 +75,7 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
   // colour background), be shown without lighting it (ambient DISABLED), or only be reflected.
   const showsSky = settings.background.mode === BackgroundMode.BG_SKY;
   const skyAmbient = settings.skyAmbient;
-  const reflectsSky = settings.skyReflection;
+  const drawnSky = drawnSkyOf({ settings, sky });
   const draws3D = useDraws3D();
   const quality = useViewQuality();
   const showFog = useViewShow().fog && quality.fog;
@@ -84,6 +85,7 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
   // One value decides the fog programs, the fogged colour background and the fog passes.
   const hasFog = draws3D && showFog && (!!settings.fog || !!settings.volumetricFog);
   const scatters = useScatters();
+  const fogScattersSun = hasFog && (settings.fog?.sunScatter ?? 0) > FOG_SUN_SCATTER_MIN;
   const environment = useEnvironmentKey();
   useColorBackground(settings, !!sky, hasFog);
   useFlatAmbient(settings.ambient);
@@ -96,6 +98,7 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
           color={settings.background.color}
           energyMultiplier={settings.background.energyMultiplier * (settings.background.intensity ?? 1)}
           ignoresExposure={settings.background.ignoresExposure === true}
+          fogScattersSun={fogScattersSun}
           isClearColor={settings.background.mode === BackgroundMode.BG_CLEAR_COLOR}
           rotation={settings.skyRotation}
         />
@@ -103,18 +106,18 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
       {draws3D && (ssr || ssao || ssil || scatters) && (
         <ScreenSpaceEffectsLayer ssr={ssr} ssao={ssao} ssil={ssil} environment={environment} />
       )}
-      {sky && (showsSky || skyAmbient || reflectsSky) && (
+      {drawnSky && (
         <AtHolder path={holderPath}>
           <SkyLayer
-            sky={sky}
+            sky={drawnSky}
             intensity={settings.background.intensity}
             asBackground={showsSky}
             energyMultiplier={settings.background.energyMultiplier}
             rotation={settings.skyRotation}
             contribution={skyAmbient ? skyAmbient.contribution : 0}
             isAmbientSource={skyAmbient?.isAmbientSource ?? false}
-            reflects={reflectsSky}
-            fogScattersSun={hasFog && (settings.fog?.sunScatter ?? 0) > FOG_SUN_SCATTER_MIN}
+            reflects={settings.skyReflection}
+            fogScattersSun={fogScattersSun}
             toneMapping={settings.toneMapping}
           />
         </AtHolder>
@@ -241,7 +244,3 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
 const KEPT_BACKGROUND_FACTORS = 4;
 
 const UNRESOLVED_SKY_COLOR = { r: 0.5, g: 0.6, b: 0.75 };
-
-function showsBackgroundColor(mode: number): boolean {
-  return mode === BackgroundMode.BG_COLOR || mode === BackgroundMode.BG_CLEAR_COLOR;
-}

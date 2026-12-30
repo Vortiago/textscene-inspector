@@ -33,13 +33,12 @@ export function isEditorHelper(object: THREE.Object3D): boolean {
  * @canonical Hide the scene objects a pass must not draw, and show them again after it
  * @perFrame
  */
-export function hideObjects<A>(
+export function hideObjects(
   scene: THREE.Object3D,
-  shouldHide: (object: THREE.Object3D, arg: A) => boolean,
-  arg?: A
+  shouldHide: (object: THREE.Object3D) => boolean
 ): THREE.Object3D[] {
   const hidden: THREE.Object3D[] = [];
-  collectToHide(scene, shouldHide, arg as A, hidden);
+  collectToHide(scene, shouldHide, hidden);
   for (let i = 0; i < hidden.length; i++) hidden[i]!.visible = false;
   return hidden;
 }
@@ -53,16 +52,14 @@ export function showObjects(hidden: readonly THREE.Object3D[]): void {
 }
 
 /** @perFrame */
-function collectToHide<A>(
+function collectToHide(
   object: THREE.Object3D,
-  shouldHide: (object: THREE.Object3D, arg: A) => boolean,
-  arg: A,
+  shouldHide: (object: THREE.Object3D) => boolean,
   hidden: THREE.Object3D[]
 ): void {
   if (!object.visible) return;
-  if (shouldHide(object, arg)) hidden.push(object);
-  for (let i = 0; i < object.children.length; i++)
-    collectToHide(object.children[i]!, shouldHide, arg, hidden);
+  if (shouldHide(object)) hidden.push(object);
+  for (let i = 0; i < object.children.length; i++) collectToHide(object.children[i]!, shouldHide, hidden);
 }
 
 /**

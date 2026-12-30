@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, onTestFinished } from 'vitest';
 import * as THREE from 'three';
 import { directionalShadowUserData, type DirectionalShadowDeclaration } from './declaration';
 import {
@@ -11,6 +11,7 @@ import { sceneLights } from './lightLists';
 import { directionalShadowOf } from './directionalShadowRow';
 import { attachSplitSun, splitSunOf } from './splitSun';
 import { NO_SHADOW_FADE } from './splitShadow';
+import { installMaskHost, withMask } from '../shadowPassHooks.testkit';
 import { directionalShadowAtlasDepth } from './shadowAtlas';
 
 const DECLARATION: DirectionalShadowDeclaration = {
@@ -659,16 +660,15 @@ describe('fitSceneDirectionalShadows past Godot’s eighth light', () => {
     expect(isDropped(ninth)).toBe(true);
   });
 
-  it('releases the sun of a light that falls past the eighth (edge case)', () => {
+  it('hides the sun of a light that falls past the eighth (edge case)', () => {
     const scene = new THREE.Scene();
     const lights = addSplitLights(scene, 9);
     lights[0]!.visible = false;
     fitted(scene);
-    const sun = splitSunOf(lights[8]!)!;
+    expect(threeRenderLights(scene, viewingCamera())).toContain(splitSunOf(lights[8]!));
     lights[0]!.visible = true;
     fitted(scene);
-    expect(splitSunOf(lights[8]!)).toBeNull();
-    expect(sun.parent).toBeNull();
+    expect(threeRenderLights(scene, viewingCamera())).toEqual(lights.slice(0, 8).map(splitSunOf));
   });
 
   it('puts a dropped light back when a light before it hides (edge case)', () => {
@@ -720,5 +720,48 @@ describe('fitSceneDirectionalShadows past Godot’s eighth light', () => {
     fitted(scene);
     expect(isDropped(undeclared)).toBe(false);
     expect(undeclared.layers.isEnabled(0)).toBe(true);
+  });
+});
+
+describe('fitSceneDirectionalShadows through a camera mask', () => {
+  const viewOf = (cullMask: number) => withMask(viewingCamera(), cullMask);
+
+  /** Two casting suns with four splits, on layers 1 and 2. */
+  function twoSuns() {
+    installMaskHost(onTestFinished);
+    const scene = new THREE.Scene();
+    const lights = addSplitLights(scene, 2);
+    lights[1]!.userData.layers = 2;
+    scene.updateMatrixWorld();
+    const render = (camera: THREE.Camera) => {
+      fitSceneDirectionalShadows(scene, camera, sceneLights(scene, camera));
+      return threeRenderLights(scene, camera);
+    };
+    return { scene, lights, render };
+  }
+
+  it('renders the lights on the mask alone, and gives one the whole atlas', () => {
+    const { scene, lights, render } = twoSuns();
+    render(viewOf(3));
+    const shared = sunShadow(lights[1]!).mapSize.x;
+    expect(render(viewOf(2))).toEqual([splitSunOf(lights[1]!)]);
+    expect(sunShadow(lights[1]!).mapSize.x).toBeGreaterThan(shared);
+    releaseSceneLights(scene);
+    expect(lights.map(({ layers }) => layers.mask)).toEqual([1, 1]);
+  });
+
+  it('keeps each split sun while two cameras with other masks take turns', () => {
+    const { lights, render } = twoSuns();
+    const cameras = [viewOf(1), viewOf(2)];
+    cameras.forEach(render);
+    const suns = lights.map(splitSunOf);
+    expect(cameras.map((camera) => render(camera).map(({ uuid }) => uuid))).toEqual(
+      suns.map((sun) => [sun!.uuid])
+    );
+  });
+
+  it('renders no light through an empty mask (edge case)', () => {
+    const { render } = twoSuns();
+    expect(render(viewOf(0))).toEqual([]);
   });
 });

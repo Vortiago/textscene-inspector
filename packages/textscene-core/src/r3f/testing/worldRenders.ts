@@ -7,6 +7,11 @@ import {
   PROJECT_DEFAULT_VIEWPORT_HEIGHT,
 } from '../../godot/project/project.js';
 
+/** Runs `draw` as the world draw of a view. */
+export function drawAsView(draw: () => void): void {
+  drawWorld({ viewport: rootViewportDescription(null), shadowAtlas: null, canvasView: null }, draw);
+}
+
 /** Runs `draw` as the world draw of a reflection probe capture that draws as `probeCapture` says. */
 export function drawAsProbeCapture(probeCapture: ProbeCapture, draw: () => void): void {
   drawWorld(

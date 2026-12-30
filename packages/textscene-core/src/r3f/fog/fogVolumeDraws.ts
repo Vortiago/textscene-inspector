@@ -7,6 +7,7 @@ import {
   type FogVolumeView,
 } from '../../shaders/fog/volumetric/fogVolumeDispatch.js';
 import { visibleInTree } from '../visibleInTree.js';
+import { cameraCullMask, isInMask } from '../visualLayers.js';
 import type { FogVolumeObject } from './fogVolumeObject.js';
 import { RowBuffer } from '../rowTexture/packedRows.js';
 import { truncate } from '@textscene/utils/truncate';
@@ -42,8 +43,9 @@ export class FogVolumeDraws extends RowBuffer {
     let hasFogChanged = false;
     let count = 0;
     this.usesTime = false;
+    const cullMask = cameraCullMask(camera);
     for (const volume of volumes) {
-      if (!volume.fog || !visibleInTree(volume)) continue;
+      if (!volume.fog || !isInMask(volume, cullMask) || !visibleInTree(volume)) continue;
       const draw = this.slotAt(count, volume.fog);
       if (!writeFogVolumeDispatch(volume, camera, view, draw.dispatch)) continue;
       if (this.draws[count] !== draw || draw.fog !== volume.fog || draw.values !== volume.fogValues)
