@@ -96,3 +96,28 @@ export function isPointInPolygon(point: Vector2, polygon: readonly Vector2[]): b
 export function isNearSegment(point: Vector2, a: Vector2, b: Vector2, distance: number): boolean {
   return vector2DistanceTo(point, closestPointToSegment(point, a, b)) <= distance;
 }
+
+// geometry_2d.h:436-462
+/**
+ * The corners of the hull of `points`, counter-clockwise from the leftmost and closed on it.
+ *
+ * @canonical The convex hull of 2D points
+ */
+export function convexHull<P extends Vector2>(points: readonly P[]): P[] {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  return [...hullChain(sorted), ...hullChain(sorted.reverse()).slice(1)];
+}
+
+/** The corners from the first point to the last with every other point on the left. */
+function hullChain<P extends Vector2>(points: readonly P[]): P[] {
+  const chain: P[] = [];
+  for (const point of points) {
+    while (chain.length >= 2 && !isLeftTurn(chain.at(-2)!, chain.at(-1)!, point)) chain.pop();
+    chain.push(point);
+  }
+  return chain;
+}
+
+function isLeftTurn(from: Vector2, corner: Vector2, to: Vector2): boolean {
+  return vector2Cross(vector2Sub(corner, from), vector2Sub(to, from)) > 0;
+}

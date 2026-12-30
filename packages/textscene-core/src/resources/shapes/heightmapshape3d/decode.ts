@@ -7,7 +7,7 @@
 
 import { intOr } from '../../../parser/valueParsers';
 import { warn } from '@textscene/utils/logger';
-import { parsePackedFloat32Array } from '../packedArray';
+import { parseStoredPackedFloat32Array } from '../packedArray';
 import type { HeightMapShape3DProperties } from './types';
 import { HEIGHT_MAP_SHAPE_3D_DEFAULT_SIZE } from '../../../godot/scene/heightMapShape3d.js';
 
@@ -33,7 +33,7 @@ function withDepth(grid: HeightMapShape3DProperties, text: string): HeightMapSha
 /** `set_map_data` copies only an array of exactly `width * depth` samples (`:203-206`). */
 function withHeights(grid: HeightMapShape3DProperties, text: string): HeightMapShape3DProperties {
   try {
-    const heights = parsePackedFloat32Array(text);
+    const heights = parseStoredPackedFloat32Array(text);
     if (heights.length !== grid.heights.length) {
       warn(
         `HeightMapShape3D map_data: expected ${grid.heights.length} heights for a ${grid.width} x ${grid.depth} grid, got ${heights.length}`

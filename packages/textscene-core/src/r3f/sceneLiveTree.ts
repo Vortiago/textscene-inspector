@@ -40,7 +40,6 @@ import {
   type TreeCamera,
 } from '../scene/sceneRuntime.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
-import { scopeOf } from '../resources/liveNode.js';
 import { declaredResourcePath } from '../resources/subResourcePath.js';
 import { isCamera2DType, isCamera3DType } from './cameraNodeTypes.js';
 import { perObject } from '@textscene/utils/perObject';
@@ -63,6 +62,7 @@ import { resourcePipelineOf } from './sceneResourcePipeline.js';
 import { drawnInstanceDefault } from './instanceUniforms/drawnDefaults.js';
 import { currentSharedTree, subscribeToLoadTicks } from './useLiveSceneTree.js';
 import { liveFilesOf } from './liveFiles.js';
+import { ownerLinkOf } from './liveOwner.js';
 import { placedPropertiesOf } from './placedProperty.js';
 import { followSceneSettings, type SceneSettings } from './sceneSettings.js';
 
@@ -74,32 +74,6 @@ function resourceInScope(scope: SceneScope, rootScenePath: string) {
     const path = declaredResourcePath(kind, id, scope, rootScenePath);
     return path === null ? null : { path };
   };
-}
-
-/** How many instances enclose the scene that declares `link`'s node. */
-const declaringDepth = (link: LiveLink) =>
-  scopeOf(link.raw, link.group.scope).instancedScenePaths?.length ?? 0;
-
-/** How many instances enclose the deepest scene a merged instance root opens, or null for another node. */
-const openedDepth = ({ step }: LiveLink) =>
-  step.isMerged ? (step.scope.instancedScenePaths?.length ?? 0) : null;
-
-/** Whether `root` opens the scene at `depth`: each scene of its chain of inherited roots, as one instance. */
-function opensSceneAt(root: LiveLink, depth: number): boolean {
-  const deepest = openedDepth(root);
-  return deepest !== null && declaringDepth(root) < depth && depth <= deepest;
-}
-
-/** The root of the scene that declares the node, as `add_child` under `instantiate` sets the owner. */
-function ownerOf(tree: LiveTree, link: LiveLink, ancestors: readonly LiveLink[]): LiveLink | null {
-  if (ancestors.length === 0 || link.raw.isUnowned) return null;
-  // A typed child attached under an imported frame still belongs to its declaring scene.
-  if (link.raw.importedAs) return headedLinkOf(tree, link);
-  const depth = declaringDepth(link);
-  for (let index = ancestors.length - 1; index > 0; index--) {
-    if (opensSceneAt(ancestors[index]!, depth)) return ancestors[index]!;
-  }
-  return ancestors[0]!;
 }
 
 /** The scene the host opened: its path, and the instances its `[editable]` lines name. */
@@ -143,7 +117,7 @@ function treeNodeOf(
       drawnInstanceDefault(root.graph, link.path, name) ?? (await instanceShaderDefaults(name)).get(name),
     instanceShaderDefaults,
     sceneFilePath: ancestors.length === 0 ? root.scenePath : (link.step.instancePath ?? ''),
-    ownerPath: () => ownerOf(tree, link, ancestors)?.path ?? null,
+    ownerPath: () => ownerLinkOf(tree, link, ancestors)?.path ?? null,
     isEditableInstance: () => isEditableInstanceAt(link.path, tree.roots, tree.ctx, root.editablePaths),
   };
 }

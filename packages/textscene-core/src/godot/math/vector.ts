@@ -33,6 +33,12 @@ export const VECTOR3_ZERO: Readonly<Vector3> = Object.freeze({ x: 0, y: 0, z: 0 
  */
 export const FLOATS_PER_VERTEX = 3;
 
+/** @canonical The floats of a line segment in a flat array of 3D vertices */
+export const FLOATS_PER_SEGMENT = 2 * FLOATS_PER_VERTEX;
+
+/** @canonical The floats of a triangle in a flat array of 3D vertices */
+export const FLOATS_PER_TRIANGLE = 3 * FLOATS_PER_VERTEX;
+
 /**
  * `Vector2::length_squared` (`core/math/vector2.h`) in `real_t` float. It is positive exactly when
  * {@link vector2Length} is, so a test for a non-zero vector needs no square root.
