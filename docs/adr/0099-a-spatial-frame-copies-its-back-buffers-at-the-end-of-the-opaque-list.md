@@ -37,7 +37,9 @@ Each draw of the view projects the current vertices into framebuffer rows.
 The bounds include the billboard basis, float rounding, edge samples and adjacent fragment invocations.
 The source and destination rectangles match so WebGL can resolve the samples.
 One draw converts the depth in all these rectangles to R32F (`copy_effects.cpp:495-530`).
-The depth pass and the fog volume pass use the same code to draw two triangles per rectangle.
+The vertex shader reads up to 16 rectangles from uniforms and draws two triangles per rectangle.
+For the full view the first triangle covers the target.
+The same program draws both cases without vertex attributes, so the renderer can replay the full view.
 
 An unknown reader, an uncertain bound or a stage capture requires the whole frame.
 The previewer also blits the full frame if projection exceeds its budget or the rectangles total at least 75% of the frame.

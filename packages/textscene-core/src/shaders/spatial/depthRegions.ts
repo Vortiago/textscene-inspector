@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { truncate } from '@textscene/utils/truncate';
 import type { DepthVertex } from '../material/baseMaterialShader.js';
 import type { DrawnObject } from '../pipeline/opaqueSurfaces.js';
+import { MAX_COPY_REGIONS } from '../template/compute/texelQuads.js';
 import { VERTEX_ANGLE_ATTRIBUTE } from './meshAttributes.js';
 
 // Cap the CPU work at 8192 vertices, even for geometry with no usable bounds.
 const MAX_SURFACES = 128;
 const MAX_VERTICES = 64;
 // A command to copy a small gap can cost more than copying the gap with its neighbours.
-const MAX_REGIONS = 16;
 const MERGE_GAP_PIXELS = 1024;
 const MAX_COPY_FRACTION = 0.75;
 // Allow for the float32 products and sums in the model, view and projection, including a billboard scale.
@@ -76,7 +76,7 @@ function hasFullViewport(target: THREE.WebGLRenderTarget): boolean {
 }
 
 export class DepthRegions {
-  private readonly pool = Array.from({ length: MAX_REGIONS }, () => new THREE.Box2());
+  private readonly pool = Array.from({ length: MAX_COPY_REGIONS }, () => new THREE.Box2());
   private readonly boxes: THREE.Box2[] = [];
   private readonly model = new THREE.Matrix4();
   private readonly clip = new THREE.Matrix4();
@@ -198,7 +198,7 @@ export class DepthRegions {
     const { box, boxes, pool, union } = this;
     if (box.min.x >= box.max.x || box.min.y >= box.max.y) return;
     // Prefer one copy over two for nearby rectangles. At the limit grow the cheapest rectangle.
-    let extra = boxes.length < MAX_REGIONS ? area(box) + MERGE_GAP_PIXELS : Infinity;
+    let extra = boxes.length < MAX_COPY_REGIONS ? area(box) + MERGE_GAP_PIXELS : Infinity;
     let closest: THREE.Box2 | undefined;
     for (let i = 0; i < boxes.length; i++) {
       const other = boxes[i]!;

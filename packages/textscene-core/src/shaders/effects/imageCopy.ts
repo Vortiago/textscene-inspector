@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import { COPY_EFFECTS_GROUP_SIZE, COPY_FLAG_SANITIZE_INF_NAN } from '../../godot/rendering/copyEffects.js';
 import { drawCompute } from '../template/compute/drawCompute.js';
-import { placeByGeometry, type ComputeDraw } from '../template/compute/emitComputePass.js';
+import type { ComputeDraw } from '../template/compute/emitComputePass.js';
 import { onlyPassFor } from '../template/compute/onlyPassFor.js';
+import { TexelQuads } from '../template/compute/texelQuads.js';
 
 const mipmapPassOf = onlyPassFor('effects/copy.glsl', '#define MODE_MIPMAP\n');
 
@@ -14,28 +16,24 @@ const wholePassOf = onlyPassFor(
 );
 
 // The depth copy keeps every flag clear (renderer_scene_render_rd.cpp:437, copy_effects.h:372).
-const DEPTH_COPY = '#define MODE_SIMPLE_COPY_DEPTH\n';
-const DEPTH_FLAGS = new Map([['params.flags', 0]]);
-// A full triangle can replay without binding any vertex attributes.
-const depthCopyPassOf = onlyPassFor('effects/copy.glsl', DEPTH_COPY, DEPTH_FLAGS);
-const coveredDepthPassOf = onlyPassFor('effects/copy.glsl', DEPTH_COPY, DEPTH_FLAGS, placeByGeometry);
+const depthCopyPassOf = onlyPassFor(
+  'effects/copy.glsl',
+  '#define MODE_SIMPLE_COPY_DEPTH\n',
+  new Map([['params.flags', 0]])
+);
+
+const placementOf = perObject((mesh: ComputeDraw['mesh']) => new TexelQuads(mesh));
 
 /** Copies `depth` into `target` (`copy_effects.cpp:495-530`). */
 export function drawDepthCopy(
   renderer: THREE.WebGLRenderer,
   depth: THREE.Texture,
   target: THREE.WebGLRenderTarget,
-  regions?: THREE.BufferGeometry
+  regions?: readonly THREE.Box2[] | null
 ): void {
-  if (!regions) return dispatchCopy(renderer, depthCopyPassOf(renderer), depth, target);
-  const draw = coveredDepthPassOf(renderer);
-  const whole = draw.mesh.geometry;
-  draw.mesh.geometry = regions;
-  try {
-    dispatchCopy(renderer, draw, depth, target);
-  } finally {
-    draw.mesh.geometry = whole;
-  }
+  const draw = depthCopyPassOf(renderer);
+  draw.mesh.geometry = placementOf(draw.mesh).cover(target, regions);
+  dispatchCopy(renderer, draw, depth, target);
 }
 
 /** Keeps the matching previous-frame pixels, including Godot's non-finite colour handling. */

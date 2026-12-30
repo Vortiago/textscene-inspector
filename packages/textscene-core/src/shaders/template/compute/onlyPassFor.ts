@@ -11,18 +11,11 @@ import { withHeldMembers } from './heldMembers.js';
  *
  * @canonical The draw of a compute stage that lowers to one pass
  */
-export const onlyPassFor = (
-  file: string,
-  defines = '',
-  held?: ReadonlyMap<string, Scalar>,
-  place?: (mesh: ComputeDraw['mesh']) => void
-) =>
+export const onlyPassFor = (file: string, defines = '', held?: ReadonlyMap<string, Scalar>) =>
   perObject<THREE.WebGLRenderer, ComputeDraw>(() => {
     const stage = ownTemplateStage(file, 'compute', defines);
     const passes = computePasses(held ? withHeldMembers(stage, held) : stage);
     if (passes.length !== 1)
       throw new Error(`expected one pass of ${file} under "${defines}", found ${passes.length}`);
-    const draw = namedComputeDraw(emitComputePass(passes[0]!), file, defines);
-    place?.(draw.mesh);
-    return draw;
+    return namedComputeDraw(emitComputePass(passes[0]!), file, defines);
   });

@@ -3,7 +3,6 @@ import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
 import { drawDepthCopy, drawMipmap } from '../effects/imageCopy.js';
 import { perObject } from '@textscene/utils/perObject';
 import { DepthResolveProbe } from './depthResolveProbe.js';
-import { TexelQuads } from '../template/compute/texelQuads.js';
 import type { BackBufferTextures } from './spatialBindings.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
 import { levelSize, withMipLevels } from '../pipeline/mipLevels.js';
@@ -130,7 +129,6 @@ class FrameCopies {
   readonly depth = new THREE.WebGLRenderTarget(1, 1, { ...STORED_NEAREST, depthBuffer: true });
   /** Godot's R32F depth copy, which a read filters as Godot's sampler does. */
   readonly depthValues = withMipLevels(new THREE.WebGLRenderTarget(1, 1, DEPTH_VALUES), 1);
-  private readonly depthQuads = new TexelQuads();
   readonly clampedScreen = new ClampedTwin(this.screen);
   readonly clampedDepth = new ClampedTwin(this.depthValues);
   /** Level `i` drawn apart from the screen, so the draw reads level `i - 1` with no feedback loop. */
@@ -195,8 +193,7 @@ class FrameCopies {
   /** three's depth, which a read takes as Godot's (`renderer_scene_render_rd.cpp:415-433`). */
   copyDepth(renderer: THREE.WebGLRenderer, source: FrameSource, regions: readonly THREE.Box2[] | null): void {
     blit(renderer, source.framebuffer, this.depth, renderer.getContext().DEPTH_BUFFER_BIT, regions);
-    const quads = regions ? this.depthQuads.cover(this.depthValues, regions) : undefined;
-    drawDepthCopy(renderer, this.depth.depthTexture!, this.depthValues, quads);
+    drawDepthCopy(renderer, this.depth.depthTexture!, this.depthValues, regions);
     this.clampedDepth.copy(renderer);
     effectStageReader()?.(renderer, 'depth copy', this.depthValues);
   }
@@ -220,7 +217,6 @@ class FrameCopies {
     this.depth.depthTexture!.dispose();
     this.depth.dispose();
     this.depthValues.dispose();
-    this.depthQuads.dispose();
     this.clampedScreen.dispose();
     this.clampedDepth.dispose();
   }

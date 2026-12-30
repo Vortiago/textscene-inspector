@@ -106,8 +106,7 @@ function resolvedDepthRows(renderer: THREE.WebGLRenderer, frame: THREE.WebGLRend
       // ANGLE can resolve both ways alike on the first use of a texture.
       renderer.render(scene, camera);
       renderer.render(scene, camera);
-      // The regional pass uses only the triangle's XY coordinates.
-      drawDepthCopy(renderer, depth, values, geometry);
+      drawDepthCopy(renderer, depth, values);
       renderer.readRenderTargetPixels(values, 0, PARTIAL_ROW - 1, WIDTH, ROWS, pixels);
     });
     return pixels;
