@@ -6,17 +6,18 @@ function expectBasis(actual: readonly number[], expected: readonly number[]) {
   actual.forEach((element, i) => expect(element).toBeCloseTo(expected[i]!, 6));
 }
 
+const ALONG_X = lookingAt({ x: 1, y: 0, z: 0 });
+
 describe('tiltedFrame', () => {
   it('rolls the sampled frame round its own tangent', () => {
-    expectBasis(tiltedFrame(IDENTITY_BASIS, IDENTITY_BASIS, Math.PI / 2), [0, 1, 0, -1, 0, 0, 0, 0, 1]);
+    expectBasis(tiltedFrame(ALONG_X, ALONG_X, Math.PI / 2), [0, 0, -1, -1, 0, 0, 0, 1, 0]);
   });
 
   it('rolls another frame round the tangent of the sampled one', () => {
-    const alongX = lookingAt({ x: 1, y: 0, z: 0 });
-    expectBasis(tiltedFrame(IDENTITY_BASIS, alongX, Math.PI / 2), [1, 0, 0, 0, 0, -1, 0, 1, 0]);
+    expectBasis(tiltedFrame(ALONG_X, IDENTITY_BASIS, Math.PI / 2), [0, 1, 0, 0, 0, 1, 1, 0, 0]);
   });
 
   it('keeps a frame of tilt zero', () => {
-    expectBasis(tiltedFrame(IDENTITY_BASIS, IDENTITY_BASIS, 0), IDENTITY_BASIS);
+    expectBasis(tiltedFrame(ALONG_X, IDENTITY_BASIS, 0), ALONG_X);
   });
 });

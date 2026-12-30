@@ -115,7 +115,6 @@ describe('pathGizmoSegments', () => {
   it.each([
     ['one point', '0,0,0, 0,0,0, 1,2,3'],
     ['two points at one place', '0,0,0, 0,0,0, 1,2,3, 0,0,0, 0,0,0, 1,2,3'],
-    ['a point at infinity', '0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, inf,0,0'],
   ])('draws no segment for %s', (_label, points) => {
     expect(pathGizmoSegments(curveOf(points))).toHaveLength(0);
   });

@@ -18,7 +18,7 @@ const SEGMENTS_PER_BONE = 2;
 
 /** The line segments of the Path3D gizmo: a strip through the samples of `curve`, then its fish bones. */
 export function pathGizmoSegments(curve: BakedCurve3D): Float32Array {
-  if (!(curve.length > CMP_EPSILON) || curve.length === Infinity) return new Float32Array();
+  if (!(curve.length > CMP_EPSILON)) return new Float32Array();
   const sampleCount = Math.trunc(storedReal(curve.length / SAMPLE_INTERVAL)) + 2;
   const interval = storedReal(curve.length / (sampleCount - 1));
   const stripSegments = sampleCount - 1;

@@ -46,7 +46,7 @@ export function tangentOf(frame: BasisComponents): Vector3 {
   return { x: -frame[2], y: -frame[5], z: -frame[8] };
 }
 
-export function twistBasis(tangent: Vector3, tilt: number): BasisComponents {
+function twistBasis(tangent: Vector3, tilt: number): BasisComponents {
   return basisSetAxisAngle([...IDENTITY_BASIS], tangent, tilt);
 }
 
