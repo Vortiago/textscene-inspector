@@ -117,21 +117,20 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     const skeletons = new Set(skeletonPaths);
     return { scenePathOf, isSkeleton: (scenePath) => skeletons.has(scenePath) };
   }, [scenePathOf, skeletonPaths]);
-  const drivenUnder = useCallback(
-    (rootMotionTrack: string) =>
-      animations.map((a) => splitTracks(withoutRootMotion(a, rootMotionTrack), trackScene)),
-    [animations, trackScene]
-  );
   const { root_motion_track: ownRootMotion } = properties;
-  const driven = useMemo(() => drivenUnder(ownRootMotion), [drivenUnder, ownRootMotion]);
-
-  // Clip templates, each track named by its target's scene path. `bind` turns them into clips that
-  // move the exact objects. GLBSceneRoot uses ready-made glTF clips.
-  const templatesOf = useCallback(
-    (from: readonly DrivenClip[]) => from.map((d) => buildClip(d.mixer, scenePathOf)),
-    [scenePathOf]
-  );
-  const clips = useMemo<AnimationClip[]>(() => templatesOf(driven), [templatesOf, driven]);
+  // The clip templates name each track by its target's scene path, and `bind` turns them into clips.
+  const playedUnder = useMemo(() => {
+    const played = new Map<string, { driven: DrivenClip[]; clips: AnimationClip[] }>();
+    return (rootMotionTrack: string) => {
+      const known = played.get(rootMotionTrack);
+      if (known) return known;
+      const driven = animations.map((a) => splitTracks(withoutRootMotion(a, rootMotionTrack), trackScene));
+      const built = { driven, clips: driven.map((d) => buildClip(d.mixer, scenePathOf)) };
+      played.set(rootMotionTrack, built);
+      return built;
+    };
+  }, [animations, trackScene, scenePathOf]);
+  const { driven, clips } = playedUnder(ownRootMotion);
 
   const durations = useMemo(
     () => Object.fromEntries(animations.map((a) => [a.name, a.length])),
@@ -155,7 +154,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   const boundTargets = useRef<ReadonlyMap<string, Object3D> | null>(null);
   const bind = useCallback(
     (rootMotionTrack: string): BoundClips => {
-      const templates = rootMotionTrack === ownRootMotion ? clips : templatesOf(drivenUnder(rootMotionTrack));
+      const { clips: templates } = playedUnder(rootMotionTrack);
       const nodeObjects = nodeObjectMap ?? new Map<string, Object3D>();
       const mounted = nodeObjectMap ? registry : undefined;
       const findTarget = trackTargetFinder(nodeObjects, mounted);
@@ -166,7 +165,8 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
         if (target) targets.set(path, target);
       }
       applyGodotEulerOrder(templates, targets);
-      boundTargets.current = targets;
+      // The relays of this player read the targets that its own mixer moves.
+      if (rootMotionTrack === ownRootMotion) boundTargets.current = targets;
       return {
         clips: templates.map((clip) => bindClip(clip, targets)),
         targets: [...targets.values()],
@@ -177,7 +177,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
         },
       };
     },
-    [clips, ownRootMotion, templatesOf, drivenUnder, nodeObjectMap, registry]
+    [ownRootMotion, playedUnder, nodeObjectMap, registry]
   );
 
   const speedScale = properties.speed_scale ?? 1;

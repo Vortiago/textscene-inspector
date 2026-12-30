@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { mountWithPlayer, objectAt, play, sceneRoot } from '../../../r3f/testing/animationPlayback';
+import {
+  bindForAnotherMixer,
+  mountWithPlayer,
+  objectAt,
+  play,
+  sceneRoot,
+} from '../../../r3f/testing/animationPlayback';
 import { animatedSkeletonGlb } from '../../../r3f/internal/glb-scene-root/rigScene.testkit';
 import { synthesiseGLBScene } from '../../../resources/glbRoot';
 import { ribbonBonesText, ribbonScene } from '../../3d/testing/skinnedRibbon.testkit';
@@ -127,6 +133,33 @@ describe('root_motion_track of an AnimationTree', () => {
 
   it('is not the one of its AnimationPlayer', async () => {
     expect(await boxHalfwayUnder(TREE, { player: 'Box' })).toBeCloseTo(5);
+  });
+
+  it('leaves the relays of its AnimationPlayer on the node that the player moves', async () => {
+    const scene = ribbonScene({
+      bones: ribbonBonesText(),
+      extra: walkClip(
+        ['position_3d', 'Target', '10, 0, 0'],
+        ['rotation_3d', 'Skeleton3D:b0', '0, 0, 0.707107, 0.707107']
+      ),
+      extraNodes: `[node name="Target" type="Node3D" parent="."]
+[node name="Seat" type="BoneAttachment3D" parent="Skeleton3D"]
+bone_idx = 0
+[node name="Relay" type="RemoteTransform3D" parent="Skeleton3D/Seat"]
+remote_path = NodePath("../../../Target")
+update_position = false
+[node name="Driver" type="BoneAttachment3D" parent="Skeleton3D"]
+bone_idx = 5
+override_pose = true
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries/ = SubResource("Lib")
+`,
+    });
+    const { renderer } = await mountWithPlayer(scene, PLAYER, { withTree: true });
+    await bindForAnotherMixer('Target');
+    await play();
+    await renderer.advanceFrames(2, 0.25);
+    expect(objectAt(sceneRoot(renderer), 'Target').position.x).toBeCloseTo(5);
   });
 
   it('holds nothing under the AnimationPlayer', async () => {

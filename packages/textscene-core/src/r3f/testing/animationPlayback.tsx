@@ -4,7 +4,11 @@
  */
 
 import { Fragment, Profiler } from 'react';
-import { AnimationDriverProvider } from '../contexts/AnimationDriverContext';
+import {
+  AnimationDriverProvider,
+  useAnimationDriver,
+  type AnimationDriverEntry,
+} from '../contexts/AnimationDriverContext';
 import { afterEach, onTestFinished, vi } from 'vitest';
 import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -53,7 +57,9 @@ let transport: AnimationTransport;
 let values: AnimatedValueRegistry;
 let bonePoses: AnimatedBonePoseRegistry;
 let selection: SelectionContextValue | null;
-function Capture() {
+let driver: AnimationDriverEntry | null;
+function Capture({ playerPath }: { playerPath: string }) {
+  driver = useAnimationDriver(playerPath);
   transport = useAnimationTransport();
   values = useAnimatedValueRegistry();
   bonePoses = useAnimatedBonePoses();
@@ -120,7 +126,7 @@ export async function mountWithPlayer(
               selectedPath={playerPath}
               around={(nodes) => (
                 <>
-                  <Capture />
+                  <Capture playerPath={playerPath} />
                   <Profiler id="nodes" onRender={onCommit}>
                     {nodes}
                   </Profiler>
@@ -177,6 +183,11 @@ export async function pauseAt(time: number): Promise<void> {
     transport.pause();
     transport.seek(time);
   });
+}
+
+/** Binds the clips of the selected player for another mixer, as an AnimationTree does. */
+export async function bindForAnotherMixer(rootMotionTrack: string): Promise<void> {
+  await ReactThreeTestRenderer.act(async () => void driver!.bind(rootMotionTrack));
 }
 
 export async function stop(): Promise<void> {

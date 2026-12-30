@@ -25,14 +25,18 @@ describe('useClipRig', () => {
   });
 
   it('is a new rig only for another driver or another track', () => {
-    const driver = driverOf();
-    const { result, rerender } = renderHook(({ track }) => useClipRig(driver, track), {
-      initialProps: { track: 'Box' },
+    const [first, second] = [driverOf(), driverOf()];
+    const { result, rerender } = renderHook(({ driver, track }) => useClipRig(driver, track), {
+      initialProps: { driver: first, track: 'Box' },
     });
-    const first = result.current;
-    rerender({ track: 'Box' });
-    expect(result.current).toBe(first);
-    rerender({ track: 'Box/Lid' });
-    expect(result.current).not.toBe(first);
+    const rig = result.current;
+    rerender({ driver: first, track: 'Box' });
+    expect(result.current).toBe(rig);
+    rerender({ driver: first, track: 'Box/Lid' });
+    expect(result.current).not.toBe(rig);
+    rerender({ driver: second, track: 'Box/Lid' });
+    result.current!.bind();
+    expect(second.bind).toHaveBeenCalledExactlyOnceWith('Box/Lid');
+    expect(first.bind).not.toHaveBeenCalled();
   });
 });
