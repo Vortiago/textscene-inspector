@@ -38,9 +38,11 @@ export function RootMotionView({ node, children }: NodeComponentProps) {
 
 // root_motion_view.cpp:170
 function viewAabb(radius: number): Aabb {
+  // transform_3d.h:209
+  const reach = Math.abs(radius);
   return {
-    position: { x: -radius, y: 0, z: -radius },
-    size: { x: 2 * radius, y: ROOT_MOTION_VIEW_AABB_HEIGHT, z: 2 * radius },
+    position: { x: -reach, y: 0, z: -reach },
+    size: { x: 2 * reach, y: ROOT_MOTION_VIEW_AABB_HEIGHT, z: 2 * reach },
   };
 }
 

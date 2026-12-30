@@ -38,6 +38,11 @@ const viewCase: GizmoNodeCase = {
 };
 describeGizmoToggle('<RootMotionView>', viewCase);
 describeSelectionBox('<RootMotionView>', viewCase, { min: [-4, 0, -4], max: [4, 0.001, 4] });
+describeSelectionBox(
+  '<RootMotionView> of a negative radius',
+  { ...viewCase, mount: (place) => mount({ radius: '-4' }, place) },
+  { min: [-4, 0, -4], max: [4, 0.001, 4] }
+);
 
 async function drawnGrid(properties: Record<string, string> = {}) {
   const renderer = await mount(properties);
@@ -81,9 +86,12 @@ describe('<RootMotionView>', () => {
   it('gives the camera its box to frame in a scene with no mesh', async () => {
     const { scene } = await mount({ transform: AT_100_ON_X });
     const controls = { target: new THREE.Vector3() };
+    const camera = new THREE.PerspectiveCamera(90);
 
-    frameSceneBounds(scene.instance as unknown as THREE.Scene, new THREE.PerspectiveCamera(), controls);
+    frameSceneBounds(scene.instance as unknown as THREE.Scene, camera, controls);
 
     expect(controls.target.x).toBe(100);
+    // Half the 20 units of the default box, times the framing margin of 1.6.
+    expect(camera.position.distanceTo(controls.target)).toBeCloseTo(16, 5);
   });
 });
