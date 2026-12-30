@@ -5,6 +5,7 @@ import { useThree, type RootState } from '@react-three/fiber';
 import { nodeRegistry } from '../../../../core/NodeRegistry';
 import { identityTransform3D } from '../../../../godot/math/transform3d';
 import { heading } from '../../../../parser/testing/parserKit';
+import { cameraCullMask } from '../../../../r3f/visualLayers';
 import type { HeightFieldProperties } from './types';
 import { useHeightFieldTexture } from './useHeightFieldTexture';
 import '../../../../parser/TscnParser';
@@ -65,7 +66,7 @@ describe('useHeightFieldTexture', () => {
     const render = vi.spyOn(view.gl, 'render');
     await advance(renderer, 2);
 
-    expect(render.mock.calls.map(([, camera]) => camera.userData.cullMask)).toContain(6);
+    expect(render.mock.calls.map(([, camera]) => cameraCullMask(camera as THREE.Camera))).toContain(6);
   });
 
   it('draws with a material that reads no light, so its render draws no shadow map', async () => {

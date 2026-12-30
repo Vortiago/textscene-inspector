@@ -1,8 +1,10 @@
 ; The variables: a Camera3D with cull_mask = 9, layers 1 and 4, over two equal columns. The left column
 ; is on layer 1: a box, an omni light and a decal. The right column is the same on layer 2, so it draws
 ; nothing and casts no shadow. The front box is on layer 4, which the sun's shadow_caster_mask leaves out,
-; so it draws and casts no shadow. The red sun is on layer 2, so it lights nothing.
-; Tests: visibilityScene.test.ts, lightLists.test.ts, sceneDecals.test.ts and directionalCasters.test.ts.
+; so it draws and casts no shadow. The red sun is on layer 2, so it lights nothing. The shader of the back
+; box writes layers 1, 2 and 4 of CAMERA_VISIBLE_LAYERS as red, green and blue, so it is magenta.
+; Tests: visibilityScene.test.ts, lightLists.test.ts, sceneDecals.test.ts, directionalCasters.test.ts
+; and spatialBindings.test.ts.
 ; No other golden: none draws through a camera whose cull_mask leaves a node out.
 [gd_scene format=3]
 
@@ -22,6 +24,18 @@ size = Vector3(12, 0.1, 8)
 
 [sub_resource type="StandardMaterial3D" id="Orange_1"]
 albedo_color = Color(0.9, 0.5, 0.3, 1)
+
+[sub_resource type="Shader" id="Shader_1"]
+code = "shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	ALBEDO = vec3(uvec3(CAMERA_VISIBLE_LAYERS, CAMERA_VISIBLE_LAYERS >> 1u, CAMERA_VISIBLE_LAYERS >> 3u) & uvec3(1u));
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Layers_1"]
+shader = SubResource("Shader_1")
 
 [node name="CullMask" type="Node3D"]
 
@@ -84,6 +98,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 0.5, 1.2)
 layers = 8
 mesh = SubResource("Box_1")
 surface_material_override/0 = SubResource("Orange_1")
+
+[node name="LayersBox" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0.5, -3)
+mesh = SubResource("Box_1")
+surface_material_override/0 = SubResource("Layers_1")
 
 [node name="Camera3D" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.7660444, 0.6427876, 0, -0.6427876, 0.7660444, 0, 5, 6)

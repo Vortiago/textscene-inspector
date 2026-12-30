@@ -29,6 +29,7 @@ A camera draws the nodes whose `layers` share a bit with its `cull_mask` (`rende
 - A light off the mask takes no place among the eight directional lights, the four sky suns or the volumetric fog.
 - A caster needs a bit of both the camera's mask and the light's `shadow_caster_mask` (`:2415`, `:2498`, `:2566`, `:3143`).
 - Each SubViewport and each preview draws with the mask of its own camera.
+- A shader reads the mask as `CAMERA_VISIBLE_LAYERS` (`render_scene_data_rd.cpp:127`). The magenta box writes layers 1, 2 and 4 of it as red, green and blue.
 - A reflection probe captures with its own `cull_mask` (`:3712`).
 - The 3D view's own camera draws layers 1 to 20 and 25 to 28 (`node_3d_editor_plugin.cpp:6148`).
 

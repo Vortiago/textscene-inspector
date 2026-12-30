@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { installMaskHost, withMask } from '../../shadows/shadowPassHooks.testkit.js';
 import type { NodeFrame, UniformNode } from 'three/webgpu';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { PassView } from '../../../testing/spatialPass.testkit.js';
 import { beforeEachDraw, specialiseSpatial, writeSpatialBindings } from '../spatialBindings.js';
 import { transpileSpatial, type TranspiledSpatial } from '../transpileSpatial.js';
@@ -149,6 +150,14 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
     expect(main).toEqual(inverse);
     expect(value('scene_data_block.data.viewport_size')).toEqual(new THREE.Vector2(128, 64));
     expect(value('scene_data_block.data.screen_pixel_size')).toEqual(new THREE.Vector2(1 / 128, 1 / 64));
+  });
+
+  it('writes the layers its camera shows', () => {
+    installMaskHost(onTestFinished);
+    const { spatial, scene, camera, value } = written([]);
+    withMask(camera, 2);
+    writeSpatialBindings(spatial, scene);
+    expect(value('scene_data_block.data.camera_visible_layers')).toBe(2);
   });
 
   it("writes an Environment's ambient light", () => {

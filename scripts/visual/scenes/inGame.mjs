@@ -10,7 +10,7 @@ export const IN_GAME_SCENES = [
     mode: 'in-game',
     canvas: GAME_WINDOW,
   },
-  // The variables: a cull_mask that leaves out a box, two lights and a decal, and a caster the sun's mask leaves out.
+  // The variables: a cull_mask of layers 1 and 4 over a box, lights and a decal, a shader that reads it, and a caster.
   {
     name: 'in-game-cull-mask',
     file: 'in-game/unit-in-game-cull-mask.tscn',

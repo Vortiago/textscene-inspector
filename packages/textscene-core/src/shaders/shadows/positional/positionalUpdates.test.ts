@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { castsShadowUserData } from '../../pipeline/castsShadow.js';
 import { sceneLights } from '../directional/lightLists.js';
 import { shadowCameraMask, type PositionalCasterVolume } from '../casterVolume.js';
-import { installMaskHost } from '../shadowPassHooks.testkit.js';
+import { installMaskHost, withMask } from '../shadowPassHooks.testkit.js';
 import { AtlasAreaShadow, type AreaShadowLight } from './atlasAreaShadow.js';
 import { positionalShadowUserData } from './declaration.js';
 import { fitScenePositionalShadows } from './fitScenePositionalShadows.js';
@@ -302,7 +302,7 @@ describe('positional shadow slots', () => {
         positionalShadowUserData({ normalBias: 1, qualityRadius: 1, casterMask: 6 })
       );
       const { caster, render, view } = stage(lamp);
-      view.userData.cullMask = 3;
+      withMask(view, 3);
       render();
       const { shadow } = lamp as THREE.SpotLight;
       const half = (shadow as unknown as { halfLights?: THREE.SpotLight[] | null }).halfLights?.[0];
@@ -323,11 +323,11 @@ describe('positional shadow slots', () => {
     installMaskHost(onTestFinished);
     const lamp = spot();
     const { render, view, settle } = stage(lamp);
-    view.userData.cullMask = 3;
+    withMask(view, 3);
     settle();
     lamp.userData.layers = 3;
     expect(render().draws).toEqual([]);
-    view.userData.cullMask = 2;
+    withMask(view, 2);
     expect(render().draws).toEqual([lamp.id]);
     expect(render().draws).toEqual([]);
   });
@@ -336,7 +336,7 @@ describe('positional shadow slots', () => {
     installMaskHost(onTestFinished);
     const lamp = spot();
     const { caster, render, view, settle } = stage(lamp);
-    view.userData.cullMask = 3;
+    withMask(view, 3);
     settle();
     caster.userData.layers = 2;
     expect(render().draws).toEqual([lamp.id]);
@@ -346,11 +346,11 @@ describe('positional shadow slots', () => {
     installMaskHost(onTestFinished);
     const lamp = spot();
     const { render, view, settle } = stage(lamp);
-    view.userData.cullMask = 1;
+    withMask(view, 1);
     settle();
-    view.userData.cullMask = 2;
+    withMask(view, 2);
     expect(render().draws).toEqual([]);
-    view.userData.cullMask = 1;
+    withMask(view, 1);
     expect(render().draws).toEqual([]);
   });
 

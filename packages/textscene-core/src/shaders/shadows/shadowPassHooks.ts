@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { LIGHT_3D_DEFAULTS } from '../../godot/scene/light.js';
+import { GODOT_EDITOR_LAYERS_MASK } from '../../godot/scene/visualLayers.js';
 import type { AtlasDepthKind } from './positional/atlasDepthKinds.js';
 
 /** The frame steps a profile times the pass's parts as. */
@@ -68,4 +69,12 @@ export function drawnCasterMask(
   casterMask: number = LIGHT_3D_DEFAULTS.shadowCasterMask
 ): number {
   return casterMask & (hooks.cameraMask?.(camera) ?? LIGHT_3D_DEFAULTS.shadowCasterMask);
+}
+
+/**
+ * @canonical The layers a camera shows, or those of a new Camera3D in a host with no camera mask
+ * @perFrame
+ */
+export function shownLayersOf(camera: THREE.Camera): number {
+  return hooks.cameraMask?.(camera) ?? GODOT_EDITOR_LAYERS_MASK;
 }
