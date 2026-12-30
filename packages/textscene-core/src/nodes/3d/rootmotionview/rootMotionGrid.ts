@@ -26,9 +26,9 @@ const MOST_REACH = 512;
 // root_motion_view.cpp:132
 /** The cells from the origin to each side, or null for a look that makes no cell or too many. */
 export function cellReach({ radius, cell_size, color }: RootMotionLook): number | null {
-  const isDrawable = radius > 0 && cell_size > 0 && Number.isFinite(radius) && Number.isFinite(cell_size);
-  if (!isDrawable) return null;
-  const reach = Math.trunc(storedReal(radius / cell_size) + 1);
+  const cellsToRadius = storedReal(radius / cell_size);
+  if (!(cellsToRadius > 0 && cellsToRadius < Infinity)) return null;
+  const reach = Math.trunc(cellsToRadius + 1);
   if (reach <= MOST_REACH) return reach;
   warnOnce(
     color,

@@ -66,6 +66,11 @@ describe('rootMotionGrid', () => {
     expect(Array.from(colors.subarray(0, 3))).toEqual([127, 255, 0]);
   });
 
+  it('is opaque throughout for a negative radius and cell size (edge case)', () => {
+    const { colors } = gridOf(-2, -1);
+    expect(colors.filter((_, channel) => channel % 4 === 3)).toEqual(new Uint8Array(144).fill(255));
+  });
+
   it('is nothing for a look with no cell (edge case)', () => {
     expect(rootMotionGrid({ radius: 2, cell_size: 0, color })).toBeNull();
   });
@@ -76,7 +81,8 @@ describe('cellReach', () => {
   afterEach(() => warn.mockClear());
   afterAll(() => warn.mockRestore());
 
-  const reachOf = (radius: number, cell_size: number) => cellReach({ radius, cell_size, color });
+  const reachOf = (radius: number, cell_size: number) =>
+    cellReach({ radius, cell_size, color: { ...color } });
 
   it('goes one cell past the radius', () => {
     expect(reachOf(10, 1)).toBe(11);
@@ -87,12 +93,16 @@ describe('cellReach', () => {
     [-2, 1],
     [2, 0],
     [2, -1],
-    [-2, -1],
     [Infinity, 1],
     [2, Infinity],
+    [1e30, 1e-10],
   ])('is nothing, with no warning, for radius %f and cell size %f (edge case)', (radius, cellSize) => {
     expect(reachOf(radius, cellSize)).toBeNull();
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('takes the sign of the quotient, so two negative values make cells (edge case)', () => {
+    expect(reachOf(-2, -1)).toBe(3);
   });
 
   it('is up to 512 cells', () => {

@@ -16,7 +16,7 @@ An editor helper that draws a fading grid under an AnimationMixer to show its ro
 
 The grid is a square of cells of `cell_size` in the node's XZ plane, one cell past `radius` (`root_motion_view.cpp:132-164`). Its lines have the colour `color`, and their alpha falls from that of `color` at the origin to zero at `radius`. The material is unshaded and alpha blended. It tests the depth and writes none, so a nearer surface hides the grid, and it takes the fog and the tonemapper of the scene.
 
-A node with no `animation_path` draws the grid too. `zero_y` and `animation_path` change nothing at rest. A `radius` or a `cell_size` that is not positive draws nothing here. The selection does not change the grid, and the selection box is the `get_aabb` of the node (`root_motion_view.cpp:169-171`). The scene `unit-root-motion-view-grid.tscn` draws two grids.
+A node with no `animation_path` draws the grid too. `zero_y` and `animation_path` change nothing at rest. A `radius` or a `cell_size` that is not positive draws nothing, unless both are negative. A grid of over 512 cells to each side draws nothing here, and the console warns. The selection does not change the grid, and the selection box is the `get_aabb` of the node (`root_motion_view.cpp:169-171`). The scene `unit-root-motion-view-grid.tscn` draws two grids.
 
 ## Linting
 
