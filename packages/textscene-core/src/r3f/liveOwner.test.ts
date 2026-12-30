@@ -28,7 +28,8 @@ function ownerPaths(): Record<string, string | null> {
   const tree = liveTreeOfText(MAIN, SCENES);
   const owners: Record<string, string | null> = {};
   tree.fold<readonly LiveLink[], void>([], (link, ancestors, descend) => {
-    owners[link.path] = ownerLinkOf(tree, link, ancestors)?.path ?? null;
+    const owner = ownerLinkOf(tree, link, ancestors);
+    owners[link.path] = owner && owner.path;
     descend([...ancestors, link]);
   });
   return owners;

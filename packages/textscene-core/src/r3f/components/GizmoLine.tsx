@@ -6,14 +6,14 @@
  */
 
 import { useMemo } from 'react';
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import { FLOATS_PER_SEGMENT } from '../../godot/math/vector.js';
 import { materialProgramInputs } from '../materialProgramInputs';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { useGizmoLook } from '../gizmo/useGizmoLook';
 import { GIZMO_RENDER_ORDER, GizmoGroup } from './GizmoGroup';
 import { useKeptProgramsRef } from '../keptPrograms/keptPrograms';
-import { finitePrimitives } from './finitePrimitives';
+import { finiteGeometry } from './finiteGeometry';
 
 interface GizmoLineProps {
   /** Flat line-segment vertex positions `[x0,y0,z0, x1,y1,z1, …]`. */
@@ -29,24 +29,14 @@ interface GizmoLineProps {
 }
 
 export function GizmoLine({
-  positions: allPositions,
-  colors: allColors,
+  positions,
+  colors,
   color: ownColor,
   opacity: ownOpacity = 1,
   order = 0,
 }: GizmoLineProps) {
   const { color, opacity } = useGizmoLook(ownColor ?? 0xffffff, ownOpacity);
-  const { positions, colors } = useMemo(
-    () => finitePrimitives({ positions: allPositions, colors: allColors }, FLOATS_PER_SEGMENT),
-    [allPositions, allColors]
-  );
-  const geometry = useMemo(() => {
-    if (positions.length === 0) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    if (colors) g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    return g;
-  }, [positions, colors]);
+  const geometry = useMemo(() => finiteGeometry(positions, FLOATS_PER_SEGMENT, colors), [positions, colors]);
   useDisposeOnRelease(geometry);
   const hasColors = colors !== undefined;
   const keepPrograms = useKeptProgramsRef();

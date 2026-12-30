@@ -2,10 +2,10 @@ import { perObject } from '@textscene/utils/perObject';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Rgba } from '../../../godot/math/math.js';
-import { FLOATS_PER_SEGMENT, FLOATS_PER_TRIANGLE, FLOATS_PER_VERTEX } from '../../../godot/math/vector.js';
+import { FLOATS_PER_SEGMENT, FLOATS_PER_TRIANGLE } from '../../../godot/math/vector.js';
 import { quantizeVertexColor } from '../../../godot/rendering/vertexColorQuantize.js';
 import { SHAPE_3D_DEBUG_RENDER_PRIORITY } from '../../../godot/scene/shape3d.js';
-import { finitePrimitives } from '../../../r3f/components/finitePrimitives';
+import { finiteGeometry } from '../../../r3f/components/finiteGeometry';
 import { editorHelperUserData } from '../../../r3f/editorHelpers';
 import { useGodotLinearColor } from '../../../r3f/godotColor';
 import { useKeptProgramsRef } from '../../../r3f/keptPrograms/keptPrograms';
@@ -75,16 +75,12 @@ export function ShapeDebugMesh({ lines, faces, color }: ShapeDebugMeshProps) {
 }
 
 // shape_3d.cpp:100-103
-const lineGeometryOf = perObject((lines: Float32Array) => finiteGeometry(lines, FLOATS_PER_SEGMENT));
-const faceGeometryOf = perObject((faces: Float32Array) => finiteGeometry(faces, FLOATS_PER_TRIANGLE));
+const lineGeometryOf = perObject((lines: Float32Array) => boundedGeometry(lines, FLOATS_PER_SEGMENT));
+const faceGeometryOf = perObject((faces: Float32Array) => boundedGeometry(faces, FLOATS_PER_TRIANGLE));
 
-/** The geometry of the finite primitives, or null for none. */
-function finiteGeometry(vertices: Float32Array, floatsPerPrimitive: number): THREE.BufferGeometry | null {
-  const { positions } = finitePrimitives({ positions: vertices }, floatsPerPrimitive);
-  if (positions.length === 0) return null;
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, FLOATS_PER_VERTEX));
-  geometry.computeBoundingBox();
+function boundedGeometry(vertices: Float32Array, floatsPerPrimitive: number): THREE.BufferGeometry | null {
+  const geometry = finiteGeometry(vertices, floatsPerPrimitive);
+  geometry?.computeBoundingBox();
   return geometry;
 }
 

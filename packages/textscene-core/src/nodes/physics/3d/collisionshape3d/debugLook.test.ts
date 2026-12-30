@@ -144,7 +144,10 @@ shape = SubResource("Box")
         'res://part.tscn': '[gd_scene format=3]\n[node name="Part" type="Node3D"]\n',
       }
     );
-    expect(looks['Root/First/Part/B']).toEqual({ color: yellow });
+    expect(looks).toMatchObject({
+      'Root/First/Part/B': { color: yellow },
+      'Root/Second/Part/B': { color: yellow },
+    });
     expect(looks['Root/First/Part/B']).not.toBe(looks['Root/Second/Part/B']);
   });
 

@@ -8,13 +8,7 @@ import { aabbEdges, centredAabb } from '../../../godot/math/aabb.js';
 import type { Plane } from '../../../godot/math/plane.js';
 import { degToRadf } from '../../../godot/math/math.js';
 import { storedReal } from '../../../godot/math/real.js';
-import {
-  FLOATS_PER_SEGMENT,
-  FLOATS_PER_VERTEX,
-  vector3Add,
-  vector3Scaled,
-  type Vector3,
-} from '../../../godot/math/vector.js';
+import { FLOATS_PER_SEGMENT, vector3Add, vector3Scaled, type Vector3 } from '../../../godot/math/vector.js';
 import { decodeBoxShape3D } from '../../../resources/shapes/boxshape3d';
 import { decodeCapsuleShape3D } from '../../../resources/shapes/capsuleshape3d';
 import { decodeConcavePolygonShape3D } from '../../../resources/shapes/concavepolygonshape3d';
@@ -26,6 +20,7 @@ import {
 import { decodeSeparationRayShape3D } from '../../../resources/shapes/separationrayshape3d';
 import { decodeSphereShape3D } from '../../../resources/shapes/sphereshape3d';
 import { decodeWorldBoundaryShape3D } from '../../../resources/shapes/worldboundaryshape3d';
+import { vector3sFlat } from '../../../resources/shapes/packedElements';
 import type { Shape3DResource } from '../../../resources/shapes/shape3d';
 import { worldBoundarySquare } from '../../../godot/scene/worldBoundaryShape.js';
 
@@ -133,25 +128,13 @@ function concaveDebugLines(faces: Float32Array): Float32Array {
 /** The length of the ray from the plane's closest point to the origin, along the normal (`:60`). */
 const NORMAL_RAY_LENGTH = 3;
 
-const SQUARE_CORNERS = 4;
-const VERTICES = SQUARE_CORNERS * 2 + 2;
-
 // world_boundary_shape_3d.cpp:36-63
 function worldBoundaryDebugLines(plane: Plane): Float32Array {
   const { normal, d } = plane;
   const centre = vector3Scaled(normal, d);
   const corners = worldBoundarySquare(plane);
-
-  const vertices = new Float32Array(VERTICES * FLOATS_PER_VERTEX);
-  const setVertex = (index: number, { x, y, z }: Vector3) =>
-    vertices.set([x, y, z], index * FLOATS_PER_VERTEX);
-  corners.forEach((from, index) => {
-    setVertex(index * 2, from);
-    setVertex(index * 2 + 1, corners[(index + 1) % SQUARE_CORNERS]!);
-  });
-  setVertex(SQUARE_CORNERS * 2, centre);
-  setVertex(SQUARE_CORNERS * 2 + 1, vector3Add(centre, vector3Scaled(normal, NORMAL_RAY_LENGTH)));
-  return vertices;
+  const sides = corners.flatMap((from, index) => [from, corners[(index + 1) % corners.length]!]);
+  return vector3sFlat([...sides, centre, vector3Add(centre, vector3Scaled(normal, NORMAL_RAY_LENGTH))]);
 }
 
 /**

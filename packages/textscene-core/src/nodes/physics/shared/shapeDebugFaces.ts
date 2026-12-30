@@ -16,6 +16,7 @@ import {
   type HeightMapShape3DProperties,
 } from '../../../resources/shapes/heightmapshape3d';
 import { NO_FLOATS } from '../../../resources/shapes/packedArray';
+import { vector3sFlat } from '../../../resources/shapes/packedElements';
 import type { Shape3DResource } from '../../../resources/shapes/shape3d';
 import { decodeSphereShape3D } from '../../../resources/shapes/sphereshape3d';
 import { decodeWorldBoundaryShape3D } from '../../../resources/shapes/worldboundaryshape3d';
@@ -74,7 +75,7 @@ function concaveDebugFaces(soup: Float32Array): Float32Array {
 // world_boundary_shape_3d.cpp:78-99
 function worldBoundaryDebugFaces(plane: Plane): Float32Array {
   const corners = worldBoundarySquare(plane);
-  return new Float32Array([0, 1, 2, 0, 2, 3].flatMap((index) => Object.values(corners[index]!)));
+  return vector3sFlat([0, 1, 2, 0, 2, 3].map((index) => corners[index]!));
 }
 
 // height_map_shape_3d.cpp:86-138

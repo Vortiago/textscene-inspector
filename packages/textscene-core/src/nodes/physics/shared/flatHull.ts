@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { convexHull } from '../../../godot/math/geometry2d.js';
-import type { Vector2, Vector3 } from '../../../godot/math/vector.js';
+import type { Vector2 } from '../../../godot/math/vector.js';
 import { fanTriangulate, NO_FLOATS } from '../../../resources/shapes/packedArray';
+import { vector3sFlat } from '../../../resources/shapes/packedElements';
 
 /** The share of a hull's extent a point may stray from a line or a plane and still count as on it. */
 const FLATNESS_TOLERANCE = 1e-5;
@@ -48,18 +49,14 @@ function flatCorners(vertices: readonly THREE.Vector3[]): THREE.Vector3[] | null
     .map(({ vertex }) => vertex);
 }
 
-function flatten(vertices: readonly Vector3[]): Float32Array {
-  return Float32Array.from(vertices.flatMap(({ x, y, z }) => [x, y, z]));
-}
-
 /** The mesh of distinct points on one line or plane, or null for points a volume hull builder takes. */
 export function flatHullMesh(vertices: readonly THREE.Vector3[]): ConvexDebugMesh | null {
   if (vertices.length < 2) return { lines: NO_FLOATS, faces: NO_FLOATS };
   const corners = flatCorners(vertices);
   if (!corners) return null;
-  if (corners.length === 2) return { lines: flatten(corners), faces: NO_FLOATS };
+  if (corners.length === 2) return { lines: vector3sFlat(corners), faces: NO_FLOATS };
 
   const rim = corners.flatMap((corner, index) => [corner, corners[(index + 1) % corners.length]!]);
   const front = fanTriangulate(corners.map((_, index) => index)).map((index) => corners[index]!);
-  return { lines: flatten(rim), faces: flatten([...front, ...[...front].reverse()]) };
+  return { lines: vector3sFlat(rim), faces: vector3sFlat([...front, ...[...front].reverse()]) };
 }

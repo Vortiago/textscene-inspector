@@ -6,7 +6,7 @@ import { quantizeVertexColor } from '../../../godot/rendering/vertexColorQuantiz
 import { SHAPE_3D_DEBUG_FILL_ALPHA } from '../../../godot/scene/shape3d.js';
 
 // collision_shape_3d.cpp:237-240
-/** `debug/shapes/collision/shape_color`. The class reference prints a placeholder of zeros in its place. */
+/** `debug/shapes/collision/shape_color`. The reference of `debug_color` prints a placeholder of zeros. */
 export const DEFAULT_COLLISION_DEBUG_COLOR: Rgba = Object.freeze({
   r: 0,
   g: 0.6,
