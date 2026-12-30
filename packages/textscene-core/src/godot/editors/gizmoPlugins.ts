@@ -21,3 +21,6 @@ export const VOXEL_GI_GIZMO_GRID_ALPHA = 0.02;
 
 /** The scissor of the icon material (`node_3d_editor_gizmos.cpp:974-975`). */
 export const NODE_3D_EDITOR_ICON_ALPHA_SCISSOR = 0.1;
+
+// node_3d_editor_gizmos.cpp:299
+export const GIZMO_VERTEX_ALPHA = { selected: 0.8, unselected: 0.2 } as const;
