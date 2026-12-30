@@ -1,5 +1,5 @@
 import { AnimationMixer, type AnimationAction, type AnimationClip, type Object3D } from 'three';
-import type { AnimationDriverEntry, BoundClips } from '../../contexts/AnimationDriverContext.js';
+import type { BoundClips } from '../../contexts/AnimationDriverContext.js';
 import type { LoopOverride } from '../../contexts/AnimationTransportContext.js';
 import { ANIM_MIN_LENGTH, AnimationLoopMode } from '../../../godot/scene/animation.js';
 import type { ClipTiming } from '../../../scene/playback/playhead.js';
@@ -11,8 +11,11 @@ import type { ClipPlayhead } from './clipPlayhead.js';
 import { PosePlace } from '../posePlace.js';
 import { MovedTargets, type HoldsBack } from './movedTargets.js';
 
-/** What a driver publishes for its clips: the object a mixer roots on, and the bind of the clips. */
-export type ClipRig = Pick<AnimationDriverEntry, 'object' | 'bind'>;
+export interface ClipRig {
+  /** The object a mixer roots on. */
+  readonly object: Object3D;
+  readonly bind: () => BoundClips;
+}
 
 /** The private call by which THREE picks the slopes at the end keys of a spline. */
 interface EndsSplines {

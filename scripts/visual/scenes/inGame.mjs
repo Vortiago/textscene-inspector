@@ -148,4 +148,17 @@ export const IN_GAME_SCENES = [
       { path: 'AnimationPlayer', method: 'advance', args: ['0.5'] },
     ],
   },
+  // The one variable: the root_motion_track of the left AnimationPlayer, which holds its box still.
+  {
+    name: 'in-game-root-motion',
+    file: 'in-game/unit-in-game-root-motion.tscn',
+    mode: 'in-game',
+    canvas: GAME_WINDOW,
+    hostCalls: [
+      { path: 'Held/AnimationPlayer', method: 'play', args: ['"walk"'] },
+      { path: 'Held/AnimationPlayer', method: 'advance', args: ['0.5'] },
+      { path: 'Moved/AnimationPlayer', method: 'play', args: ['"walk"'] },
+      { path: 'Moved/AnimationPlayer', method: 'advance', args: ['0.5'] },
+    ],
+  },
 ];

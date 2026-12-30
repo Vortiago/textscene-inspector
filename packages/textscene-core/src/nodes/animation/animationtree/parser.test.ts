@@ -96,6 +96,12 @@ describe('parseAnimationTree properties', () => {
     expect(props.audio_max_polyphony).toBe(64);
   });
 
+  it('reads the path of root_motion_track, empty where it is absent', () => {
+    const props = parseAnimationTree(HEADING, { root_motion_track: 'NodePath("Rig/Skeleton3D:Hip")' });
+    expect(props.root_motion_track).toBe('Rig/Skeleton3D:Hip');
+    expect(parseAnimationTree(HEADING, {}).root_motion_track).toBe('');
+  });
+
   it('parses boolean flags', () => {
     const props = parseAnimationTree(HEADING, {
       deterministic: 'true',

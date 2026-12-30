@@ -33,6 +33,11 @@ describe('parseAnimationPlayer defaults', () => {
 });
 
 describe('parseAnimationPlayer properties', () => {
+  it('reads the path of root_motion_track', () => {
+    const props = parseAnimationPlayer(HEADING, { root_motion_track: 'NodePath("Rig/Skeleton3D:Hip")' });
+    expect(props.root_motion_track).toBe('Rig/Skeleton3D:Hip');
+  });
+
   it('parses speed_scale as float', () => {
     const props = parseAnimationPlayer(HEADING, { speed_scale: '2.5' });
     expect(props.speed_scale).toBe(2.5);

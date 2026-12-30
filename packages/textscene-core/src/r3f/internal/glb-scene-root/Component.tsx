@@ -18,6 +18,7 @@ import { liveNodePatches, sceneAttachments } from '../../liveNodePatches';
 import { useAnimatedBonePoses, useBoneTransport } from '../../contexts/AnimatedBonePosesContext';
 import { playbackFrames, samePlayback } from '../../../nodes/3d/skeleton/boneattachment3d/attachmentPlayback';
 import { isActive as readActive } from '../../../nodes/animation/animationplayer/parser';
+import { rootMotionTrackOf } from '../../../nodes/animation/animationplayer/rootMotion';
 import { isSkeleton3D } from '../../../nodes/3d/skeleton3d/isSkeleton3D';
 import { posedSkeletonOf, type PosedSkeleton } from '../../../nodes/3d/skeleton3d/skeletonBindings';
 import { overlayPropertyWrites } from '../../../parser/overridePropertyWrites';
@@ -35,12 +36,14 @@ import { useAnimatedGlbVisibility } from './useAnimatedGlbVisibility';
 import { useUniqueNamePaths } from '../../useUniqueNames';
 import { bindInstanceClips, useInstancingNodeTransform } from './instancingNodeTransform';
 import { glbOverridePath, glbLightOverrides, applyGlbNodeOverrides } from './glbNodeOverrides';
+import { withoutGlbRootMotion } from './glbRootMotion';
 import { glbRows, flattenGlbObjects, type GlbObjectEntry } from './glbHierarchy';
 import { usePlayerTransport, useIsActivePath } from '../../contexts/AnimationTransportContext';
 import type { BoundClips } from '../../contexts/AnimationDriverContext';
 import { useNodePath } from '../../contexts/NodePathContext';
 import { useOptionalSelection } from '../../contexts/SelectionContext';
 import { useClipPlayback } from '../../animation/clipPlayback/useClipPlayback';
+import { useClipRig } from '../../animation/clipPlayback/useClipRig';
 import { clipLoopMode } from '../../animation/clipLoopMode';
 import { AnimationLoopMode, isLibraryKey } from '../../../godot/scene/animation.js';
 import { subtreeObjects } from '../../animation/poseSnapshot';
@@ -108,6 +111,7 @@ function readPlayerOverrides(overrides: readonly LiveNode[], playerPath: string 
     hasUnreadClips: Object.keys(properties).some(isLibraryKey),
     speedScale: floatOr(properties.speed_scale, 1, 'speed_scale'),
     isMixerActive: readActive(properties),
+    rootMotionTrack: rootMotionTrackOf(properties),
   };
 }
 
@@ -205,10 +209,12 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     };
   }, [object]);
 
-  const { hasUnreadClips, speedScale, isMixerActive } = useMemo(
-    () => readPlayerOverrides(overrides, playerPath),
-    [overrides, playerPath]
-  );
+  const {
+    hasUnreadClips,
+    speedScale,
+    isMixerActive,
+    rootMotionTrack: ownRootMotion,
+  } = useMemo(() => readPlayerOverrides(overrides, playerPath), [overrides, playerPath]);
 
   const transportPoses = useBoneTransport();
   const mixed = useMemo(
@@ -219,25 +225,30 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     [prepared, inputs, transportPoses]
   );
   // The group is mounted and the glTF arrives whole, so no target is missing.
-  const bind = useCallback((): BoundClips => {
-    if (!object || !group) return { clips: [], targets: [], isStale: () => false };
-    const joints = mixed?.bind(clips) ?? { clips: prepareGlbJoints(entries).bindClips(clips) };
-    const bound = bindInstanceClips(joints.clips, object, entries, group);
-    const targets = clipTargets([group, ...subtreeObjects(object)], bound);
-    return { ...joints, clips: bound, targets, isStale: () => false };
-  }, [clips, object, group, entries, mixed]);
+  const bind = useCallback(
+    (rootMotionTrack: string): BoundClips => {
+      if (!object || !group) return { clips: [], targets: [], isStale: () => false };
+      const played = withoutGlbRootMotion(clips, object, entries, rootMotionTrack);
+      const joints = mixed?.bind(played) ?? { clips: prepareGlbJoints(entries).bindClips(played) };
+      const bound = bindInstanceClips(joints.clips, object, entries, group);
+      const targets = clipTargets([group, ...subtreeObjects(object)], bound);
+      return { ...joints, clips: bound, targets, isStale: () => false };
+    },
+    [clips, object, group, entries, mixed]
+  );
 
   usePlayerRegistration(
     transport.registerPlayer,
     isActive ? { clips: clips.map((c) => c.name), durations, loops, speedScale } : null
   );
   // Not the path of the GLB root: the `anim_player` of an AnimationTree names the imported player.
-  const rig = usePublishedDriver(animationPlayerPath, {
+  const driver = usePublishedDriver(animationPlayerPath, {
     object: object ? group : null,
     clips,
     hasUnreadClips,
     bind,
   });
+  const rig = useClipRig(driver, ownRootMotion);
   const program = useMemo(
     () =>
       transport.selectedClip ? [{ clip: transport.selectedClip, weight: 1, timeScale: speedScale }] : [],

@@ -9,6 +9,7 @@
 import type { ParsedHeading } from '../../../parser/utils';
 import { parseNode } from '../../node/parser';
 import { boolOr, enumOr, intOr } from '../../../parser/valueParsers';
+import { rootMotionTrackOf } from '../animationplayer/rootMotion';
 import { type AnimationTreeProperties } from './types';
 import {
   AnimationCallbackModeProcess,
@@ -57,7 +58,7 @@ export function parseAnimationTree(
         AnimationCallbackModeDiscrete.FORCE_CONTINUOUS,
       ]
     ),
-    root_motion_track: properties.root_motion_track ?? 'NodePath("")',
+    root_motion_track: rootMotionTrackOf(properties),
     // class_animationtree.html: NodePath("."). The mixer's NodePath("..") is the
     // default of `root_node`, a different property.
     advance_expression_base_node: properties.advance_expression_base_node ?? 'NodePath(".")',

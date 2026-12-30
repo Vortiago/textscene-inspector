@@ -26,8 +26,8 @@ export interface AnimationDriverEntry {
   clips: THREE.AnimationClip[];
   /** Whether Godot gives this player more clips than `clips`, such as those of a library in a file. */
   hasUnreadClips: boolean;
-  /** Binds the clips to the objects they move now. A mixer calls it once, when it is built. */
-  bind: () => BoundClips;
+  /** Binds the clips, less the transform tracks at `rootMotionTrack`. Called once for each mixer built. */
+  bind: (rootMotionTrack: string) => BoundClips;
 }
 
 /** Publishes a driver at `path` and returns the cleanup. */

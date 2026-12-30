@@ -10,6 +10,7 @@ import { parseNode } from '../../node/parser';
 import { boolOr, enumOr, floatOr } from '../../../parser/valueParsers';
 import { dictSubResourceEntries, resourceRef } from '../../../godot/variant/resourceRef.js';
 import { literalText } from '../../../godot/string/string.js';
+import { rootMotionTrackOf } from './rootMotion';
 import { type AnimationLibraryRef, type AnimationPlayerProperties } from './types';
 import {
   AnimationCallbackModeProcess,
@@ -53,6 +54,7 @@ export function parseAnimationPlayer(
     current_animation_length: floatOr(properties.current_animation_length, 0.0),
     current_animation_position: floatOr(properties.current_animation_position, 0.0),
     root_node: properties.root_node ?? 'NodePath("..")',
+    root_motion_track: rootMotionTrackOf(properties),
     libraries,
   };
 }

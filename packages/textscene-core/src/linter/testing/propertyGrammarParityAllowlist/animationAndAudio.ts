@@ -58,13 +58,9 @@ export const animationAndAudioAsymmetries: Readonly<Record<string, AsymmetryEntr
       // animation_player.cpp:144: cross-fade duration between two clips, with no
       // effect on a frozen single-clip frame.
       'blend_times',
-      // AnimationMixer members that move no frozen frame: bookkeeping, root
-      // motion a preview never applies, a voice budget, and when the mixer
-      // updates. `active` and the other two callback modes are read, the latter
-      // as the canonical spelling of `playback_process_mode`/`method_call_mode`.
+      // AnimationMixer members that move no frozen frame.
       'deterministic',
       'reset_on_save',
-      'root_motion_track',
       'root_motion_local',
       'audio_max_polyphony',
       'callback_mode_discrete',
