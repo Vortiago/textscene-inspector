@@ -39,7 +39,7 @@ import { useSceneBackBuffers } from '../backBuffers/SceneBackBuffers';
 import { CanvasWorldContext, type CanvasWorld } from './canvasWorldScene';
 import { identityKey } from '../../utils/identityKey';
 import { useOwnEnvironment } from './sceneEnvironment';
-import { drawnSkyOf } from './drawnSky';
+import { steppedSkyOf } from './drawnSky';
 import { decodeCameraAttributes } from '../../resources/cameraattributes/decode';
 import { useFallbackEnvironment } from './fallbackEnvironment';
 
@@ -285,7 +285,7 @@ function DrawnEnvironments({
   shown: ResolvedEnvironment | null;
   own: ResolvedEnvironment | null;
 }) {
-  useOwnEnvironment(own?.settings ?? null, own && drawnSkyOf(own));
+  useOwnEnvironment(own?.settings ?? null, own && steppedSkyOf(own));
   const cameras = usePassCameraEnvironments();
   const layers = useMemo(() => {
     const unique = new Map<object, ResolvedEnvironment>();

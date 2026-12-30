@@ -18,7 +18,7 @@ import { godotColorToLinear } from '../godotColor';
 import { useDraws3D } from './draws3D';
 import { useViewQuality, useViewShow } from '../viewShow/ViewShowContext';
 import { SkyLayer } from '../sky/SkyLayer';
-import { drawnSkyOf } from './drawnSky';
+import { drawnSkyOf, showsBackgroundColor } from './drawnSky';
 import { NodePathProvider } from '../contexts/NodePathContext';
 import { FogLayer } from '../fog/FogLayer';
 import { ScreenSpaceEffectsLayer } from '../screenSpaceEffects/ScreenSpaceEffectsLayer';
@@ -244,7 +244,3 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
 const KEPT_BACKGROUND_FACTORS = 4;
 
 const UNRESOLVED_SKY_COLOR = { r: 0.5, g: 0.6, b: 0.75 };
-
-function showsBackgroundColor(mode: number): boolean {
-  return mode === BackgroundMode.BG_COLOR || mode === BackgroundMode.BG_CLEAR_COLOR;
-}
