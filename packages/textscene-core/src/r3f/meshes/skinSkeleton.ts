@@ -96,9 +96,15 @@ export function useSkinSkeleton(
   parts: readonly SurfacedPart[],
   skin: BoundSkin | undefined
 ): THREE.Skeleton | null {
+  const isBound = skin !== undefined;
+  const count = useMemo(() => (isBound ? boneCountOf(parts) : 0), [parts, isBound]);
+  return useBoneSkeleton(count, skin);
+}
+
+/** @canonical An animated skeleton of the first `count` bones of a skin, or null for none */
+export function useBoneSkeleton(count: number, skin: BoundSkin | undefined): THREE.Skeleton | null {
   // By value, so a re-parse that builds the same skin again does not rebuild the skeleton.
   const stableMatrices = useByValue(skin?.matrices, sameMatrices);
-  const count = useMemo(() => (stableMatrices ? boneCountOf(parts) : 0), [parts, stableMatrices]);
   const skeleton = useMemo(() => {
     if (!count || !stableMatrices) return null;
     const bones = Array.from({ length: count }, (_unused, i) => boneOf(stableMatrices[i]));

@@ -2,6 +2,7 @@
 ; Marker. Both bodies store a transform off their bones, and Godot seats each at the skeleton global
 ; times its posed bone times its body_offset (physical_bone_3d.cpp:96-106), with its box and the Leg's
 ; cone joint (physicalBoneSeats.test.ts, componentSeat.test.tsx, physicalBonePatches.test.ts).
+; The bone of the skeleton draws too (skeleton3d/Component.gizmo.test.tsx).
 ; No other golden: in unit-physical-bone-3d-joint.tscn each stored transform is already the seat.
 ; debug_fill is off, so the wireframes alone show each seat.
 

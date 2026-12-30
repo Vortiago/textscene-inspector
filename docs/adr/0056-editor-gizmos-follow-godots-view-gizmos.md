@@ -49,7 +49,8 @@ nodes, gates through `useGizmoDrawn` alone and keeps its own colour. A part that
 selected node only, inside a gizmo that is drawn for every node, sits in `<SelectedOnly>`.
 
 The variants exist only where Godot fetches a `create_material` material per gizmo, through
-`get_material(name, gizmo)`, or where the look rides vertex colours. RayCast3D and ShapeCast3D's
+`get_material(name, gizmo)`, or where the look rides vertex colours, or where the plugin switches between materials of its own, as the
+Skeleton3D plugin does. RayCast3D and ShapeCast3D's
 enabled redraw passes neither path: it hands the node's own debug material to `add_lines` and
 `add_vertices` (`ray_cast_3d_gizmo_plugin.cpp:63`), so those parts draw in that colour at its alpha
 in every selection and instance state. A disabled cast node's redraw fetches `shape_material_disabled`
@@ -67,7 +68,7 @@ and by 0.2 when not, and it never takes the instantiated grey. It gates through 
 | Draws | Nodes |
 | --- | --- |
 | Every node, faint when unselected | CPUParticles3D box and centre axes, Path3D curve and fish bones, SpringArm3D line, VehicleWheel3D, SoftBody3D wireframe, Camera3D frustum, Decal box, VisibleOnScreenNotifier3D and Enabler edges and axes, FogVolume box, the GPU particles collision and attractor nodes (box, sphere circles, SDF cell grid), PinJoint3D cross, ConeTwistJoint3D cone of each resolved body, HingeJoint3D axis and circle of each resolved body, SliderJoint3D travel and circle of each resolved body, Generic6DOFJoint3D travel and circles of each resolved body, PhysicalBone3D joint |
-| Every node, full colour, its own material | RayCast3D line and pyramid, ShapeCast3D sweep line and shape wireframe (the node's debug material, never varied; grey at 0.18 while `enabled` is off) |
+| Every node, full colour, its own material | RayCast3D line and pyramid, ShapeCast3D sweep line and shape wireframe (the node's debug material, never varied; grey at 0.18 while `enabled` is off), Skeleton3D bones (one material for each state, with no alpha of its own) |
 | Every node, full colour | Marker3D (one material with no variants, `marker_3d_gizmo_plugin.cpp:80-92,115`), Marker2D, Path2D, LightOccluder2D, Bone2D kites (the outline turns red for the selected bone) |
 | Every node, as the lit pixels of the node | RayCast2D, ShapeCast2D, PinJoint2D, GrooveJoint2D, DampedSpringJoint2D (a shape drawing, in the draw order of the canvas) |
 | Selected node only | Light helpers, the range and cone of AudioStreamPlayer3D, GPUParticles3D box, CPUParticles3D solid box, every emission shape, ReflectionProbe, VoxelGI, LightmapGI probes, PathFollow2D and PathFollow3D handle |
@@ -91,6 +92,11 @@ SubViewport or else the project's window size (`node_3d_editor_plugin.cpp:10445`
 node, not on the camera that `h_offset` and `v_offset` move. The PathFollow handle is a previewer addition, since
 Godot draws no gizmo for a follower.
 
+The Skeleton3D bones are a skinned line list, as in Godot (`skeleton_3d_editor_plugin.cpp:1781`). The lines hold
+the rest and the bones move them, so a clip or a modifier builds no geometry again. The two materials of the
+plugin draw through the shader pipeline of the previewer, so they take tone mapping as a node's material does.
+They sit outside `PluginGizmo` and never fade.
+
 ### The instantiated look
 
 Godot gives a gizmo material four variants: selected or not, editable or not
@@ -110,12 +116,13 @@ the colour and opacity of a part.
 
 A part inside a gate wears the grey. A part outside every gate keeps its own colour: its Godot
 material is not a plugin material, as with the 2D helpers, the follower handles and Marker3D
-(`marker_3d_gizmo_plugin.cpp:80-92`), or its plugin hands the node's own material through, as the
-cast nodes' do.
+(`marker_3d_gizmo_plugin.cpp:80-92`). The Skeleton3D plugin makes its materials without
+`create_material`, and the plugins of the cast nodes hand the node's own material through.
 
 A node that the edited scene authors under an instanced GLB takes the level of the scene that
 instances the GLB, not the GLB's, so its gizmo keeps its colour. `GlbAttachedChildren` inherits
-that level from the collapsed root. The GLB code draws no gizmo of its own.
+that level from the collapsed root. The GLB code draws one gizmo of its own:
+the bones of each imported Skeleton3D, which no component stands for.
 
 Value check, over a flat 0.3 clear, on the same camera. A Godot scene replicates each gizmo with the
 gizmo material: unshaded, alpha blend, no culling, albedo rgb(0.7, 0.7, 0.7). `ref:godot` renders it,
