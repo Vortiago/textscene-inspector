@@ -38,9 +38,8 @@ export function useRectTexture(
     polygonSheetSize,
   } = useTexture2D(reference, undefined, redraw, {
     drawBase,
-    drawPolygon,
     samplePlaceholderSheet: true,
-    bindsCanvasTexture: true,
+    sampling: drawPolygon ? 'polygon' : 'canvas',
   });
   const isUncut = !!placeholderSheetSize || !!uncutAtlas;
   return {

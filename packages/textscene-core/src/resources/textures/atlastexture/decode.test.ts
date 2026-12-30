@@ -98,6 +98,29 @@ describe('atlasTextureLayout', () => {
     });
   });
 
+  it('reads the image at the rounded region size even when the margin changes both reported axes', () => {
+    const cell = tex('Rect2(23.75, 47.25, 75.5, 49.9)', 'Rect2(13, 5, 21, 15)');
+    const sheet = { width: 128, height: 128 };
+    expect(atlasTextureSize(cell, sheet)).toEqual({ width: 96, height: 64 });
+    expect(atlasTextureLayout(cell, sheet, 'image')).toEqual({
+      width: 75,
+      height: 49,
+      source: { x: 23, y: 47, width: 75, height: 49 },
+      dest: { x: 0, y: 0 },
+    });
+  });
+
+  it('clips the image after truncating its origin and expanding a zero axis', () => {
+    const cell = tex('Rect2(-1.75, -2.5, 0, 12)', 'Rect2(2, 3, 4, 6)');
+    expect(atlasTextureLayout(cell, { width: 8, height: 4 }, 'image')).toEqual({
+      width: 8,
+      height: 12,
+      source: { x: 0, y: 0, width: 7, height: 4 },
+      dest: { x: 1, y: 2 },
+    });
+    expect(atlasTextureLayout(cell, null, 'image')).toBeNull();
+  });
+
   it('truncates the sum of the floored region and fractional margin toward zero', () => {
     const cell = tex('Rect2(1.75, 2.5, 4.5, 4.5)', 'Rect2(0.25, 0.5, 0.75, -0.25)');
     expect(atlasTextureLayout(cell, null)).toEqual({

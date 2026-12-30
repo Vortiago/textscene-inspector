@@ -42,7 +42,7 @@ export function useCanvasItemTextureSampledBy(
   const { canvasTexture: slot, ...drawn } = useTexture2D(reference, undefined, redraw, {
     drawBase: false,
     samplePlaceholderSheet: true,
-    bindsCanvasTexture: !readsImage,
+    sampling: readsImage ? 'image' : 'canvas',
   });
   const sampler = useCanvasTextureSampler(itemSampler, slot?.texture);
   // Memoised, so a consumer that memoises on it holds across renders.

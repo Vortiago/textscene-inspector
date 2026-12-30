@@ -7,10 +7,16 @@ import type { AnimatedTexturePlayer } from './textures/animatedtexture/player.js
 import { useLayoutEffect, useMemo } from 'react';
 import type * as THREE from 'three';
 import { resolveAtlasTexture } from './textures/atlastexture/resolveAtlasTexture.js';
-import type { AtlasTextureData } from './textures/atlastexture/types.js';
+import type { AtlasTextureData, AtlasTextureRead } from './textures/atlastexture/types.js';
 import { useProceduralTexturePins } from './useProceduralTexture.js';
 import { isLiveTarget } from '../r3f/liveTargets.js';
 import { useDisposeOnRelease } from '../r3f/useDisposeOnRelease.js';
+
+interface CropOptions {
+  animated?: AnimatedTexturePlayer;
+  drawBase?: boolean;
+  sampling?: AtlasTextureRead;
+}
 
 /**
  * Null while the sheet is loading or the region has no area. Keyed on the decoded atlas, which a
@@ -19,8 +25,7 @@ import { useDisposeOnRelease } from '../r3f/useDisposeOnRelease.js';
 export function useAtlasTextureCrop(
   atlas: AtlasTextureData | null,
   sheet: THREE.Texture | null,
-  animated?: AnimatedTexturePlayer,
-  drawBase = true
+  { animated, drawBase = true, sampling = 'crop' }: CropOptions = {}
 ): THREE.Texture | null {
   const moving = useMemo(() => (atlas && animated ? animated.crop(atlas) : null), [atlas, animated]);
   useLayoutEffect(
@@ -29,9 +34,9 @@ export function useAtlasTextureCrop(
   );
   const isLiveSheet = sheet !== null && isLiveTarget(sheet);
   const cropped = useMemo(
-    () => (atlas && !moving ? resolveAtlasTexture(atlas, sheet) : null),
+    () => (atlas && !moving ? resolveAtlasTexture(atlas, sheet, sampling) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the resolver reads version and live state.
-    [atlas, sheet, sheet?.version, isLiveSheet, moving]
+    [atlas, sheet, sheet?.version, isLiveSheet, moving, sampling]
   );
   useProceduralTexturePins(cropped?.key ? [cropped.key] : []);
   useDisposeOnRelease(cropped?.key === null ? cropped.texture : null);

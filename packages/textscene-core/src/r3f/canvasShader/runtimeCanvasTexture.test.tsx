@@ -191,6 +191,30 @@ describe('useRuntimeCanvasTexture', () => {
     expect(imagePixels.imageSize(bound?.paddedMaps?.normal?.image)).toEqual({ width: 12, height: 4 });
   });
 
+  it('copies both frames from each AtlasTexture image on the reported diffuse grid', async () => {
+    const cell = (id: string, x: number, width: number) => `
+[sub_resource type="AtlasTexture" id="${id}"]
+atlas = SubResource("sheet")
+region = Rect2(${x}, 0, ${width}, 4)
+margin = Rect2(2, 2, 3, 0)
+`;
+    const text = [
+      bands('sheet', 12, 4),
+      cell('diffuse', 2, 6),
+      cell('normal', 1, 6),
+      cell('specular', 5, 5),
+      canvasTexture(BOTH_MAPS),
+    ].join('');
+    const animation = { columns: 0, separation: { x: 0, y: 0 }, speed: 1, mode: 0, durations: [1, 2] };
+    const tiles = new Map([['0:0', { ...TILE, animation }]]);
+    const { drawn, texture, canvasTexture: bound } = await settled(sourceOf(text, { tiles }));
+
+    expect(drawn.size).toEqual({ width: 9, height: 4 });
+    expect(redRow(texture)).toEqual([0, 0, 0, 0, 255, 255, 255, 255, 0, 0, 0, 0]);
+    expect(redRow(bound?.paddedMaps?.normal)).toEqual([0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0]);
+    expect(redRow(bound?.paddedMaps?.specular)).toEqual([255, 255, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0]);
+  });
+
   it.each([
     ['unset', ''],
     ['null', 'normal_texture = null'],
