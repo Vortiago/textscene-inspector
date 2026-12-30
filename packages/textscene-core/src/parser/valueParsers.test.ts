@@ -475,6 +475,16 @@ describe('rect2Or', () => {
     expect(rect2Or('Rect2(5, 6, -7, 8)', FALLBACK)).toEqual({ x: 5, y: 6, w: -7, h: 8 });
   });
 
+  it('stores the rect at single precision', () => {
+    const tenth = Math.fround(0.1);
+    expect(rect2Or('Rect2(0.1, 0.1, 0.1, 0.1)', FALLBACK)).toEqual({
+      x: tenth,
+      y: tenth,
+      w: tenth,
+      h: tenth,
+    });
+  });
+
   it('gives the fallback silently for an absent value (edge case)', () => {
     expect(rect2Or(undefined, FALLBACK)).toBe(FALLBACK);
     expect(warnSpy).not.toHaveBeenCalled();

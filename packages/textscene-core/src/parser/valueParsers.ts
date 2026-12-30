@@ -16,7 +16,7 @@ import { isEmptyAabb, type Aabb } from '../godot/math/aabb.js';
 import { fileFloatArgument, nodePathLiteral } from '../godot/variant/variantParser.js';
 import { stringToInt } from '../godot/string/string.js';
 import { boolSlotValue, scalarSlotValue } from '../godot/variant/variantBool.js';
-import type { Rect2 } from '../godot/math/rect2.js';
+import { storedRect, type Rect2 } from '../godot/math/rect2.js';
 import type { Vector2, Vector3 } from '../godot/math/vector.js';
 import { storedReal, storedVector2, storedVector3 } from '../godot/math/real.js';
 
@@ -68,7 +68,7 @@ export function parseOptionalRect2(value: string | undefined, context = 'value')
 /** @canonical A Rect2 property as a Rect2, or the default of its class */
 export function rect2Or(value: string | undefined, fallback: Rect2, context = 'value'): Rect2 {
   const rect = parseOptionalRect2(value, context);
-  return rect ? { x: rect.x, y: rect.y, w: rect.width, h: rect.height } : fallback;
+  return rect ? storedRect({ x: rect.x, y: rect.y, w: rect.width, h: rect.height }) : fallback;
 }
 
 const AABB_PATTERN = slotTupleRegex('AABB', 6);

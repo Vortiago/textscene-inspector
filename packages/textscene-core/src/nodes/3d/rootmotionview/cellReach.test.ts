@@ -7,8 +7,7 @@ describe('cellReach', () => {
   afterEach(() => warn.mockClear());
   afterAll(() => warn.mockRestore());
 
-  const reachOf = (radius: number, cell_size: number) =>
-    cellReach({ radius, cell_size, color: { r: 0.5, g: 0.5, b: 1, a: 1 } });
+  const reachOf = (radius: number, cell_size: number) => cellReach({ radius, cell_size });
 
   it('goes one cell past the radius', () => {
     expect(reachOf(10, 1)).toBe(11);
@@ -37,6 +36,8 @@ describe('cellReach', () => {
 
   it('is nothing, with a warning, for one cell more (error case)', () => {
     expect(reachOf(512, 1)).toBeNull();
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('513 cells to each side are too many'));
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('radius / cell_size gives 513 cells to each side, expected at most 512')
+    );
   });
 });
