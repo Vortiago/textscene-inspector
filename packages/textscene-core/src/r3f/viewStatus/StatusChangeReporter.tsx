@@ -39,6 +39,7 @@ function tell(onStatusChange: (status: ViewStatus) => void, status: ViewStatus):
 function changesBeyondFrame(heard: ViewStatus, now: ViewStatus): boolean {
   return (
     heard.settled !== now.settled ||
+    heard.loading?.framesToConverge !== now.loading?.framesToConverge ||
     !isSamePendingWork(heard.pending, now.pending) ||
     heard.undrawn !== now.undrawn ||
     heard.isSoftwareRendering !== now.isSoftwareRendering ||
