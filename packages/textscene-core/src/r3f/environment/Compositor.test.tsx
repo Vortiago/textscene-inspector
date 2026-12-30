@@ -137,12 +137,13 @@ function namesOf(draws: Draw[]): (string | null)[] {
 /** The chain loads on first use: a cold import under a loaded runner outlasts `waitFor`'s second. */
 beforeAll(() => import('../../shaders/effects/postProcess'));
 
-/** The draws of the first frame that tonemaps onto the canvas: the chain's passes load on first use. */
-async function toneMappedFrame(nextFrame: () => Promise<Draw[]>): Promise<Draw[]> {
+/** The passes and the project MSAA setting load independently. Wait for both in the same frame. */
+async function toneMappedFrame(nextFrame: () => Promise<Draw[]>, samples?: number): Promise<Draw[]> {
   let draws: Draw[] = [];
   await waitFor(async () => {
     draws = await nextFrame();
     expect(draws.at(-1)?.bound).toBeNull();
+    if (samples !== undefined) expect(draws[0]?.bound?.samples).toBe(samples);
   });
   return draws;
 }
@@ -273,9 +274,9 @@ describe('<Compositor> on the root canvas', () => {
 
   it('keeps depth testing but resolves only colour without depth of field', async () => {
     const { nextFrame } = await mount(multisampledWorld());
+    const draws = await toneMappedFrame(nextFrame, 4);
 
-    await waitFor(async () => expect((await nextFrame())[0]?.bound?.samples).toBe(4));
-    expect((await nextFrame())[0]?.bound).toMatchObject({
+    expect(draws[0]?.bound).toMatchObject({
       depthBuffer: true,
       depthTexture: null,
       resolveDepthBuffer: false,
@@ -382,12 +383,34 @@ describe('<Compositor> depth of field', () => {
 
   it('resolves the multisampled depth texture for the blur', async () => {
     const { nextFrame } = await mount({ ...multisampledWorld(), dofBlur: FAR_BLUR });
-    await waitFor(async () => expect((await nextFrame())[0]?.bound?.samples).toBe(4));
-    const draws = await toneMappedFrame(nextFrame);
+    const draws = await toneMappedFrame(nextFrame, 4);
 
     expect(draws[0]?.bound?.depthTexture).toBeInstanceOf(THREE.DepthTexture);
-    expect(draws[0]?.bound).toMatchObject({ resolveDepthBuffer: true, resolveStencilBuffer: false });
+    expect(draws[0]?.bound).toMatchObject({ resolveDepthBuffer: true, stencilBuffer: false });
     expect(namesOf(draws)).toContain('PostProcess::dof blurred');
+  });
+
+  it('resolves packed depth and stencil together when a stencil material appears during blur', async () => {
+    const { nextFrame } = await mount({ ...multisampledWorld(), dofBlur: FAR_BLUR });
+    const initial = await toneMappedFrame(nextFrame, 4);
+    expect(initial[0]?.bound?.depthTexture?.format).toBe(THREE.DepthFormat);
+    const material = new THREE.MeshBasicMaterial();
+    applyGodotStencil(material, { flags: StencilFlag.WRITE, compare: StencilCompare.ALWAYS, reference: 1 });
+    try {
+      const packed = (await nextFrame())[0]?.bound;
+      expect(packed?.depthTexture?.format).toBe(THREE.DepthStencilFormat);
+      expect(packed).toMatchObject({
+        samples: 4,
+        stencilBuffer: true,
+        resolveDepthBuffer: true,
+        resolveStencilBuffer: true,
+      });
+    } finally {
+      material.dispose();
+    }
+    const restored = (await nextFrame())[0]?.bound;
+    expect(restored?.depthTexture?.format).toBe(THREE.DepthFormat);
+    expect(restored).toMatchObject({ samples: 4, stencilBuffer: false, resolveDepthBuffer: true });
   });
 
   it('keeps the depth in a renderbuffer and blurs nothing when the attributes blur nothing', async () => {

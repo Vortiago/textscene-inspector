@@ -651,9 +651,12 @@ back to one point per pixel can still use a single draw.
 The platformer budget also checks the attachments WebGL copies at full resolution.
 The transparent materials need the opaque depth. After they draw, the tone mapper
 needs only colour. Adding depth to the final multisample resolve would copy a
-second full frame of depth without changing the draw count. Run
-`pnpm test:perf --scene msaa-depth` to check a view that also needs final depth
-for depth of field. Neither view needs the final stencil.
+second full frame of depth without changing the draw count.
+
+Run `pnpm test:perf --scene msaa-depth` to check a view that needs final depth
+for depth of field. In this scene, depth and stencil share a texture.
+Resolving the depth alone changes the blurred pixels on ANGLE with lavapipe.
+The budget checks that WebGL resolves both together.
 
 The `gpuSpread` of a recorded step includes its 10th percentile, median and 90th
 percentile in milliseconds. One sample covers all segments of the step in a

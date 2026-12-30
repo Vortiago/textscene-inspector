@@ -119,7 +119,7 @@ export const BUDGET_SCENES = [
     file: 'msaa-3d/perf-msaa-depth.tscn',
     blits: [
       { step: 'Back buffer copy', colour: false, depth: true, stencil: false },
-      { step: 'Scene draw', colour: true, depth: true, stencil: false },
+      { step: 'Scene draw', colour: true, depth: true, stencil: true },
     ],
   },
 ];

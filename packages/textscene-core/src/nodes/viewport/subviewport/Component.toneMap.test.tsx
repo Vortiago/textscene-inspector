@@ -211,12 +211,10 @@ msaa_3d = 2
     await waitFor(async () => {
       const targets = await nextFrameTargets();
       const world = (name: string) => targets.find((target) => target.texture.name === `${name}::world`);
-      expect(world('Viewport')).toMatchObject({
-        samples: 4,
-        depthTexture: expect.any(THREE.DepthTexture),
-        resolveDepthBuffer: true,
-        resolveStencilBuffer: false,
-      });
+      // The offscreen pass keeps the world's packed depth and stencil texture.
+      const blurred = world('Viewport');
+      expect(blurred?.depthTexture?.format).toBe(THREE.DepthStencilFormat);
+      expect(blurred).toMatchObject({ samples: 4, resolveDepthBuffer: true, resolveStencilBuffer: true });
       expect(world('Sharp')).toMatchObject({
         samples: 4,
         depthTexture: null,
