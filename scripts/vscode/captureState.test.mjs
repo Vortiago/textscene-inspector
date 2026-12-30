@@ -5,11 +5,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   CAPTURE_STATE_OF_MESSAGE,
+  remainingCaptureMs,
   forgetCaptureState,
   installCaptureStateProbe,
   readEditTiming,
   waitForCaptureSettled,
 } from './captureState.mjs';
+import { SCENE_LOAD_WAIT_MS } from '../visual/preview/appContract.mjs';
 import { frameReading } from './frameReading.testkit.mjs';
 
 const PROTOCOL = readFileSync(
@@ -258,6 +260,28 @@ describe('disk edit timing', () => {
   it('leaves no timing if the document was replaced', async () => {
     preview();
     expect(await readEditTiming(frameRunning, 1, 1)).toBeNull();
+  });
+});
+
+describe('remainingCaptureMs', () => {
+  const opening = { ...QUICK, opening: true };
+
+  it('allows an initial draw to outlast the pixel check once the webview reports pending', () => {
+    const elapsed = QUICK.timeoutMs + 1;
+    expect(remainingCaptureMs('pending', opening, elapsed)).toBe(SCENE_LOAD_WAIT_MS - elapsed);
+    expect(remainingCaptureMs('pending', QUICK, elapsed)).toBe(0);
+  });
+
+  it('keeps the original deadline for a silent webview and stops on a failed viewport', () => {
+    expect(remainingCaptureMs(null, opening, QUICK.timeoutMs)).toBe(0);
+    expect(remainingCaptureMs('unavailable', opening, 1)).toBe(0);
+    expect(remainingCaptureMs('ready', opening, 1)).toBe(0);
+  });
+
+  it('ends a pending opening at the scene deadline even if the webview keeps posting', () => {
+    expect(remainingCaptureMs('pending', opening, SCENE_LOAD_WAIT_MS - 1)).toBe(1);
+    expect(remainingCaptureMs('pending', opening, SCENE_LOAD_WAIT_MS)).toBe(0);
+    expect(remainingCaptureMs('pending', opening, SCENE_LOAD_WAIT_MS + 1)).toBe(0);
   });
 });
 

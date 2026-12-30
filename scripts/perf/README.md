@@ -533,6 +533,7 @@ colour samples. The raw file keeps HDR and alpha.
 ```sh
 TEXTSCENE_LOAD_TIMING=1 pnpm test:visual --scene platformer-game
 TEXTSCENE_LOAD_TIMING=1 pnpm test:vscode:csp
+TEXTSCENE_LOAD_TIMING=1 pnpm ci-like pnpm test:vscode:web-preview
 ```
 
 The load log counts the first draw of each WebGL program, including draws on an
@@ -540,6 +541,15 @@ OffscreenCanvas. Lines marked `worker first draw` use the clock of the page or w
 frame that started the worker. Compare the end of a draw with the canvas insert and
 the main thread's long tasks. The summary counts page and worker programs together.
 Shader lengths help identify the expensive programs without logging their source.
+
+In VS Code, the log shows each change of capture state on the same clock.
+The summary gives the first time the webview reported `ready`. A cold shader
+can keep the capture `pending` while the worker draws.
+
+Both VS Code hosts allow 180 seconds from the start of the first capture check for a pending
+draw. Another pending message does not restart the clock. Edits, webviews
+that report no state and the check for two identical frames keep their
+shorter limits.
 
 If a visual check reaches its first wait limit, the opening report names the
 remaining statuses. `hasSettled` marks the first settled worker frame after

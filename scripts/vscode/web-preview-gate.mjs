@@ -104,7 +104,7 @@ async function previewFailures(page) {
   if (!listed) return [`the scene tree never listed ${ROOT_NODE}: the scene never reached the webview`];
 
   // The view draws nothing until its scene has loaded, and two blank readbacks also match (ADR-0119).
-  const captureState = await waitForCaptureSettled(frame, CANVAS_SETTLE);
+  const captureState = await waitForCaptureSettled(frame, { ...CANVAS_SETTLE, opening: true });
   if (captureState !== 'ready')
     return [`the preview's capture never became ready: ${captureState ?? 'never posted'}`];
   const loadingFailures = await loadingScreenFailures(frame);
