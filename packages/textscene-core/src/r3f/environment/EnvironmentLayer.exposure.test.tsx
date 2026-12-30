@@ -221,12 +221,19 @@ describe('<EnvironmentLayer> fogged colour background under a sun', () => {
   it('reads the suns before its first render, which a reflection probe can capture', async () => {
     fogSky.setLights.mockClear();
     fogSky.drawIn.mockClear();
-    const { scene } = await mount({ ...BACKGROUND_COLOR, fog_enabled: 'true', fog_sun_scatter: '0.5' }, 1);
+    const { renderer, scene } = await mount(BACKGROUND_COLOR, 1);
+    await renderer.update(
+      <>
+        {layer({ ...BACKGROUND_COLOR, fog_enabled: 'true', fog_sun_scatter: '0.5' }, 1)}
+        <primitive object={layeredSun(1)} />
+      </>
+    );
     await vi.waitFor(() => {
       fireSceneRender(scene, new THREE.PerspectiveCamera());
       expect(fogSky.drawIn).toHaveBeenCalled();
     });
     expect(fogSky.setLights).toHaveBeenCalledBefore(fogSky.drawIn);
+    expect(fogSky.setLights.mock.calls[0]![0]).toMatchObject([{ energy: 1 }]);
   });
 
   it('reads no sun at a sun scatter of 0', async () => {
