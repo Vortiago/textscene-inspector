@@ -76,7 +76,9 @@ describe('importedMeshInstance', () => {
   it('is the mesh under a node that also holds a camera', async () => {
     const glb = nodesGlb([{ name: 'Viewer', mesh: 0, camera: 0 }], CAMERAS);
     const node = byName(await createGLBMesh(glb, NO_SIDECAR), 'Viewer');
-    expect(importedMeshInstance(node)).toBe(node.children.find(isMeshInstance));
+    const mesh = node.children.find((child) => (child as THREE.Mesh).isMesh)!;
+    expect(mesh).toBeDefined();
+    expect(importedMeshInstance(node)).toBe(mesh);
   });
 
   it('is not the mesh of a child node', async () => {
