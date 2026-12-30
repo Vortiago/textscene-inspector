@@ -60,7 +60,7 @@ import { observeSceneRenderEnd } from '../sceneRenderCamera';
 import { useExposureFactor } from '../environment/worldExposure';
 import { followSceneExposure, worldExposureOfScene } from '../exposure/sceneExposure';
 import {
-  isOwnEnvironment,
+  isOwnSky,
   noteEnvironmentChange,
   registerEnvironmentPart,
   useEnvironmentKey,
@@ -285,13 +285,11 @@ export function SkyLayer({
       noteEnvironmentChange(scene, environment);
     };
     // The first view of a frame replays the ALWAYS faces ours skipped, at the world's exposure.
-    const replaySkippedCaptures = (cullMask: number) => {
+    const replaySkippedCaptures = () => {
       const world = renderAt(worldExposureOfScene(scene) ?? 1);
-      // renderer_scene_cull.cpp:3692
-      const isCaptured = isOwnEnvironment(scene, environment);
       let captureMask = takeNextRealTimeCapture(scene);
       while (captureMask !== undefined) {
-        stepRadiance(world, isCaptured ? captureMask : cullMask);
+        stepRadiance(world, captureMask);
         captureMask = takeNextRealTimeCapture(scene);
       }
     };
@@ -303,7 +301,8 @@ export function SkyLayer({
       bake.followLights(lightsRead.current!.seenBy(cullMask));
       if (capture?.isRealTime && takeRealTimeCapture(scene, cullMask)) stepRadiance(render, cullMask);
       if (!capture) {
-        replaySkippedCaptures(cullMask);
+        // renderer_scene_cull.cpp:3692
+        if (isOwnSky(scene, authoredSky)) replaySkippedCaptures();
         stepRadiance(render, cullMask, camera);
       }
       scene.environmentIntensity = render.brightness;
@@ -347,6 +346,7 @@ export function SkyLayer({
     get,
     scene,
     environment,
+    authoredSky,
     sky,
     fogScattersSun,
     energyMultiplier,

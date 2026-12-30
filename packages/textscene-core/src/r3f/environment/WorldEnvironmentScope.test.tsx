@@ -6,6 +6,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import type * as THREE from 'three';
+import { decodeSky } from '../../resources/sky/decode';
+import { skyMaterialText } from '../../resources/sky/skyMaterialText';
+import type { AuthoredSky } from '../../resources/sky/types';
+import { isOwnSky } from './sceneEnvironment';
 import { withProject } from '../testing/ProjectFixture';
 import { useOptionalExposureFactor } from './worldExposure';
 import { ViewShowProvider } from '../viewShow/ViewShowContext';
@@ -61,11 +66,13 @@ function mountedLayers(renderer: Renderer): string[] {
     .map((node) => node.props.name as string);
 }
 
-function resolved(name: string): EnvironmentResolution {
+const decodeProceduralSky = () => decodeSky({}, skyMaterialText('ProceduralSkyMaterial', {}, {})!)!;
+
+function resolved(name: string, sky: AuthoredSky | null = null): EnvironmentResolution {
   const settings = { name } as unknown as EnvironmentLayerProps['settings'];
   return {
     status: 'resolved',
-    environment: { settings, sky: null, glowMap: null, colorCorrection: null },
+    environment: { settings, sky, glowMap: null, colorCorrection: null },
   };
 }
 
@@ -171,6 +178,20 @@ describe('<WorldEnvironmentScope world="root">', () => {
   it('draws a resolved Environment', async () => {
     const renderer = await ReactThreeTestRenderer.create(inRoot(<Publisher resolution={resolved('a')} />));
     expect(mountedLayers(renderer)).toEqual(['EnvironmentLayer']);
+  });
+
+  it("names the sky of the first resolved Environment the world's own", async () => {
+    const [first, second] = [decodeProceduralSky(), decodeProceduralSky()];
+    const renderer = await ReactThreeTestRenderer.create(
+      inRoot(
+        <>
+          <Publisher resolution={resolved('first', first)} />
+          <Publisher resolution={resolved('second', second)} />
+        </>
+      )
+    );
+    const scene = renderer.scene.instance as THREE.Scene;
+    expect([isOwnSky(scene, first), isOwnSky(scene, second)]).toEqual([true, false]);
   });
 
   it('draws with no Environment for a WorldEnvironment whose Environment is missing', async () => {

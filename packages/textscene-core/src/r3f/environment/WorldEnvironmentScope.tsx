@@ -284,7 +284,7 @@ function DrawnEnvironments({
   shown: ResolvedEnvironment | null;
   own: ResolvedEnvironment | null;
 }) {
-  useOwnEnvironment(own?.settings ?? null);
+  useOwnEnvironment(own?.settings ?? null, own?.sky);
   const cameras = usePassCameraEnvironments();
   const layers = useMemo(() => {
     const unique = new Map<object, ResolvedEnvironment>();
