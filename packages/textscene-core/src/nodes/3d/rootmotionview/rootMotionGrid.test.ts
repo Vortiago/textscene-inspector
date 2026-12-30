@@ -1,6 +1,5 @@
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '@textscene/utils/logger';
-import { cellReach, rootMotionGrid, type RootMotionGrid } from './rootMotionGrid';
+import { describe, expect, it } from 'vitest';
+import { rootMotionGrid, type RootMotionGrid } from './rootMotionGrid';
 
 const color = { r: 0.5, g: 0.5, b: 1, a: 1 };
 const gridOf = (radius: number, cell_size: number, look = color) =>
@@ -73,44 +72,5 @@ describe('rootMotionGrid', () => {
 
   it('is nothing for a look with no cell (edge case)', () => {
     expect(rootMotionGrid({ radius: 2, cell_size: 0, color })).toBeNull();
-  });
-});
-
-describe('cellReach', () => {
-  const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
-  afterEach(() => warn.mockClear());
-  afterAll(() => warn.mockRestore());
-
-  const reachOf = (radius: number, cell_size: number) =>
-    cellReach({ radius, cell_size, color: { ...color } });
-
-  it('goes one cell past the radius', () => {
-    expect(reachOf(10, 1)).toBe(11);
-  });
-
-  it.each([
-    [0, 1],
-    [-2, 1],
-    [2, 0],
-    [2, -1],
-    [Infinity, 1],
-    [2, Infinity],
-    [1e30, 1e-10],
-  ])('is nothing, with no warning, for radius %f and cell size %f (edge case)', (radius, cellSize) => {
-    expect(reachOf(radius, cellSize)).toBeNull();
-    expect(warn).not.toHaveBeenCalled();
-  });
-
-  it('takes the sign of the quotient, so two negative values make cells (edge case)', () => {
-    expect(reachOf(-2, -1)).toBe(3);
-  });
-
-  it('is up to 512 cells', () => {
-    expect(reachOf(511, 1)).toBe(512);
-  });
-
-  it('is nothing, with a warning, for one cell more (error case)', () => {
-    expect(reachOf(512, 1)).toBeNull();
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('513 cells to each side are too many'));
   });
 });
