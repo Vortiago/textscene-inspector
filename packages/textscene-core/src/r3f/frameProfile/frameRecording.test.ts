@@ -15,6 +15,7 @@ import {
   DrawSources,
   Recording,
   RecordingStalledError,
+  timeEachBlit,
   timeEachDraw,
 } from './frameRecording';
 import { replayHooksOf } from '../../shaders/pipeline/passReplay';
@@ -1697,6 +1698,73 @@ function blitContext(renderer: THREE.WebGLRenderer): WebGL2RenderingContext {
   });
 }
 
+describe('timeEachBlit', () => {
+  it('times the destination span and forwards the original rectangles to WebGL', () => {
+    const gl = blitContext(cpuOnlyRenderer());
+    const mask = gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT;
+    const args: Parameters<typeof gl.blitFramebuffer> = [0, 0, 64, 32, 34, 23, 2, 7, mask, gl.NEAREST];
+    const events: string[] = [];
+    gl.blitFramebuffer = function (this: WebGL2RenderingContext, ...actual) {
+      expect(this).toBe(gl);
+      expect(actual).toEqual(args);
+      events.push('copy');
+    };
+    const stop = timeEachBlit(
+      gl,
+      (buffers, width, height) => {
+        expect([buffers, width, height]).toEqual([mask, 32, 16]);
+        events.push('begin');
+      },
+      () => events.push('end')
+    );
+    gl.blitFramebuffer(...args);
+    stop();
+    gl.blitFramebuffer(...args);
+    expect(events).toEqual(['begin', 'copy', 'end', 'copy']);
+  });
+
+  it('ends the timing bracket when the copy throws (error case)', () => {
+    const gl = blitContext(cpuOnlyRenderer());
+    const failure = new Error('copy failed');
+    gl.blitFramebuffer = () => {
+      throw failure;
+    };
+    const events: string[] = [];
+    const stop = timeEachBlit(
+      gl,
+      () => events.push('begin'),
+      () => events.push('end')
+    );
+    expect(() => gl.blitFramebuffer(0, 0, 8, 8, 0, 0, 8, 8, gl.DEPTH_BUFFER_BIT, gl.NEAREST)).toThrow(
+      failure
+    );
+    stop();
+    expect(events).toEqual(['begin', 'end']);
+  });
+
+  it('keeps a newer recording active when the older one stops first (edge case)', () => {
+    const gl = blitContext(cpuOnlyRenderer());
+    const original = gl.blitFramebuffer;
+    const events: string[] = [];
+    const first = timeEachBlit(
+      gl,
+      () => events.push('first'),
+      () => events.push('end first')
+    );
+    const second = timeEachBlit(
+      gl,
+      () => events.push('second'),
+      () => events.push('end second')
+    );
+    first();
+    gl.blitFramebuffer(0, 0, 8, 8, 0, 0, 8, 8, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    second();
+    gl.blitFramebuffer(0, 0, 8, 8, 0, 0, 8, 8, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    expect(events).toEqual(['second', 'end second']);
+    expect(gl.blitFramebuffer).toBe(original);
+  });
+});
+
 describe('framebuffer copies', () => {
   it('restores the context after a draw recording expires before its first frame', async () => {
     vi.useFakeTimers();
@@ -1736,11 +1804,7 @@ describe('framebuffer copies', () => {
     const { gpu, renderer } = drawingRenderer(1);
     const gl = blitContext(renderer);
     const mask = gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT;
-    const copy: typeof gl.blitFramebuffer = function (this: WebGL2RenderingContext, ...args) {
-      expect(this).toBe(gl);
-      expect(args).toEqual([0, 0, 64, 32, 2, 23, 34, 7, mask, gl.NEAREST]);
-      gpu.advanceGpu(3);
-    };
+    const copy = () => gpu.advanceGpu(3);
     gl.blitFramebuffer = copy;
     const profile = timed(renderer);
     const recorded = recordFrames({ frames: 2, draws: 'only' });
