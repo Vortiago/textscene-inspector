@@ -12,6 +12,7 @@ import {
   TEST_CAMERA as camera,
   TEST_SHADOW_CAMERA as shadowCamera,
 } from './testing/threePasses';
+import { setShadowCameraMask } from '../shaders/shadows/casterVolume';
 import { setVisualLayers } from './visualLayers';
 import { surfaceDrawHooks, UNRANGED_INSTANCE, type CastRule, type DrawnInstance } from './surfaceDrawHooks';
 import { repeatInstanceOf } from '../shaders/pipeline/repeats/repeatSources';
@@ -66,7 +67,7 @@ describe('surfaceDrawHooks — the layers of a shadow camera', () => {
       mesh.frustumCulled = false;
       setVisualLayers(mesh, layers);
       const masked = shadowCamera.clone();
-      masked.layers.mask = mask;
+      setShadowCameraMask(masked, mask);
       expect(drawShadowGroup(mesh, camera, masked, CASTING, (state) => state.draws)).toBe(casts);
     }
   );

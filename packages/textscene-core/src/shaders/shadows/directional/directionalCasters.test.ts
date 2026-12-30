@@ -11,6 +11,7 @@ import {
 } from './fitSceneDirectionalShadows.js';
 import { sceneLights } from './lightLists.js';
 import { splitSunOf } from './splitSun.js';
+import { shadowCameraMask } from '../casterVolume.js';
 import { installMaskHost, withMask } from '../shadowPassHooks.testkit.js';
 
 function perspective() {
@@ -201,7 +202,7 @@ describe('the casters a directional light draws', () => {
       return draws(shadow, box) > 0;
     });
     expect(drawn).toEqual(masks.drawn);
-    const cameraMask = shadow.getCamera(shadow.splitCount - 1).layers.mask;
+    const cameraMask = shadowCameraMask(shadow.getCamera(shadow.splitCount - 1));
     expect([1, 2, 4].map((layers) => (cameraMask & layers) !== 0)).toEqual(masks.drawn);
     releaseSceneLights(scene);
   });

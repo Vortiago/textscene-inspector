@@ -31,6 +31,7 @@ import {
 } from './splitSun.js';
 import { NO_SHADOW_FADE } from './splitShadow.js';
 import { ShadowView } from '../casterPlanes.js';
+import { setShadowCameraMask } from '../casterVolume.js';
 import { drawnCasterMask } from '../shadowPassHooks.js';
 import { updateShadowProjection } from '../shadowProjection.js';
 import { DEFAULT_TIGHTER_SHADOW_CASTER_CULLING } from '../../../godot/rendering/lights/shadowCasterCull.js';
@@ -184,7 +185,7 @@ function fitSplitLight(
       splitCamera.lookAt(input.targetPosition);
       applyShadowCameraBox(splitCamera, box);
       splitCamera.updateMatrixWorld();
-      splitCamera.layers.mask = casterMask;
+      setShadowCameraMask(splitCamera, casterMask);
     }
     shadow._cascadeData[slot]!.set(splits.ends[slot]!, 0, box.normalBias, 0);
     shadow.depthBiases.setComponent(slot, box.depthBias);

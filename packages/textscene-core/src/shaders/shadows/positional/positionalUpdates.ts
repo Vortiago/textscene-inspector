@@ -7,7 +7,7 @@ import type { PositionalShadowSlot } from '../../../godot/rendering/lights/posit
 import { KeptAtlasColour } from '../atlasColour.js';
 import { CasterPlanes, ShadowView } from '../casterPlanes.js';
 import { drawnCasterMask } from '../shadowPassHooks.js';
-import type { PositionalCasterVolume } from '../casterVolume.js';
+import { setShadowCameraMask, type PositionalCasterVolume } from '../casterVolume.js';
 import { isPointLight, isSpotLight } from '../isLight.js';
 import { DirectionalSplitShadow } from '../directional/splitShadow.js';
 import { AtlasSpotShadow } from './atlasSpotShadow.js';
@@ -115,7 +115,7 @@ function setPlanes(light: AtlasLight, planes: CasterPlanes | null, mask: number)
     const volume = drawn.getFrustum() as PositionalCasterVolume;
     volume.tight = planes;
     volume.mask = mask;
-    drawn.camera.layers.mask = mask;
+    setShadowCameraMask(drawn.camera, mask);
   }
 }
 

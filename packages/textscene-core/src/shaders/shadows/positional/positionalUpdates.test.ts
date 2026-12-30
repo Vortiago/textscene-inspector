@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { castsShadowUserData } from '../../pipeline/castsShadow.js';
 import { sceneLights } from '../directional/lightLists.js';
-import type { PositionalCasterVolume } from '../casterVolume.js';
+import { shadowCameraMask, type PositionalCasterVolume } from '../casterVolume.js';
 import { installMaskHost } from '../shadowPassHooks.testkit.js';
 import { AtlasAreaShadow, type AreaShadowLight } from './atlasAreaShadow.js';
 import { positionalShadowUserData } from './declaration.js';
@@ -315,7 +315,7 @@ describe('positional shadow slots', () => {
         return volume.intersectsObject(caster);
       });
       expect(masked).toEqual([false, true, false]);
-      expect(drawn.camera.layers.mask).toBe(2);
+      expect([shadowCameraMask(drawn.camera), drawn.camera.layers.mask]).toEqual([2, 1]);
     }
   );
 

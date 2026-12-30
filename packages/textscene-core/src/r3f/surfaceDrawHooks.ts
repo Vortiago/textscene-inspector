@@ -3,7 +3,7 @@ import { ProjectedObjects } from '../shaders/pipeline/projectedObjects';
 import type { InstanceBounds } from './sceneCull/instanceBounds';
 import { castsShadowOf } from '../shaders/pipeline/castsShadow';
 import { drawTranspiledCaster } from '../shaders/shadows/godotCasters';
-import { setCasterBounds, type CasterBounds } from '../shaders/shadows/casterVolume';
+import { setCasterBounds, shadowCameraMask, type CasterBounds } from '../shaders/shadows/casterVolume';
 import { drawRange, restoreDrawnRange, skipDraw } from '../shaders/pipeline/drawnRange';
 import type { SurfaceLod } from '../resources/meshes/surfaceLods';
 import { drawnSurfaceLods } from './meshLod/lodDraw';
@@ -123,7 +123,7 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       if (
         isUnindexed(instance) ||
         // three asks no caster volume for an object with no frustum cull (r187 `WebGLShadowMap.js:528`).
-        !isInMask(object as unknown as THREE.Object3D, shadowCamera.layers.mask) ||
+        !isInMask(object as unknown as THREE.Object3D, shadowCameraMask(shadowCamera)) ||
         (!instance.isVisible && (shadowCamera as THREE.OrthographicCamera).isOrthographicCamera)
       ) {
         skipDraw(geometry);

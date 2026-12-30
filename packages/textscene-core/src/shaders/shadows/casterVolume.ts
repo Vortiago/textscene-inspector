@@ -59,6 +59,25 @@ export function casterWorldBox(object: Drawable, target: THREE.Box3): boolean {
   return false;
 }
 
+/** Not `camera.layers`, which three tests each caster's own layers against (r187 `WebGLShadowMap.js:293`). */
+const CASTER_MASK_KEY = 'shadowCasterMask';
+
+/**
+ * @canonical Set the layers of the casters a shadow camera draws
+ * @perFrame
+ */
+export function setShadowCameraMask(camera: THREE.Camera, mask: number): void {
+  camera.userData[CASTER_MASK_KEY] = mask;
+}
+
+/**
+ * The layers of the casters a shadow camera draws: every layer until a pass sets it.
+ * @perFrame
+ */
+export function shadowCameraMask(camera: THREE.Camera): number {
+  return camera.userData[CASTER_MASK_KEY] ?? LIGHT_3D_DEFAULTS.shadowCasterMask;
+}
+
 /** Written only by CasterVolume.intersectsObject. */
 const casterBox = new THREE.Box3();
 
