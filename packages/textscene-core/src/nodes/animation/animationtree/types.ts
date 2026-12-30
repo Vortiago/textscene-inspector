@@ -41,7 +41,7 @@ export interface AnimationTreeProperties extends NodeProperties {
   /** Callback mode for discrete transitions (default: FORCE_CONTINUOUS, AnimationTree's override). */
   callback_mode_discrete: EnumValue<typeof AnimationCallbackModeDiscrete>;
 
-  /** NodePath track used for root motion extraction (empty = disabled). */
+  /** The path of the transform tracks that move nothing (empty = none). */
   root_motion_track: string;
 
   /** NodePath to the base node for advance expressions. */

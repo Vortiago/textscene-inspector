@@ -50,6 +50,8 @@ Rejected: a central animation-value context that computes per-frame values and p
 > - The driver entry carries `bind()`, which returns the bound clips and the objects they move.
 >   Every driver snapshots exactly those objects. The YXZ Euler reorder happens in `bind`, so an
 >   AnimationTree that plays an unselected player's clips gets it too.
+>   `bind` takes the `root_motion_track` of the mixer that plays the clips and leaves out the
+>   transform tracks at that path, so an AnimationTree and its player each hold their own node.
 > - Rejected: one action per target through `clipAction(clip, target)`. One animation would
 >   become several actions, which the **Clip playback** would have to stand on one time and weight
 >   together. The uuid keeps one clip per animation.

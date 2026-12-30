@@ -20,6 +20,7 @@ export function animationPlayerNode(overrides: Partial<AnimationPlayerProperties
     current_animation_length: 0.0,
     current_animation_position: 0.0,
     root_node: 'NodePath("..")',
+    root_motion_track: '',
     libraries: [],
     ...overrides,
   };

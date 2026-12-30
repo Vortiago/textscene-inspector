@@ -188,7 +188,7 @@ function makeTreeNode(overrides: Partial<AnimationTreeProperties> = {}): TscnNod
     callback_mode_process: AnimationCallbackModeProcess.IDLE,
     callback_mode_method: AnimationCallbackModeMethod.DEFERRED,
     callback_mode_discrete: AnimationCallbackModeDiscrete.DOMINANT,
-    root_motion_track: 'NodePath("")',
+    root_motion_track: '',
     advance_expression_base_node: 'NodePath("..")',
     audio_max_polyphony: 32,
     root_node: 'NodePath("..")',
