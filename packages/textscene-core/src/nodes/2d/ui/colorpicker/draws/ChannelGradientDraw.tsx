@@ -19,13 +19,10 @@ import {
   useItemLinearColor,
   type OwnPixelTint,
 } from '../../../../../r3f/canvasItemModulate';
-import { useOwnerCanvas2DTexture } from '../../../../../r3f/canvas2DTextureDecode';
-import { useDisposeOnRelease } from '../../../../../r3f/useDisposeOnRelease';
-import { rasterizeGradientTexture2D } from '../../../../../resources/textures/gradienttexture2d/build';
-import type { Gradient, GradientTexture2D } from '../../../../../resources/textures/gradienttexture2d/types';
 import type { Rgba } from '../../../../../godot/math/math';
 import { AlphaCheckerboardQuad } from '../../shared/AlphaCheckerboardQuad';
 import { TintedGradient } from '../GradientMesh';
+import { GradientRasterQuad } from '../GradientRasterQuad';
 import { horizontalStripGeometry } from '../svGradient';
 import type { ChannelGradient } from '../colorModes';
 import { COLOR_PICKER_CHANNEL_BAND_HEIGHT } from '../../../../../godot/scene/colorPicker';
@@ -51,10 +48,17 @@ export function ChannelGradientDraw({
 }: NativeControlComponentProps) {
   const { channelGradient: band } = painterView<ControlProperties & ChannelGradientProperties>(solveNode);
   const size = { width: rect.w, height: COLOR_PICKER_CHANNEL_BAND_HEIGHT * theme.scale, tint, renderOrder };
-  if ('texture' in band) return <TextureBand texture={band.texture} gradient={band.gradient} {...size} />;
+  if ('raster' in band) {
+    return (
+      <>
+        {band.grey && <GreyUnderlay grey={band.grey} {...size} />}
+        <GradientRasterQuad raster={band.raster} textureTint={band.textureTint} {...size} />
+      </>
+    );
+  }
   return (
     <>
-      {band.underlay === 'checkerboard' && (
+      {band.isOverCheckerboard && (
         <AlphaCheckerboardQuad
           width={size.width}
           height={size.height}
@@ -64,35 +68,8 @@ export function ChannelGradientDraw({
           themed={solveNode.icons.sample_bg}
         />
       )}
-      {band.underlay !== null && band.underlay !== 'checkerboard' && (
-        <GreyUnderlay grey={band.underlay.grey} {...size} />
-      )}
       <PolygonBand stops={band.stops} {...size} />
     </>
-  );
-}
-
-/** `draw_texture_rect` of the row's gradient texture, sampled with the slider's own filter and repeat. */
-function TextureBand({
-  texture,
-  gradient,
-  width,
-  height,
-  tint,
-  renderOrder,
-}: BandProps & { texture: GradientTexture2D; gradient: Gradient }) {
-  const raster = useMemo(() => rasterizeGradientTexture2D(texture, gradient), [texture, gradient]);
-  useDisposeOnRelease(raster);
-  const sampled = useOwnerCanvas2DTexture(raster);
-  return (
-    <ControlQuad
-      width={width}
-      height={height}
-      color={tint.color}
-      opacity={tint.opacity}
-      map={sampled}
-      renderOrder={renderOrder}
-    />
   );
 }
 

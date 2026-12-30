@@ -108,7 +108,7 @@ function chromeMeshes(scene: Rendered['scene']) {
     .filter((m) => (m.geometry as THREE.BufferGeometry).attributes.color !== undefined);
 }
 
-/** Every mesh a `<ControlQuad>` line or dot draws: it has no `color` attribute, unlike a `StyleBoxQuad`. */
+/** The meshes of the grid lines or dots, which hold no `color` attribute, unlike a `StyleBoxQuad`. */
 function quadMeshes(scene: Rendered['scene']) {
   return scene
     .findAllByType('Mesh')
@@ -117,6 +117,18 @@ function quadMeshes(scene: Rendered['scene']) {
 }
 
 describe('<GraphEdit> (isolated painter contract)', () => {
+  it('rounds the layer of its connections and its minimap as Controls of their own (control.cpp:731-734)', async () => {
+    const n = graphEdit({ showGrid: false, minimapEnabled: true, scrollOffset: { x: 32.4, y: 16.6 } });
+    const renderer = await ReactThreeTestRenderer.create(
+      <GraphEdit {...painterEnv()} solveNode={n} rect={{ ...RECT, w: 400.4, h: 320.4 }} renderOrder={0} />
+    );
+    const items = renderer.scene.findAll(({ instance }) => 'canvasStep' in instance.userData);
+    const [layer, , , minimap] = items.map(({ instance }) => instance.position.toArray());
+    expect(layer).toEqual([-32, 17, 0]);
+    // 400.4 - 240 - 12, and 320.4 - 160 - 12.
+    expect(minimap).toEqual([148, -148, 0]);
+  });
+
   it('draws the minimap resizer at its reported size from the top left', async () => {
     const n = {
       ...graphEdit({ showGrid: false, minimapEnabled: true }),
@@ -145,7 +157,7 @@ describe('<GraphEdit> (isolated painter contract)', () => {
     expect(quadMeshes(renderer.scene)).toHaveLength(12);
   });
 
-  it('centres each grid line on its coordinate, as the pixel under a Vulkan line is (graph_edit.cpp:1912, :1927)', async () => {
+  it('runs each grid line along its coordinate (graph_edit.cpp:1912, :1927)', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <GraphEdit {...painterEnv()} solveNode={graphEdit()} rect={RECT} renderOrder={0} />
     );
@@ -154,11 +166,11 @@ describe('<GraphEdit> (isolated painter contract)', () => {
       mesh.updateWorldMatrix(true, false);
       return new THREE.Box3().setFromObject(mesh);
     });
-    const firstVertical = boxes.find((box) => box.max.y - box.min.y === RECT.h)!;
-    const firstHorizontal = boxes.find((box) => box.max.x - box.min.x === RECT.w)!;
+    const verticals = boxes.filter((box) => box.max.y - box.min.y === RECT.h).map((box) => box.min.x);
+    const horizontals = boxes.filter((box) => box.max.x - box.min.x === RECT.w).map((box) => 0 - box.max.y);
 
-    expect(firstVertical.min.x).toBe(-0.5);
-    expect(firstHorizontal.max.y).toBe(0.5);
+    expect(verticals.sort((a, b) => a - b)).toEqual([0, 20, 40, 60, 80, 100]);
+    expect(horizontals.sort((a, b) => a - b)).toEqual([0, 20, 40, 60, 80, 100]);
   });
 
   it('draws no grid quads when show_grid is false', async () => {

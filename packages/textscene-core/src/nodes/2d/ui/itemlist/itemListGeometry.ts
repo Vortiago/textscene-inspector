@@ -122,10 +122,7 @@ export function itemTextColor(baseColor: Rgba, disabled: boolean): Rgba {
 // --- Row/column guide lines: item_list.cpp:1446-1459 -----------------------
 
 export interface ItemListGuideLine {
-  /**
-   * Content-relative top of the hairline quad: the caller adds the panel's own offset (`origin`,
-   * `item_list.cpp:1429`).
-   */
+  /** The place of the line below the content origin of the panel, which the caller adds. */
   y: number;
   /** From the panel's left content edge: the vertical bar's width under RTL, else 0 (`item_list.cpp:1454-1457`). */
   x: number;

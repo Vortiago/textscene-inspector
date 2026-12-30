@@ -4,6 +4,7 @@
  * texture in its own scene's pool. A non-Control ancestor gets no SolveNode, and
  * its Control descendants surface at their authored depth.
  */
+import { composedPlacement } from './testing/composedPlacement';
 import { describe, expect, it } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -626,7 +627,7 @@ describe('useBuildSolveTree — a promoted Control accumulates its skipped Node2
     // core/math/transform_2d.h:249-254, rotation=0 scale=(1,1): a=1,b=0,c=0,d=1.
     const nodes = [node2D('N', { position: { x: 100, y: 50 } }, { children: [label('L')] })];
     const { result } = renderHook(() => useBuildSolveTree(nodes, [], []));
-    expect(result.current.tree[0]!.skippedTransform!).toEqual({
+    expect(composedPlacement(result.current.tree[0]!.skippedItems)).toEqual({
       a: 1,
       b: 0,
       c: 0,
@@ -641,7 +642,7 @@ describe('useBuildSolveTree — a promoted Control accumulates its skipped Node2
     // a=cos(PI/2)=0, b=sin(PI/2)=1, c=-sin(PI/2)=-1, d=cos(PI/2)=0.
     const nodes = [node2D('N', { rotation: Math.PI / 2 }, { children: [label('L')] })];
     const { result } = renderHook(() => useBuildSolveTree(nodes, [], []));
-    const t = result.current.tree[0]!.skippedTransform!;
+    const t = composedPlacement(result.current.tree[0]!.skippedItems);
     expect(t.a).toBeCloseTo(0, 5);
     expect(t.b).toBeCloseTo(1, 5);
     expect(t.c).toBeCloseTo(-1, 5);
@@ -654,7 +655,7 @@ describe('useBuildSolveTree — a promoted Control accumulates its skipped Node2
     // core/math/transform_2d.h:249-254 at rot=0, skew=0: a=scale.x, d=scale.y.
     const nodes = [node2D('N', { scale: { x: 2, y: 3 } }, { children: [label('L')] })];
     const { result } = renderHook(() => useBuildSolveTree(nodes, [], []));
-    expect(result.current.tree[0]!.skippedTransform!).toEqual({
+    expect(composedPlacement(result.current.tree[0]!.skippedItems)).toEqual({
       a: 2,
       b: 0,
       c: 0,
@@ -675,7 +676,7 @@ describe('useBuildSolveTree — a promoted Control accumulates its skipped Node2
       ),
     ];
     const { result } = renderHook(() => useBuildSolveTree(nodes, [], []));
-    const t = result.current.tree[0]!.skippedTransform!;
+    const t = composedPlacement(result.current.tree[0]!.skippedItems);
     expect(t.a).toBeCloseTo(0, 5);
     expect(t.b).toBeCloseTo(2, 5);
     expect(t.c).toBeCloseTo(-3, 5);
@@ -695,7 +696,7 @@ describe('useBuildSolveTree — a promoted Control accumulates its skipped Node2
       }
     );
     const { result } = renderHook(() => useBuildSolveTree([outer], [], []));
-    const t = result.current.tree[0]!.skippedTransform!;
+    const t = composedPlacement(result.current.tree[0]!.skippedItems);
     expect(t.a).toBeCloseTo(0, 5);
     expect(t.b).toBeCloseTo(1, 5);
     expect(t.c).toBeCloseTo(-1, 5);
@@ -719,7 +720,7 @@ describe('useBuildSolveTree — a promoted Control accumulates its skipped Node2
       ),
     ];
     const { result } = renderHook(() => useBuildSolveTree(nodes, [], []));
-    expect(result.current.tree[0]!.skippedTransform).toBeNull();
+    expect(result.current.tree[0]!.skippedItems).toBeNull();
   });
 
   it('starts the chain at a `top_level` Node2D, dropping the tinted Node2D above it', async () => {
@@ -744,7 +745,7 @@ describe('useBuildSolveTree — a promoted Control accumulates its skipped Node2
     ];
     const { result } = renderHook(() => useBuildSolveTree(nodes, [], []));
     const [l] = result.current.tree;
-    expect(l!.skippedTransform!).toEqual({ a: 1, b: 0, c: 0, d: 1, tx: 50, ty: 60 });
+    expect(composedPlacement(l!.skippedItems)).toEqual({ a: 1, b: 0, c: 0, d: 1, tx: 50, ty: 60 });
     expect(inheritedAlong(l!.inheritance, TINTED_ENCLOSING, new Map())).toMatchObject({
       modulate: WHITE_MODULATE,
       zFinal: 0,
@@ -766,8 +767,8 @@ describe('useBuildSolveTree — a promoted Control accumulates its skipped Node2
     const { result } = renderHook(() => useBuildSolveTree(nodes, [], []));
     const layer = result.current.tree[0]!;
     expect(layer.node.type).toBe('CanvasLayer');
-    expect(layer.skippedTransform).toBeNull();
-    expect(layer.children[0]!.skippedTransform).toBeNull();
+    expect(layer.skippedItems).toBeNull();
+    expect(layer.children[0]!.skippedItems).toBeNull();
   });
 
   it("carries only the Node2D ancestor's transform, never folding in the Control's OWN `rotation` — that is ControlCanvasWalker's job", async () => {
@@ -781,7 +782,7 @@ describe('useBuildSolveTree — a promoted Control accumulates its skipped Node2
       ),
     ];
     const { result } = renderHook(() => useBuildSolveTree(nodes, [], []));
-    const t = result.current.tree[0]!.skippedTransform!;
+    const t = composedPlacement(result.current.tree[0]!.skippedItems);
     expect(t.a).toBeCloseTo(0, 5);
     expect(t.b).toBeCloseTo(1, 5);
     expect(t.c).toBeCloseTo(-1, 5);
@@ -939,7 +940,7 @@ describe('useBuildSolveTree — a promoted Control accumulates its skipped Node2
 
   it('a Control that is never promoted (no skipped ancestor) carries no ancestor transform', async () => {
     const { result } = renderHook(() => useBuildSolveTree([control('C')], [], []));
-    expect(result.current.tree[0]!.skippedTransform).toBeNull();
+    expect(result.current.tree[0]!.skippedItems).toBeNull();
   });
 });
 
@@ -993,7 +994,7 @@ describe('useBuildSolveTree — `parent_visible_in_tree` follows the SCENE tree,
     ];
     const { result } = renderHook(() => useBuildSolveTree(nodes, [], []));
     const floating = result.current.tree.find((n) => n.path === 'Root/N/Floating')!;
-    expect(floating.skippedTransform).toBeNull();
+    expect(floating.skippedItems).toBeNull();
     expect(floating.parentVisibleInTree).toBe(false);
   });
 
@@ -1092,7 +1093,7 @@ describe('useBuildSolveTree — a Control whose CanvasItem chain is broken becom
 
     const { result } = renderHook(() => useBuildSolveTree([root], [], []));
     expect(result.current.tree.map((n) => n.path)).toEqual(['Root', 'Root/Anchor/Floating']);
-    expect(result.current.tree[1]!.skippedTransform).toBeNull();
+    expect(result.current.tree[1]!.skippedItems).toBeNull();
   });
 
   it('stops the hoist at the enclosing CanvasLayer, whose canvas the item actually parents to', () => {
@@ -1123,7 +1124,7 @@ describe('useBuildSolveTree — a Control whose CanvasItem chain is broken becom
 
     const { result } = renderHook(() => useBuildSolveTree([root], [], []));
     expect(result.current.tree.map((n) => n.path)).toEqual(['Root', 'Root/Holder/Anchor/Promoted']);
-    expect(result.current.tree[1]!.skippedTransform!).toEqual({
+    expect(composedPlacement(result.current.tree[1]!.skippedItems)).toEqual({
       a: 1,
       b: 0,
       c: 0,
@@ -2649,7 +2650,7 @@ remote_path = NodePath("../../HolderA")
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(result.current.tree[0]!.skippedTransform!.tx).toBeCloseTo(29930, 3);
+    expect(composedPlacement(result.current.tree[0]!.skippedItems).tx).toBeCloseTo(29930, 3);
   });
 });
 

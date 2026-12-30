@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { applyOrthoFrame, orthoFrameForCamera2D, orthoFrameForSize } from './viewportRender/viewportFraming';
 import type { Camera2DTag } from './viewportRender/camera2DView';
 
+import { snappedView } from './viewportRender/canvasSnap';
 import { canvasLayerAnchor } from './viewportLayerAnchor';
 import type { WorldRender } from './viewportRender/worldRender';
 import { rootViewportDescription } from './viewportRender/viewportDescription';
@@ -102,5 +103,26 @@ describe('canvasLayerAnchor', () => {
       new THREE.Matrix4().makeScale(2, 2, 1)
     );
     expect(anchor.equals(new THREE.Matrix4())).toBe(true);
+  });
+});
+
+describe('canvasLayerAnchor for a layer that follows a snapped canvas', () => {
+  it('puts the origin where the canvas snaps at the scale of the layer (renderer_viewport.cpp:64)', () => {
+    const view = orthoFrameForCamera2D(tag(), { x: 150 - 0.3, y: 100 - 0.3 }, SIZE);
+    const canvasSnap = { view, canvasSize: SIZE, viewportSize: SIZE };
+    const originAt = (scale: number) =>
+      landing(
+        canvasLayerAnchor(
+          { enabled: true, scale },
+          camera(snappedView(canvasSnap)),
+          { ...canvasRender(SIZE), canvasSnap },
+          new THREE.Matrix4()
+        ),
+        { x: 0, y: 0 }
+      );
+    // The canvas origin 0.3 goes to 0 at scale 1, and to 0.5 at scale 2, which scales about the centre.
+    const near = (x: number, y: number) => ({ x: expect.closeTo(x, 4), y: expect.closeTo(y, 4) });
+    expect(originAt(1)).toEqual(near(0, 0));
+    expect(originAt(2)).toEqual(near(150 + 2 * (0.5 - 150), 100 + 2 * (0.5 - 100)));
   });
 });

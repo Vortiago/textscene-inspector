@@ -36,6 +36,9 @@ export interface PlacedGlyph {
   readonly baselineY: number;
 }
 
+/** The room for ink past the ascent and the descent of a face, or past taller measured ink, px. */
+export const INK_OVERSHOOT_PX = 4;
+
 export interface GlyphPainter {
   /**
    * Reads how far the ink of each glyph reaches at `skew`, from what the paint draws for it, on a
@@ -47,6 +50,8 @@ export interface GlyphPainter {
   paint(glyphs: readonly PlacedGlyph[], frame: RasterFrame, colours: RunColours): ImageData | null;
   /** Reads the rectangle of the quad Godot draws for a glyph, in raster px, or null for a glyph that draws none. */
   rectReader(frame: RasterFrame): (glyph: PlacedGlyph) => Rect2 | null;
+  /** Reads the rectangle that holds all the ink of a glyph, where `rectReader`'s can cut some off. */
+  inkRectReader?(frame: RasterFrame): (glyph: PlacedGlyph) => Rect2;
 }
 
 /**

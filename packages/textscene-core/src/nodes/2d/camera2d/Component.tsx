@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { node2dGroupProps } from '../../../r3f/node2dTransform';
+import { canvasItemUserData } from '../../../r3f/snappedCanvasTransform';
 import { Node2DGroup } from '../../../r3f/node2dGroup';
 import { node2dZStep, useCanvasKeyOfNode } from '../../../r3f/canvasItemState';
 import type { Camera2DTag } from '../../../r3f/viewportRender/camera2DView';
@@ -22,6 +23,7 @@ export function Camera2D({ node, children }: NodeComponentProps) {
       visible={visible}
       renderOrder={renderOrder}
       userData={{
+        ...canvasItemUserData(node),
         tscnPath,
         camera2d: {
           zoom: props.zoom,

@@ -48,7 +48,7 @@ function graphNode(
 }
 
 describe('resolveGraphEditConnections (graph_edit.cpp:1614-1660 _update_connections)', () => {
-  it('endpoint = (portLocal + position_offset) * zoom - scroll_offset, for a known slot/position_offset/zoom/scroll_offset', () => {
+  it('puts an endpoint at (portLocal + position_offset) * zoom, before the scroll', () => {
     const source = graphNode(
       'Source',
       { x: 40, y: 56 },
@@ -82,20 +82,33 @@ describe('resolveGraphEditConnections (graph_edit.cpp:1614-1660 _update_connecti
     const resolved = resolveGraphEditConnections(graphEdit, childRects, props, nativeTheme(1), null);
 
     expect(resolved).toHaveLength(1);
-    // Port local (120, 53), the hand-derived row of `connectionPorts.test.ts`.
-    // (120 + 40) * 1.5 = 240 in graph space, less scroll_offset 32 = 208;
-    // (53 + 56) * 1.5 = 163.5, less 16 = 147.5.
-    expect(resolved[0]!.from).toEqual({
-      pos: { x: 208, y: 147.5 },
-      graphPos: { x: 240, y: 163.5 },
-      color: RED,
-    });
-    // port local (0, 53); (0 + 220) * 1.5 = 330, less 32 = 298.
-    expect(resolved[0]!.to).toEqual({
-      pos: { x: 298, y: 147.5 },
-      graphPos: { x: 330, y: 163.5 },
-      color: BLUE,
-    });
+    // Port local (120, 53), the hand-derived row of `connectionPorts.test.ts`: (120 + 40) * 1.5 = 240.
+    expect(resolved[0]!.from).toEqual({ pos: { x: 240, y: 163.5 }, color: RED });
+    // port local (0, 53); (0 + 220) * 1.5 = 330.
+    expect(resolved[0]!.to).toEqual({ pos: { x: 330, y: 163.5 }, color: BLUE });
+  });
+
+  it('stores the zoomed endpoint, so 85 * 1.3 stays under the half pixel (graph_edit.cpp:1652)', () => {
+    const nodeAt = (name: string, position: { x: number; y: number }, side: Partial<GraphNodeSlot>) =>
+      graphNode(name, position, new Map([[0, slot(side)]]), [leaf('Value', 20)]);
+    const source = nodeAt('Source', { x: -200, y: 0 }, { rightEnabled: true });
+    const sink = nodeAt('Sink', { x: 85, y: 4.26 }, { leftEnabled: true });
+    const graphEdit = {
+      ...solveNode(),
+      path: 'G',
+      node: controlNode('G', 'GraphEdit', { name: 'G' }),
+      children: [source, sink],
+    };
+    const childRects = new Map([source, sink].map(({ path }) => [path, { x: 0, y: 0, w: 120, h: 80 }]));
+    const props = {
+      zoom: 1.3,
+      connections: [{ fromNode: 'Source', fromPort: 0, toNode: 'Sink', toPort: 0 }],
+    } as GraphEditProperties;
+
+    const [connection] = resolveGraphEditConnections(graphEdit, childRects, props, nativeTheme(1), null);
+    expect(connection!.to.pos.x).toBe(Math.fround(85 * Math.fround(1.3)));
+    expect(connection!.to.pos.x).toBeLessThan(110.5);
+    expect(connection!.to.pos.y).toBe(Math.fround(Math.fround(53 + Math.fround(4.26)) * Math.fround(1.3)));
   });
 
   it('drops a connection whose endpoint node does not resolve (get_node_or_null returning null, no keep_alive path draws)', () => {

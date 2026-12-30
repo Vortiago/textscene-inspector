@@ -24,6 +24,7 @@ export interface ViewportProperties extends Omit<NodeProperties, 'transform'> {
   transparent_bg: boolean;
   handle_input_locally: boolean;
   snap_2d_transforms_to_pixel: boolean;
+  snap_2d_vertices_to_pixel: boolean;
   /** `Viewport::SDFOversize`: how far the canvas SDF reaches past the viewport. */
   sdf_oversize: number;
   /** `Viewport::SDFScale`: the canvas SDF's resolution. */

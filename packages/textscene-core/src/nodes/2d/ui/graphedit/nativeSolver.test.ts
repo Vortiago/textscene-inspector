@@ -72,6 +72,45 @@ describe('graphEditLayout (graph_edit.cpp:435-462)', () => {
     expect(rects.get('n')).toEqual({ x: 30, y: 55, w: 100, h: 50 });
   });
 
+  it('scrolls a stored position by a stored scroll, so -2.7 + 3.2 stays 0.5 (graph_edit.cpp:446-448)', () => {
+    const child = graphNodeChild('c', { positionOffset: { x: -5.4, y: -5.4 } });
+    const n = graphEdit('G', { zoom: 0.5, scrollOffset: { x: -3.2, y: -3.2 } }, [child]);
+    const rects = asMap(
+      graphEditLayout(n, [{ node: child, minSize: { x: 0, y: 0 } }], { x: 0, y: 0, w: 800, h: 600 }, ctx())
+    );
+    expect(rects.get('c')).toMatchObject({ x: 0.5, y: 0.5 });
+  });
+
+  it('scales a stored position by a stored zoom, so 85 * 1.3 stays under the half pixel', () => {
+    const child = graphNodeChild('c', { positionOffset: { x: 85, y: 0.3 } });
+    const n = graphEdit('G', { zoom: 1.3 }, [child]);
+    const rects = asMap(
+      graphEditLayout(n, [{ node: child, minSize: { x: 0, y: 0 } }], { x: 0, y: 0, w: 800, h: 600 }, ctx())
+    );
+    expect(rects.get('c')?.x).toBeLessThan(110.5);
+    expect(rects.get('c')?.y).toBe(Math.fround(Math.fround(0.3) * Math.fround(1.3)));
+  });
+
+  it('takes the scroll from the stored product of position and zoom (graph_edit.cpp:446-448)', () => {
+    const f = Math.fround;
+    const child = graphNodeChild('c', { positionOffset: { x: 85, y: 0.3 } });
+    const n = graphEdit('G', { zoom: 1.3, scrollOffset: { x: -3.2, y: -3.2 } }, [child]);
+    const rects = asMap(
+      graphEditLayout(n, [{ node: child, minSize: { x: 0, y: 0 } }], { x: 0, y: 0, w: 800, h: 600 }, ctx())
+    );
+    const placed = (offset: number) => f(f(f(offset) * f(1.3)) + f(3.2));
+    expect(rects.get('c')).toMatchObject({ x: placed(85), y: placed(0.3) });
+  });
+
+  it('keeps the stored size of a child, so 280.4 - 200.4 stays 80 (control.cpp:1760-1771)', () => {
+    const child = controlChild('c', { offsetLeft: 200.4, offsetRight: 280.4, offsetBottom: 50 });
+    const n = graphEdit('G', {}, [child]);
+    const rects = asMap(
+      graphEditLayout(n, [{ node: child, minSize: { x: 0, y: 0 } }], { x: 0, y: 0, w: 800, h: 600 }, ctx())
+    );
+    expect(rects.get('c')?.w).toBeGreaterThanOrEqual(80);
+  });
+
   it('scales the position_offset contribution by zoom, but never the drawn size', () => {
     const child = graphNodeChild('n', {
       positionOffset: { x: 40, y: 60 },

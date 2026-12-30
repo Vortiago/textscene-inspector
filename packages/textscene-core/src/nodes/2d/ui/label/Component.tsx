@@ -8,7 +8,7 @@ import type { NativeControlComponentProps } from '../../../../r3f/controls/Contr
 import { multiplyModulate } from '../../../../r3f/canvasItemModulate';
 import { painterView } from '../../../../r3f/controls/native/solveTree';
 import { mayDrawStyleBox, StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
-import { useControlClipPlanes, useWorldClipPlanes } from '../../../../r3f/controls/native/controlClipping';
+import { ClippedContents, useControlClipPlanes } from '../../../../r3f/controls/native/controlClipping';
 import {
   clampAutowrapMode,
   soloLineLayout,
@@ -80,13 +80,9 @@ function LineLayer({ layer, lineYPx, ...run }: LineLayerProps) {
 export function Label({ solveNode, tint, rect, renderOrder, theme }: NativeControlComponentProps) {
   const props = painterView<LabelProperties>(solveNode);
   const style = labelStyleBox(solveNode);
-  const inheritedClippingPlanes = useControlClipPlanes();
-  // `clip_text` scissors this Label's own drawn ink to its rect
-  // (`label.cpp:733-734`'s `canvas_item_set_clip`): always called (hooks run
-  // unconditionally) but only consumed below when `props.clipText` is set.
-  const ownRect = useMemo(() => ({ x: 0, y: 0, w: rect.w, h: rect.h }), [rect.w, rect.h]);
-  const { anchorRef, clippingPlanes: ownClippingPlanes } = useWorldClipPlanes(ownRect);
-  const clippingPlanes = props.clipText ? ownClippingPlanes : inheritedClippingPlanes;
+  // label.cpp:733-734
+  const isClipping = props.clipText === true;
+
   // Read in the render body, not a `useMemo`: `peekSceneFontMetrics` reads a WeakMap cache
   // that a later async load fills in place, so each render must look.
   const { metrics: fontMetrics, isLoading: isFontLoading } = labelFontState(solveNode);
@@ -94,13 +90,13 @@ export function Label({ solveNode, tint, rect, renderOrder, theme }: NativeContr
   // `Label::_notification` draws the box before any text, so a loading font leaves it drawn.
   // The default `normal` box is empty: mounting no quad for it spares every Label its hooks.
   const box = mayDrawStyleBox(style) ? (
-    <StyleBoxQuad styleBox={style} color={tint.own} rect={ownRect} renderOrder={renderOrder} />
+    <StyleBoxQuad styleBox={style} color={tint.own} rect={rect} renderOrder={renderOrder} />
   ) : null;
 
   // A settings font that is still loading draws nothing, never the theme font (ADR-0059).
   // The text is its own component, so a loading font runs none of its layout.
   return (
-    <CanvasItemGroup ref={anchorRef}>
+    <ClippedContents size={rect} isClipping={isClipping}>
       {box}
       {!isFontLoading && (
         <LabelText
@@ -112,10 +108,9 @@ export function Label({ solveNode, tint, rect, renderOrder, theme }: NativeContr
           theme={theme}
           contentMargin={style.contentMargin}
           fontMetrics={fontMetrics}
-          clippingPlanes={clippingPlanes}
         />
       )}
-    </CanvasItemGroup>
+    </ClippedContents>
   );
 }
 
@@ -126,7 +121,6 @@ type LabelTextProps = Pick<
   props: LabelProperties;
   contentMargin: ReturnType<typeof labelStyleBox>['contentMargin'];
   fontMetrics: ReturnType<typeof labelFontState>['metrics'];
-  clippingPlanes: TextRunProps['clippingPlanes'];
 };
 
 /** The Label's text, laid out, trimmed, placed, revealed and drawn in its effect layers. */
@@ -139,8 +133,8 @@ function LabelText({
   theme,
   contentMargin,
   fontMetrics,
-  clippingPlanes,
 }: LabelTextProps) {
+  const clippingPlanes = useControlClipPlanes();
   const themeResolved = useMemo(() => labelTextTheme(solveNode, props), [solveNode, props]);
   const labelSettings = solveNode.labelSettings;
   // A valid `label_settings` beats the theme outright: see its own doc.

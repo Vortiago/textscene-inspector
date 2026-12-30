@@ -5,7 +5,9 @@
  * keep their authored pose, and every scroll and motion key is inert.
  */
 
+import { storedReal } from '../../../godot/math/real';
 import type { Vector2 } from '../../../godot/math/vector';
+import { camera2DScales, halfScreenOnCanvas } from '../../../r3f/viewportRender/camera2DView';
 
 /** The one empty result for a node that does not repeat, so an identity check holds across renders. */
 const NO_REPEATS: readonly Vector2[] = [];
@@ -16,8 +18,10 @@ export interface ParallaxViewFraming {
   topLeft: Vector2;
   /** The viewport's own size in pixels (`_get_camera_screen_size()`). */
   size: Vector2;
-  /** The current Camera2D's magnification (Godot `zoom`; higher = closer). */
-  zoom: number;
+  /** `camera_screen_center`: the middle of the view, in 32-bit floats. */
+  centre: Vector2;
+  /** The scale of the canvas transform the current Camera2D gives. */
+  scale: Vector2;
   /** True for `ANCHOR_MODE_DRAG_CENTER`, Godot's default. */
   centered: boolean;
 }
@@ -66,17 +70,23 @@ interface ParallaxLayerPose {
  */
 export function parallaxViewFraming(
   rect: { left: number; right: number; top: number; bottom: number; x: number; y: number; zoom?: number },
-  cameraZoom: number,
+  cameraZoom: Vector2,
   centered: boolean
 ): ParallaxViewFraming {
   const z = rect.zoom || 1;
   const width = (rect.right - rect.left) / z;
   const height = (rect.top - rect.bottom) / z;
-  const zoom = cameraZoom || 1;
+  const { perPixel, canvas: scale } = camera2DScales(cameraZoom);
+  const topLeft = { x: rect.x + rect.left / z, y: 0 - (rect.y + rect.top / z) };
+  const size = { x: width * scale.x, y: height * scale.y };
   return {
-    topLeft: { x: rect.x + rect.left / z, y: 0 - (rect.y + rect.top / z) },
-    size: { x: width * zoom, y: height * zoom },
-    zoom,
+    topLeft,
+    size,
+    centre: {
+      x: storedReal(topLeft.x + halfScreenOnCanvas(size.x, perPixel.x)),
+      y: storedReal(topLeft.y + halfScreenOnCanvas(size.y, perPixel.y)),
+    },
+    scale,
     centered,
   };
 }
@@ -87,12 +97,9 @@ export function parallaxViewFraming(
  * back. A limit pair applies only when `begin < end` on that axis, as in Godot.
  */
 export function parallaxScroll(props: ParallaxScrollProperties, view: ParallaxViewFraming): ParallaxScroll {
-  // `_camera_moved` reads the inverse of `get_camera_transform()`: basis `zoom`,
-  // origin `-zoom * view_top_left`. Godot's scroll scale is the mean of both zoom
-  // axes. This reads one, as `camera2DView` frames on `zoom.x` alone, so the
-  // parallax and the view it anchors to share one zoom.
-  const scrollOffset = { x: 0 - view.zoom * view.topLeft.x, y: 0 - view.zoom * view.topLeft.y };
-  const scale = view.zoom;
+  // parallax_background.cpp:51-52
+  const scrollOffset = { x: 0 - view.scale.x * view.topLeft.x, y: 0 - view.scale.y * view.topLeft.y };
+  const scale = view.scale.x * 0.5 + view.scale.y * 0.5;
 
   let x = 0 - (props.scroll_base_offset.x + scrollOffset.x * props.scroll_base_scale.x);
   let y = 0 - (props.scroll_base_offset.y + scrollOffset.y * props.scroll_base_scale.y);

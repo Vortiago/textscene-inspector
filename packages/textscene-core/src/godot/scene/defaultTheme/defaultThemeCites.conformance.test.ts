@@ -14,6 +14,7 @@ const GODOT_ROOT = join(SRC_ROOT, 'godot');
 const ALLOWED: Readonly<Record<string, string>> = {
   'r3f/controls/native/themeIcons.ts': 'default icons, outside the table',
   'r3f/controls/native/scaledSvgIcon.ts': 'default icons, outside the table',
+  'nodes/2d/ui/colorpicker/gradientRaster.ts': 'default icons, outside the table',
   'nodes/2d/ui/lineedit/icons.ts': 'default icons, outside the table',
   'nodes/2d/ui/spinbox/icons.ts': 'default icons, outside the table',
   'nodes/2d/ui/graphelement/graphIcons.ts': 'default icons, outside the table',

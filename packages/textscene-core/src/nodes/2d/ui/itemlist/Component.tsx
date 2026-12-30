@@ -12,13 +12,8 @@ import { useNodeIcon } from '../../../../r3f/controls/native/useIconTexture';
 import { useNodeReference } from '../../../../resources/reading';
 import { StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
-import { ControlQuad } from '../../../../r3f/controls/native/controlQuad';
-import { hairlineQuadStartPx } from '../../../../r3f/controls/native/hairline';
-import {
-  ControlClipProvider,
-  useControlClipPlanes,
-  useWorldClipPlanes,
-} from '../../../../r3f/controls/native/controlClipping';
+import { HairlineQuad } from '../../../../r3f/controls/native/HairlineQuad';
+import { ClippedContents, useControlClipPlanes } from '../../../../r3f/controls/native/controlClipping';
 import { tintColor } from '../../../../r3f/controls/native/buttonBase';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import type { StyleBoxFlatData } from '../../../../r3f/controls/native/styleBoxFlat';
@@ -84,7 +79,7 @@ function ItemListRow({
     drawIcon ? (item.themedIcon?.vendoredUrl ?? null) : null,
     'draw_rect_region'
   );
-  // Inside the list's own `ControlClipProvider`, so a row clips to the list rect.
+  // Inside the list's own `<ClippedContents>`, so a row clips to the list rect.
   const clippingPlanes = useControlClipPlanes();
 
   const iconColorSrgb = useMemo(() => tintColor(iconColor, tint), [iconColor, tint]);
@@ -144,30 +139,26 @@ export function ItemList({
     guideColor,
   } = itemListDraw(solveNode, { x: rect.w, y: rect.h }, theme);
 
-  // `set_clip_contents(true)` (`item_list.cpp:2482`) clips to the list rect, scrollbars aside.
-  const ownRect = useMemo(() => ({ x: 0, y: 0, w: rect.w, h: rect.h }), [rect.w, rect.h]);
-  const { anchorRef, clip } = useWorldClipPlanes(ownRect);
-  const clipsContents = props.clipContents !== false;
   const textOutline = useTintedTextOutline(solveNode, tint.own);
 
   const guideColorSrgb = useMemo(() => tintColor(guideColor, tint.own), [guideColor, tint.own]);
   const guideColorLinear = useItemLinearColor(guideColorSrgb);
 
-  const rowsAndChildren = (
-    <>
+  return (
+    // item_list.cpp:2482
+    <ClippedContents size={rect} isClipping={props.clipContents !== false}>
+      <StyleBoxQuad styleBox={boxes.panel} color={tint.own} rect={rect} renderOrder={renderOrder} />
       {guideLines.map((line, index) => (
-        <CanvasItemGroup
+        <HairlineQuad
           key={`guide-${index}`}
-          position={[origin.x + line.x, -hairlineQuadStartPx(origin.y + line.y), 0]}
-        >
-          <ControlQuad
-            renderOrder={renderOrder}
-            width={line.width}
-            height={1}
-            color={guideColorLinear}
-            opacity={guideColorSrgb.a}
-          />
-        </CanvasItemGroup>
+          axis="horizontal"
+          atPx={origin.y + line.y}
+          startPx={origin.x + line.x}
+          lengthPx={line.width}
+          color={guideColorLinear}
+          opacity={guideColorSrgb.a}
+          renderOrder={renderOrder}
+        />
       ))}
       {visibleRows.map((geometry) => (
         <ItemListRow
@@ -225,17 +216,6 @@ export function ItemList({
         snapToPixels={snapToPixels}
       />
       {children}
-    </>
-  );
-
-  return (
-    <CanvasItemGroup ref={anchorRef}>
-      <StyleBoxQuad styleBox={boxes.panel} color={tint.own} rect={rect} renderOrder={renderOrder} />
-      {clipsContents ? (
-        <ControlClipProvider value={clip}>{rowsAndChildren}</ControlClipProvider>
-      ) : (
-        rowsAndChildren
-      )}
-    </CanvasItemGroup>
+    </ClippedContents>
   );
 }

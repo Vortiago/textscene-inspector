@@ -13,7 +13,9 @@ Tree is the hierarchical multi-column list Control, built from TreeItem objects 
 runtime. A `.tscn` Tree carries no `TreeItem`. The items and every column's title text
 exist only when a script creates them. So the previewer draws only the `panel` StyleBox
 and, when `column_titles_visible` is set, one blank-titled header cell per column. That
-empty panel is the whole truth of such a scene, not a limitation. A
+empty panel is the whole truth of such a scene, not a limitation. The Tree clips its panel, its header
+and its children to its rect, unless the scene sets `clip_contents = false` (`tree.cpp:7010`). It always
+clips its header to the width of its content (`tree.cpp:5125`). A
 right-to-left Tree mirrors each header cell inside its own width (`tree.cpp:5158-5160`).
 `self_modulate` tints the whole Tree: `Tree::set_self_modulate` passes it to the header and content items (`tree.cpp:5236-5243`).
 
@@ -51,7 +53,7 @@ Strict parsing format-checks these `Tree` properties, plus 53 inherited from Con
 <!-- lint:end -->
 
 `linterParser.ts` format-checks all of Tree's own members. The registered lenient
-parser reads only `columns` and `column_titles_visible`, the two this previewer's picture
+parser reads only `clip_contents`, `columns` and `column_titles_visible`, the three this previewer's picture
 depends on. A malformed `columns` reads as unset (1). The strict linter format-checks
 every other property, and the previewer never reads it, since none changes what an
 item-less Tree draws. A script creates the rows and cells, so they never reach the

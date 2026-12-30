@@ -24,6 +24,7 @@ import type { CanvasSurface } from '../../../r3f/canvasMesh/canvasSurface';
 import type { Sprite2DProperties } from './types';
 import { usePublishEditRect } from '../../../r3f/editRect/editRects';
 import { pixelSnappedRect, sprite2DEditRect } from './editRect';
+import { useDrawnSpritePlacement } from '../../../r3f/hooks/useDrawnSpritePlacement';
 import { sprite2DRectRegion } from './rectRegion';
 import { useSnaps2DTransformsToPixel } from '../../../r3f/contexts/PixelSnapContext';
 
@@ -71,7 +72,8 @@ export function Sprite2D({ node, drawWholeTexture, drawsAfter, children }: Sprit
     redraw,
   });
   const frameSize = useMemo(() => frameSizePx(texture.size, props), [texture.size, props]);
-  const quad = useSpriteQuad(props, frameSize);
+  const placed = useDrawnSpritePlacement(props, frameSize);
+  const quad = useSpriteQuad(placed, frameSize);
   const surfaces = useMemo(() => {
     const after = drawsAfter?.(texture.size);
     return after ? [...quad, ...after] : quad;
@@ -82,8 +84,8 @@ export function Sprite2D({ node, drawWholeTexture, drawsAfter, children }: Sprit
     if (!texture.size) return undefined;
     return drawWholeTexture
       ? { wholeTexture: texture.size }
-      : sprite2DRectRegion(framedProps(props, animatedFrame), texture.size);
-  }, [props, animatedFrame, texture.size, drawWholeTexture]);
+      : sprite2DRectRegion(framedProps(placed, animatedFrame), texture.size);
+  }, [placed, animatedFrame, texture.size, drawWholeTexture]);
 
   return (
     <CanvasMeshBody

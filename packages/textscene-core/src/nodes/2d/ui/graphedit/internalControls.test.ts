@@ -1,4 +1,5 @@
 /** The toolbar a GraphEdit builds (`graph_edit.cpp:3229-3321`), what it sets on each Control, and where it sits. */
+import { skippedPast } from '../../../../r3f/controls/native/testing/composedPlacement';
 import { describe, expect, it } from 'vitest';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
 import {
@@ -228,7 +229,7 @@ describe('where the toolbar sits', () => {
 
   it('lays the toolbar out alike when a Node2D is the parent of the GraphEdit (container.cpp:143-146)', () => {
     const g = graphEdit({ offsetRight: 600, offsetBottom: 400 });
-    const promoted = { ...g, skippedTransform: { ...TRANSFORM2D_IDENTITY, tx: 500, ty: 50 } };
+    const promoted = { ...g, skippedItems: skippedPast({ ...TRANSFORM2D_IDENTITY, tx: 500, ty: 50 }) };
     expect(toolbarRects(promoted)).toEqual(toolbarRects(g));
   });
 

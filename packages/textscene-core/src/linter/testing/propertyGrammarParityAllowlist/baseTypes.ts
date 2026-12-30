@@ -109,7 +109,6 @@ export const baseTypeAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'vrs_mode',
       'vrs_update_mode',
       'vrs_texture',
-      'snap_2d_vertices_to_pixel',
       'gui_snap_controls_to_pixels',
       'oversampling',
       'oversampling_override',

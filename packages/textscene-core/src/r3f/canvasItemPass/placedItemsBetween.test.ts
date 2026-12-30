@@ -1,23 +1,26 @@
-/**
- * The transform of a skipped chain of the canvas item pass. The rest of what the chain hands down
- * comes from the pass itself.
- */
 import { describe, expect, it } from 'vitest';
 import { TscnParser } from '../../parser/TscnParser';
 import type { TscnScene } from '../../parser/types';
 import { liveTreeOf } from '../liveSceneTree';
 import { contextOver, runPass } from '../liveSceneTree.testkit';
 import { canvasItemPass } from './canvasItemPass';
-import { canvasTransformBetween } from './canvasTransformBetween';
+import { placedItemsBetween, placementOfItems } from './placedItemsBetween';
+import { composedPlacement as composed } from '../controls/native/testing/composedPlacement';
 import '../nodes/index';
 
 function sceneOf(body: string): TscnScene {
   return new TscnParser().parse(`[gd_scene format=3]\n\n${body}`);
 }
 
+const itemsBetween = (scene: TscnScene, above: string | null, itemParent: string) =>
+  placedItemsBetween(
+    runPass(canvasItemPass, liveTreeOf(scene.nodes, contextOver(scene, {}))),
+    above,
+    itemParent
+  );
+
 function between(scene: TscnScene, above: string | null, itemParent: string) {
-  const results = runPass(canvasItemPass, liveTreeOf(scene.nodes, contextOver(scene, {})));
-  return canvasTransformBetween(results, above, itemParent);
+  return composed(itemsBetween(scene, above, itemParent));
 }
 
 const IDENTITY = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
@@ -35,7 +38,7 @@ ${inner}
 `);
 }
 
-describe('canvasTransformBetween', () => {
+describe('placedItemsBetween', () => {
   it('composes the transforms outermost first, and stops below `above`', () => {
     const scene = chainUnderRoot(
       `position = Vector2(100, 0)\nrotation = ${Math.PI / 2}`,
@@ -46,6 +49,18 @@ describe('canvasTransformBetween', () => {
     expect(transform.tx).toBeCloseTo(100, 5);
     expect(transform.ty).toBeCloseTo(10, 5);
     expect(transform.c).toBeCloseTo(-1, 5);
+  });
+
+  it('lists each item apart, with its own sort, so that each origin can round (renderer_canvas_cull.cpp:360-365)', () => {
+    const scene = chainUnderRoot(
+      'position = Vector2(0.4, 0)\ny_sort_enabled = true',
+      'position = Vector2(0.4, 0)'
+    );
+    const items = itemsBetween(scene, 'Root', 'Root/Outer/Inner');
+    expect(items.map(({ local, ySortEnabled }) => [local.tx, ySortEnabled])).toEqual([
+      [expect.closeTo(0.4), true],
+      [expect.closeTo(0.4), false],
+    ]);
   });
 
   it('adds no transform for a Control link, whose solved rect the caller composes', () => {
@@ -74,5 +89,21 @@ position = Vector2(50, 60)
   it('gives the identity for a parent that is `above`', () => {
     const scene = chainUnderRoot('position = Vector2(5, 5)', '');
     expect(between(scene, 'Root/Outer', 'Root/Outer')).toEqual(IDENTITY);
+  });
+});
+
+describe('placementOfItems', () => {
+  const moved = (tx: number, a = 1) => ({ local: { ...IDENTITY, tx, a }, ySortEnabled: false });
+
+  it('moves the origin of an inner item through the basis of the outer', () => {
+    expect(placementOfItems([moved(10, 2), moved(5)])).toEqual({ ...IDENTITY, a: 2, tx: 20 });
+  });
+
+  it('keeps the transform of a lone item', () => {
+    expect(placementOfItems([moved(7)])).toEqual({ ...IDENTITY, tx: 7 });
+  });
+
+  it('is the identity for no item', () => {
+    expect(placementOfItems([])).toEqual(IDENTITY);
   });
 });

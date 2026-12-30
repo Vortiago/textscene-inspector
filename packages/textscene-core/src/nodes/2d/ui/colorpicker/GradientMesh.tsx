@@ -1,5 +1,5 @@
 /**
- * The vertex-coloured meshes of the picker: the SV square's layers, the hue rainbow and the channel-slider bands.
+ * The vertex-coloured meshes of the picker: the SV square's layers and the bands of its sliders.
  *
  * Portions ported from Godot Engine (MIT).
  * Copyright (c) 2014-present Godot Engine contributors.
@@ -35,7 +35,7 @@ interface GradientMeshProps {
   tint: VertexColorTint;
 }
 
-/** One vertex-coloured, single-pass mesh: the SV square's two layers, the hue strip and every channel-slider band. */
+/** One vertex-coloured, single-pass mesh: a layer of the SV square or the band of a slider. */
 function GradientMesh({ geometry, renderOrder, clippingPlanes, tint }: GradientMeshProps) {
   const canvasItemMerge = useCanvasItemMerge();
   useDisposeOnRelease(geometry);

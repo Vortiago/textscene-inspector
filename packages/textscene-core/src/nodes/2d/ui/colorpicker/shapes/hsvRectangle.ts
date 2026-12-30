@@ -8,7 +8,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 import { hsvToRgb, inverted } from '../../../../../godot/math/color';
-import { COLOR_HUE_STOPS } from '../svGradient';
+import { COLOR_HUE_COLUMN } from '../gradientRaster';
 import { rectCursorCentre, shapeDrawing, sliderLineY, type ShapeVariant } from './shapeDrawing';
 
 export const HSV_RECTANGLE: ShapeVariant = {
@@ -35,7 +35,7 @@ export const HSV_RECTANGLE: ShapeVariant = {
         shapeDrawing({
           slider: {
             rect,
-            stops: COLOR_HUE_STOPS,
+            strip: COLOR_HUE_COLUMN,
             lineY: sliderLineY(rect.h, hsv.h),
             lineColor: inverted(hsvToRgb(hsv.h, 1, 1)),
           },

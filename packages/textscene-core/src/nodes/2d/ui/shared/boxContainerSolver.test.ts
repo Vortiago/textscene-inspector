@@ -4,6 +4,7 @@
  * re-derived as the implementation does. Children use a synthetic `custom_minimum_size`, not a
  * Label, so a font-metric regression and a `_resort` regression never fail alike.
  */
+import { skippedPast } from '../../../../r3f/controls/native/testing/composedPlacement';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -338,7 +339,7 @@ describe('makeBoxContainerLayout / makeBoxContainerMinimumSize — registered en
         offsetRight: 620,
         offsetBottom: 90,
       }),
-      skippedTransform: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 },
+      skippedItems: skippedPast({ a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }),
     };
     const root = solveNode(
       'MyHBoxContainer',
