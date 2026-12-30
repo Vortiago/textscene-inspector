@@ -319,17 +319,17 @@ describe('positional shadow slots', () => {
     }
   );
 
-  it('keeps a map through a change of the camera mask, as Godot dirties no light for it', () => {
+  it('draws a map again for a camera mask that shows other casters, as a fresh frame would', () => {
     installMaskHost(onTestFinished);
     const lamp = spot();
-    const { caster, render, view, settle } = stage(lamp);
+    const { render, view, settle } = stage(lamp);
     view.userData.cullMask = 3;
     settle();
-    view.userData.cullMask = 2;
     lamp.userData.layers = 3;
     expect(render().draws).toEqual([]);
-    caster.userData.layers = 2;
+    view.userData.cullMask = 2;
     expect(render().draws).toEqual([lamp.id]);
+    expect(render().draws).toEqual([]);
   });
 
   it('leaves the slot of a light off the camera mask intact', () => {

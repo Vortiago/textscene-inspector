@@ -8,6 +8,8 @@ import type { LiveNode } from '../../../resources/liveNode';
 import { parseGeometryInstance3D } from '../../../nodes/3d/geometryinstance3d/parser';
 import type { GeometryInstance3DProperties } from '../../../nodes/3d/geometryinstance3d/types';
 import { visibilityParentOf } from '../../../godot/scene/visibilityParent';
+import { parseOptionalInt } from '../../../parser/valueParsers';
+import { visualLayersOf } from '../../visualLayers';
 import { parentPathOf, pathUnder } from '../../../utils/nodePath';
 import type { NodePlace } from '../../visibilityRange/visibilityScene';
 import { glbRows, glbObjectName, type GlbObjectEntry } from './glbHierarchy';
@@ -56,10 +58,7 @@ export function glbNodeLinks(
       root.path === null
         ? null
         : pathUnder(root.path, override ? glbOverridePath(override) : paths.get(entry)!);
-    const properties = parseGeometryInstance3D(
-      { type: 'node', attributes: { name: glbObjectName(entry.object) } },
-      override?.rawProperties ?? {}
-    );
+    const properties = glbGeometryProperties(entry.object, override?.rawProperties ?? {});
     // `has`, not `??`: a parent whose own link resolves to none passes none on.
     const parent = parentPathOf(entry.relPath);
     const inherited =
@@ -71,6 +70,16 @@ export function glbNodeLinks(
     passedOn.set(entry.relPath, parentPath);
     return { entry, properties, place: { path, parentPath }, override };
   });
+}
+
+/** @canonical The node data of a GLB mesh, on the layers its import gives it unless `rawProperties` does */
+export function glbGeometryProperties(
+  object: THREE.Object3D,
+  rawProperties: Readonly<Record<string, string>>
+): GeometryInstance3DProperties {
+  const heading = { type: 'node', attributes: { name: glbObjectName(object) } } as const;
+  const layers = parseOptionalInt(rawProperties.layers, 'uint32') ?? visualLayersOf(object);
+  return { ...parseGeometryInstance3D(heading, rawProperties), layers };
 }
 
 /** Each GLB object an override node applies to, with the first override that names it. */

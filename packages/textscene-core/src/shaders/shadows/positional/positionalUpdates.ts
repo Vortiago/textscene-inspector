@@ -93,6 +93,7 @@ class Slot {
   generation = -1;
   version = -1;
   layers = 0;
+  casterMask = 0;
   state: LightState | null = null;
 }
 
@@ -245,12 +246,14 @@ export class PositionalUpdates {
     updates.visit(frame);
     const slot = this.slotOf(placement);
     const generation = positionalShadowAtlasGeneration();
+    const casterMask = drawnCasterMask(camera, state.casterMask);
     const current =
       !updates.pending &&
       slot.state === state &&
       slot.version === updates.version &&
       slot.generation === generation &&
-      slot.layers === camera.layers.mask;
+      slot.layers === camera.layers.mask &&
+      slot.casterMask === casterMask;
     if (current && !this.colour.touches(placement, faces === 6)) {
       this.reused++;
       if (state.lastSlot !== slot) restoreLookup(light);
@@ -278,10 +281,11 @@ export class PositionalUpdates {
       this.tight++;
       state.planes.set(this.view, this.position, false);
     }
-    setPlanes(light, tight ? state.planes : null, drawnCasterMask(camera, state.casterMask));
+    setPlanes(light, tight ? state.planes : null, casterMask);
     slot.state = state;
     slot.generation = generation;
     slot.layers = camera.layers.mask;
+    slot.casterMask = casterMask;
     state.lastSlot = slot;
     this.colour.record(placement);
     this.pending.push(slot);

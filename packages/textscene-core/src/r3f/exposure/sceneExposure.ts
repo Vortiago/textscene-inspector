@@ -175,11 +175,10 @@ function applyRenderExposure(scene: THREE.Scene, exposure: SceneExposure, camera
   if (scene.overrideMaterial) return;
   exposure.isRendering = true;
   const drawn = drawnExposureOf(scene);
-  // light_storage.cpp:656-658
   const factor = drawn ?? 1;
   // scene_forward_clustered.glsl:1679-1683
   EMISSION_EXPOSURE[0] = factor;
-  // A factor of 1 leaves every light as it holds, so most renders scale none.
+  // light_storage.cpp:656-658, :884-886
   if (factor !== 1) exposure.scaled.scale(exposedLightsOf(scene, exposure), factor);
   // Kept and put back: a follower may render a scene whose exposure is hooked.
   const outerExposure = followedRender.exposure;
