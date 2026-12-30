@@ -32,6 +32,43 @@ const profile = (ms, clears = 1) => ({
   },
 });
 
+describe('blits in GPU capture reports', () => {
+  function captured(width, height, callsPerFrame) {
+    const report = profile(5);
+    report.recording.draws.push({
+      step: 'Back buffer copy',
+      object: 'Blit',
+      material: 'depth ' + width + '×' + height,
+      gpuMs: 1,
+      callsPerFrame,
+      blit: { width, height, colour: false, depth: true, stencil: false },
+    });
+    return report;
+  }
+
+  it('compares the copied pixels when the draw groups change', () => {
+    const reports = [captured(955, 756, 1), captured(80, 32, 2)];
+    expect(() => compareReports(reports)).toThrow(/Back buffer copy/);
+    const { results } = compareReports(reports, { frameOnly: true });
+    expect(results.find((row) => row.metric === 'depthBlitPixelsPerFrame')).toMatchObject({
+      label: 'GPU frame',
+      before: 955 * 756,
+      after: 80 * 32 * 2,
+    });
+    expect(results.find((row) => row.metric === 'blitCallsPerFrame')).toMatchObject({ before: 1, after: 2 });
+  });
+
+  it('does not equate a missing measurement to zero pixels', () => {
+    const { results } = compareReports([profile(6), captured(80, 32, 2)], { frameOnly: true });
+    expect(results.some((row) => row.metric === 'depthBlitPixelsPerFrame')).toBe(false);
+  });
+
+  it('refuses a malformed depth region even when the command groups differ', () => {
+    const reports = [captured(955, 756, 1), captured(80, -1, 2)];
+    expect(() => compareReports(reports, { frameOnly: true })).toThrow(/blit/);
+  });
+});
+
 function sampled(duration = 2) {
   const report = profile(5);
   const { recording } = report;

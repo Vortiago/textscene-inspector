@@ -434,6 +434,22 @@ pnpm perf:edits "$run/plan.json" --host web --out "$run/web"
 pnpm perf:edits "$run/plan.json" --host vscode --out "$run/vscode"
 ```
 
+### Replay changes to proximity fade
+
+The seven saves move a quad, show a shader that reads depth elsewhere and change its sample position.
+They then hide the shader, change the billboard scale, turn off all three fades and restore the scene.
+Each preview must match a fresh open after each save.
+
+```sh
+pnpm --filter textscene-inspector build
+run=$(mktemp -d)
+node scripts/perf/proximityPlan.mjs "$run/fade"
+pnpm perf:edits "$run/fade/plan.json" --host web --out "$run/web"
+pnpm perf:edits "$run/fade/plan.json" --host vscode --out "$run/vscode"
+```
+
+Use the same plan for both builds. Compare the two `edits.json` files for each host with `pnpm perf:compare`.
+
 ### Replay changes to scene lights
 
 The light plan uses the same `light()` shader on a MultiMesh and a mesh on another
@@ -648,10 +664,11 @@ Run `pnpm test:perf --scene demo-3d-platformer` to check the depth copy and
 `pnpm test:perf --scene ssil` to check the previous frame. A copy that goes
 back to one point per pixel can still use a single draw.
 
-The platformer budget also checks the attachments WebGL copies at full resolution.
-The transparent materials need the opaque depth. After they draw, the tone mapper
-needs only colour. Adding depth to the final multisample resolve would copy a
-second full frame of depth without changing the draw count.
+The platformer budget also checks how many pixels WebGL copies.
+Each glow sprite needs the opaque depth under its proximity fade.
+The budget limits the number of depth blits and their total area in each view.
+The tone mapper still needs one full colour blit. Adding depth to that blit
+would copy a full frame of depth without changing the draw count.
 
 Run `pnpm test:perf --scene msaa-depth` to check a view that needs final depth
 for depth of field. In this scene, depth and stencil share a texture.
@@ -682,7 +699,7 @@ other applications are. Delayed samples can put the ratio above 100%. The share 
 
 ```sh
 pnpm perf:record demos/3d/platformer/game.tscn --from unit-plane-mesh.tscn --frames 120 --viewport 2013x1008 --pixel-ratio 1.9 --angle gl-egl --draws --out /tmp/platformer.json
-pnpm perf:record demos/3d/platformer/game.tscn --frames 120 --gesture pan-3d --out /tmp/platformer-pan.json
+pnpm perf:record demos/3d/platformer/game.tscn --from unit-plane-mesh.tscn --frames 120 --viewport 2013x1008 --pixel-ratio 1.9 --angle gl-egl --gesture pan-3d --out /tmp/platformer-pan.json
 ```
 
 `--from` opens a different fixture first, then switches through the scene picker.
@@ -719,6 +736,17 @@ For each WebGL `blitFramebuffer` call, the recorder groups copies by step,
 destination size and requested attachments. The `blit` field holds `width`, `height`,
 `colour`, `depth` and `stencil`. Clipping can reduce the area written. A blit adds
 no geometry draw. Use `callsPerFrame` even when the driver has no GPU timer.
+
+Record both builds with `--draws` and save them under different names.
+Run `pnpm perf:compare before.json after.json --steps` to compare the `Blits` row for each view.
+The row shows total calls per frame and requested pixels per frame for each attachment.
+A combined depth and stencil blit counts as one call and adds its pixels to both totals.
+The comparison omits this row if any recording has no blits for that view.
+
+Use `msaa-3d/perf-proximity-depth.tscn` to check the region size on three quads.
+Use `perf-proximity-depth-one-sample.tscn` for the same scene with MSAA off.
+If the depth probe fails, the previewer blits the full frame.
+A stage capture also copies the full frame so that the raw depth includes the pixels outside the quads.
 
 Run this command on both builds to list each group of blits and its median GPU time in milliseconds.
 
@@ -990,9 +1018,10 @@ tick can reach the screen. Use enough frames for several complete ticks. A short
 run may finish before the GPU returns a sample. Check the busy share even for a
 saturated recording. This mode cannot guarantee a particular GPU clock.
 
-Add `--draws` to `pnpm ref:ours --gpu-time` to include each draw and framebuffer
-clear in the JSON report. This adds a timer query per command. Run both builds
-again without that flag to measure the whole frame with less overhead.
+Add `--draws` to `pnpm ref:ours --gpu-time` to record each draw, clear and blit.
+If both reports include blits, the `GPU frame` row shows total calls and requested pixels for each attachment.
+Use `pnpm perf:compare --frame-only` if the rectangle sizes change.
+Each command adds a timer query. Run both builds again without `--draws` to measure the frame with less overhead.
 
 Add `--cpu` to find functions that run during slow frames. For example, record
 the dungeon at its project zoom inside a larger canvas.

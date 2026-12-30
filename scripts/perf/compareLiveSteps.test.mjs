@@ -28,6 +28,67 @@ function live(...stepsByView) {
 
 const steps = { steps: true };
 
+describe('framebuffer copies in the draw window', () => {
+  const depth = (width, height, callsPerFrame = 1) => ({
+    step: 'Back buffer copy',
+    blit: { width, height, colour: false, depth: true, stencil: false },
+    callsPerFrame,
+  });
+  const final = {
+    step: 'Scene draw',
+    blit: { width: 640, height: 360, colour: true, depth: true, stencil: true },
+    callsPerFrame: 1,
+  };
+  function recorded(...draws) {
+    const run = live([scene]);
+    const { device, mode, frames } = run.views[0];
+    return { ...run, drawViews: [{ device, mode, frames, draws }] };
+  }
+
+  it('sums moving regions by attachment without counting a combined blit twice', () => {
+    const before = recorded(depth(640, 360), final);
+    const after = recorded(depth(60, 30, 2), depth(40, 10, 0.5), final);
+    const { results } = compareReports([before, after], steps);
+    const metric = (key) => results.find((row) => row.metric === key);
+    expect(metric('blitCallsPerFrame')).toMatchObject({ before: 2, after: 3.5 });
+    expect(metric('depthBlitPixelsPerFrame')).toMatchObject({ before: 460800, after: 234200 });
+    expect(metric('colourBlitPixelsPerFrame')).toMatchObject({ before: 230400, after: 230400 });
+    expect(metric('stencilBlitPixelsPerFrame')).toMatchObject({ before: 230400, after: 230400 });
+  });
+
+  it('omits the counters when a report has no draw window', () => {
+    const { results } = compareReports([recorded(final), live([scene])], steps);
+    expect(results.some((row) => row.metric === 'blitCallsPerFrame')).toBe(false);
+  });
+
+  it('does not report a saving when an older recorder skipped blits', () => {
+    const { results } = compareReports([recorded(final), recorded({ object: 'Blit' })], steps);
+    expect(results.some((row) => row.metric === 'depthBlitPixelsPerFrame')).toBe(false);
+  });
+
+  it('refuses a short, mismatched or malformed draw window', () => {
+    for (const invalid of [
+      { frames: 59 },
+      { stall: true },
+      { draws: {} },
+      { draws: [null] },
+      { draws: [depth(-10, 2)] },
+      { draws: [depth(2, 2, NaN)] },
+      { device: { gpu: 'other' } },
+    ]) {
+      const second = recorded(final);
+      Object.assign(second.drawViews[0], invalid);
+      expect(() => compareReports([recorded(final), second], steps)).toThrow(/Invalid .*\b(blit|draw)\b/);
+    }
+  });
+
+  it('requires the frame and draw windows to cover the same views', () => {
+    const report = recorded(final);
+    report.drawViews.push(report.drawViews[0]);
+    expect(() => compareReports([recorded(final), report], steps)).toThrow(/draw/);
+  });
+});
+
 describe('live frame steps in perf:compare', () => {
   const host = { processors: 8, available: 4, wallMs: 2000, busyPercent: 10 };
   const measured = (extra) => ({ ...live([scene]), host: { ...host, ...extra } });

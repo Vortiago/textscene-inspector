@@ -26,6 +26,28 @@ three draws a scene in one call, with no hook between its opaque and transparent
 - Each pass runs only while a surface the camera sees reads its buffer, points and lines included. The textures stay the same objects at every size, so a binding made before a render reads that render's copy. In the frame that makes the buffers, a reader binds Godot's defaults, as the passes start with the next frame. Both passes skip three's transmission pass, which draws the opaque list into a target of its own first.
 - A spatial shader that reads a back buffer with `textureProj`, `textureProjLod` or `textureProjGrad` is refused in Forward+. Godot passes only `.xy` of the coordinate (`shader_compiler.cpp:1362`), so the GPU compiler refuses Godot's GLSL.
 
+### Depth for proximity fade
+
+A generated proximity fade samples the nearest depth at `SCREEN_UV` and level zero (`material.cpp:1087,1852`).
+Refraction can move the sample (`material.cpp:1823`). A user shader can read any pixel.
+
+Forward+ can limit the depth blit when every visible depth reader is a generated proximity fade with a known vertex transform.
+The generator identifies the transform before compilation. Matching shader text gives no such guarantee.
+Each draw of the view projects the current vertices into framebuffer rows.
+The bounds include the billboard basis, float rounding, edge samples and adjacent fragment invocations.
+The source and destination rectangles match so WebGL can resolve the samples.
+One draw converts the depth in all these rectangles to R32F (`copy_effects.cpp:495-530`).
+The depth pass and the fog volume pass use the same code to draw two triangles per rectangle.
+
+An unknown reader, an uncertain bound or a stage capture requires the whole frame.
+The previewer also blits the full frame if projection exceeds its budget or the rectangles total at least 75% of the frame.
+
+Before the first partial multisample resolve, the previewer reads two rows of a depth ramp from the GPU.
+One row comes from a full blit and the other from a partial blit.
+The previewer accepts only identical rows with increasing depth values inside the expected range.
+Otherwise it uses full blits for that depth format and sample count.
+The result lasts until the WebGL context changes.
+
 ## Consequences
 
 - WebGL 2 reads no multisampled texture. So a multisampled depth copy takes one sample of each pixel, where Godot averages the samples (`resolve.glsl:44-49`).

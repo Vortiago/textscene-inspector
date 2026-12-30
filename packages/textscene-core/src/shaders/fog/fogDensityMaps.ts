@@ -11,6 +11,7 @@ import {
   COMPUTE_IMAGE_SIZE,
   COMPUTE_LAYERS_ACROSS,
 } from '../template/compute/texelNames.js';
+import { TexelQuads } from '../template/compute/texelQuads.js';
 import { clearToZero } from '../pipeline/clearToZero.js';
 import { dispatchTiles, type AtlasTile } from './dispatchTiles.js';
 import type { TranspiledFog } from './transpileFog.js';
@@ -54,7 +55,7 @@ export interface FogVolumeDispatch {
 export class FogDensityMaps {
   private readonly current: THREE.WebGLRenderTarget;
   private readonly next: THREE.WebGLRenderTarget;
-  private readonly tiles = new THREE.BufferGeometry();
+  private readonly tiles = new TexelQuads();
   private readonly copied = new THREE.Box2();
   private readonly size = new THREE.Vector3();
   private readonly dispatch = new THREE.Vector3();
@@ -115,27 +116,13 @@ export class FogDensityMaps {
     mesh: TranspiledFog['draw']['mesh'],
     tiles: readonly AtlasTile[]
   ): void {
-    this.writeTiles(tiles);
     const whole = mesh.geometry;
-    mesh.geometry = this.tiles;
+    mesh.geometry = this.tiles.cover(this.next, tiles);
     try {
       drawPassMesh(renderer, mesh, this.next);
     } finally {
       mesh.geometry = whole;
     }
-  }
-
-  /** Writes `tiles` into the tile geometry, whose buffer grows to the most tiles it has held. */
-  private writeTiles(tiles: readonly AtlasTile[]): void {
-    const vertices = tiles.length * VERTICES_PER_TILE;
-    let position = this.tiles.getAttribute('position') as THREE.BufferAttribute | undefined;
-    if (!position || position.count < vertices) {
-      position = new THREE.BufferAttribute(new Float32Array(vertices * 3), 3);
-      this.tiles.setAttribute('position', position);
-    }
-    writeTileQuads(position.array as Float32Array, tiles, this.next.width, this.next.height);
-    position.needsUpdate = true;
-    this.tiles.setDrawRange(0, vertices);
   }
 
   dispose(): void {
@@ -152,34 +139,6 @@ export class FogDensityMaps {
     const height = size.y * Math.ceil(size.z / this.across);
     this.current.setSize(width, height);
     this.next.setSize(width, height);
-  }
-}
-
-/** Two triangles a tile. */
-const VERTICES_PER_TILE = 6;
-
-/** Writes two triangles a tile into `positions`, in clip space over a `width` by `height` target. */
-function writeTileQuads(
-  positions: Float32Array,
-  tiles: readonly AtlasTile[],
-  width: number,
-  height: number
-): void {
-  let at = 0;
-  const corner = (x: number, y: number) => {
-    positions[at++] = (x / width) * 2 - 1;
-    positions[at++] = (y / height) * 2 - 1;
-    positions[at++] = 0;
-  };
-  for (const tile of tiles) {
-    const right = tile.x + tile.width;
-    const top = tile.y + tile.height;
-    corner(tile.x, tile.y);
-    corner(right, tile.y);
-    corner(right, top);
-    corner(tile.x, tile.y);
-    corner(right, top);
-    corner(tile.x, top);
   }
 }
 

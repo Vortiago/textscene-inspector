@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { real } from '../../godot/variant/value/variant.js';
-import { baseMaterialSurface, CACHED_TEXTS } from './baseMaterialShader.js';
+import { baseMaterialSurface, CACHED_TEXTS, generatedMaterial } from './baseMaterialShader.js';
 import * as renderModes from './renderModes.js';
 
 vi.mock('./renderModes.js', { spy: true });
@@ -9,6 +9,35 @@ const NO_TEXTURES = {};
 const codeOf = (materialClass: 'StandardMaterial3D' | 'ORMMaterial3D', properties: Record<string, string>) =>
   baseMaterialSurface(materialClass, properties, NO_TEXTURES).code;
 const writes = () => vi.mocked(renderModes.renderModes).mock.calls.length;
+
+describe('the vertices of a generated proximity fade', () => {
+  const fade = { proximity_fade_enabled: 'true' };
+
+  it('keeps the public material and its shader text unchanged', () => {
+    const { surface, depthVertex } = generatedMaterial('StandardMaterial3D', fade, NO_TEXTURES);
+    expect(depthVertex).toBe('mesh');
+    expect(surface).toEqual(baseMaterialSurface('StandardMaterial3D', fade, NO_TEXTURES));
+  });
+
+  it('keeps the billboard scale only when the material asks for it', () => {
+    const billboard = { ...fade, billboard_mode: '1' };
+    const scaled = { ...billboard, billboard_keep_scale: 'true' };
+    expect(generatedMaterial('ORMMaterial3D', billboard, NO_TEXTURES).depthVertex).toBe('billboard');
+    expect(generatedMaterial('ORMMaterial3D', scaled, NO_TEXTURES).depthVertex).toBe('scaled-billboard');
+  });
+
+  it('requires a local read on a known vertex path', () => {
+    for (const properties of [
+      {},
+      { ...fade, refraction_enabled: 'true' },
+      { ...fade, billboard_mode: '2' },
+      { ...fade, billboard_mode: '3' },
+      { ...fade, grow: 'true' },
+    ]) {
+      expect(generatedMaterial('StandardMaterial3D', properties, NO_TEXTURES).depthVertex).toBeUndefined();
+    }
+  });
+});
 
 describe('baseMaterialSurface', () => {
   it('writes one text for one key, as Godot caches one shader per material key', () => {

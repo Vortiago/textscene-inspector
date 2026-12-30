@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
 import { drawDepthCopy, drawMipmap } from '../effects/imageCopy.js';
+import { perObject } from '@textscene/utils/perObject';
+import { DepthResolveProbe } from './depthResolveProbe.js';
+import { TexelQuads } from '../template/compute/texelQuads.js';
 import type { BackBufferTextures } from './spatialBindings.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
 import { levelSize, withMipLevels } from '../pipeline/mipLevels.js';
@@ -127,6 +130,7 @@ class FrameCopies {
   readonly depth = new THREE.WebGLRenderTarget(1, 1, { ...STORED_NEAREST, depthBuffer: true });
   /** Godot's R32F depth copy, which a read filters as Godot's sampler does. */
   readonly depthValues = withMipLevels(new THREE.WebGLRenderTarget(1, 1, DEPTH_VALUES), 1);
+  private readonly depthQuads = new TexelQuads();
   readonly clampedScreen = new ClampedTwin(this.screen);
   readonly clampedDepth = new ClampedTwin(this.depthValues);
   /** Level `i` drawn apart from the screen, so the draw reads level `i - 1` with no feedback loop. */
@@ -189,9 +193,10 @@ class FrameCopies {
   }
 
   /** three's depth, which a read takes as Godot's (`renderer_scene_render_rd.cpp:415-433`). */
-  copyDepth(renderer: THREE.WebGLRenderer, source: FrameSource): void {
-    blit(renderer, source.framebuffer, this.depth, renderer.getContext().DEPTH_BUFFER_BIT);
-    drawDepthCopy(renderer, this.depth.depthTexture!, this.depthValues);
+  copyDepth(renderer: THREE.WebGLRenderer, source: FrameSource, regions: readonly THREE.Box2[] | null): void {
+    blit(renderer, source.framebuffer, this.depth, renderer.getContext().DEPTH_BUFFER_BIT, regions);
+    const quads = regions ? this.depthQuads.cover(this.depthValues, regions) : undefined;
+    drawDepthCopy(renderer, this.depth.depthTexture!, this.depthValues, quads);
     this.clampedDepth.copy(renderer);
     effectStageReader()?.(renderer, 'depth copy', this.depthValues);
   }
@@ -215,6 +220,7 @@ class FrameCopies {
     this.depth.depthTexture!.dispose();
     this.depth.dispose();
     this.depthValues.dispose();
+    this.depthQuads.dispose();
     this.clampedScreen.dispose();
     this.clampedDepth.dispose();
   }
@@ -241,7 +247,7 @@ interface BackBufferState {
   camera: THREE.Camera | null;
   readsScreen: boolean;
   readsDepth: boolean;
-  source: FrameSource | null;
+  depthRegions: BuffersRead['depthRegions'];
 }
 
 /** @perFrame */
@@ -288,7 +294,7 @@ export function createBackBuffers({
     camera: null,
     readsScreen: false,
     readsDepth: false,
-    source: null,
+    depthRegions: null,
   };
   const first = createFirstOpaqueSentinel('BackBuffersNormalRoughness', (renderer, scene, camera) =>
     drawNormalRoughnessOf(state, renderer, scene, camera)
@@ -326,7 +332,7 @@ function drawNormalRoughnessOf(
 ): void {
   if (drawsTransmissionPass(renderer)) return;
   state.hasStarted = true;
-  const read = buffersRead(scene, camera, state.read);
+  const read = buffersRead(scene, camera, state.read, renderer.getRenderTarget());
   state.lastScene = scene;
   state.lastCamera = camera;
   state.lastRead = read;
@@ -348,20 +354,37 @@ function copyFrameOf(
 ): void {
   if (drawsTransmissionPass(renderer)) return;
   const isHeld = state.lastScene === scene && state.lastCamera === camera && state.lastRead !== null;
-  const { hints, samplers } = isHeld ? state.lastRead! : buffersRead(scene, camera, state.read);
+  const { hints, samplers, depthRegions } = isHeld
+    ? state.lastRead!
+    : buffersRead(scene, camera, state.read, renderer.getRenderTarget());
   state.lastRead = null;
   state.readsScreen = hints.has('hint_screen_texture');
   state.readsDepth = hints.has('hint_depth_texture');
   if (!state.readsScreen && !state.readsDepth) return state.copies.releaseTwins();
-  state.source = frameSourceOf(renderer);
+  state.depthRegions = depthRegions;
   state.copies.fit(copyShapeOf(renderer, samplers));
   state.renderer = renderer;
   state.camera = camera;
   state.timed(renderer, 'copy', state.drawCopy);
 }
 
+// three replaces its state when the GL context returns.
+const depthProbeOf = perObject((_state: THREE.WebGLState) => new DepthResolveProbe());
+
 /** @perFrame */
-function copyBuffersOf({ copies, renderer, camera, source, readsScreen, readsDepth }: BackBufferState): void {
-  if (readsScreen) copies.copyScreen(renderer!, source!, camera!);
-  if (readsDepth) copies.copyDepth(renderer!, source!);
+function copyBuffersOf({
+  copies,
+  renderer,
+  camera,
+  depthRegions,
+  readsScreen,
+  readsDepth,
+}: BackBufferState): void {
+  const regions =
+    depthRegions && !effectStageReader() && depthProbeOf(renderer!.state).allows(renderer!)
+      ? depthRegions
+      : null;
+  const source = frameSourceOf(renderer!);
+  if (readsScreen) copies.copyScreen(renderer!, source, camera!);
+  if (readsDepth) copies.copyDepth(renderer!, source, regions);
 }

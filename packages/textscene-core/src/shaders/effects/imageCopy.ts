@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { COPY_EFFECTS_GROUP_SIZE, COPY_FLAG_SANITIZE_INF_NAN } from '../../godot/rendering/copyEffects.js';
 import { drawCompute } from '../template/compute/drawCompute.js';
-import type { ComputeDraw } from '../template/compute/emitComputePass.js';
+import { placeByGeometry, type ComputeDraw } from '../template/compute/emitComputePass.js';
 import { onlyPassFor } from '../template/compute/onlyPassFor.js';
 
 const mipmapPassOf = onlyPassFor('effects/copy.glsl', '#define MODE_MIPMAP\n');
@@ -17,16 +17,25 @@ const wholePassOf = onlyPassFor(
 const depthCopyPassOf = onlyPassFor(
   'effects/copy.glsl',
   '#define MODE_SIMPLE_COPY_DEPTH\n',
-  new Map([['params.flags', 0]])
+  new Map([['params.flags', 0]]),
+  placeByGeometry
 );
 
 /** Copies `depth` into `target` (`copy_effects.cpp:495-530`). */
 export function drawDepthCopy(
   renderer: THREE.WebGLRenderer,
   depth: THREE.Texture,
-  target: THREE.WebGLRenderTarget
+  target: THREE.WebGLRenderTarget,
+  regions?: THREE.BufferGeometry
 ): void {
-  dispatchCopy(renderer, depthCopyPassOf(renderer), depth, target);
+  const draw = depthCopyPassOf(renderer);
+  const whole = draw.mesh.geometry;
+  if (regions) draw.mesh.geometry = regions;
+  try {
+    dispatchCopy(renderer, draw, depth, target);
+  } finally {
+    draw.mesh.geometry = whole;
+  }
 }
 
 /** Keeps the matching previous-frame pixels, including Godot's non-finite colour handling. */
