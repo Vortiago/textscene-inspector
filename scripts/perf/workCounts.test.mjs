@@ -31,6 +31,16 @@ describe('full-frame blits', () => {
     expect(blitMismatch([view(copy(depth), copy({ ...colour, depth: true }))], 2, expected)).toMatch(/blit/);
   });
 
+  it('checks both full-frame copies in each view at its own size', () => {
+    const first = view(copy(depth), copy(colour));
+    const width = canvas.width / 2;
+    const second = view(copy({ ...depth, width }), copy({ ...colour, width }));
+    second.device = { canvas: { ...canvas, width } };
+    expect(blitMismatch([first, second], 2, expected)).toBeNull();
+    expect(blitMismatch([first, view()], 2, expected)).toMatch(/missing/);
+    expect(blitMismatch([view(copy(colour)), view(copy(depth))], 2, expected)).toMatch(/missing/);
+  });
+
   it('rejects an extra attachment, a partial copy, a step change or one extra call', () => {
     for (const row of [
       copy({ ...depth, stencil: true }),

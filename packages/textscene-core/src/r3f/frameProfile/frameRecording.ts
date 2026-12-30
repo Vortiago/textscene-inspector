@@ -15,6 +15,7 @@ import type { ResourceStats } from './resources/renderResources.js';
 import { add, NS_PER_MS, statsOf, WindowSums } from './windowSums.js';
 import { spreadOfMs } from './gpuSpread.js';
 import { SATURATED_WARMUP_MS } from './saturation.js';
+import { GPU_WAIT_MS, MAX_STALL_MS } from './recordingLimits.js';
 import { replayHooksOf } from '../../shaders/pipeline/passReplay.js';
 
 export interface RecordOptions {
@@ -54,18 +55,17 @@ const DEFAULT_FRAMES = 120;
 /** Fewer frames give no interval to average a frame time over. */
 const MIN_FRAMES = 2;
 
-/** A background tab can stop drawing. Slow software rendering can take several seconds per frame. */
-const STALLED_RECORDING_MS = 5000;
-const MAX_STALL_MS = 15_000;
+/** A busy tab can miss several ticks even when its view usually draws at display speed. */
+const MIN_STALL_MS = 5000;
+/** Allow a slow software renderer two missed ticks before declaring a stall. */
+const STALL_DISPLAY_INTERVALS = 3;
 
-// Allow three display intervals. Bound the effect of a slow opening frame.
 function stallAfterMs(displayIntervalMs: number): number {
-  if (!Number.isFinite(displayIntervalMs)) return STALLED_RECORDING_MS;
-  return Math.min(MAX_STALL_MS, Math.max(STALLED_RECORDING_MS, Math.ceil(3 * displayIntervalMs)));
+  if (!Number.isFinite(displayIntervalMs)) return MIN_STALL_MS;
+  const wait = Math.ceil(STALL_DISPLAY_INTERVALS * displayIntervalMs);
+  return Math.min(MAX_STALL_MS, Math.max(MIN_STALL_MS, wait));
 }
 
-// Slow drivers can deliver an entire run in one group, seconds after the last measured draw.
-const GPU_WAIT_MS = 10_000;
 const SATURATED_WAIT_MS = 2000;
 
 /** The frames and draw sums of one recording, which a profile fills and finishes. */
@@ -143,7 +143,8 @@ export class Recording {
       this.resolve = resolve;
       this.reject = reject;
     });
-    this.stallMs = stallAfterMs(displayIntervalMs);
+    // The preceding window cannot predict the cost of a query for each draw, clear and blit.
+    this.stallMs = this.timesDraws ? MAX_STALL_MS : stallAfterMs(displayIntervalMs);
     this.stallTimer = setTimeout(this.checkStall, this.stallMs);
   }
 

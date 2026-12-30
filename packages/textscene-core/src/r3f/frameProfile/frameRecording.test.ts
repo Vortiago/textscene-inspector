@@ -1264,6 +1264,28 @@ describe('recordFrames', () => {
     }
   });
 
+  it('allows the first per-draw frame to take longer than three regular frames', async () => {
+    vi.useFakeTimers();
+    try {
+      const profile = timed(cpuOnlyRenderer());
+      for (const at of [0, 2000, 4000]) {
+        profile.beginFrame(at);
+        profile.endFrame();
+      }
+      const recorded = recordFrames({ frames: 2, draws: 'only' });
+      vi.advanceTimersByTime(9000);
+      profile.beginFrame(13000);
+      profile.endFrame();
+      vi.advanceTimersByTime(9000);
+      profile.beginFrame(22000);
+      profile.endFrame();
+      await expect(recorded).resolves.toMatchObject([{ frames: 2, frameMs: 9000 }]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('rejects a recording once its view stops drawing, as a hidden view does (error case)', async () => {
     vi.useFakeTimers();
     try {
@@ -1535,7 +1557,7 @@ describe('recordFramesThenDraws', () => {
       expect(view!.drawCoverage!.stall).toEqual({
         recordedFrames: 3,
         expectedFrames: 10,
-        reason: 'no frame in 5000 ms, so the view stopped drawing',
+        reason: 'no frame in 15000 ms, so the view stopped drawing',
       });
     } finally {
       vi.useRealTimers();
@@ -1555,7 +1577,7 @@ describe('recordFramesThenDraws', () => {
       expect(view).toMatchObject({
         frames: 10,
         noDrawsReason:
-          'the draw recording got 1 of 10 frames: no frame in 5000 ms, so the view stopped drawing',
+          'the draw recording got 1 of 10 frames: no frame in 15000 ms, so the view stopped drawing',
       });
     } finally {
       vi.useRealTimers();
@@ -1872,6 +1894,7 @@ describe('framebuffer copies', () => {
     });
     const url = runIssueUrl({ views: await recorded, functions: { unavailableReason: 'No sampler' } });
     const report = new URL(url).searchParams.get('body');
+    expect(report).toContain('counted draws, clears and blits');
     expect(report).toContain('depth 64×16');
     expect(report).toContain('depth 32×16');
   });

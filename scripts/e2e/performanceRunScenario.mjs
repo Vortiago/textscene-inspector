@@ -1,3 +1,8 @@
+import {
+  GPU_WAIT_MS,
+  MAX_STALL_MS,
+  RUN_FRAMES,
+} from '../../packages/textscene-core/src/r3f/frameProfile/recordingLimits.ts';
 import { PERFORMANCE_TESTIDS, SHOW_PERFORMANCE_STORAGE_KEY } from '../visual/preview/appContract.mjs';
 import { viewStillOpening } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
@@ -8,18 +13,27 @@ const NEW_ISSUE_URL = 'https://github.com/Vortiago/textscene-inspector/issues/ne
 
 /** One measurement window on a slow driver. */
 export const RECORD_TIMEOUT_MS = 90_000;
-const RUN_FRAMES = 120;
+
+// The panel scenario has a fixed CI budget even when a long opening frame skews the estimate.
+const PANEL_TIMEOUT_MS = 4 * RECORD_TIMEOUT_MS;
+// Allow for a slower run under load. Give per-call queries twice as much time.
+const FRAME_ALLOWANCE = 2;
+const DRAW_ALLOWANCE = 2 * FRAME_ALLOWANCE;
+// Node fires a larger timeout after a single millisecond.
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 // At two frames a second two windows already take 120 s. Timing each draw can slow the second one.
 export function panelRecordWaitMs(frameMs) {
-  return recordWaitMs(2 * RUN_FRAMES, frameMs);
+  return Math.min(PANEL_TIMEOUT_MS, recordWaitMs(2 * RUN_FRAMES, frameMs));
 }
 
-/** Allow twice the observed time for the requested frames. A stopped renderer still has a deadline. */
-export function recordWaitMs(frames, frameMs) {
-  if (!Number.isFinite(frameMs) || frameMs <= 0) return RECORD_TIMEOUT_MS;
-  const expected = frames * frameMs;
-  return Math.min(4 * RECORD_TIMEOUT_MS, Math.max(RECORD_TIMEOUT_MS, Math.ceil(2 * expected)));
+/** Bound the wait per frame, so a long recording can finish on a slow device. */
+export function recordWaitMs(frames, frameMs, { draws, waitForGpu } = {}) {
+  const interval = Number.isFinite(frameMs) && frameMs > 0 ? frameMs : 0;
+  const allowance = draws ? DRAW_ALLOWANCE : FRAME_ALLOWANCE;
+  const expected = frames * Math.min(MAX_STALL_MS, interval * allowance);
+  const wait = Math.max(RECORD_TIMEOUT_MS, Math.ceil(expected));
+  return Math.min(MAX_TIMER_MS, wait + (waitForGpu ? GPU_WAIT_MS : 0));
 }
 
 /** Short enough that the totals alone need scrolling, wide enough for the viewport help pill. */
@@ -157,7 +171,7 @@ export function checkPerformanceRun(gate, { issueUrl, reason, diagnostics, layou
   gate.check(body.includes('in frustum'), '[performance run] the issue is missing the 3D visibility counts');
   gate.check(
     body.includes('| Step | CPU ms | GPU ms | Draws | Runs | Triangles | Lines | Points |') &&
-      body.includes('| Draw step | Object | Material |'),
+      body.includes('| Step | Object or call | Material or buffers |'),
     `[performance run] expected the step and draw tables in the issue body, got "${body.slice(0, 200)}"`
   );
   const functions = body.slice(body.indexOf('## Functions'));

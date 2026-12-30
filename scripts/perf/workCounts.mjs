@@ -62,22 +62,23 @@ export function atlasMismatch(views, frames, { depth, colour }) {
 export function blitMismatch(views, frames, expected) {
   const mismatch = countMismatch(views, frames, 'blit', {});
   if (mismatch) return mismatch;
-  const missing = [...expected];
-  for (const { draws, device } of views) {
+  for (const [index, { draws, device }] of views.entries()) {
     if (!draws || !device?.canvas) return 'incomplete blit recording';
     const { width, height } = device.canvas;
+    const missing = [...expected];
     for (const { blit, callsPerFrame, step } of draws) {
       if (!blit) continue;
-      const index = missing.findIndex(
+      const match = missing.findIndex(
         ({ step: pass, ...buffers }) =>
           pass === step && isDeepStrictEqual(blit, { width, height, ...buffers })
       );
-      if (index < 0 || callsPerFrame !== 1)
-        return `unexpected blit in ${step}: ${JSON.stringify(blit)}, ${callsPerFrame} calls/frame`;
-      missing.splice(index, 1);
+      if (match < 0 || callsPerFrame !== 1)
+        return `view ${index + 1} unexpected blit in ${step}: ${JSON.stringify(blit)}, ${callsPerFrame} calls/frame`;
+      missing.splice(match, 1);
     }
+    if (missing.length) return `view ${index + 1} missing full-frame blits: ${JSON.stringify(missing)}`;
   }
-  return missing.length ? `missing full-frame blits: ${JSON.stringify(missing)}` : null;
+  return null;
 }
 
 /** A skipped pass also draws nothing. Require the visible maps to be present on every frame. */

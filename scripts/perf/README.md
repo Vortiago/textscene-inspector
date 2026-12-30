@@ -726,12 +726,16 @@ Run this command on both builds to list each group of blits and its median GPU t
 jq -c '.drawViews[] | .draws[] | select(.blit) | [.step, .blit, .callsPerFrame, .gpuSpread.medianMs]' /tmp/platformer.json
 ```
 
-The recorder allows three display intervals without a frame, with a minimum of five seconds
-and a maximum of fifteen. The interval comes from the last window before recording.
-For a work budget, `test:perf` allows twice the expected duration of the recording,
-with a minimum of 90 seconds and a maximum of 360. The budget still requires every frame.
+For whole frames, the recorder waits three display intervals for the next frame.
+It keeps the wait between five and fifteen seconds.
+Per-call timing allows fifteen seconds. The preceding window excludes the extra queries.
 
-Each window waits up to ten seconds for pending GPU queries after the last frame.
+`perf:record` uses the slowest view in the Performance panel to set its warm-up deadline.
+Each complete window sets the deadline for the next one. `test:perf` uses the steady interval.
+Both allow twice the interval per frame, or four times for per-call timing, up to fifteen seconds per frame.
+The outer deadline gives each window at least 90 seconds. Both commands require every frame.
+
+`perf:record` allows ten more seconds for pending GPU queries after the last frame of each measured window.
 Check `timings.gpuSamples`, `timings.gpuPending` and `timings.gpuDropped` in each view.
 A sample covers one frame of the requested GPU work, even when the frame has no draws.
 The mean draw time counts all sampled frames. The percentiles use only the frames that

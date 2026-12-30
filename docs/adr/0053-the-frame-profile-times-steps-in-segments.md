@@ -49,8 +49,8 @@ window.
   `waitForGpu` to collect late results for up to ten seconds, without blocking the view. The
   editor ends its CPU sample at the last measured frame. It reports coverage for both passes.
 - A background tab can stop drawing. A software renderer can take several seconds for each frame.
-  Allow three display intervals from the last published window before declaring a stall.
-  Keep the wait between five and fifteen seconds.
+  For whole frames, allow three display intervals from the last window. Keep the wait between five and fifteen seconds.
+  For per-call timing, allow fifteen seconds. The last window excludes the cost of the extra queries.
 - The editor and `perf:record --draws` use `draws: 'only'` for the second recording.
   It skips GPU queries between draws, clears and framebuffer blits. This leaves space for late results.
   Keep one query per frame to count frames without draws. The overlay excludes these

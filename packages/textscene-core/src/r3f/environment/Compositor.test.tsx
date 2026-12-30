@@ -15,6 +15,7 @@ import { Compositor } from './Compositor';
 import { GodotToneMapper } from './GodotToneMapper';
 import type { PostProcessSettings } from '../../shaders/effects/postProcess';
 import { applyGodotStencil } from '../../shaders/pipeline/stencilState';
+import { drawsTransmissionPass } from '../../shaders/pipeline/transmissionPass';
 import { StencilCompare, StencilFlag } from '../../godot/rendering/materials/stencil';
 import { PassToneMapProvider } from './passToneMap';
 import { usePublishCameraAttributes } from './worldExposure';
@@ -38,6 +39,7 @@ type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 /** One `render` of a frame: the target bound, what it drew, and whether the render cleared first. */
 interface Draw {
   bound: THREE.WebGLRenderTarget | null;
+  transmission: boolean;
   scene: THREE.Object3D;
   autoClear: boolean;
   render: WorldRender | null;
@@ -116,6 +118,7 @@ async function mount({
             clipRowScale: camera.projectionMatrix.elements[5]!,
             inverseClipRowScale: camera.projectionMatrixInverse.elements[5]!,
             bound,
+            transmission: drawsTransmissionPass(captured.current!),
             step: innermostStep(captured.current!),
             scene,
             autoClear: captured.current!.autoClear,
@@ -281,6 +284,15 @@ describe('<Compositor> on the root canvas', () => {
       depthTexture: null,
       resolveDepthBuffer: false,
       resolveStencilBuffer: false,
+    });
+  });
+
+  it('keeps the four-sample world distinct from the transmission pass for screen and depth reads', async () => {
+    const { nextFrame } = await mount(multisampledWorld());
+    const [world] = await toneMappedFrame(nextFrame, 4);
+    expect(world).toMatchObject({
+      bound: { samples: 4, resolveDepthBuffer: false },
+      transmission: false,
     });
   });
 

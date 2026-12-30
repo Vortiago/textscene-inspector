@@ -17,7 +17,7 @@ import { STEADY_FRAMES } from './steadyWork.mjs';
 
 // Keep the deadline outside the page in case its renderer stops.
 export async function profiledViews(page, frames, { frameMs, ...options } = {}) {
-  const waitMs = recordWaitMs(frames, frameMs);
+  const waitMs = recordWaitMs(frames, frameMs, options);
   let timer;
   try {
     const deadline = new Promise((_, reject) => {
@@ -31,6 +31,11 @@ export async function profiledViews(page, frames, { frameMs, ...options } = {}) 
   } finally {
     clearTimeout(timer);
   }
+}
+
+// The page returns all views together. The last one to finish sets the pace.
+function slowestMs(intervals) {
+  return Math.max(0, ...intervals.filter(Number.isFinite));
 }
 
 async function waitForProfileScene(page, diagnostics, fixture, game) {
@@ -65,15 +70,27 @@ export async function recordFrameProfile(
       await switchFixture(page, fixture);
     }
     await waitForProfileScene(page, diagnostics, fixture, game);
+    const intervals = await page.getByTestId(PERFORMANCE_TESTIDS.frameMs).allTextContents();
     const motion = await recordCameraGesture(page, gesture);
-    await profiledViews(page, STEADY_FRAMES);
+    const warmup = await profiledViews(page, STEADY_FRAMES, {
+      frameMs: slowestMs(intervals.map(Number.parseFloat)),
+    });
     const before = hostCounters();
-    const views = await profiledViews(page, frames, { waitForGpu: true });
+    const views = await profiledViews(page, frames, {
+      frameMs: slowestMs(warmup.map((view) => view.frameMs)),
+      waitForGpu: true,
+    });
     const host = hostActivity(before, hostCounters());
     if (!views.length || views.some((view) => view.stall || view.frames !== frames))
       throw new Error(`[${fixture}] incomplete frame recording`);
     // Keep the extra queries out of the frame sample. The second window can skip the gaps between draws.
-    const drawViews = draws && (await profiledViews(page, frames, { draws: 'only', waitForGpu: true }));
+    const drawViews =
+      draws &&
+      (await profiledViews(page, frames, {
+        frameMs: slowestMs(views.map((view) => view.frameMs)),
+        draws: 'only',
+        waitForGpu: true,
+      }));
     if (
       drawViews &&
       (drawViews.length !== views.length ||
