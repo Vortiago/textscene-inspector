@@ -11,17 +11,20 @@ export function finiteGeometry(
   floatsPerPrimitive: number,
   colors?: Float32Array
 ): THREE.BufferGeometry | null {
-  const isKept = (_: number, index: number) => {
-    const start = index - (index % floatsPerPrimitive);
-    return positions.subarray(start, start + floatsPerPrimitive).every(Number.isFinite);
-  };
-  const kept = positions.every(Number.isFinite) ? positions : positions.filter(isKept);
+  const primitiveAt = (index: number) => Math.floor(index / floatsPerPrimitive);
+  const spoilt = new Set<number>();
+  positions.forEach((value, index) => {
+    if (!Number.isFinite(value)) spoilt.add(primitiveAt(index));
+  });
+  const withoutSpoilt = (array: Float32Array) =>
+    spoilt.size === 0 ? array : array.filter((_, index) => !spoilt.has(primitiveAt(index)));
+
+  const kept = withoutSpoilt(positions);
   if (kept.length === 0) return null;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(kept, FLOATS_PER_VERTEX));
   if (colors) {
-    const keptColors = kept === positions ? colors : colors.filter(isKept);
-    geometry.setAttribute('color', new THREE.BufferAttribute(keptColors, FLOATS_PER_VERTEX));
+    geometry.setAttribute('color', new THREE.BufferAttribute(withoutSpoilt(colors), FLOATS_PER_VERTEX));
   }
   return geometry;
 }
