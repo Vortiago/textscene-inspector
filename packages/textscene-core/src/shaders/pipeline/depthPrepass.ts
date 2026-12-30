@@ -15,6 +15,7 @@ import {
 import { rendererOf, type Renderer, type RenderingMethod } from '../preprocessor/renderingMethod.js';
 import { glRendererName } from './glRendererName.js';
 import { perObject } from '@textscene/utils/perObject';
+import { nextScenePass } from './scenePass.js';
 import { PrepassRepeats } from './repeats/prepassRepeats.js';
 
 /** How the prepass draws one surface material. */
@@ -310,6 +311,7 @@ function drawPrepassOf(
 /** @perFrame */
 function drawPrepassSurfaces(state: PrepassState): void {
   const { webgl, scene, camera, surfaces } = state;
+  nextScenePass(webgl!);
   for (let index = 0; index < surfaces.length; index++) {
     const surface = surfaces[index]!;
     drawPrepass(webgl!, scene!, camera!, surface, prepassDrawIn(state, surface.material)!);

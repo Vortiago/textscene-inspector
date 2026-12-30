@@ -67,7 +67,7 @@ describe('recordFrameProfile', () => {
       })
     );
     expect(profile).toHaveBeenNthCalledWith(2, { frames, waitForGpu: true });
-    expect(profile).toHaveBeenLastCalledWith({ frames, draws: true, waitForGpu: true });
+    expect(profile).toHaveBeenLastCalledWith({ frames, draws: 'only', waitForGpu: true });
     expect(result).toMatchObject({ views, drawViews });
   });
 
@@ -98,7 +98,7 @@ describe('recordFrameProfile', () => {
 
   it('opens In-game before warming, then returns all measured views', async () => {
     const views = [{ frames, timings: { particleStepsPerFrame: 1 } }, { frames }];
-    const { page, click, profile, close } = preview(views);
+    const { page, click, profile, close } = preview(structuredClone(views));
     const options = { fixture, inGame: true, renderThread: 'page', frames };
     const result = await recordFrameProfile(browser, 'url', options);
     expect(openTimedFixture).toHaveBeenCalledWith(browser, 'url', {
@@ -109,7 +109,8 @@ describe('recordFrameProfile', () => {
     expect(click).toHaveBeenCalledBefore(viewStillOpening);
     expect(flipDisplayToggle).not.toHaveBeenCalled();
     expect(profile.mock.calls).toEqual([[{ frames: STEADY_FRAMES }], [{ frames, waitForGpu: true }]]);
-    expect(result).toEqual({ ...options, views, playShaders: true, browser: 'test', warmup: STEADY_FRAMES });
+    expect(result.views).toEqual(views);
+    expect(result).toMatchObject({ ...options, playShaders: true, browser: 'test', warmup: STEADY_FRAMES });
     expect(close).toHaveBeenCalledOnce();
   });
 

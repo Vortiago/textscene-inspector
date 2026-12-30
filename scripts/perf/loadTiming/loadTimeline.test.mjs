@@ -13,6 +13,23 @@ describe('eventLine', () => {
     expect(eventLine(LIT_DRAW)).toBe('3000 ms first draw 650 ms, shader lengths 49225 + 195746');
   });
 
+  it('records when the host can capture each frame on the same clock as the worker draws', () => {
+    const timeline = new LoadTimeline();
+    const opening = { kind: 'capture', at: 4100, state: 'ready' };
+    const edit = { kind: 'capture', at: 5100, state: 'ready' };
+    const pending = { kind: 'capture', at: 500, state: 'pending' };
+    for (const event of [NAVIGATE, CANVAS, pending, LIT_DRAW]) timeline.add(event);
+    expect(timeline.summary()).not.toContain('capture ready');
+    expect(eventLine(pending)).toContain('pending');
+    timeline.add(opening);
+    timeline.add({ ...pending, at: 4500 });
+    timeline.add(edit);
+    expect(eventLine(edit)).toContain('5100 ms');
+    expect(eventLine({ ...edit, state: 'unavailable' })).toContain('unavailable');
+    expect(timeline.summary()).toContain('first capture ready at 4100 ms');
+    expect(timeline.summary()).not.toContain('5100 ms');
+  });
+
   it('names a main-thread task with its length and start', () => {
     expect(eventLine(COMPILE_TASK)).toBe('14000 ms main-thread task 12047 ms from 1934 ms');
   });

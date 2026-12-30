@@ -6,6 +6,7 @@ import {
 } from '../../godot/rendering/msaaSampleLocations.js';
 import { perObject } from '@textscene/utils/perObject';
 import { visibleSurfaces, type Surface } from '../../shaders/pipeline/opaqueSurfaces';
+import { nextScenePass } from '../../shaders/pipeline/scenePass.js';
 import { drawPrepass, type PrepassDraw } from '../../shaders/pipeline/depthPrepass';
 import { normalRoughnessDrawOf } from '../../shaders/pipeline/normalRoughnessDraws.js';
 import { clearToZero } from '../../shaders/pipeline/clearToZero.js';
@@ -92,6 +93,7 @@ function drawNormalRoughness(
 ): void {
   renderer.setRenderTarget(target);
   clearToZero(renderer);
+  nextScenePass(renderer);
   for (const surface of surfaces)
     drawPrepass(renderer, scene, camera, surface, prepassDrawOf(surface.material)!);
 }

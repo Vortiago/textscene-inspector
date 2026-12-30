@@ -32,6 +32,25 @@ inverse view when bound. It also covers viewport size, screen pixel size and amb
 In the alternating case the last draw changes cameras each sample. Both views
 contribute to the digest.
 
+The **bind Compatibility scene per surface** and **bind Forward+ scene per surface**
+rows use one program per rendering method for all surfaces. The benchmark
+calls `writeSpatialBindings` outside a draw hook. To measure how draws
+share a pass, see
+[Check scene reads for translated shaders](#check-scene-reads-for-translated-shaders).
+
+Three rows call `writeSpatialBindings` directly for 256 surfaces across eight lit materials.
+The camera sees 32 omni and 32 spot lights.
+
+- **bind unchanged Compatibility lights** reuses the light list and the box of each object.
+- **bind moving objects to Compatibility lights** passes one box to every draw.
+  It changes the bounds in place as the preview does. The first two rows should have the same `packedSha256` value.
+- **bind edited Compatibility lights** changes the energy of one omni light and one spot
+  light per batch. It supplies a new list so versions that compare list identities detect the edits.
+
+The checksum covers both light counts for each draw.
+Outside the timer, `packedSha256` covers both light blocks and the counts and active indices
+of each material's last draw. The draw order rotates so all 256 surfaces contribute in 32 batches.
+
 Use `--warmup 160` on both CPU runs to replay two full 80-step cycles before timing. The
 default is 20 steps. Inspect `ms` in order to see whether an early change in runtime speed
 still affects the sample. Allocation sampling uses the same warmup. `perf:compare` requires
@@ -514,6 +533,7 @@ colour samples. The raw file keeps HDR and alpha.
 ```sh
 TEXTSCENE_LOAD_TIMING=1 pnpm test:visual --scene platformer-game
 TEXTSCENE_LOAD_TIMING=1 pnpm test:vscode:csp
+TEXTSCENE_LOAD_TIMING=1 pnpm ci-like pnpm test:vscode:web-preview
 ```
 
 The load log counts the first draw of each WebGL program, including draws on an
@@ -521,6 +541,41 @@ OffscreenCanvas. Lines marked `worker first draw` use the clock of the page or w
 frame that started the worker. Compare the end of a draw with the canvas insert and
 the main thread's long tasks. The summary counts page and worker programs together.
 Shader lengths help identify the expensive programs without logging their source.
+
+In VS Code, the log shows each change of capture state on the same clock.
+The summary gives the first time the webview reported `ready`. A cold shader
+can keep the capture `pending` while the worker draws.
+
+Both VS Code hosts allow 180 seconds from the start of the first capture check for a
+`pending` draw. A failed read keeps the last reported state. Neither a failed read nor
+another `pending` message restarts the clock. Until the webview reports a state for
+the current document, the host uses the shorter limit. Edits and the check for two
+identical frames also keep their shorter limits.
+
+With timing on, a visual check reports the remaining statuses each time an
+opening reaches a wait limit. A failed opening prints the last report even
+with timing off. The report includes the following measurements.
+
+- `idleMs` measures time since the worker made progress. The first empty
+  queue after work and a new high in the program count both show progress.
+- `fewestFrames` is the lowest positive estimate from
+  `view.status().loading.framesToConverge` with an empty queue.
+  `frameIdleMs` measures time since the estimate fell below its previous low.
+  An unchanged count or a repeated sequence cannot restart this clock.
+- `hasSettled` marks the first settled worker frame after progress.
+  After that frame, the check extends the wait only if the worker canvas
+  alone remains busy. A later frame cannot renew the wait.
+
+The check stops after 180 seconds without progress. Program and queue
+progress can keep it open for at most 360 seconds. If the frame count
+falls to a new low above one, the check can wait another 180 seconds,
+up to 540 seconds in total.
+
+If the count falls to one before 540 seconds, the last frame gets the
+full 180 seconds from that drop. For example, a drop to one at 470 seconds
+gives the worker until 650 seconds. Another report of one frame cannot
+renew the wait. The check stops by 720 seconds. All loading statuses must
+clear before the check compares two frames.
 
 The recorder reads back one pixel to wait for the GPU on each program's first draw.
 That wait can include queued work. Leave the switch off when measuring FPS or save times.
@@ -607,9 +662,76 @@ Check `views[].device.gpu` for the driver that Chromium selected.
 
 `--draws` records a second window of the same length. Use `views` for frame times and
 `drawViews[].draws` to find the objects, clears and copies that take the most GPU time.
-Timing each draw adds GPU queries. The windows sample different frames, so their totals
-can differ. Each window waits up to ten seconds for pending GPU queries after the last
-frame. Check `timings.gpuSamples`, `timings.gpuPending` and `timings.gpuDropped` in each view.
+The second window times only draws and clears on the GPU. In each `drawViews` entry,
+`drawsOnly` is true. The GPU time of the frame and each step is null. This leaves more
+room for late draw results in the queue of 16,384 queries.
+
+Each window waits up to ten seconds for pending GPU queries after the last frame.
+Check `timings.gpuSamples`, `timings.gpuPending` and `timings.gpuDropped` in each view.
+A sample covers one frame of the requested GPU work, even when the frame has no draws.
+The mean draw time counts all sampled frames. The percentiles use only the frames that
+drew that source. A source with no GPU result has no time.
+
+In the console, use `await textscene.profile({ draws: 'only', waitForGpu: true })` for
+the second window. Use `draws: true` to time frames, steps and draws together. That
+request also times the work between draws, so it can fill the queue sooner.
+
+When the host supplies CPU counters, `perf:record --frames` saves `host` for
+the frame window. The readings exclude the initial warm-up and the separate
+draw window. They include the wait for GPU results.
+
+If any run has host data, `perf:compare` shows host activity in `coverage`.
+Runs without host data have a `null` entry. Check `hostBusyPercent` and, if
+available, `hostPressurePercent` before you attribute a timing change to the
+renderer. Runs with host data must agree on both `processors` and `available`.
+
+### Check scene reads for translated shaders
+
+`views[].timings.spatialSceneReadsPerFrame` gives the mean scene reads per frame
+for translated 3D shaders. Each read collects the camera and environment. Colour
+passes also collect lights.
+
+`views[].timings.spatialBlockPacksPerFrame` gives the mean number of shared scene
+blocks the renderer packs per frame. A block can keep the same values and need no
+GPU upload. The Performance panel shows both counts in the 3D row when they are
+nonzero.
+
+A pass can draw many materials with one read. Depth, opaque and alpha lists count
+separately. Each shadow view that draws a translated caster also counts. A pass
+with no translated draw needs no read.
+
+Generate the fixtures once on the branch with the generator. The mesh scene has
+100 materials and one spatial shader. The sprite scene checks the canvas path.
+Keep both files out of the commit.
+
+```sh
+node scripts/perf/passScene.mjs meshes > scenes/fixtures/perf-pass-meshes.tscn
+node scripts/perf/passScene.mjs sprites > scenes/fixtures/perf-pass-sprites.tscn
+```
+
+Use the same fixtures, camera, quality settings and GPU for both builds.
+Run these commands on the first build. Repeat on the second build with
+`-after.json` for each output.
+
+```sh
+pnpm lint:fixtures scenes/fixtures/perf-pass-meshes.tscn scenes/fixtures/perf-pass-sprites.tscn
+pnpm --filter @textscene/web-previewer build
+export VISUAL_SKIP_BUILD=1
+pnpm perf:record perf-pass-meshes.tscn --frames 120 --out /tmp/meshes-before.json
+pnpm perf:record perf-pass-sprites.tscn --frames 120 --out /tmp/sprites-before.json
+pnpm perf:record demos/3d/platformer/game.tscn --frames 120 --out /tmp/game-before.json
+pnpm perf:record compatibility-lit/unit-compatibility-lit-sun-shadows.tscn --frames 120 --out /tmp/sun-before.json
+```
+
+Compare **Scene draw**, **Depth prepass** and **Shadows** in the step results.
+Check the draw counts and the uniform uploads separately. If one build lacks
+the counter, the comparison omits it.
+
+```sh
+pnpm perf:compare /tmp/meshes-before.json /tmp/meshes-after.json --steps
+pnpm test:perf --scene sun-soft-shadow-hard-twin
+pnpm test:perf --scene compatibility-sun-shadows
+```
 
 ### Record live GPU particles
 

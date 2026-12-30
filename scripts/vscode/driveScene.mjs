@@ -603,7 +603,7 @@ export async function driveScene(options) {
 
     // Ready waits for every resource and texture the scene uses, so the settle cannot match two
     // frames drawn before they landed.
-    report.captureState = await waitForCaptureSettled(frame, SETTLE_POLL);
+    report.captureState = await waitForCaptureSettled(frame, { ...SETTLE_POLL, opening: true });
     emit(`capture state ${report.captureState ?? 'never posted'}`);
 
     if (preserveBuffer) {

@@ -26,8 +26,8 @@ export interface RecordOptions {
   waitForGpu?: boolean;
   /** Record when each frame ran on the CPU, excluding warm-up and waits for GPU results. */
   cpuFrames?: boolean;
-  /** Times each draw call and each clear on the GPU too, at the cost of a query each. False by default. */
-  draws?: boolean;
+  /** True times draws and clears too. Use 'only' for a separate run without frame or step GPU times. */
+  draws?: boolean | 'only';
   /** A part each frame of the recording draws without, so the frame time shows that part's cost. */
   without?: DrawnPart;
   /** End with the frames recorded so far, marked with `stall`, when the view stops drawing. */
@@ -72,7 +72,7 @@ export class Recording {
   private readonly frameGpuNs: number[] = [];
   private readonly stepTotals = new Map<StepKey, number[]>();
   private readonly drawFrameGpuNs = new Map<DrawSource, number[]>();
-  /** GPU frames that timed draws: a frame drawn while no recording timed draws carries none. */
+  /** Frames with draw results, including frames that made no draw calls. */
   private drawTimedGpuFrames = 0;
   private stallTimer: ReturnType<typeof setTimeout>;
   private lastFrameAt = performance.now();
@@ -86,6 +86,7 @@ export class Recording {
   /** The profile counts only ticks driven by the display here. */
   displayTicks = 0;
   readonly timesDraws: boolean;
+  readonly drawsOnly: boolean;
   readonly gpuWaitMs: number;
   readonly without: DrawnPart | null;
   private readonly keepsFramesOnStall: boolean;
@@ -122,7 +123,8 @@ export class Recording {
     }
     this.frames = frames;
     this.jobEvents = !!jobEvents;
-    this.timesDraws = draws;
+    this.timesDraws = !!draws;
+    this.drawsOnly = draws === 'only';
     if (cpuFrames) this.cpuFrames = { startMs: [], durationMs: [] };
     this.gpuWaitMs = waitForGpu ? GPU_WAIT_MS : framesPerDisplayFrame > 1 ? SATURATED_WAIT_MS : 0;
     this.without = without ?? null;
@@ -218,10 +220,12 @@ export class Recording {
 
   /** Adds one GPU frame after its last segment has arrived. */
   addGpuFrame(frameNs: number, drawNs: ReadonlyMap<DrawSource, number>): void {
-    this.sums.stepGpuNs.forEach(this.saveStepTotal);
-    this.sums.gpuFrames++;
-    this.frameGpuNs.push(frameNs);
-    if (!this.timesDraws || drawNs.size === 0) return;
+    if (!this.drawsOnly) {
+      this.sums.stepGpuNs.forEach(this.saveStepTotal);
+      this.sums.gpuFrames++;
+      this.frameGpuNs.push(frameNs);
+    }
+    if (!this.timesDraws) return;
     this.drawTimedGpuFrames += 1;
     for (const [source, ns] of drawNs) {
       const frames = this.drawFrameGpuNs.get(source);
@@ -244,6 +248,7 @@ export class Recording {
       this.sums.intervalMs = this.lastDisplayTime - this.firstDisplayTime;
     }
     const stats = statsOf(this.sums, programs, { hasGpuTimer });
+    const gpuSamples = this.drawsOnly ? this.drawTimedGpuFrames : this.sums.gpuFrames;
     const gpuSpread = spreadOf(this.frameGpuNs);
     for (const step of stats.timings!.steps) {
       step.gpuSpread = gpuSpread
@@ -256,8 +261,9 @@ export class Recording {
       resources,
       timings: {
         ...stats.timings!,
+        gpuSamples,
         gpuPending,
-        gpuDropped: hasGpuTimer ? this.sums.frames - this.sums.gpuFrames - gpuPending : 0,
+        gpuDropped: hasGpuTimer ? this.sums.frames - gpuSamples - gpuPending : 0,
       },
       gpuSpread,
       ...(this.cpuFrames && { cpuFrames: this.cpuFrames }),
@@ -269,6 +275,7 @@ export class Recording {
       warmupMs: this.framesPerDisplayFrame > 1 ? SATURATED_WARMUP_MS : 0,
       displayTicks: this.displayTicks,
       device,
+      ...(this.drawsOnly && { drawsOnly: true as const }),
       ...(this.timesDraws && { draws: this.drawStats() }),
       ...(this.stall && { stall: this.stall }),
     });
@@ -288,15 +295,15 @@ export class Recording {
   private drawStats(): DrawStats[] {
     const draws = [...this.drawCalls].map(([source, calls]) => ({
       ...source,
-      gpuMs: this.drawGpuMsPerFrame(this.drawGpuNs.get(source) ?? 0),
+      gpuMs: this.drawGpuMsPerFrame(this.drawGpuNs.get(source)),
       gpuSpread: spreadOf(this.drawFrameGpuNs.get(source) ?? []),
       callsPerFrame: calls / this.sums.frames,
     }));
     return draws.sort((a, b) => (b.gpuMs ?? 0) - (a.gpuMs ?? 0));
   }
 
-  private drawGpuMsPerFrame(ns: number): number | null {
-    return this.drawTimedGpuFrames > 0 ? ns / NS_PER_MS / this.drawTimedGpuFrames : null;
+  private drawGpuMsPerFrame(ns: number | undefined): number | null {
+    return ns !== undefined && this.drawTimedGpuFrames > 0 ? ns / NS_PER_MS / this.drawTimedGpuFrames : null;
   }
 }
 

@@ -268,6 +268,26 @@ const NORMAL_ROUGHNESS_SCENES = [
   normalRoughnessScene('spatial-normal-roughness-texture-roughness', {
     fragment: 'ALBEDO = vec3(texture(buffer, SCREEN_UV).w);',
   }),
+  // Only the right half has steep changes in the normal. Both halves must show the same roughness.
+  {
+    ...normalRoughnessScene('spatial-normal-roughness-prepass-limiter', {
+      backdrop: {
+        object: { ...BACKDROP.object, scale: [5, 5, 1] },
+        source: `shader_type spatial;
+
+void fragment() {
+	float slope = 2.0 * mod(floor(FRAGCOORD.x), 2.0) - 1.0;
+	NORMAL = normalize(vec3(FRAGCOORD.x < VIEWPORT_SIZE.x * 0.5 ? 0.0 : slope, 0.0, 1.0));
+	ROUGHNESS = FRAGCOORD.y < VIEWPORT_SIZE.y * 0.5 ? 0.2 : 0.6;
+}
+`,
+      },
+      settings: ['filter_nearest'],
+      fragment: 'ALBEDO = vec3(texture(buffer, SCREEN_UV).w);',
+      rows: ['spatial.fragment.NORMAL', 'spatial.fragment.ROUGHNESS'],
+    }),
+    object: { ...READER, scale: [4, 4, 1] },
+  },
   normalRoughnessScene('spatial-normal-roughness-texel-fetch', {
     fragment:
       'vec4 read = texelFetch(buffer, ivec2(FRAGCOORD.xy), 0);\n\tALBEDO = vec3(read.xy * 0.5 + 0.5, read.w);',

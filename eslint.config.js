@@ -385,6 +385,34 @@ const RAW_GL_BUFFER_COPY = {
     'Upload the words again with bufferSubData, or add a buffer beside the full one (BlockArena): an Adreno driver loses a copy from a buffer that a draw of the frame reads.',
 };
 
+// A host can name optional and readonly fields. A logical expression can return a record.
+const PASS_CONDITION = {
+  selector: [
+    ':matches(PropertyDefinition, TSPropertySignature)' +
+      '[readonly=false][optional=false][computed=false][key.type="Identifier"][key.name=/^[a-z]+$/]' +
+      ':not([accessibility=/^(private|protected)$/])' +
+      ':matches([value.raw=/^(true|false)$/], [typeAnnotation.typeAnnotation.type="TSBooleanKeyword"])',
+    'VariableDeclaration[kind="const"] > VariableDeclarator[id.name=/^[a-z]+$/]' +
+      ':matches([init.operator="==="], [init.operator="!=="], ' +
+      '[init.type="CallExpression"][init.callee.computed=false][init.callee.property.name="has"])',
+  ].join(', '),
+  message: 'Name a pass flag as a condition. Use isPacked for the flag and packed for the data.',
+};
+
+const RENDERER_NAME = '/^(gl|webgl|renderer)$/';
+
+// Restoring a renderer captured before canvas setup can drop every draw scope in a worker.
+const RENDER_SCOPE = {
+  selector:
+    'AssignmentExpression[left.type="MemberExpression"]' +
+    `:matches([left.object.name=${RENDERER_NAME}], ` +
+    `[left.object.computed=false][left.object.property.name=${RENDERER_NAME}], ` +
+    `[left.object.computed=true][left.object.property.value=${RENDERER_NAME}])` +
+    ':matches([left.computed=false][left.property.name="render"], [left.computed=true][left.property.value="render"])',
+  message:
+    'Use wrapSceneRender (shaders/pipeline/drawScope) so the pass buffers and nested draw state survive cleanup.',
+};
+
 const GPU_PARTICLE_WORK = {
   selector: [
     "ImportDeclaration[importKind!='type'] > ImportSpecifier[importKind!='type'][imported.name=/^(ParticleProcess|ShaderParticles|settleShaderParticles|FrameStepper)$/]",
@@ -435,6 +463,7 @@ const CORE_GUARDS = [
     message: 'Use isSkeleton3D(step) to recognize a skeleton on the live tree.',
   },
 ];
+const RENDER_GUARDS = [...CORE_GUARDS, RENDER_SCOPE];
 
 const MODULE_EXPRESSION_CACHE = {
   selector:
@@ -721,14 +750,25 @@ export default [
       '**/r3f/particlesShader/shaderSettle.ts',
     ],
     rules: {
-      'no-restricted-syntax': ['error', ...CORE_GUARDS, GPU_PARTICLE_WORK],
+      'no-restricted-syntax': ['error', ...RENDER_GUARDS, GPU_PARTICLE_WORK],
     },
   },
   {
+    files: ['packages/textscene-core/src/shaders/pipeline/drawScope.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...CORE_GUARDS, MODULE_EXPRESSION_CACHE] },
+  },
+  {
     files: ['packages/textscene-core/src/shaders/**/*.ts'],
-    ignores: ['**/*.test.ts'],
+    ignores: ['**/*.test.ts', '**/pipeline/drawScope.ts'],
     rules: {
-      'no-restricted-syntax': ['error', ...CORE_GUARDS, MODULE_EXPRESSION_CACHE],
+      'no-restricted-syntax': ['error', ...RENDER_GUARDS, MODULE_EXPRESSION_CACHE],
+    },
+  },
+  {
+    files: ['packages/textscene-core/src/shaders/{pipeline,spatial}/**/*.ts'],
+    ignores: ['**/*.test.ts', '**/pipeline/drawScope.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...RENDER_GUARDS, MODULE_EXPRESSION_CACHE, PASS_CONDITION],
     },
   },
   // The GLSL parser and the passes before compute share its scope rules.
@@ -739,7 +779,7 @@ export default [
     ],
     ignores: ['**/*.test.ts'],
     rules: {
-      'no-restricted-syntax': ['error', ...CORE_GUARDS, MODULE_EXPRESSION_CACHE, HAND_ROLLED_SCOPE],
+      'no-restricted-syntax': ['error', ...RENDER_GUARDS, MODULE_EXPRESSION_CACHE, HAND_ROLLED_SCOPE],
     },
   },
   {
@@ -751,7 +791,7 @@ export default [
     rules: {
       'no-restricted-syntax': [
         'error',
-        ...CORE_GUARDS,
+        ...RENDER_GUARDS,
         MODULE_EXPRESSION_CACHE,
         HAND_ROLLED_WRITE,
         ...COMPUTE_GUARDS,
@@ -765,7 +805,7 @@ export default [
     rules: {
       'no-restricted-syntax': [
         'error',
-        ...CORE_GUARDS,
+        ...RENDER_GUARDS,
         MODULE_EXPRESSION_CACHE,
         LONE_OPERAND,
         HAND_ROLLED_WRITE,
@@ -811,7 +851,7 @@ export default [
     rules: {
       'no-restricted-syntax': [
         'error',
-        ...CORE_GUARDS,
+        ...RENDER_GUARDS,
         GPU_PARTICLE_WORK,
         {
           selector: [
@@ -898,7 +938,7 @@ export default [
       // Repeats the guards above: for these files, this block's options replace the block above's.
       'no-restricted-syntax': [
         'error',
-        ...CORE_GUARDS,
+        ...RENDER_GUARDS,
         GPU_PARTICLE_WORK,
         {
           selector:

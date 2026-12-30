@@ -122,6 +122,10 @@ function isCount(n) {
   return Number.isSafeInteger(n) && n >= 0;
 }
 
+function positive(value) {
+  return isCount(value) && value > 0;
+}
+
 function hasViewSize(size) {
   return isCount(size?.width) && isCount(size.height) && size.width > 0 && size.height > 0;
 }
@@ -330,6 +334,13 @@ function comparableDevice(device) {
   return { ...device, url: url.href };
 }
 
+// A recording can omit either shader counter. Compare each counter that all recordings include.
+function addShaderCounts(metrics, timings, reports, timingOf) {
+  for (const key of ['spatialSceneReadsPerFrame', 'spatialBlockPacksPerFrame']) {
+    if (reports.every((run) => timingOf(run)?.[key] !== undefined)) metrics[key] = timings[key];
+  }
+}
+
 function sceneWork(timings) {
   const { worldTransformsPerFrame, boundsUpdatesPerFrame, boundsTestedPerFrame, boundsInViewPerFrame } =
     timings;
@@ -367,6 +378,35 @@ function addTimingSteps({ steps, gpuMs }, problem, add) {
     if (s.cpuMs !== undefined) step.cpuMs = s.cpuMs;
     add(`Step ${s.step}`, step);
   }
+}
+
+function hostCoverage(host, problem) {
+  const { processors, available, wallMs, busyPercent, pressurePercent } = host ?? {};
+  const percent = (n) => Number.isFinite(n) && n >= 0 && n <= 100;
+  if (
+    !positive(processors) ||
+    !positive(available) ||
+    !Number.isFinite(wallMs) ||
+    wallMs <= 0 ||
+    !percent(busyPercent) ||
+    (pressurePercent !== undefined && !percent(pressurePercent))
+  )
+    throw problem('invalid host CPU activity');
+  const activity = { processors, available, hostWallMs: wallMs, hostBusyPercent: busyPercent };
+  if (pressurePercent !== undefined) activity.hostPressurePercent = pressurePercent;
+  return activity;
+}
+
+// Any recording can lack host data. Compare the processor counts where both are known.
+function liveHostCoverage(runs) {
+  let first;
+  return runs.map(({ coverage }, index) => {
+    if (!coverage) return null;
+    first ??= coverage;
+    if (first.processors !== coverage.processors || first.available !== coverage.available)
+      throw new Error(`Report ${index + 1} used a different environment or workload (host)`);
+    return coverage;
+  });
 }
 
 // An animation has no fixed image. Match each view's settings and check the pictures in ref:diff.
@@ -427,6 +467,7 @@ function liveFrameRun(report, index, reports, { steps }) {
     }
     if (reports.every((run) => run?.views?.[0]?.timings?.worldTransformsPerFrame !== undefined))
       Object.assign(metrics, sceneWork(timings));
+    addShaderCounts(metrics, timings, reports, (run) => run?.views?.[i]?.timings);
     if (gpuMs !== null) metrics.gpuMs = gpuMs;
     if (!fps || !frameMs) throw invalid();
     const label = `${fixture} view ${i + 1}`;
@@ -438,7 +479,8 @@ function liveFrameRun(report, index, reports, { steps }) {
   if (from !== undefined) setup.from = from;
   if (gesture !== undefined) setup.gesture = gesture;
   if (steps) setup.steps = true;
-  return { setup, rows };
+  const coverage = report.host === undefined ? undefined : hostCoverage(report.host, invalid);
+  return { setup, rows, coverage };
 }
 
 /** A host GPU report of one settled capture. Only the preview server port may change between runs. */
@@ -459,7 +501,6 @@ function gpuRun(report, index, reports, { frameOnly }) {
     draws,
   } = recording ?? {};
   const problem = (reason) => new Error(`Invalid GPU recording ${index + 1}: ${reason}`);
-  const positive = (value) => isCount(value) && value > 0;
   const named = (value) => typeof value === 'string' && value.length > 0;
   if (
     !named(browser) ||
@@ -507,6 +548,7 @@ function gpuRun(report, index, reports, { frameOnly }) {
     frame.drawCallsPerFrame = recording.drawCallsPerFrame;
   if (reports.every((run) => run?.recording?.timings?.worldTransformsPerFrame !== undefined))
     Object.assign(frame, sceneWork(timings));
+  addShaderCounts(frame, timings, reports, (run) => run?.recording?.timings);
   add('GPU frame', frame);
   if (lowMs > medianMs || medianMs > highMs || !frameMs || gpuBusyShare !== gpuMs / frameMs)
     throw problem('inconsistent frame spread or busy share');
@@ -520,21 +562,9 @@ function gpuRun(report, index, reports, { frameOnly }) {
   if (frameOnly) setup.frameOnly = true;
   const coverage = { gpuSamples, gpuPending, gpuDropped };
   if (recording.host !== undefined) {
-    const { processors, available, wallMs, busyPercent, pressurePercent } = recording.host ?? {};
-    const percent = (n) => Number.isFinite(n) && n >= 0 && n <= 100;
-    if (
-      !positive(processors) ||
-      !positive(available) ||
-      !Number.isFinite(wallMs) ||
-      wallMs <= 0 ||
-      !percent(busyPercent) ||
-      (pressurePercent !== undefined && !percent(pressurePercent))
-    )
-      throw problem('invalid host CPU activity');
+    const { processors, available, ...activity } = hostCoverage(recording.host, problem);
     setup.host = { processors, available };
-    coverage.hostWallMs = wallMs;
-    coverage.hostBusyPercent = busyPercent;
-    if (pressurePercent !== undefined) coverage.hostPressurePercent = pressurePercent;
+    Object.assign(coverage, activity);
   }
   if (capture.cpu) add('CPU frame', frameCpuMetrics(recording, problem, setup, coverage));
   else if (recording.cpuProfile) throw problem('unexpected CPU samples');
@@ -768,6 +798,8 @@ export function compareReports(reports, options = {}) {
   const result = { setup, pairs: runs.length / 2, results };
   if (allocations || gpu || uploads) result.sha256 = runs[0].sha256;
   if (allocations || gpu || edits || jobs) result.coverage = runs.map(({ coverage }) => coverage);
+  else if (read === liveFrameRun && runs.some((run) => run.coverage))
+    result.coverage = liveHostCoverage(runs);
   return result;
 }
 
@@ -780,7 +812,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     positionals.map(async (path) => JSON.parse(await readFile(path, 'utf8')))
   );
   const result = compareReports(reports, { frameOnly: values['frame-only'], steps: values.steps });
-  if (result.coverage?.[0]?.gpuSamples !== undefined) console.table(result.coverage);
+  if (result.coverage?.some((run) => run?.gpuSamples !== undefined || run?.hostWallMs !== undefined))
+    console.table(result.coverage);
   if (values.out)
     await writeFile(values.out, JSON.stringify({ files: positionals, ...result }, null, 2) + '\n');
   console.table(

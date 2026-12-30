@@ -1,13 +1,16 @@
 import type { Node } from 'three/webgpu';
 import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
 import type { ProgramResources } from '../template/emitTemplate.js';
+import type { BlockMemberWriter } from '../template/templateBlock.js';
 import type { TemplateBuffers } from '../template/templateBuffers.js';
 import type { ProgramTemplate } from '../template/linkedProgram.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { ClipStep } from '../template/vulkanStage.js';
 import type { Vec4 } from '../tslTypes.js';
+import type { BindTexture } from '../uniforms/passTextures.js';
 import type { SpecialisedRender } from './packedSpecialisation.js';
 import type { EmittedStages } from './emittedStages.js';
+import type { ElementFrame } from './sceneElements.js';
 import type { SpatialScene } from './spatialBindings.js';
 import type { SpatialPipeline } from './spatialPipeline.js';
 import type { SpatialOptions, TranspiledSpatial } from './transpileSpatial.js';
@@ -23,9 +26,31 @@ export interface ClipConvention {
   pointCoord(): Node;
 }
 
+/** Writers for the scene blocks in one template layout. */
+export type SceneWriters = ReadonlyMap<string, BlockMemberWriter>;
+
+/** A later stage takes only the new inputs, to keep earlier edits in the hook. */
+export type SceneTargets = Pick<TranspiledSpatial, 'uniforms' | 'blocks' | 'textures'>;
+
+/** One set of scene inputs in a pass slot. A new write of a mutable record replaces it. */
+export interface SceneWrite {
+  readonly slot: object;
+  readonly scene: SpatialScene;
+  elements?: ElementFrame;
+}
+
 /** What a frame writes into a program of the template, and when. */
 export interface SceneBindings {
-  write(spatial: TranspiledSpatial, scene: SpatialScene): void;
+  readonly passBlocks: readonly string[];
+  /** A direct call writes all inputs. A pass supplies writers and textures at first use. */
+  write(
+    spatial: TranspiledSpatial,
+    scene: SpatialScene,
+    writers?: SceneWriters | null,
+    bind?: BindTexture | null,
+    pass?: SceneWrite,
+    targets?: SceneTargets
+  ): void;
   /** Left out by a template whose specialisations the scene alone sets. */
   specialise?(spatial: TranspiledSpatial, render: SpecialisedRender): void;
   /** Drops scene features from a program past the device's texture units. Left out with none to drop. */

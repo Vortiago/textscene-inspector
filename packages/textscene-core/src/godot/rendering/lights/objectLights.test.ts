@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxesOverlap, objectLightScore, ObjectLights } from './objectLights.js';
+import { objectLightScore, ObjectLights, PairingBounds } from './objectLights.js';
 
 /** The lights an object keeps when each index of `scores` is offered in turn. */
 function kept(scores: readonly number[]): number[] {
@@ -48,9 +48,11 @@ describe('ObjectLights', () => {
   });
 });
 
-describe('boxesOverlap', () => {
+describe('PairingBounds', () => {
   it('meets a box that reaches into the object on each axis', () => {
-    expect(boxesOverlap(boxAt(0, 0, 0), boxAt(0.5, 0.5, 0.5))).toBe(true);
+    const first = new PairingBounds().set(boxAt(0, 0, 0));
+    const second = new PairingBounds().set(boxAt(0.5, 0.5, 0.5));
+    expect(first.overlaps(second)).toBe(true);
   });
 
   it.each([
@@ -58,16 +60,34 @@ describe('boxesOverlap', () => {
     ['y', boxAt(0, 3, 0)],
     ['z', boxAt(0, 0, 3)],
   ])('misses a box past the object on %s, on either side', (_, box) => {
-    expect([boxesOverlap(boxAt(0, 0, 0), box), boxesOverlap(box, boxAt(0, 0, 0))]).toEqual([false, false]);
+    const object = new PairingBounds().set(boxAt(0, 0, 0));
+    const outside = new PairingBounds().set(box);
+    expect([object.overlaps(outside), outside.overlaps(object)]).toEqual([false, false]);
   });
 
-  it('misses a box that only touches the object (edge case)', () => {
-    const [object, touching] = [boxAt(0, 0, 0), boxAt(2, 0, 0)];
-    expect([boxesOverlap(object, touching), boxesOverlap(touching, object)]).toEqual([false, false]);
+  it('detects no overlap when two boxes touch after a move', () => {
+    const box = boxAt(1, 0, 0);
+    const object = new PairingBounds().set(boxAt(0, 0, 0));
+    const light = new PairingBounds().set(box);
+    box.min.x = 1;
+    expect(object.overlaps(light)).toBe(true);
+    light.set(box);
+    expect([object.overlaps(light), light.overlaps(object)]).toEqual([false, false]);
+  });
+
+  it('adds the stored size to the position in single precision', () => {
+    const first = new PairingBounds().set({ min: { x: -1.1, y: 0, z: 0 }, max: { x: 0.1, y: 1, z: 1 } });
+    const touching = { min: { x: 0.1, y: 0, z: 0 }, max: { x: 1, y: 1, z: 1 } };
+    const second = new PairingBounds().set(touching);
+    expect(first.overlaps(second)).toBe(true);
+    touching.min.x = 0.10000003;
+    expect(first.overlaps(second.set(touching))).toBe(false);
   });
 
   it('meets every box with a box of no bounds (edge case)', () => {
-    expect(boxesOverlap(boxAt(0, 0, 0, Infinity), boxAt(0, 0, 0))).toBe(true);
+    const unlimited = new PairingBounds().set(boxAt(0, 0, 0, Infinity));
+    const other = new PairingBounds().set(boxAt(0, 0, 0));
+    expect([unlimited.overlaps(other), other.overlaps(unlimited)]).toEqual([true, true]);
   });
 });
 

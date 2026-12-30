@@ -19,6 +19,7 @@ function loading(view, programs, pending = {}) {
   };
 }
 
+const converging = (view) => ({ view, isConverging: true, status: { loading: null, settled: {} } });
 const source = (text) => ({ name: 'command', payload: { kind: 'source', source: text } });
 const mount = (view) => ({ name: 'mount', payload: { view } });
 
@@ -86,6 +87,127 @@ describe('WorkerOpening', () => {
     opening.report(loading(1, 30, { resources: 1 }), 150_000);
     opening.report(loading(1, 32), 179_000);
     expect(opening.idleMs(fixture, 180_000)).toBe(49_000);
+  });
+
+  it('counts each new low in the remaining frames of a still view only once', () => {
+    const opening = drawing(1);
+    const report = (now, frames, pending, view = 1) => {
+      const message = loading(view, 31, pending);
+      message.status.loading.framesToConverge = frames;
+      opening.report(message, now);
+    };
+    report(100, 7);
+    expect(opening.progress(fixture, 120)).toMatchObject({ idleMs: 20, frameIdleMs: null });
+    report(140, 6);
+    report(150, 7);
+    report(160, 6);
+    report(165, 5, {}, 2);
+    report(170, 2, { resources: 1 });
+    expect(opening.progress(fixture, 180)).toMatchObject({
+      idleMs: 40,
+      frameIdleMs: 40,
+      fewestFrames: 6,
+    });
+    report(190, 5);
+    report(200, 5);
+    report(205, 0);
+    report(210, -1);
+    report(215, 1.5);
+    report(220, NaN);
+    expect(opening.progress(fixture, 225)).toMatchObject({ frameIdleMs: 35, fewestFrames: 5 });
+    expect(opening.progress('other.tscn', 225).frameIdleMs).toBeNull();
+    opening.sent(source('changed'), () => {});
+    expect(opening.progress(fixture, 230).frameIdleMs).toBeNull();
+  });
+
+  it('keeps the frame budget with its mount, even if the next view needs fewer frames', () => {
+    const opening = drawing(1);
+    const report = (view, time, frames) => {
+      const message = loading(view, 0);
+      message.status.loading.framesToConverge = frames;
+      opening.report(message, time);
+    };
+    report(1, 5, 4);
+    expect(opening.idleMs(fixture, 7)).toBeNull();
+    report(1, 10, 3);
+    expect(opening.progress(fixture, 12)).toMatchObject({ idleMs: 2, frameIdleMs: 2 });
+    opening.sent(mount(2), () => {});
+    report(2, 15, 2);
+    expect(opening.progress(fixture, 16)).toMatchObject({ idleMs: null, frameIdleMs: null, fewestFrames: 2 });
+    report(2, 20, 1);
+    opening.report(converging(2), 25);
+    expect(opening.progress(fixture, 30)).toMatchObject({ idleMs: 5, frameIdleMs: 10, hasSettled: true });
+    opening.sent(mount(3), () => {});
+    opening.report(loading(3, 1), 35);
+    expect(opening.progress(fixture, 36)).toMatchObject({
+      idleMs: 1,
+      frameIdleMs: null,
+      fewestFrames: null,
+      hasSettled: false,
+    });
+  });
+
+  it.each([true, false])('counts the first settled frame once with isConverging %s', (isConverging) => {
+    const opening = drawing(1);
+    opening.report(loading(1, 18), 40_000);
+    opening.report({ ...converging(1), isConverging }, 165_000);
+    opening.report({ ...converging(1), isConverging: false }, 170_000);
+    opening.report(converging(1), 179_000);
+    expect(opening.idleMs(fixture, 180_000)).toBe(15_000);
+    expect(opening.hasSettled).toBe(true);
+  });
+
+  it.each(['program', 'queue'])(
+    'keeps %s progress across idle reports until the first settled frame',
+    (kind) => {
+      const opening = drawing(1);
+      if (kind === 'queue') opening.report(loading(1, 0, { textures: 1 }), 5);
+      opening.report(loading(1, kind === 'program' ? 2 : 0), 10);
+      opening.report({ view: 1, status: { loading: null, settled: null } }, 20);
+      expect(opening.hasSettled).toBe(false);
+      expect(opening.idleMs(fixture, 25)).toBeNull();
+      opening.report(converging(1), 30);
+      expect(opening.hasSettled).toBe(true);
+      expect(opening.idleMs(fixture, 35)).toBe(5);
+      opening.report(converging(1), 40);
+      expect(opening.idleMs(fixture, 45)).toBe(15);
+    }
+  );
+
+  it('keeps the same deadline if the worker reports a pending frame after its first settled frame', () => {
+    const opening = drawing(1);
+    opening.report(loading(1, 18), 10);
+    opening.report(converging(1), 20);
+    opening.report({ view: 1, isConverging: false, status: { loading: null, settled: null } }, 30);
+    opening.report(loading(1, 24), 40);
+    opening.report(converging(1), 50);
+    expect(opening.idleMs(fixture, 60)).toBe(40);
+  });
+
+  it('ignores a settled frame before the source has made progress', () => {
+    const opening = drawing(1);
+    opening.report(converging(1), 5);
+    expect(opening.idleMs(fixture, 10)).toBeNull();
+    opening.report(loading(1, 7), 15);
+    expect(opening.idleMs(fixture, 20)).toBe(5);
+  });
+
+  it('clears the first frame wait on a source change or another mount', () => {
+    const opening = drawing(1);
+    const frame = converging(1);
+    opening.report(loading(1, 18), 20);
+    opening.report(frame, 30);
+    expect(opening.idleMs(fixture, 36)).toBe(6);
+    opening.sent(mount(2), () => {});
+    opening.report(frame, 40);
+    expect(opening.idleMs(fixture, 50)).toBeNull();
+    opening.report(loading(2, 12), 60);
+    expect(opening.hasSettled).toBe(false);
+    expect(opening.idleMs(fixture, 65)).toBe(5);
+    opening.report(converging(2), 70);
+    expect(opening.idleMs(fixture, 75)).toBe(5);
+    opening.sent(source('[gd_scene format=3]'), () => {});
+    expect(opening.idleMs(fixture, 80)).toBeNull();
   });
 
   it('ignores another view, a different URL and reports after opening', () => {
