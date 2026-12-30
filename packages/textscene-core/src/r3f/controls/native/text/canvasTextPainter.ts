@@ -276,7 +276,7 @@ export function paintWholeRun(
   };
 }
 
-/** `paintWholeRun` with a quad for each glyph, for a viewport that moves each. Equal glyphs share a cell. */
+/** A run in quads that a viewport can move each: one for each glyph, up to {@link MAX_RASTER_SIDE_PX}. */
 export function paintGlyphCells(
   layout: TextLayoutResult,
   fontSizePx: number,

@@ -20,7 +20,6 @@ import type { SolveNode } from './solveTree';
 import { nativeTheme } from './nativeTheme';
 import { controlSolverRegistry, type ContainerLayoutFn } from './solverRegistry';
 import { ControlCanvasWalker } from './ControlCanvasWalker';
-import { CanvasItemPixels } from '../../canvasItemPixels';
 import { PixelSnapProvider } from '../../contexts/PixelSnapContext';
 import { useNodePath } from '../../contexts/NodePathContext';
 import { canvasRenderOrder, layerRankOf, layerRanks } from '../../canvasPaintOrder';
@@ -327,9 +326,7 @@ describe('<ControlCanvasWalker>', () => {
     ['its fraction', false, 20.8],
     ['the pixel each item rounds to (renderer_canvas_cull.cpp:360-365)', true, 20],
   ])('draws a promoted Control below one group for its chain, at %s', async (_, snapsTransforms, x) => {
-    const PaintProbe: NativeControlComponent = () => (
-      <CanvasItemPixels name="painted" snapsToPixel={snapsTransforms} />
-    );
+    const PaintProbe: NativeControlComponent = () => <group name="painted" />;
     controlComponentRegistry.register({ typeName: PROBE_TYPE, Component: PaintProbe });
     const moved = { local: { ...TRANSFORM2D_IDENTITY, tx: 10.4 }, ySortEnabled: false };
     const root = { ...solveNode('Root', PROBE_TYPE, {}), skippedItems: [moved, moved] };
