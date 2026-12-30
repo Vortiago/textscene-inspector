@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import * as THREE from 'three';
 import { castsShadowUserData } from '../../pipeline/castsShadow.js';
 import { sceneLights } from '../directional/lightLists.js';
@@ -296,7 +296,7 @@ describe('positional shadow slots', () => {
   it.each([omni(true), spot(), area()])(
     'draws the casters both the camera and shadow_caster_mask show, case %#',
     (lamp) => {
-      installMaskHost();
+      installMaskHost(onTestFinished);
       Object.assign(
         lamp.userData,
         positionalShadowUserData({ normalBias: 1, qualityRadius: 1, casterMask: 6 })
@@ -320,7 +320,7 @@ describe('positional shadow slots', () => {
   );
 
   it('keeps a map through a change of the camera mask, as Godot dirties no light for it', () => {
-    installMaskHost();
+    installMaskHost(onTestFinished);
     const lamp = spot();
     const { caster, render, view, settle } = stage(lamp);
     view.userData.cullMask = 3;
@@ -333,7 +333,7 @@ describe('positional shadow slots', () => {
   });
 
   it('leaves the slot of a light off the camera mask intact', () => {
-    installMaskHost();
+    installMaskHost(onTestFinished);
     const lamp = spot();
     const { render, view, settle } = stage(lamp);
     view.userData.cullMask = 1;

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, onTestFinished } from 'vitest';
 import * as THREE from 'three';
 import { directionalShadowUserData, type DirectionalShadowDeclaration } from './declaration';
 import {
@@ -728,7 +728,7 @@ describe('fitSceneDirectionalShadows through a camera mask', () => {
 
   /** Two casting suns with four splits, on layers 1 and 2. */
   function twoSuns() {
-    installMaskHost();
+    installMaskHost(onTestFinished);
     const scene = new THREE.Scene();
     const lights = addSplitLights(scene, 2);
     lights[1]!.userData.layers = 2;

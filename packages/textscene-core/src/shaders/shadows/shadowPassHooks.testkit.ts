@@ -1,11 +1,10 @@
-import { onTestFinished } from 'vitest';
 import type * as THREE from 'three';
 import { setShadowPassHooks, shadowPassHooks } from './shadowPassHooks.js';
 
-/** Installs, until the test ends, a host that keeps `cullMask` on a camera and `layers` on an object. */
-export function installMaskHost(): void {
+/** Installs, until `onEnd` calls back, a host that keeps `cullMask` on a camera and `layers` on an object. */
+export function installMaskHost(onEnd: (restore: () => void) => void): void {
   const hooks = shadowPassHooks();
-  onTestFinished(() => setShadowPassHooks(hooks));
+  onEnd(() => setShadowPassHooks(hooks));
   setShadowPassHooks({
     ...hooks,
     layers: (object) => object.userData.layers ?? 1,

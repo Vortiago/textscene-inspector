@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import * as THREE from 'three';
 import { frustumForAspect, inverse } from '../../../godot/math/projection.js';
 import { renderInGodotRows } from '../../pipeline/godotRows.js';
@@ -193,7 +193,7 @@ describe('the casters a directional light draws', () => {
     { mode: 1, casterMask: 0, cullMask: 0xffffffff, drawn: [false, false, false] },
     { mode: 1, casterMask: 0xffffffff, cullMask: 0xffffffff, drawn: [true, true, true] },
   ])('share a layer with both shadow_caster_mask and the camera mask, case %#', (masks) => {
-    installMaskHost();
+    installMaskHost(onTestFinished);
     const { scene, sun, box, fit } = counted();
     const shadow = fit(withMask(perspective(), masks.cullMask), masks.mode, 0, true, masks.casterMask);
     const drawn = [1, 2, 4].map((layers) => {

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, onTestFinished } from 'vitest';
 import * as THREE from 'three';
 import { directionalShadowUserData, type DirectionalShadowDeclaration } from './declaration';
 import { installMaskHost, withMask } from '../shadowPassHooks.testkit';
@@ -101,7 +101,7 @@ describe('sceneLights through a camera', () => {
   }
 
   it('hides a light off the mask of the camera, and keeps it visible in the tree', () => {
-    installMaskHost();
+    installMaskHost(onTestFinished);
     const scene = new THREE.Scene().add(lightOn(1), lightOn(2));
     const [first, second] = sceneLights(scene, viewOf(2));
     expect([first!.isVisible, second!.isVisible]).toEqual([false, true]);
@@ -109,7 +109,7 @@ describe('sceneLights through a camera', () => {
   });
 
   it('gives a split sun the layers of the light it shades for', () => {
-    installMaskHost();
+    installMaskHost(onTestFinished);
     const light = lightOn(2);
     attachSplitSun(light);
     const scene = new THREE.Scene().add(light);
@@ -123,7 +123,7 @@ describe('sceneLights through a camera', () => {
   });
 
   it('keeps eight lights on the mask, whatever lights off it come first', () => {
-    installMaskHost();
+    installMaskHost(onTestFinished);
     const scene = new THREE.Scene();
     for (let index = 0; index < 8; index++) addDeclaredLight(scene).userData.layers = 2;
     const seen = addDeclaredLight(scene);
