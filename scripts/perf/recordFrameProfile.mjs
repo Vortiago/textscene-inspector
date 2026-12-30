@@ -39,12 +39,14 @@ function slowestMs(intervals) {
 }
 
 async function waitForProfileScene(page, diagnostics, fixture, game) {
-  await page.getByTestId(PERFORMANCE_TESTIDS.overlay).waitFor();
+  const panels = page.getByTestId(PERFORMANCE_TESTIDS.overlay);
+  await panels.first().waitFor();
   const loading = await viewStillOpening(page);
   if (loading) throw new Error(`[${fixture}] ${loading}`);
   if (loggedErrors(diagnostics).length) throw new Error(`[${fixture}] ${errorReport(diagnostics)}`);
   if (game && (await game.getAttribute('aria-pressed')) !== 'true')
     throw new Error(`[${fixture}] expected the In-game view to be active`);
+  return panels;
 }
 
 export async function recordFrameProfile(
@@ -69,8 +71,11 @@ export async function recordFrameProfile(
       clearDiagnostics(diagnostics);
       await switchFixture(page, fixture);
     }
-    await waitForProfileScene(page, diagnostics, fixture, game);
-    const intervals = await page.getByTestId(PERFORMANCE_TESTIDS.frameMs).allTextContents();
+    const panels = await waitForProfileScene(page, diagnostics, fixture, game);
+    // Each panel shows Measuring until its first window arrives. Wait for the slow views too.
+    const intervals = await Promise.all(
+      (await panels.all()).map((panel) => panel.getByTestId(PERFORMANCE_TESTIDS.frameMs).textContent())
+    );
     const motion = await recordCameraGesture(page, gesture);
     const warmup = await profiledViews(page, STEADY_FRAMES, {
       frameMs: slowestMs(intervals.map(Number.parseFloat)),

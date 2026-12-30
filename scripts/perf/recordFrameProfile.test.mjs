@@ -20,12 +20,15 @@ const browser = { version: () => 'test' };
 const fixture = 'dir/particles.tscn';
 const frames = 90;
 
-function preview(views, pressed = 'true', intervals = []) {
+function preview(views, pressed = 'true', intervals = ['16 ms']) {
   const click = vi.fn();
   const close = vi.fn();
+  const panels = intervals.map((interval) => ({
+    getByTestId: (id) => (id === PERFORMANCE_TESTIDS.frameMs ? { textContent: () => interval } : null),
+  }));
   const page = {
     getByTestId: (id) =>
-      id === PERFORMANCE_TESTIDS.frameMs ? { allTextContents: () => intervals } : { waitFor: vi.fn() },
+      id === PERFORMANCE_TESTIDS.overlay ? { first: () => ({ waitFor: vi.fn() }), all: () => panels } : null,
     getByRole: vi.fn(() => ({ click, getAttribute: (name) => (name === 'aria-pressed' ? pressed : null) })),
     evaluate: (read, arg) => read(arg),
   };
@@ -45,41 +48,38 @@ afterEach(() => {
 });
 
 describe('recordFrameProfile', () => {
-  it('paces warm-up, frames and draws from the slowest view in the preceding window', async () => {
-    vi.useFakeTimers();
-    try {
-      const { profile } = preview([], 'true', ['16 ms', '1900 ms']);
-      const frames = 120;
-      const slowViews =
-        (frameMs) =>
-        ({ frames, draws }) =>
-          new Promise((resolve) => {
+  it.each(['first', 'last'])(
+    'paces warm-up, frames and draws when the slowest view comes %s',
+    async (order) => {
+      vi.useFakeTimers();
+      try {
+        const views = (slow, fast) => (order === 'first' ? [slow, fast] : [fast, slow]);
+        const { profile } = preview([], 'true', views('1900 ms', '16 ms'));
+        const frames = 120;
+        const slowViews =
+          (frameMs) =>
+          ({ frames, draws }) => {
             const view = { frames, ...(draws && { draws: [] }) };
-            setTimeout(
-              () =>
-                resolve([
-                  { ...view, frameMs: 16 },
-                  { ...view, frameMs },
-                ]),
-              frameMs * frames
-            );
-          });
-      profile
-        .mockReset()
-        .mockImplementationOnce(slowViews(3516.5))
-        .mockImplementationOnce(slowViews(5500))
-        .mockImplementationOnce(slowViews(14_500));
-      const run = recordFrameProfile(browser, 'url', { fixture, frames, draws: true });
-      const completed = expect(run).resolves.toMatchObject({
-        views: [{ frames }, { frames }],
-        drawViews: [{ frames }, { frames }],
-      });
-      await Promise.all([vi.runAllTimersAsync(), completed]);
-      expect(vi.getTimerCount()).toBe(0);
-    } finally {
-      vi.useRealTimers();
+            const result = views({ ...view, frameMs }, { ...view, frameMs: 16 });
+            return new Promise((resolve) => setTimeout(resolve, frameMs * frames, result));
+          };
+        profile
+          .mockReset()
+          .mockImplementationOnce(slowViews(3516.5))
+          .mockImplementationOnce(slowViews(5500))
+          .mockImplementationOnce(slowViews(14_500));
+        const run = recordFrameProfile(browser, 'url', { fixture, frames, draws: true });
+        const completed = expect(run).resolves.toMatchObject({
+          views: [{ frames }, { frames }],
+          drawViews: [{ frames }, { frames }],
+        });
+        await Promise.all([vi.runAllTimersAsync(), completed]);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
     }
-  });
+  );
 
   it('closes the browser context when a page stops responding after warm-up', async () => {
     vi.useFakeTimers();
