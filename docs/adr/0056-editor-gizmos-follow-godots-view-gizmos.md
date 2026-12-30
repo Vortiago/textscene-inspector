@@ -57,11 +57,16 @@ without a gizmo, which returns the grey variant at its unselected alpha alone
 (`node_3d_editor_gizmos.cpp:1023-1024`), so those parts draw grey at 0.18 in every state. Both
 gates take the `useGizmoDrawn` shape and name their own look.
 
+A Path3D with a `debug_custom_color` makes a material of its own that reads the vertex colour of `add_vertices`
+(`path_3d_editor_plugin.cpp:320-327`, `node_3d_editor_gizmos.cpp:299`). Its alpha is multiplied by 0.8 when selected
+and by 0.2 when not, and it never takes the instantiated grey. It gates through `useGizmoState` and
+`gizmoVertexAlpha`, outside `PluginGizmo`.
+
 ### The split
 
 | Draws | Nodes |
 | --- | --- |
-| Every node, faint when unselected | CPUParticles3D box and centre axes, Path3D curve, SpringArm3D line, VehicleWheel3D, SoftBody3D wireframe, Camera3D frustum, Decal box, VisibleOnScreenNotifier3D and Enabler edges and axes, FogVolume box, the GPU particles collision and attractor nodes (box, sphere circles, SDF cell grid), PinJoint3D cross, ConeTwistJoint3D cone of each resolved body, HingeJoint3D axis and circle of each resolved body, SliderJoint3D travel and circle of each resolved body, Generic6DOFJoint3D travel and circles of each resolved body, PhysicalBone3D joint |
+| Every node, faint when unselected | CPUParticles3D box and centre axes, Path3D curve and fish bones, SpringArm3D line, VehicleWheel3D, SoftBody3D wireframe, Camera3D frustum, Decal box, VisibleOnScreenNotifier3D and Enabler edges and axes, FogVolume box, the GPU particles collision and attractor nodes (box, sphere circles, SDF cell grid), PinJoint3D cross, ConeTwistJoint3D cone of each resolved body, HingeJoint3D axis and circle of each resolved body, SliderJoint3D travel and circle of each resolved body, Generic6DOFJoint3D travel and circles of each resolved body, PhysicalBone3D joint |
 | Every node, full colour, its own material | RayCast3D line and pyramid, ShapeCast3D sweep line and shape wireframe (the node's debug material, never varied; grey at 0.18 while `enabled` is off) |
 | Every node, full colour | Marker3D (one material with no variants, `marker_3d_gizmo_plugin.cpp:80-92,115`), Marker2D, Path2D, LightOccluder2D, Bone2D kites (the outline turns red for the selected bone) |
 | Every node, as the lit pixels of the node | RayCast2D, ShapeCast2D, PinJoint2D, GrooveJoint2D, DampedSpringJoint2D (a shape drawing, in the draw order of the canvas) |
@@ -73,7 +78,8 @@ The Notifier, Enabler, FogVolume and GPU particles collision and attractor rows 
 gates it on `is_selected()`.
 
 SpringArm3D and VehicleWheel3D draw in the collision colour at its alpha of 0.42 (`scene_tree.cpp:2028`),
-so their unselected lines draw at 0.126.
+so their unselected lines draw at 0.126. Path3D draws in the path colour at its alpha of 0.4
+(`scene_tree.cpp:2030`), so its unselected lines draw at 0.12.
 
 The Joint3D gizmos have no `is_selected()` gate (`joint_3d_gizmo_plugin.cpp:320-460`). They draw in the
 joint, body A and body B colours of `editor_settings.cpp:880-890` at opacity 1, so their unselected lines

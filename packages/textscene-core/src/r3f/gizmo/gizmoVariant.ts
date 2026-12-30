@@ -13,3 +13,11 @@ const UNSELECTED_ALPHA_FACTOR = 0.3;
 export function gizmoAlpha(variant: GizmoVariant, colourAlpha: number): number {
   return variant === 'unselected' ? colourAlpha * UNSELECTED_ALPHA_FACTOR : colourAlpha;
 }
+
+// node_3d_editor_gizmos.cpp:299
+const VERTEX_ALPHA: Record<GizmoVariant, number> = { selected: 0.8, unselected: 0.2 };
+
+/** The opacity of a gizmo part in a node's own material that takes the vertex colour of `add_vertices`. */
+export function gizmoVertexAlpha(variant: GizmoVariant, colourAlpha: number): number {
+  return colourAlpha * VERTEX_ALPHA[variant];
+}

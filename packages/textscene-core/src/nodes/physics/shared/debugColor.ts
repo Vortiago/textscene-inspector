@@ -26,17 +26,19 @@ export function parseDebugColor(raw: string | undefined): Rgba {
 }
 
 /**
- * The colour a cast node's gizmo material takes: the node's `debug_shape_custom_color`, or
- * the project collision colour when it is absent or equals Godot's empty default, whose literal
- * carries an alpha of 1 (`ray_cast_3d.cpp:483-486`, `shape_cast_3d.cpp:565-568`, `color.h:75`).
+ * A node's custom debug colour, undefined for Godot's empty default `Color(0, 0, 0)`, whose alpha is 1.
  *
- * @canonical A cast node's debug shape colour
+ * @canonical A node's custom debug colour, or none
  */
+export function customDebugColour(color: Rgba | undefined): Rgba | undefined {
+  const isEmpty = color?.r === 0 && color.g === 0 && color.b === 0 && color.a === 1;
+  return isEmpty ? undefined : color;
+}
+
+// ray_cast_3d.cpp:483-486, shape_cast_3d.cpp:565-568
+/** @canonical A cast node's debug shape colour */
 export function debugShapeColour(customColor: Rgba | undefined): Rgba {
-  return customColor &&
-    (customColor.r !== 0 || customColor.g !== 0 || customColor.b !== 0 || customColor.a !== 1)
-    ? customColor
-    : DEFAULT_COLLISION_DEBUG_COLOR;
+  return customDebugColour(customColor) ?? DEFAULT_COLLISION_DEBUG_COLOR;
 }
 
 /**

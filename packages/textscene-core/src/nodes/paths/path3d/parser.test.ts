@@ -16,4 +16,16 @@ describe('parsePath3D', () => {
     const props = parsePath3D(heading('Path3D', { name: 'MyPath' }), {});
     expect(props.curve).toBeUndefined();
   });
+
+  it('reads the debug colour', () => {
+    const props = parsePath3D(heading('Path3D'), { debug_custom_color: 'Color(1, 0.5, 0, 0.25)' });
+    expect(props.debug_custom_color).toEqual({ r: 1, g: 0.5, b: 0, a: 0.25 });
+  });
+
+  it.each([[{}], [{ debug_custom_color: 'orange-ish' }]])(
+    'leaves the debug colour undefined for %o',
+    (raw) => {
+      expect(parsePath3D(heading('Path3D'), raw).debug_custom_color).toBeUndefined();
+    }
+  );
 });
