@@ -7,7 +7,7 @@
 
 import { useByValue } from '../../../r3f/hooks/useByValue';
 import { sameData } from '../../../utils/sameData';
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo } from 'react';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { frameSizePx, frameUvWindow } from '../../../r3f/spriteFrame';
 import { useNodeReference } from '../../../resources/reading';
@@ -26,6 +26,7 @@ import { usePublishEditRect } from '../../../r3f/editRect/editRects';
 import { pixelSnappedRect, sprite2DEditRect } from './editRect';
 import { useDrawnSpritePlacement } from '../../../r3f/hooks/useDrawnSpritePlacement';
 import { sprite2DRectRegion } from './rectRegion';
+import { useAcceptedFrame } from './useAcceptedFrame';
 import { useSnaps2DTransformsToPixel } from '../../../r3f/contexts/PixelSnapContext';
 
 interface Sprite2DProps extends NodeComponentProps {
@@ -100,14 +101,6 @@ export function Sprite2D({ node, drawWholeTexture, drawsAfter, children }: Sprit
       {children}
     </CanvasMeshBody>
   );
-}
-
-/** The last pushed frame that is on a sheet of `count` frames, or null while none is pushed. */
-// sprite_2d.cpp:296
-function useAcceptedFrame(pushed: number | null, count: number): number | null {
-  const accepted = useRef<number | null>(null);
-  if (pushed === null || (pushed >= 0 && pushed < count)) accepted.current = pushed;
-  return accepted.current;
 }
 
 /** The sprite's properties with a driven `frame` in place of the authored `frame` and `frame_coords`. */

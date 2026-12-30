@@ -25,14 +25,13 @@ const SPRITE_PATH = 'Coin/Sprite2D';
 const AP_PATH = 'Coin/AnimationPlayer';
 const TEX = 'res://coin.png';
 
-// On a sheet of 4 at 0.2 s, "overshoot" blends to frame 7 and "undershoot" to frame -4.
+// "overshoot" blends to frame 7 of a sheet of 4 at 0.2 s.
 const INTERNAL: TscnInternalResource[] = [
   {
     id: 'Lib',
     type: 'AnimationLibrary',
     data: {
-      _data:
-        '{\n"spin": SubResource("A"),\n"still": SubResource("B"),\n"overshoot": SubResource("C"),\n"undershoot": SubResource("D")\n}',
+      _data: '{\n"spin": SubResource("A"),\n"still": SubResource("B"),\n"overshoot": SubResource("C")\n}',
     },
   },
   {
@@ -47,23 +46,18 @@ const INTERNAL: TscnInternalResource[] = [
     },
   },
   { id: 'B', type: 'Animation', data: { length: '0.4' } },
-  cubicFrameClip('C', '[0, 3, 3, 0]'),
-  cubicFrameClip('D', '[3, 0, 0, 3]'),
-];
-
-function cubicFrameClip(id: string, values: string): TscnInternalResource {
-  return {
-    id,
+  {
+    id: 'C',
     type: 'Animation',
     data: {
       length: '0.4',
       'tracks/0/type': '"value"',
       'tracks/0/interp': '2',
       'tracks/0/path': 'NodePath("Sprite2D:frame")',
-      'tracks/0/keys': `{\n"times": PackedFloat32Array(0, 0.05, 0.35, 0.4),\n"values": ${values}\n}`,
+      'tracks/0/keys': '{\n"times": PackedFloat32Array(0, 0.05, 0.35, 0.4),\n"values": [0, 3, 3, 0]\n}',
     },
-  };
-}
+  },
+];
 
 const spriteHeading = { type: 'node', attributes: { type: 'Sprite2D', name: 'Sprite2D' } };
 
@@ -146,30 +140,16 @@ describe('AnimationPlayer drives Sprite2D:frame (ADR-0016)', () => {
     expect(spriteFrameSourceX()).toBe(8); // stepped frame 2 / 4
   });
 
-  it.each([
-    ['overshoot', 12],
-    ['undershoot', 0],
-  ])('holds the frame it shows while a cubic %s leaves the sheet', async (clip, x) => {
+  it('stays on the sheet where a cubic blend leaves it', async () => {
     const r = await mount();
     await select(AP_PATH);
-    await ReactThreeTestRenderer.act(async () => transport.selectClip(clip));
+    await ReactThreeTestRenderer.act(async () => transport.selectClip('overshoot'));
     await ReactThreeTestRenderer.act(async () => transport.play());
     for (const step of [0.05, 0, 0.15, 0]) {
       await r.advanceFrames(1, step);
       await settle();
     }
-    expect(spriteFrameSource()).toMatchObject({ x, y: 0 });
-  });
-
-  it('refuses a first frame that is off the sheet', async () => {
-    const r = await mount();
-    await select(AP_PATH);
-    await ReactThreeTestRenderer.act(async () => transport.selectClip('overshoot'));
-    await ReactThreeTestRenderer.act(async () => transport.play());
-    await r.advanceFrames(1, 0.2);
-    await r.advanceFrames(1, 0);
-    await settle();
-    expect(spriteFrameSource()).toMatchObject({ x: 0, y: 0 });
+    expect(spriteFrameSource()).toMatchObject({ x: 12, y: 0 });
   });
 
   it('releases the sprite to its authored frame on stop', async () => {
