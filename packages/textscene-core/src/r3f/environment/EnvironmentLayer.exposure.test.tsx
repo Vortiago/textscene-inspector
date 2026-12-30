@@ -17,6 +17,7 @@ import { textureTexel } from '../testing/backgroundTexel';
 import { LIGHT_INTENSITY_SCALE } from '../lightConstants';
 import { sRGBToLinearRGB } from '../../utils/colorSpace';
 import { shownAmbientLights } from '../testing/ambientLights';
+import { godotEnergyOfIntensity } from '../../nodes/3d/lights/shared/lightStrength';
 import { skyLightUserData } from '../sky/skyLight';
 import { visualLayersUserData } from '../visualLayers';
 import { drawAsProbeCapture } from '../testing/worldRenders';
@@ -175,22 +176,30 @@ describe('<EnvironmentLayer> colour background under an exposure', () => {
 });
 
 describe('<EnvironmentLayer> fogged colour background under a sun', () => {
+  /** A sun whose energy and layer mask are both `mask`. */
+  function layeredSun(mask: number): THREE.DirectionalLight {
+    const sun = new THREE.DirectionalLight();
+    sun.userData = {
+      ...visualLayersUserData(mask),
+      ...skyLightUserData({ drawsInSky: true, energy: mask, size: 0 }),
+    };
+    return sun;
+  }
+
   /** The energies the fog sky's lights hold in a render at an exposure of 2, or null for none set. */
-  async function sunEnergies(fog: Record<string, string>, cullMask: number): Promise<number[] | null> {
+  async function sunEnergies(
+    fog: Record<string, string>,
+    cullMask: number,
+    suns: readonly THREE.DirectionalLight[] = [layeredSun(1), layeredSun(2)]
+  ): Promise<number[] | null> {
     fogSky.setLights.mockClear();
     fogSky.drawIn.mockClear();
-    const { scene } = await mount({ ...BACKGROUND_COLOR, fog_enabled: 'true', ...fog }, 2);
-    [1, 2].forEach((energy) => {
-      const sun = new THREE.DirectionalLight();
-      sun.userData = {
-        ...visualLayersUserData(energy),
-        ...skyLightUserData({ drawsInSky: true, energy, size: 0 }),
-      };
-      scene.add(sun);
-    });
+    const { renderer, scene } = await mount({ ...BACKGROUND_COLOR, fog_enabled: 'true', ...fog }, 2);
+    scene.add(...suns);
     const view = new THREE.PerspectiveCamera();
     view.userData.cullMask = cullMask;
-    await vi.waitFor(() => {
+    await vi.waitFor(async () => {
+      await renderer.advanceFrames(1, 0);
       drawAtExposure(scene, 2, () => fireSceneRender(scene, view));
       expect(fogSky.drawIn).toHaveBeenCalled();
     });
@@ -201,6 +210,12 @@ describe('<EnvironmentLayer> fogged colour background under a sun', () => {
   it('scatters the suns on the mask of the camera, each at its exposed energy (sky.cpp:1059-1087)', async () => {
     expect(await sunEnergies({ fog_sun_scatter: '0.5' }, 3)).toEqual([2, 4]);
     expect(await sunEnergies({ fog_sun_scatter: '0.5' }, 2)).toEqual([4]);
+  });
+
+  it('scales a sun that declares no sky energy once, as a GLB sun', async () => {
+    const energy = godotEnergyOfIntensity(3);
+    const suns = [new THREE.DirectionalLight(0xffffff, 3)];
+    expect(await sunEnergies({ fog_sun_scatter: '0.5' }, 1, suns)).toEqual([2 * energy]);
   });
 
   it('reads no sun at a sun scatter of 0', async () => {

@@ -217,7 +217,10 @@ export function SkyLayer({
       readsLights ? skyLightDataAt(read.lights, read.key, drawn) : NO_SKY_LIGHT_DATA;
     const firstExposure = update.baked?.exposure ?? exposure;
     const radiance = bake.bakeNow(firstExposure, lightDataKey(lightDataAt(lights, firstExposure)));
-    let notedLights = lightsRead.current;
+    const builtLights = lightsRead.current;
+    let notedLights = builtLights;
+    /** Written only by `stepRadiance`: the scene's lights at the last note for each camera mask. */
+    const notedByMask = new Map<number, SceneSkyLights>();
     if (!radiance) {
       release();
       return undefined;
@@ -265,10 +268,12 @@ export function SkyLayer({
       skiesBehindChange.note(gl, update, isConverging && isSkyRadianceBehind(update, plan));
       noteRealTimeSkyState(scene, radianceStateOf(update, radiance.drawn.energies));
       // New lights note a change of the Environment, which probes capture again. An exposure alone does not.
-      if (isFrameRead || !readsLights || sceneRead === notedLights) return;
+      const notedOnMask = notedByMask.get(cullMask) ?? builtLights;
+      if (isFrameRead || !readsLights || sceneRead === notedOnMask) return;
       // A light off this mask changed, which only a probe can see, so no step here draws it.
-      const isChangeOffMask = notedLights.seenBy(cullMask).key === read.key;
-      if (!isDrawn && !isChangeOffMask) return;
+      const isChangeOffMask = notedOnMask.seenBy(cullMask).key === read.key;
+      if (isChangeOffMask ? sceneRead === notedLights : !isDrawn) return;
+      notedByMask.set(cullMask, sceneRead);
       notedLights = sceneRead;
       noteEnvironmentChange(scene, environment);
     };

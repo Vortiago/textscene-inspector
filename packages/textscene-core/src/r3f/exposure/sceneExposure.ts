@@ -212,9 +212,7 @@ function runFollower(follower: ExposureFollower): void {
 }
 
 /**
- * Runs `follower` in each render of `scene` with the exposure the render draws at, until the
- * returned function runs. A consumer whose state follows the exposure follows it here, so a draw
- * at another exposure shows it too.
+ * Runs `follower` in each render of `scene` with no override material, until the returned function runs.
  *
  * @canonical The state a scene draws for the exposure of a render
  * @notPerFrame a consumer follows once each time its Environment goes on a scene

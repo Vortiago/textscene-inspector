@@ -73,7 +73,7 @@ function useDirectionalShadowAtlasSize(): void {
   useLayoutEffect(() => sizeDirectionalShadowAtlas(directionalSize), [directionalSize]);
 }
 
-/** The light pass before each render of `scene`, in `atlas` outside a viewport pass. Null fits nothing. */
+/** The light pass before each lit render of `scene`, in `atlas` outside a viewport pass. Null fits none. */
 export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalShadowAtlasSettings): void {
   useDirectionalShadowAtlasSize();
   const getState = useThree((state) => state.get);

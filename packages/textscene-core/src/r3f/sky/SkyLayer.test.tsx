@@ -1279,26 +1279,40 @@ describe('SkyLayer under a change of its lights', () => {
     expect(ownEnvironmentChanges(scene)).toBeGreaterThan(changes);
   });
 
-  it('notes a change of its Environment for a moved sun that no view sees, which a probe can see', async () => {
+  /** The changes noted in 3 rounds of renders through cameras of `masks`, after a layer 2 sun moves. */
+  async function changesAfterSunMoves(...masks: number[]): Promise<number> {
     built.next = recordedEnvironment().build;
-    const sunOffView = (sun: [number, number, number]) => (
+    const sky: AuthoredSky = { ...proceduralSky, processMode: 'quality' };
+    const layeredSun = (sun: [number, number, number]) => (
       <>
         <OwnEnvironment />
-        <ShownSkyLayer sky={proceduralSky} rotation={NO_ROTATION} />
+        <ShownSkyLayer sky={sky} rotation={NO_ROTATION} />
         <directionalLight position={sun} userData={visualLayersUserData(2)} />
       </>
     );
-    const view = new THREE.PerspectiveCamera();
-    view.userData = { cullMask: 1 };
-    const { scene, update, advanceFrames } = await mount(sunOffView([1, 2, 3]));
-    for (let render = 0; render < 10; render += 1) fireSceneRender(scene, view);
+    const views = masks.map((cullMask) => {
+      const view = new THREE.PerspectiveCamera();
+      view.userData = { cullMask };
+      return view;
+    });
+    const { scene, update, advanceFrames } = await mount(layeredSun([1, 2, 3]));
+    const renderRounds = (rounds: number) => {
+      for (let round = 0; round < rounds; round += 1) for (const view of views) fireSceneRender(scene, view);
+    };
+    renderRounds(10);
     const changes = ownEnvironmentChanges(scene);
-    await update(sunOffView([3, 2, 1]));
+    await update(layeredSun([3, 2, 1]));
     await advanceFrames(1);
+    renderRounds(3);
+    return ownEnvironmentChanges(scene) - changes;
+  }
 
-    for (let render = 0; render < 3; render += 1) fireSceneRender(scene, view);
+  it('notes a change of its Environment for a moved sun that no view sees, which a probe can see', async () => {
+    expect(await changesAfterSunMoves(1)).toBe(1);
+  });
 
-    expect(ownEnvironmentChanges(scene)).toBe(changes + 1);
+  it('notes the change again once the view that sees the moved sun bakes it', async () => {
+    expect(await changesAfterSunMoves(1, 2)).toBe(2);
   });
 
   // The exposure scales the light energies, so a render at another exposure dirties the sky (`sky.cpp:1086`).

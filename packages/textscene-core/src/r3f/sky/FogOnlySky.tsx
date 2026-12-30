@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { useThree } from '@react-three/fiber';
+import { useEffect, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
 import type { Rgba } from '../../godot/math/math';
 import type { Vector3 } from '../../godot/math/vector';
@@ -42,6 +42,12 @@ export function FogOnlySky({
   useShaderErrorReport(loadFailure);
   const { x: rotationX, y: rotationY, z: rotationZ } = rotation;
 
+  const sceneSuns = useRef<SceneSkyLights | null>(null);
+  // Outside a render, which scales the intensity a light with no declared sky energy is read from.
+  useFrame(() => {
+    if (fogScattersSun) sceneSuns.current = readSkyLights(scene, sceneSuns.current);
+  });
+
   useEffect(() => {
     if (!transpiler || !isReady) return undefined;
     const sky = transpiler.buildFogOnlySky();
@@ -53,13 +59,12 @@ export function FogOnlySky({
       shownFactor = factor;
       sky.background.drawIn(scene, energyMultiplier * factor, skyRotation);
     };
-    let sceneSuns: SceneSkyLights | null = null;
     let shownKey: string | null = null;
     let shownExposure = 0;
     /** @perFrame */
     const showSuns = (camera: THREE.Camera, exposure: number) => {
-      sceneSuns = readSkyLights(scene, sceneSuns);
-      const { lights, key } = sceneSuns.seenBy(cameraCullMask(camera));
+      if (!sceneSuns.current) return;
+      const { lights, key } = sceneSuns.current.seenBy(cameraCullMask(camera));
       if (key === shownKey && exposure === shownExposure) return;
       shownKey = key;
       shownExposure = exposure;
