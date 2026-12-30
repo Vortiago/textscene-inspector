@@ -1,10 +1,10 @@
 [gd_scene load_steps=4 format=3 uid="uid://unitcollisionheightmap"]
 
 ; The one variable against `unit-collision-shapes`: HeightMapShape3D, which Godot draws as the
-; grid's edges and cell diagonals, centred on the origin with one unit between samples
-; (height_map_shape_3d.cpp:37-83), not as a wireframe mesh. The three grids differ by size and
-; heights, negative ones included; `unit-collision-shapes` shows no height map, so a regression
-; in this draw moves only this scene. The camera frames all three.
+; grid's edges, cell diagonals and filled cells, centred on the origin with one unit between samples
+; (height_map_shape_3d.cpp:37-138), not as a wireframe mesh. The three grids differ by size and
+; heights, negative ones included. `unit-collision-shapes` shows no height map, and
+; `unit-collision-fill` shows one grid. The camera frames all three.
 
 [sub_resource type="HeightMapShape3D" id="Saddle"]
 map_data = PackedFloat32Array(0, 1, 1, 0)

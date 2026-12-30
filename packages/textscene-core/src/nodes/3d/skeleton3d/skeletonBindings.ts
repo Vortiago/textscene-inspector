@@ -110,6 +110,21 @@ export function bindMeshesToSkeletons(
   return skins;
 }
 
+/** The posed skeleton of every Skeleton3D in `tree`, by its live path. */
+export function posedSkeletons(
+  tree: LiveTree,
+  snapshot: ResourceSnapshot
+): ReadonlyMap<string, PosedSkeleton> {
+  const posed = new Map<string, PosedSkeleton>();
+  const placed = liveScenePassResults(liveNodePatches, tree, snapshot);
+  const attachments = sceneAttachments(tree, snapshot);
+  tree.fold<void, void>(undefined, (link, _, descend) => {
+    if (isSkeleton3D(link.step)) posed.set(link.path, posedSkeletonOf(link, tree, placed, attachments));
+    descend();
+  });
+  return posed;
+}
+
 /** Whether a MeshInstance3D with `properties` can bind a skeleton: it names one. */
 export function namesSkeletonToBind(
   properties: MeshInstance3DProperties

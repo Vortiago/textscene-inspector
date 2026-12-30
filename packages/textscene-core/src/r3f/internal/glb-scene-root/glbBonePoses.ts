@@ -282,8 +282,11 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
       },
     };
   }
+  /** The joints that draw the skeleton at `path`: the ones an override bound, else the imported ones. */
+  const jointsOf = (path: string): readonly Joint[] | undefined => bound.get(path) ?? bySkeleton.get(path);
   return {
     bySkeleton,
+    jointsOf,
     bindClips,
     bound,
     bakedTargets,

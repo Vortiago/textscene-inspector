@@ -150,14 +150,19 @@ function drawsPart(recording: FrameRecording, draws: readonly DrawStats[], shown
   const stallLine = stall ? [`The draw recording is partial: ${stallText(stall)}.`] : [];
   if (!(recording.drawCoverage ?? recording.timings).hasGpuTimer) {
     return [
-      `${frames} counted each draw's calls, as this browser offers no GPU timer.`,
+      `${frames} counted draws, clears and blits, as this browser offers no GPU timer.`,
       ...stallLine,
       '',
       ...callTable(draws, shown),
     ];
   }
   const coverage = recording.drawCoverage ? ` (${gpuCounts(recording.drawCoverage)})` : '';
-  return [`${frames} timed each draw${coverage}.`, ...stallLine, '', ...drawTable(draws, shown)];
+  return [
+    `${frames} timed each draw, clear and blit${coverage}.`,
+    ...stallLine,
+    '',
+    ...drawTable(draws, shown),
+  ];
 }
 
 /** The first `shown` of `draws`, slowest first, and a count of the rest. */
@@ -169,7 +174,7 @@ function drawTable(draws: readonly DrawStats[], shown: number): string[] {
     return `| ${draw.step} | ${tableCell(draw.object)} | ${tableCell(draw.material)} | ${formatPendingMs(draw.gpuMs)} | ${median} | ${high} | ${formatCount(draw.callsPerFrame)} |`;
   });
   return [
-    '| Draw step | Object | Material | GPU ms | Median | 90th | Calls |',
+    '| Step | Object or call | Material or buffers | GPU ms | Median | 90th | Calls |',
     '|---|---|---|--:|--:|--:|--:|',
     ...rows,
     ...leftOutLine(draws.length - rows.length),
@@ -186,7 +191,7 @@ function callTable(draws: readonly DrawStats[], shown: number): string[] {
         `| ${draw.step} | ${tableCell(draw.object)} | ${tableCell(draw.material)} | ${formatCount(draw.callsPerFrame)} |`
     );
   return [
-    '| Draw step | Object | Material | Calls |',
+    '| Step | Object or call | Material or buffers | Calls |',
     '|---|---|---|--:|',
     ...rows,
     ...leftOutLine(draws.length - rows.length),
@@ -194,7 +199,7 @@ function callTable(draws: readonly DrawStats[], shown: number): string[] {
 }
 
 function leftOutLine(leftOut: number): string[] {
-  return leftOut > 0 ? ['', `${leftOut} more draws left out.`] : [];
+  return leftOut > 0 ? ['', `${leftOut} more rows left out.`] : [];
 }
 
 /** A name or path as one Markdown table cell: a `|` or a line break in it would end the row. */

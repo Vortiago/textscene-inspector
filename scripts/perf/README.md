@@ -399,6 +399,41 @@ Each host checks its own live frames against fresh renders. Reuse this plan with
 `perf:compare` to compare two builds of the same host. The comparison checks the GPU
 and image hashes too. A correct change to an image still prevents a timing comparison.
 
+### Replay changes to multisampled depth
+
+The striped boxes write stencil. The transparent shader reads depth before the
+final resolve. Depth of field needs the final depth texture.
+
+The plan tests all four combinations of shader visibility and depth of field in one view.
+It also changes the shader's filter and tint before restoring the scene.
+Each save must match a fresh open on the same host.
+
+```sh
+pnpm --filter textscene-inspector build
+run=$(mktemp -d)
+file=perf-msaa-depth.tscn
+mkdir "$run/project"
+sed "s/unit-msaa-3d.tscn/$file/" scenes/fixtures/msaa-3d/project.godot > "$run/project/project.godot"
+cp "scenes/fixtures/msaa-3d/$file" "$run/project/$file"
+sed 's/dof_blur_far_enabled = true/dof_blur_far_enabled = false/' "$run/project/$file" > "$run/sharp.tscn"
+sed 's/filter_nearest/filter_linear/; s/80.0/20.0/; s/0.35);/0.75);/' "$run/sharp.tscn" > "$run/filtered.tscn"
+sed 's/dof_blur_far_enabled = false/dof_blur_far_enabled = true/' "$run/filtered.tscn" > "$run/blur.tscn"
+awk '1; /^\[node name="ReadDepth"/ {print "visible = false"}' "$run/blur.tscn" > "$run/only-blur.tscn"
+awk '1; /^\[node name="ReadDepth"/ {print "visible = false"}' "$run/sharp.tscn" > "$run/plain.tscn"
+cat > "$run/plan.json" <<JSON
+{"project":"project","scene":"$file","edits":[
+  {"label":"sharp","file":"$file","from":"sharp.tscn"},
+  {"label":"filtered","file":"$file","from":"filtered.tscn"},
+  {"label":"blur","file":"$file","from":"blur.tscn"},
+  {"label":"only-blur","file":"$file","from":"only-blur.tscn"},
+  {"label":"plain","file":"$file","from":"plain.tscn"},
+  {"label":"restore","file":"$file","from":"project/$file"}
+]}
+JSON
+pnpm perf:edits "$run/plan.json" --host web --out "$run/web"
+pnpm perf:edits "$run/plan.json" --host vscode --out "$run/vscode"
+```
+
 ### Replay changes to scene lights
 
 The light plan uses the same `light()` shader on a MultiMesh and a mesh on another
@@ -613,6 +648,16 @@ Run `pnpm test:perf --scene demo-3d-platformer` to check the depth copy and
 `pnpm test:perf --scene ssil` to check the previous frame. A copy that goes
 back to one point per pixel can still use a single draw.
 
+The platformer budget also checks the attachments WebGL copies at full resolution.
+The transparent materials need the opaque depth. After they draw, the tone mapper
+needs only colour. Adding depth to the final multisample resolve would copy a
+second full frame of depth without changing the draw count.
+
+Run `pnpm test:perf --scene msaa-depth` to check a view that needs final depth
+for depth of field. In this scene, depth and stencil share a texture.
+Resolving the depth alone changes the blurred pixels on ANGLE with lavapipe.
+The budget checks that WebGL resolves both together.
+
 The `gpuSpread` of a recorded step includes its 10th percentile, median and 90th
 percentile in milliseconds. One sample covers all segments of the step in a
 completed GPU frame. A frame that skips the step contributes zero. A pending
@@ -660,13 +705,39 @@ match the drawing buffer in `views[].device.canvas`, the camera and the quality 
 `--angle gl-egl` requests OpenGL ES through EGL. The default requests Vulkan.
 Check `views[].device.gpu` for the driver that Chromium selected.
 
+When each run includes the GPU percentiles, `perf:compare` shows them for each view.
+`lowMs`, `medianMs` and `highMs` give the 10th, 50th and 90th percentiles of whole frames.
+Use `--steps` to compare the percentiles of each step as well. Slow steps can occur in different frames.
+
 `--draws` records a second window of the same length. Use `views` for frame times and
 `drawViews[].draws` to find the objects, clears and copies that take the most GPU time.
-The second window times only draws and clears on the GPU. In each `drawViews` entry,
+The second window times draws, clears and framebuffer blits on the GPU. In each `drawViews` entry,
 `drawsOnly` is true. The GPU time of the frame and each step is null. This leaves more
 room for late draw results in the queue of 16,384 queries.
 
-Each window waits up to ten seconds for pending GPU queries after the last frame.
+For each WebGL `blitFramebuffer` call, the recorder groups copies by step,
+destination size and requested attachments. The `blit` field holds `width`, `height`,
+`colour`, `depth` and `stencil`. Clipping can reduce the area written. A blit adds
+no geometry draw. Use `callsPerFrame` even when the driver has no GPU timer.
+
+Run this command on both builds to list each group of blits and its median GPU time in milliseconds.
+
+```sh
+jq -c '.drawViews[] | .draws[] | select(.blit) | [.step, .blit, .callsPerFrame, .gpuSpread.medianMs]' /tmp/platformer.json
+```
+
+For whole frames, the recorder waits three display intervals for the next frame.
+It keeps the wait between five and fifteen seconds.
+Per-call timing allows fifteen seconds. The preceding window excludes the extra queries.
+
+`perf:record` and `test:perf` allow each panel 90 seconds to publish its first interval.
+The slowest view sets the warm-up deadline for `perf:record`.
+Each complete window sets the deadline for the next one.
+`test:perf` reads the slowest interval again before each recording.
+Both allow twice the interval per frame, or four times for per-call timing, up to fifteen seconds per frame.
+The outer deadline gives each window at least 90 seconds. Both commands require every frame.
+
+`perf:record` allows ten more seconds for pending GPU queries after the last frame of each measured window.
 Check `timings.gpuSamples`, `timings.gpuPending` and `timings.gpuDropped` in each view.
 A sample covers one frame of the requested GPU work, even when the frame has no draws.
 The mean draw time counts all sampled frames. The percentiles use only the frames that

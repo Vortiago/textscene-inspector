@@ -36,11 +36,15 @@ function packedTupleType(typeName: string, groupSize: number): PackedTupleType {
  * where 0 would put an unasked-for vertex at the origin.
  */
 function floatElements(inner: string, wrapper: string, value: string): number[] {
+  const elements = storedFloatElements(inner, wrapper, value);
+  if (!elements.every(Number.isFinite)) throw new Error(`Invalid number in ${wrapper}: ${value}`);
+  return elements;
+}
+
+function storedFloatElements(inner: string, wrapper: string, value: string): number[] {
   return inner.split(',').map((s) => {
     const num = parseGodotFloat(s);
-    if (num === null || !Number.isFinite(num)) {
-      throw new Error(`Invalid number in ${wrapper}: ${value}`);
-    }
+    if (num === null) throw new Error(`Invalid number in ${wrapper}: ${value}`);
     return num;
   });
 }
@@ -79,14 +83,21 @@ const PACKED_FLOAT32_FORMS = packedArrayForms('PackedFloat32Array');
 
 /** Parse a `PackedFloat32Array` slot, in any of its three spellings, into a `number[]`. */
 export function parsePackedFloat32Array(value: string): number[] {
+  return packedFloat32Elements(value, floatElements);
+}
+
+/** `parsePackedFloat32Array` for a slot where Godot gives an `inf` or a `nan` element a meaning. */
+export function parseStoredPackedFloat32Array(value: string): number[] {
+  return packedFloat32Elements(value, storedFloatElements);
+}
+
+function packedFloat32Elements(value: string, elementsOf: typeof floatElements): number[] {
   const matched = packedArrayBody(PACKED_FLOAT32_FORMS, value);
   if (!matched) {
     throw new Error(`Invalid PackedFloat32Array format: ${value}`);
   }
-  // A scalar slot's bare and typed bodies are the same comma-separated numbers
-  // the constructor's flat argument list holds, so one reader covers all three.
-  if (matched.body === '') return [];
-  return floatElements(matched.body, 'PackedFloat32Array', value);
+  // A scalar slot's three spellings hold the same comma-separated numbers, so one reader covers them.
+  return matched.body === '' ? [] : elementsOf(matched.body, 'PackedFloat32Array', value);
 }
 
 /** The float32 reader of one packed tuple type, the precision geometry callers take. */

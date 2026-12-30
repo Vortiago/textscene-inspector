@@ -132,6 +132,10 @@ function worldBufferOf(name: string, readsDepth: boolean): THREE.WebGLRenderTarg
   const buffer = createPassTarget(`${name}::world`, { type: SCENE_BUFFER_TYPE });
   buffer.depthBuffer = true;
   buffer.stencilBuffer = true;
+  // Alpha reads the earlier opaque copy. Only depth of field samples depth after the world draw.
+  buffer.resolveDepthBuffer = readsDepth;
+  // Resolving packed depth without its stencil changes the blur on ANGLE with lavapipe.
+  buffer.resolveStencilBuffer = readsDepth;
   if (readsDepth) buffer.depthTexture = depthTextureOf(true);
   return buffer;
 }

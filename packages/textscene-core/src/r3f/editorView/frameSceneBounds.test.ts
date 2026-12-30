@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { frameSceneBounds } from './frameSceneBounds';
-import { nodeIconUserData } from '../editorHelpers';
+import { editorHelperUserData, nodeIconUserData } from '../editorHelpers';
 import { boxlessUserData } from '../bounds';
 import { editorCameraDirection } from './godotEditorCamera';
 
@@ -339,5 +339,29 @@ describe('frameSceneBounds — near plane', () => {
     frameSceneBounds(sceneWithBox(0.5), cam, null);
     expect(cam.near).toBeCloseTo(0.01, 6);
     expect(cam.near).toBeLessThan(cam.position.length());
+  });
+});
+
+describe('frameSceneBounds — lines that a skeleton poses', () => {
+  it.each([
+    ['a gizmo on the pose of its bones', editorHelperUserData(), 20],
+    ['a mesh surface on its bind pose', {}, 0],
+  ])('frames %s', (_, userData, z) => {
+    const bone = new THREE.Bone();
+    bone.position.set(0, 0, 20);
+    const geometry = new THREE.BufferGeometry()
+      .setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0)])
+      .setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(8), 4))
+      .setAttribute('skinWeight', new THREE.Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0], 4));
+    const lines = Object.assign(new THREE.LineSegments(geometry), {
+      godotSkeleton: new THREE.Skeleton([bone], [new THREE.Matrix4()]),
+      userData,
+    });
+    const scene = new THREE.Scene().add(lines, bone);
+    const controls = { target: new THREE.Vector3(), update: () => {} };
+
+    frameSceneBounds(scene, makeCamera(), controls);
+
+    expect(controls.target.distanceTo(new THREE.Vector3(0, 0.5, z))).toBeCloseTo(0, 4);
   });
 });

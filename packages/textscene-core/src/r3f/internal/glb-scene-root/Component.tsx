@@ -53,6 +53,7 @@ import { useGlbRegistry } from '../../contexts/GlbRegistryContext';
 import { pathUnder } from '../../../utils/nodePath';
 
 import { GlbAttachedChildren } from './GlbAttachedChildren';
+import { GlbBoneGizmos } from './GlbBoneGizmos';
 
 /** One empty list for a GLB still loading, so each hook keyed on `entries` keeps its memo. */
 const NO_ENTRIES: readonly GlbObjectEntry[] = [];
@@ -271,6 +272,7 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
             {mixed && <primitive object={mixed.group} />}
             <GlbMeshInstances object={object} links={links} root={root} />
             <GlbAttachedChildren entries={entries} links={links} root={root} />
+            {prepared && inputs && <GlbBoneGizmos entries={entries} prepared={prepared} rigs={inputs.rigs} />}
           </primitive>
         )
       )}

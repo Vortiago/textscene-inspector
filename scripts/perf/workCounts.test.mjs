@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   atlasMismatch,
+  blitMismatch,
   compareToBudget,
   nodeBuildMismatch,
   parseWorkCounts,
@@ -10,6 +11,55 @@ import {
   staticSceneMismatch,
   renderCountsOf,
 } from './workCounts.mjs';
+
+describe('full-frame blits', () => {
+  const canvas = { width: 600, height: 450 };
+  const depth = { step: 'Back buffer copy', colour: false, depth: true, stencil: false };
+  const colour = { step: 'Scene draw', colour: true, depth: false, stencil: false };
+  const expected = [depth, colour];
+  const copy = ({ step, ...buffers }, callsPerFrame = 1) => ({
+    step,
+    blit: { ...canvas, ...buffers },
+    callsPerFrame,
+  });
+  const view = (...draws) => ({ frames: 2, draws, device: { canvas } });
+
+  it('requires the opaque depth and final colour copies', () => {
+    const draws = [copy(colour), { object: 'Blit' }, copy(depth)];
+    expect(blitMismatch([view(...draws)], 2, expected)).toBeNull();
+    expect(blitMismatch([view(copy(colour))], 2, expected)).toMatch(/blit/);
+    expect(blitMismatch([view(copy(depth), copy({ ...colour, depth: true }))], 2, expected)).toMatch(/blit/);
+  });
+
+  it('checks both full-frame copies in each view at its own size', () => {
+    const first = view(copy(depth), copy(colour));
+    const width = canvas.width / 2;
+    const second = view(copy({ ...depth, width }), copy({ ...colour, width }));
+    second.device = { canvas: { ...canvas, width } };
+    expect(blitMismatch([first, second], 2, expected)).toBeNull();
+    expect(blitMismatch([first, view()], 2, expected)).toMatch(/missing/);
+    expect(blitMismatch([view(copy(colour)), view(copy(depth))], 2, expected)).toMatch(/missing/);
+  });
+
+  it('rejects an extra attachment, a partial copy, a step change or one extra call', () => {
+    for (const row of [
+      copy({ ...depth, stencil: true }),
+      copy({ ...depth, width: canvas.width - 1 }),
+      copy({ ...depth, step: colour.step }),
+      copy(depth, 1.5),
+    ]) {
+      expect(blitMismatch([view(row, copy(colour))], 2, expected)).toMatch(/blit/);
+    }
+  });
+
+  it('rejects a missing, short or stalled recording in any view', () => {
+    const complete = view(copy(depth), copy(colour));
+    for (const extra of [{ frames: 2 }, { ...complete, frames: 1 }, { ...complete, stall: true }]) {
+      expect(blitMismatch([complete, extra], 2, expected)).toMatch(/incomplete/);
+    }
+    expect(blitMismatch([], 2, expected)).toMatch(/incomplete/);
+  });
+});
 
 describe('shadow atlas budgets', () => {
   const view = (depth, colour) => ({

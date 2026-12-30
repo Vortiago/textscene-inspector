@@ -14,7 +14,7 @@ import { VIEWPORT_TEXTURE_TYPE } from './types.js';
  * `resource_local_to_scene`, or its default: true for a ViewportTexture, whose constructor sets it
  * (`viewport.cpp:226-228`), false for any other resource.
  */
-export function isLocalToScene(resource: TscnInternalResource): boolean {
+export function isLocalToScene(resource: Pick<TscnInternalResource, 'type' | 'data'>): boolean {
   return boolSlotValue(resource.data.resource_local_to_scene) ?? resource.type === VIEWPORT_TEXTURE_TYPE;
 }
 

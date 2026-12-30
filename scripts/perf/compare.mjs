@@ -356,6 +356,17 @@ function rowWriter(rows, problem, output) {
   };
 }
 
+function gpuPercentiles(spread, problem, label) {
+  const { lowMs, medianMs, highMs } = spread ?? {};
+  if (
+    ![lowMs, medianMs, highMs].every((n) => Number.isFinite(n) && n >= 0) ||
+    lowMs > medianMs ||
+    medianMs > highMs
+  )
+    throw problem(`missing or inconsistent GPU spread for ${label}`);
+  return { lowMs, medianMs, highMs };
+}
+
 function addTimingSteps({ steps, gpuMs }, problem, add) {
   if (!Array.isArray(steps) || !steps.length) throw problem('expected timing steps');
   const geometry = ['trianglesPerFrame', 'linesPerFrame', 'pointsPerFrame'];
@@ -370,10 +381,8 @@ function addTimingSteps({ steps, gpuMs }, problem, add) {
     step.drawCallsPerFrame = s.drawCallsPerFrame;
     if (recordedGeometry) for (const key of geometry) step[key] = s[key];
     if (recordedSpreads) {
-      const spread = s.gpuSpread;
-      if (!spread || spread.lowMs > spread.medianMs || spread.medianMs > spread.highMs)
-        throw problem(`missing or inconsistent GPU spread for ${s.step}`);
-      for (const key of ['lowMs', 'medianMs', 'highMs', 'slowFrameMeanMs']) step[key] = spread[key];
+      Object.assign(step, gpuPercentiles(s.gpuSpread, problem, s.step));
+      step.slowFrameMeanMs = s.gpuSpread.slowFrameMeanMs;
     }
     if (s.cpuMs !== undefined) step.cpuMs = s.cpuMs;
     add(`Step ${s.step}`, step);
@@ -471,6 +480,11 @@ function liveFrameRun(report, index, reports, { steps }) {
     if (gpuMs !== null) metrics.gpuMs = gpuMs;
     if (!fps || !frameMs) throw invalid();
     const label = `${fixture} view ${i + 1}`;
+    if (view.gpuSpread != null) {
+      if (gpuMs === null) throw invalid('GPU spread without GPU frame time');
+      const percentiles = gpuPercentiles(view.gpuSpread, invalid, label);
+      if (reports.every((run) => run?.views?.[i]?.gpuSpread != null)) Object.assign(metrics, percentiles);
+    }
     add(label, metrics);
     if (steps) addTimingSteps(timings, invalid, (name, values) => add(`${label} ${name}`, values));
     return { ...comparableDevice(device), mode: view.mode };

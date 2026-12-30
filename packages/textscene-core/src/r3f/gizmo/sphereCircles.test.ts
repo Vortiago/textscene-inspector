@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { FLOATS_PER_SEGMENT } from '../../godot/math/vector';
 import { sphereCircleLines } from './sphereCircles';
 
-const SEGMENT_FLOATS = 6;
 const SEGMENTS = 384;
 
 type Point = [x: number, y: number, z: number];
@@ -9,16 +9,16 @@ type Point = [x: number, y: number, z: number];
 /** The segment `index` as `[from, to]` points. */
 function segment(lines: number[], index: number): [from: Point, to: Point] {
   const at = (offset: number): Point => [
-    lines[index * SEGMENT_FLOATS + offset]!,
-    lines[index * SEGMENT_FLOATS + offset + 1]!,
-    lines[index * SEGMENT_FLOATS + offset + 2]!,
+    lines[index * FLOATS_PER_SEGMENT + offset]!,
+    lines[index * FLOATS_PER_SEGMENT + offset + 1]!,
+    lines[index * FLOATS_PER_SEGMENT + offset + 2]!,
   ];
   return [at(0), at(3)];
 }
 
 describe('sphereCircleLines', () => {
   it.each([1, 1.5, 2.5])('returns 384 segments for radius %s', (radius) => {
-    expect(sphereCircleLines(radius)).toHaveLength(SEGMENTS * SEGMENT_FLOATS);
+    expect(sphereCircleLines(radius)).toHaveLength(SEGMENTS * FLOATS_PER_SEGMENT);
   });
 
   it('starts at (radius, 0, 0) and steps PI / 64 along the XZ circle', () => {
