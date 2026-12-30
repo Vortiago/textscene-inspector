@@ -1,5 +1,5 @@
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { parsedNode } from '../../../parser/testing/parserKit';
 import {
@@ -7,10 +7,13 @@ import {
   describeSelectionBox,
   type GizmoNodeCase,
 } from '../../../r3f/testing/gizmoContract';
+import { frameSceneBounds } from '../../../r3f/editorView/frameSceneBounds';
 import { GizmoScene } from '../../../r3f/testing/GizmoScene';
 import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { RootMotionView } from './Component';
 import '.';
+
+const AT_100_ON_X = 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 100, 0, 0)';
 
 async function mount(
   properties: Record<string, string>,
@@ -43,9 +46,9 @@ async function drawnGrid(properties: Record<string, string> = {}) {
 
 describe('<RootMotionView>', () => {
   it('draws the grid of its radius and cell size', async () => {
-    const { geometry } = await drawnGrid({ radius: '2.0' });
+    const { geometry } = await drawnGrid({ radius: '8', cell_size: '2' });
 
-    expect(geometry.getAttribute('position').count).toBe(144);
+    expect(geometry.getAttribute('position').count).toBe(400);
   });
 
   it('blends with the scene behind it and writes no depth', async () => {
@@ -62,15 +65,25 @@ describe('<RootMotionView>', () => {
     expect((await drawnGrid({ layers: '4' })).userData.godotLayers).toBe(4);
   });
 
-  it('draws nothing for a radius of zero (edge case)', async () => {
-    const renderer = await mount({ radius: '0.0' });
+  it('draws nothing for a negative radius (edge case)', async () => {
+    const renderer = await mount({ radius: '-2' });
 
     expect(renderer.scene.findAllByType('LineSegments')).toEqual([]);
   });
 
   it('places its children with the Gizmos toggle off', async () => {
-    const renderer = await mount({}, { showGizmos: false });
+    const renderer = await mount({ transform: AT_100_ON_X }, { showGizmos: false });
+    const child = renderer.scene.findByProps({ name: 'Child' }).instance as THREE.Object3D;
 
-    expect(renderer.scene.findAllByProps({ name: 'Child' })).toHaveLength(1);
+    expect(child.getWorldPosition(new THREE.Vector3()).toArray()).toEqual([100, 0, 0]);
+  });
+
+  it('gives the camera its box to frame in a scene with no mesh', async () => {
+    const { scene } = await mount({ transform: AT_100_ON_X });
+    const controls = { target: new THREE.Vector3() };
+
+    frameSceneBounds(scene.instance as unknown as THREE.Scene, new THREE.PerspectiveCamera(), controls);
+
+    expect(controls.target.x).toBe(100);
   });
 });

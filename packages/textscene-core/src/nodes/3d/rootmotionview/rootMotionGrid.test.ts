@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import * as logger from '@textscene/utils/logger';
 import { rootMotionGrid, type RootMotionGrid } from './rootMotionGrid';
 
 const color = { r: 0.5, g: 0.5, b: 1, a: 1 };
@@ -8,15 +9,19 @@ const gridOf = (radius: number, cell_size: number, look = color) =>
 const vertexCount = ({ positions }: RootMotionGrid) => positions.length / 3;
 const vertex = ({ positions }: RootMotionGrid, i: number) => Array.from(positions.subarray(i * 3, i * 3 + 3));
 
-/** The stored alpha byte of the first vertex at `x` on the x axis. */
-function alphaAt(grid: RootMotionGrid, x: number): number {
+/** The stored alpha byte of the first vertex at `x` and `z`. */
+function alphaAt(grid: RootMotionGrid, x: number, z: number): number {
   const at = Array.from({ length: vertexCount(grid) }, (_, i) => i).find(
-    (i) => grid.positions[i * 3] === x && grid.positions[i * 3 + 2] === 0
+    (i) => grid.positions[i * 3] === x && grid.positions[i * 3 + 2] === z
   )!;
   return grid.colors[at * 4 + 3]!;
 }
 
 describe('rootMotionGrid', () => {
+  const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+  afterEach(() => warn.mockClear());
+  afterAll(() => warn.mockRestore());
+
   // Godot 4.6.3: `mesh_surface_get_arrays` of the first two views.
   it.each([
     [10, 1, 1936],
@@ -43,11 +48,21 @@ describe('rootMotionGrid', () => {
 
   it('fades the alpha from the origin to the radius, truncated to a byte', () => {
     const grid = gridOf(10, 1);
-    expect([0, 1, 5, 10, 11].map((x) => alphaAt(grid, x))).toEqual([255, 229, 127, 0, 0]);
+    expect([0, 1, 5, 10, 11].map((x) => alphaAt(grid, x, 0))).toEqual([255, 229, 127, 0, 0]);
+  });
+
+  it('fades by the distance in the plane', () => {
+    const grid = gridOf(10, 1);
+    expect([alphaAt(grid, 0, 5), alphaAt(grid, 3, 4), alphaAt(grid, -3, -4)]).toEqual([127, 127, 127]);
+  });
+
+  it('rounds the quotient to a float before it truncates the byte (edge case)', () => {
+    const grid = gridOf(10, 1);
+    expect([alphaAt(grid, 6, 0), alphaAt(grid, 8, 0)]).toEqual([101, 50]);
   });
 
   it('fades from the alpha of the colour', () => {
-    expect(alphaAt(gridOf(10, 1, { ...color, a: 0.5 }), 0)).toBe(127);
+    expect(alphaAt(gridOf(10, 1, { ...color, a: 0.5 }), 0, 0)).toBe(127);
   });
 
   it('stores the colour as clamped, truncated bytes', () => {
@@ -56,11 +71,31 @@ describe('rootMotionGrid', () => {
   });
 
   it.each([
-    [0, 1],
     [-2, 1],
     [2, 0],
     [2, -1],
-  ])('is nothing for radius %f and cell size %f (edge case)', (radius, cellSize) => {
+    [Infinity, 1],
+  ])('is nothing, with no warning, for radius %f and cell size %f (edge case)', (radius, cellSize) => {
     expect(rootMotionGrid({ radius, cell_size: cellSize, color })).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('is transparent throughout for radius 0 (edge case)', () => {
+    const { colors } = gridOf(0, 1);
+    expect(colors.filter((_, channel) => channel % 4 === 3)).toEqual(new Uint8Array(16));
+  });
+
+  it('is opaque throughout for a negative radius and cell size (edge case)', () => {
+    const { colors } = gridOf(-2, -1);
+    expect(colors.filter((_, channel) => channel % 4 === 3)).toEqual(new Uint8Array(144).fill(255));
+  });
+
+  it('draws up to 512 cells to each side', () => {
+    expect(vertexCount(gridOf(511, 1))).toBe(16 * 512 ** 2);
+  });
+
+  it('is nothing, with a warning, for one cell more (error case)', () => {
+    expect(rootMotionGrid({ radius: 512, cell_size: 1, color })).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('513 cells to each side are too many'));
   });
 });

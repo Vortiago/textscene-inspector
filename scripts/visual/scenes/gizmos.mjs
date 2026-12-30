@@ -12,6 +12,7 @@ export const GIZMO_SCENES = [
   // Select the node, capture the gizmo. These pin the real tree-click → selection → gizmo path for
   // every gizmo node type. Thin AA gizmo lines and the selection box are AA-sensitive.
   // The three 2D joint markers at the default and a long length and offset, on a rotated and a scaled node.
+  // Godot draws the markers and the two overlays after them for every node, so nothing is selected.
   { name: 'joint-2d-markers', file: 'unit-joint-2d-markers.tscn', gizmos: true, mode: '2d' },
   // The variables: the rect, `show_rect` and the tints of a VisibleOnScreenNotifier2D and its Enabler.
   { name: 'visible-on-screen-overlay-2d', file: 'unit-visible-on-screen-overlay-2d.tscn', gizmos: true, mode: '2d' },

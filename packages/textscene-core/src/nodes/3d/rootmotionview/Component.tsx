@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Aabb } from '../../../godot/math/aabb';
 import { FLOATS_PER_VERTEX } from '../../../godot/math/vector';
 import { ROOT_MOTION_VIEW_AABB_HEIGHT, ROOT_MOTION_VIEW_MATERIAL } from '../../../godot/scene/rootMotionView';
-import { boxlessUserData } from '../../../r3f/bounds';
+import { godotAabbUserData } from '../../../r3f/bounds';
 import { NodeAabb } from '../../../r3f/components/NodeAabb';
 import { useGizmoDrawn } from '../../../r3f/hooks/useGizmoState';
 import { drawnUserData } from '../../../r3f/instanceUniforms/drawnUserData';
@@ -30,7 +30,7 @@ export function RootMotionView({ node, children }: NodeComponentProps) {
   return (
     <Node3D node={node}>
       <NodeAabb aabb={aabb} />
-      {grid && <GridLines grid={grid} layers={layers} />}
+      {grid && <GridLines grid={grid} aabb={aabb} layers={layers} />}
       {children}
     </Node3D>
   );
@@ -56,10 +56,13 @@ const MATERIAL: SurfaceShaderSource = {
 const { Drawn, skin } = drawnElementOf('lines', null);
 
 /** A surface of its node, not a gizmo above the scene, so it sorts and hides as a mesh does. */
-function GridLines({ grid, layers }: { grid: RootMotionGrid; layers: number }) {
+function GridLines({ grid, aabb, layers }: { grid: RootMotionGrid; aabb: Aabb; layers: number }) {
   const geometry = useMemo(() => linesGeometry(grid), [grid]);
   useDisposeOnRelease(geometry);
-  const userData = useMemo(() => ({ ...drawnUserData(layers, null), ...boxlessUserData() }), [layers]);
+  const userData = useMemo(
+    () => ({ ...drawnUserData(layers, null), ...godotAabbUserData(aabb) }),
+    [layers, aabb]
+  );
   return (
     <Drawn {...skin} raycast={NO_RAYCAST} userData={userData}>
       <primitive object={geometry} attach="geometry" />

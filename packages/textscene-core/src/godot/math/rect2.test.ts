@@ -29,7 +29,12 @@ describe('rect2Corners', () => {
   });
 
   it('keeps the position first for a negative size (edge case)', () => {
-    expect(rect2Corners({ x: 0, y: 0, w: -5, h: -4 })[2]).toEqual({ x: -5, y: -4 });
+    expect(rect2Corners({ x: 0, y: 0, w: -5, h: -4 })).toEqual([
+      { x: 0, y: 0 },
+      { x: -5, y: 0 },
+      { x: -5, y: -4 },
+      { x: 0, y: -4 },
+    ]);
   });
 
   it('gives one point four times for an empty rect (edge case)', () => {

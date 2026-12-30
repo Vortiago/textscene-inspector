@@ -64,9 +64,9 @@ describe('<VisibleOnScreenNotifier2D>', () => {
     expect(await meshesOf(properties, show)).toEqual([]);
   });
 
-  // Godot 4.6.3 headless: `_edit_get_rect()`.
+  // visible_on_screen_notifier_2d.cpp:52
   it('publishes its rect as its edit rect', async () => {
-    expect(await publishedEditRect({})).toEqual({ x: -10, y: -10, w: 20, h: 20 });
+    expect(await publishedEditRect({ rect: 'Rect2(1, 2, -15, 4)' })).toEqual({ x: 1, y: 2, w: -15, h: 4 });
   });
 
   // visible_on_screen_notifier_2d.cpp:57
