@@ -209,10 +209,12 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     };
   }, [object]);
 
-  const { hasUnreadClips, speedScale, isMixerActive, rootMotionTrack } = useMemo(
-    () => readPlayerOverrides(overrides, playerPath),
-    [overrides, playerPath]
-  );
+  const {
+    hasUnreadClips,
+    speedScale,
+    isMixerActive,
+    rootMotionTrack: ownRootMotion,
+  } = useMemo(() => readPlayerOverrides(overrides, playerPath), [overrides, playerPath]);
 
   const transportPoses = useBoneTransport();
   const mixed = useMemo(
@@ -246,7 +248,7 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     hasUnreadClips,
     bind,
   });
-  const rig = useClipRig(driver, rootMotionTrack);
+  const rig = useClipRig(driver, ownRootMotion);
   const program = useMemo(
     () =>
       transport.selectedClip ? [{ clip: transport.selectedClip, weight: 1, timeScale: speedScale }] : [],

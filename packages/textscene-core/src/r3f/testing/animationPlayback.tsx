@@ -197,8 +197,11 @@ export async function withoutTargetAt(path: string, run: () => Promise<void>): P
   const object = objects.get(path)!;
   // Not a delete: a bind would then find the object by its name.
   objects.set(path, new Object3D());
-  await run();
-  objects.set(path, object);
+  try {
+    await run();
+  } finally {
+    objects.set(path, object);
+  }
 }
 
 export async function stop(): Promise<void> {
