@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { GODOT_EDITOR_GIZMO_LAYERS } from '../../godot/scene/visualLayers.js';
 import { type Drawable, isDrawable } from '../../shaders/pipeline/drawable.js';
+import { repeatInstanceOf, setRepeatInstance } from '../../shaders/pipeline/repeats/repeatSources.js';
 import { isUnderEditorHelper } from '../editorHelpers.js';
 import { restoreInstanceLayers, showInstanceLayers } from '../instanceLayers/instanceLayers.js';
 import { TrackedObjects } from '../trackedObjects.js';
@@ -51,9 +52,10 @@ export class EditorChromeLayers {
   }
 }
 
-/** Chains the hooks of `drawable`, so its own still run. */
+/** Chains the hooks of `drawable`, so its own still run and it still sorts by the instance they stand for. */
 function showLayersWhenDrawn(drawable: Drawable): void {
   const { onBeforeRender, onAfterRender } = drawable;
+  const instance = repeatInstanceOf(drawable);
   drawable.onBeforeRender = function (
     this: THREE.Object3D,
     renderer,
@@ -66,6 +68,7 @@ function showLayersWhenDrawn(drawable: Drawable): void {
     onBeforeRender.call(this, renderer, scene, camera, geometry, material, group);
     showInstanceLayers(renderer, this);
   };
+  if (instance) setRepeatInstance(drawable.onBeforeRender, instance);
   drawable.onAfterRender = function (this: THREE.Object3D, ...args) {
     onAfterRender.apply(this, args);
     restoreInstanceLayers();

@@ -6,7 +6,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { ReactElement } from 'react';
 import { CollisionGizmo } from './CollisionGizmo';
@@ -55,11 +55,11 @@ function concave(data: string): Shape3DResource {
 }
 
 /** A fresh colour per call: a parent re-render hands over a new one each time. */
-function gizmo(shape: Shape3DResource): ReactElement {
+function gizmo(shape: Shape3DResource, isFilled = true): ReactElement {
   return (
     <ResourceLoaderProvider loader={loader}>
       <probe.Probe />
-      <CollisionGizmo shape={shape} color={new THREE.Color(0x00ff88)} opacity={1} />
+      <CollisionGizmo shape={shape} color={{ r: 0, g: 1, b: 0.5, a: 1 }} isFilled={isFilled} />
     </ResourceLoaderProvider>
   );
 }
@@ -79,6 +79,10 @@ async function settle(renderer: Renderer, element: ReactElement): Promise<void> 
 function drawnGeometry(renderer: Renderer): THREE.BufferGeometry | null {
   const lines = renderer.scene.findAll((n) => n.type === 'LineSegments');
   return lines.length === 0 ? null : (lines[0]!.instance as THREE.LineSegments).geometry;
+}
+
+function fillGeometry(renderer: Renderer): THREE.BufferGeometry {
+  return (renderer.scene.findByType('Mesh').instance as THREE.Mesh).geometry;
 }
 
 function requireGeometry(renderer: Renderer): THREE.BufferGeometry {
@@ -123,11 +127,19 @@ describe('<CollisionGizmo> ConcavePolygonShape3D geometry lifecycle', () => {
     expect(disposed()).toBe(1);
   });
 
-  it('disposes its geometry on unmount', async () => {
+  it('disposes its geometries on unmount', async () => {
     const renderer = await mount(gizmo(concave(ONE_TRIANGLE)));
-    const disposed = disposals(requireGeometry(renderer));
+    const disposed = [requireGeometry(renderer), fillGeometry(renderer)].map(disposals);
     await renderer.unmount();
-    expect(disposed()).toBe(1);
+    expect(disposed.map((count) => count())).toEqual([1, 1]);
+  });
+
+  it('keeps its lines and disposes its fill once the fill is off', async () => {
+    const shape = concave(ONE_TRIANGLE);
+    const renderer = await mount(gizmo(shape));
+    const disposed = [requireGeometry(renderer), fillGeometry(renderer)].map(disposals);
+    await renderer.update(gizmo(shape, false));
+    expect(disposed.map((count) => count())).toEqual([0, 1]);
   });
 
   it('draws nothing for fewer than three vertices (edge case)', async () => {

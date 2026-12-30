@@ -10,6 +10,7 @@ import { fireSceneRender, fireSceneRenderEnd } from '../testing/fireSceneRender'
 import { drawWorld } from '../viewportRender/worldRender';
 import { rootViewportDescription } from '../viewportRender/viewportDescription';
 import { markEditorHelper } from '../editorHelpers';
+import { repeatInstanceOf, setRepeatInstance } from '../../shaders/pipeline/repeats/repeatSources';
 import { instanceLayers } from '../instanceLayers/instanceLayersChunk';
 import { setCameraCullMask, setVisualLayers, visualLayersOf } from '../visualLayers';
 import { GODOT_DEFAULT_VISUAL_LAYERS, GODOT_EDITOR_GIZMO_LAYERS } from '../../godot/scene/visualLayers';
@@ -307,6 +308,19 @@ describe('SceneDecals editor chrome', () => {
     drawn(mesh, renderer, scene, new THREE.PerspectiveCamera());
 
     expect(earlier).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the instance the chrome sorts by', async () => {
+    const mesh = chromeMesh();
+    mesh.onBeforeRender = () => {};
+    const instance = { isDrawn: () => true, lodIndex: () => 0, worldBox: () => {} };
+    setRepeatInstance(mesh.onBeforeRender, instance);
+    const { scene, render } = await sceneWith(decalObject());
+    scene.add(mesh.parent!);
+
+    render();
+
+    expect(repeatInstanceOf(mesh)).toBe(instance);
   });
 
   it('leaves a surface on the layers its node gave it', async () => {

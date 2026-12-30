@@ -34,6 +34,11 @@ describe('decodeHeightMapShape3D', () => {
     ).toEqual({ width: 3, depth: 2, heights: [0, 1, 2, 3, 4, 5] });
   });
 
+  it('keeps a nan height, which punches a hole', () => {
+    expect(decoded({ map_data: 'PackedFloat32Array(0, nan, 1, 2)' }).heights).toEqual([0, NaN, 1, 2]);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
   // `set_map_width` / `set_map_depth` resize and zero-fill (`height_map_shape_3d.cpp:155-201`).
   it('zero-fills the heights a larger grid adds', () => {
     expect(decoded({ map_width: '3' })).toEqual({ width: 3, depth: 2, heights: [0, 0, 0, 0, 0, 0] });

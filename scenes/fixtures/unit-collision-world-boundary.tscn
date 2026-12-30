@@ -1,9 +1,9 @@
 [gd_scene load_steps=5 format=3 uid="uid://unitcollisionworldboundary"]
 
 ; The one variable against `unit-collision-shapes`: WorldBoundaryShape3D, which Godot draws as a
-; 20x20 square in its plane and a ray along its normal (world_boundary_shape_3d.cpp:36-63), not
-; as a wireframe mesh. The four planes differ by normal and offset; `unit-collision-shapes`
-; shows no plane, so a regression in this draw moves only this scene. The camera frames all four.
+; filled 20x20 square in its plane and a ray along its normal (world_boundary_shape_3d.cpp:36-99), not
+; as a wireframe mesh. The four planes differ by normal and offset. `unit-collision-shapes`
+; shows no plane, and `unit-collision-fill` shows the default one. The camera frames all four.
 
 [sub_resource type="WorldBoundaryShape3D" id="Default"]
 
