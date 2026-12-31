@@ -1,5 +1,5 @@
 import { PNG } from 'pngjs';
-import { captureAsGodotIn } from '../godot-ref/capture-ours.mjs';
+import { captureOursIn } from '../godot-ref/capture-ours.mjs';
 import { settledFrame } from '../visual/previewServer.mjs';
 import { FRAME_ON_OPEN_STORAGE_KEY } from '../visual/preview/appContract.mjs';
 import { awaitInputShown, expandAllTreeRows, selectOutlinerNode } from './outliner.mjs';
@@ -64,7 +64,7 @@ async function openedSpan(browser, baseUrl, isFramedOnOpen) {
 
 /** The capture of `ref:diff --frame`. Its write puts the box on the other side of the origin. */
 async function writtenSpan(browser, baseUrl) {
-  const buffer = await captureAsGodotIn(browser, baseUrl, {
+  const buffer = await captureOursIn(browser, baseUrl, {
     fixture: FRAME_ON_OPEN_FIXTURE,
     canvas: WIDE_CANVAS,
     frame: true,
@@ -87,8 +87,10 @@ const EDGE_FRACTION = 0.02;
 
 /** How far the red span's middle sits from the canvas middle, as a fraction of the width. 1 for no red. */
 const offCentre = (span) => (span ? Math.abs((span.left + span.right) / 2 - 0.5) : 1);
-// A framed box sits about 0.05 off the middle, as perspective enlarges its near corner.
-const CENTRED_FRACTION = 0.1;
+// A frame centres the box. Godot's fixed orbit leaves it 6 units to the side.
+const CENTRED_FRACTION = 0.05;
+// Uncut on the wide canvas, the box sits 0.051 off the middle: perspective enlarges its near corner.
+const WIDE_CENTRED_FRACTION = 0.06;
 
 /** Records the scenario's claims on `gate`. */
 export function checkFrameFit(gate, { orthographic, unframed, framed, writtenSpan }) {
@@ -106,7 +108,7 @@ export function checkFrameFit(gate, { orthographic, unframed, framed, writtenSpa
     `[frame fit] frame on open left the box ${offCentre(framed.span)} of the width off the middle`
   );
   gate.check(
-    offCentre(writtenSpan) < CENTRED_FRACTION,
+    offCentre(writtenSpan) < WIDE_CENTRED_FRACTION,
     `[frame fit] the capture's fit after a write left the box ${offCentre(writtenSpan)} of the width off the middle`
   );
   gate.check(

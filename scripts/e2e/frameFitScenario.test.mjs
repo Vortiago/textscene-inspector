@@ -8,7 +8,7 @@ function passingRun() {
     orthographic: { span: { left: 0.176, right: 0.824 }, aspect: 0.22, diagnostics: CLEAN_LOAD },
     unframed: { span: null, diagnostics: CLEAN_LOAD },
     framed: { span: { left: 0, right: 0.945 }, diagnostics: CLEAN_LOAD },
-    writtenSpan: { left: 0.3, right: 0.7 },
+    writtenSpan: { left: 0.167, right: 0.731 },
   };
 }
 

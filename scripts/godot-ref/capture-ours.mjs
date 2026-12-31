@@ -149,7 +149,7 @@ export function parseArgs(argv) {
 }
 
 export function captureOurs(capture) {
-  return withParitySession((browser, baseUrl) => captureAsGodotIn(browser, baseUrl, capture));
+  return withParitySession((browser, baseUrl) => captureOursIn(browser, baseUrl, capture));
 }
 
 /** A preview and a browser for captures that measure against Godot, shared by every capture in `work`. */
@@ -160,11 +160,6 @@ export function withParitySession(work) {
 /** A preview and a browser on the host GPU, the one `ref:godot --gpu-time` times Godot on. */
 export function withHostGpuSession(work) {
   return withPreviewBrowser({ ...previewPort('parity'), launchBrowser: launchHostVulkanBrowser }, work);
-}
-
-/** A capture whose `--frame` places the camera after the writes, as `ref:godot` does. */
-export function captureAsGodotIn(browser, baseUrl, capture) {
-  return captureOursIn(browser, baseUrl, { ...capture, framesWrites: framesWritesOf(capture) });
 }
 
 /** One capture in a context of its own, in the session of `browser` and `baseUrl`. */
@@ -288,7 +283,7 @@ async function withSettledScene(
     storedDepthRead = null,
     inGameFrame = null,
     hostCalls = [],
-    framesWrites = false,
+    framesWrites = framesWritesOf({ frame, canvas2D, hostCalls }),
     showPerformance = false,
     renderThread = undefined,
   },

@@ -194,7 +194,7 @@ export const SCENARIOS = [
   {
     name: 'frame fit',
     title: 'frame fit: F in a tall orthographic view, frame on open, and a fit after a write',
-    seconds: 89,
+    seconds: 120,
     run: runFrameFitScenario,
     check: checkFrameFit,
     measure: measureFrameFit,

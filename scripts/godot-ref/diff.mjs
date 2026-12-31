@@ -22,7 +22,7 @@ import {
   ROOT_WINDOW_MODE,
   renderWhereSettingsReach,
 } from './run.mjs';
-import { captureAsGodotIn, captureOurs, withParitySession } from './capture-ours.mjs';
+import { captureOurs, captureOursIn, withParitySession } from './capture-ours.mjs';
 import { FLATTENED_CORPUS_ROOTS } from '../corpusRoots.mjs';
 import { diffViews } from './views.mjs';
 
@@ -308,7 +308,7 @@ export async function diffAll(targets, args, { session = withParitySession, chec
     await session(async (browser, baseUrl) => {
       const run = {
         session: (work) => work(browser, baseUrl),
-        capture: (capture) => captureAsGodotIn(browser, baseUrl, capture),
+        capture: (capture) => captureOursIn(browser, baseUrl, capture),
         ...deps,
       };
       do {
