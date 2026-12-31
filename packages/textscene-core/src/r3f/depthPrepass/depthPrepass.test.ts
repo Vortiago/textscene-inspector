@@ -6,6 +6,7 @@ import { drawWithDebugSurfaces, setDebugReplacements } from '../../shaders/pipel
 import { setPrepassDraw } from '../../shaders/pipeline/depthPrepass';
 import { setBuffersRead } from '../../shaders/spatial/buffersRead';
 import { PLAIN_SAMPLERS } from '../../shaders/spatial/storedSampler';
+import { SCREEN_SPACE_STATE, screenSpaceState } from '../screenSpaceEffects/screenSpaceState';
 import { cameraLookingAt } from '../testing/threePasses';
 import { profiledRendererMembers, profiledWindow, stepCpuMs } from '../frameProfile/frameProfile.testkit';
 
@@ -150,6 +151,12 @@ describe('the depth of a replaced surface', () => {
 
   it('is of its replacement where a surface reads the normals (render_forward_clustered.cpp:1903)', () => {
     expect(depthBeside(new Set(['hint_normal_roughness_texture']))).toBe('replaced');
+  });
+
+  it('is of its replacement where a screen-space effect reads them', () => {
+    screenSpaceState[SCREEN_SPACE_STATE.writesNormals] = 1;
+    onTestFinished(() => void (screenSpaceState[SCREEN_SPACE_STATE.writesNormals] = 0));
+    expect(depthBeside(new Set())).toBe('replaced');
   });
 
   it('is its own where none does', () => {

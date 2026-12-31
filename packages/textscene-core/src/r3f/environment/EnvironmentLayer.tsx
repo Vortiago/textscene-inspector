@@ -165,6 +165,15 @@ function useFlatAmbient(ambient: EnvironmentSettings['ambient']): void {
   }, [scene, environment, color, energy, isClearColor]);
 }
 
+/** Runs `show` in each render with a background. An interior capture keeps the colour its stage drew. */
+function followBackground(scene: THREE.Scene, show: (exposure: number | null) => void): () => void {
+  return followSceneExposure(scene, (exposure) => {
+    if (renderUnderWay()?.probeCapture?.isInterior) return;
+    if (renderedDebugDraw().drawsBackground) show(exposure);
+    else scene.background = null;
+  });
+}
+
 /** Draws an unfogged colour background, or a placeholder for a sky that does not resolve. */
 function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasFog: boolean): void {
   const scene = useThree((state) => state.scene);
@@ -197,12 +206,9 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
       const showAt = (factor: number) => setBackground(scene, textureAt(factor), 1);
       const stopRegistering = registerEnvironmentPart(scene, environment, () => {
         const restoreBackground = showBackground(scene, textureAt(exposure), 1);
-        // An interior capture keeps the clear colour its stage drew (`captureStage.ts`).
-        const stopFollowing = followSceneExposure(scene, (drawn) => {
-          if (renderUnderWay()?.probeCapture?.isInterior) return;
+        const stopFollowing = followBackground(scene, (drawn) => {
           // A BG_CLEAR_COLOR background is the clear of a viewport that clears to black.
-          if (!renderedDebugDraw().drawsBackground || (isClearColor && renderClearsBlack()))
-            scene.background = null;
+          if (isClearColor && renderClearsBlack()) scene.background = null;
           else showAt(ignoresExposure ? 1 : (drawn ?? 1));
         });
         return () => {
@@ -221,10 +227,7 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
       const placeholder = clearColorTexture(UNRESOLVED_SKY_COLOR);
       const stopRegistering = registerEnvironmentPart(scene, environment, () => {
         const restoreBackground = showBackground(scene, placeholder, 1);
-        const stopFollowing = followSceneExposure(scene, () => {
-          if (renderedDebugDraw().drawsBackground) setBackground(scene, placeholder, 1);
-          else scene.background = null;
-        });
+        const stopFollowing = followBackground(scene, () => setBackground(scene, placeholder, 1));
         return () => {
           stopFollowing();
           restoreBackground();

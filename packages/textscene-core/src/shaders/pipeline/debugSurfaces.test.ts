@@ -147,6 +147,12 @@ describe('the normal-roughness draw of a surface the prepass leaves out', () => 
     setNormalRoughnessDraw(replacement, { material: replacement });
     expect(drawWithDebugSurfaces('lighting', normalRoughnessDrawOf, surface)).toBeNull();
   });
+
+  it('is none in Overdraw, whose surfaces are all in the alpha pass (render_forward_clustered.cpp:1123)', () => {
+    const surface = new THREE.MeshBasicMaterial();
+    setNormalRoughnessDraw(surface, { material: surface });
+    expect(drawWithDebugSurfaces('overdraw', normalRoughnessDrawOf, surface)).toBeNull();
+  });
 });
 
 describe('drawWithDebugSurfaces', () => {

@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { drawnMaterialOf } from './debugSurfaces.js';
+import { debugModeForcesAlphaPass, drawnMaterialOf } from './debugSurfaces.js';
 import type { PrepassDraw } from './depthPrepass.js';
 
 /** Written only by `setNormalRoughnessDraw`. An entry goes with its material. */
@@ -16,5 +16,7 @@ export function setNormalRoughnessDraw(material: THREE.Material, draw: PrepassDr
  * The draw its maker set, or its debug replacement's, null for a surface the prepass leaves out.
  * @perFrame
  */
-export const normalRoughnessDrawOf = (material: THREE.Material): PrepassDraw | null =>
-  (normalRoughnessDraws.has(material) && normalRoughnessDraws.get(drawnMaterialOf(material))) || null;
+export function normalRoughnessDrawOf(material: THREE.Material): PrepassDraw | null {
+  if (debugModeForcesAlphaPass() || !normalRoughnessDraws.has(material)) return null;
+  return normalRoughnessDraws.get(drawnMaterialOf(material)) ?? null;
+}

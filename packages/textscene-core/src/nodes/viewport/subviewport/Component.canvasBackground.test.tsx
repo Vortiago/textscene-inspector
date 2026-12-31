@@ -198,18 +198,33 @@ describe('the clear of a SubViewport', () => {
     expect(drawing(draws, 'Front')).toBeGreaterThan(-1);
   });
 
-  it.each([BackgroundMode.BG_SKY, BackgroundMode.BG_CANVAS, BackgroundMode.BG_KEEP])(
-    'is its own with no camera under background_mode %i, and every layer draws over it',
-    async (mode) => {
+  it.each([
+    { mode: BackgroundMode.BG_SKY, debugDraw: DebugDraw.OVERDRAW, color: PROJECT_DEFAULT, showsBehind: true },
+    {
+      mode: BackgroundMode.BG_KEEP,
+      debugDraw: DebugDraw.OVERDRAW,
+      color: PROJECT_DEFAULT,
+      showsBehind: true,
+    },
+    {
+      mode: BackgroundMode.BG_CANVAS,
+      debugDraw: DebugDraw.DISABLED,
+      color: PROJECT_DEFAULT,
+      showsBehind: true,
+    },
+    { mode: BackgroundMode.BG_CANVAS, debugDraw: DebugDraw.OVERDRAW, color: BLACK, showsBehind: false },
+  ])(
+    'is $color with no camera under background_mode $mode and debug_draw $debugDraw (renderer_viewport.cpp:650)',
+    async ({ mode, debugDraw, color: expected, showsBehind }) => {
       const clears: unknown[] = [];
-      const scene = inDebugMode(viewportWith(mode).replace(CAMERA, ''), DebugDraw.OVERDRAW);
+      const scene = inDebugMode(viewportWith(mode).replace(CAMERA, ''), debugDraw);
       const [draws] = await framesOf(scene, 1, (_frame, { gl }) => {
         vi.spyOn(gl, 'clear').mockImplementation(
           (color) => void clears.push([color, gl.getClearColor(new THREE.Color()).getHexString()])
         );
       });
-      expect(clears).toEqual([[true, PROJECT_DEFAULT]]);
-      expect(drawing(draws!, 'Behind')).toBeGreaterThan(-1);
+      expect(clears).toEqual([[true, expected]]);
+      expect(drawing(draws!, 'Behind') > -1).toBe(showsBehind);
     }
   );
 

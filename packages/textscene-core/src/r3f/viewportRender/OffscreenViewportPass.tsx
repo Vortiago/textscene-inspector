@@ -316,9 +316,12 @@ export function OffscreenViewportPass({
     const camera = toneMap ? cameraAtPath(passScene, toneMap.cameraPath) : orthoCamera;
     const exposure = toneMap?.exposure ?? null;
     // Under BG_CANVAS the layers below `behindTo` draw first, and the world shows them as its background.
-    const background = camera ? toneMap?.environment?.background : undefined;
+    const worldBackground = toneMap?.environment?.background;
+    // `renderer_viewport.cpp:650-658`
+    const rendersWorld = toneMap && (camera || worldBackground?.mode === BackgroundMode.BG_CANVAS);
+    const drawsBackground = !rendersWorld || viewport.debugDraw.drawsBackground;
+    const background = camera || !drawsBackground ? worldBackground : undefined;
     const behindTo = canvasScene ? canvasBackdropBound(background, canvasLayers) : null;
-    const drawsBackground = !toneMap || !camera || viewport.debugDraw.drawsBackground;
     const backdrop = backdropTarget(behindTo !== null && drawsBackground);
     if (backdrop) renderCanvas(backdrop, isBehindWorld(behindTo!));
     const keepsColor = drawsBackground && background?.mode === BackgroundMode.BG_KEEP;

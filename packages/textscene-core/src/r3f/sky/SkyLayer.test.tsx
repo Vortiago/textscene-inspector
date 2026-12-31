@@ -1213,6 +1213,21 @@ describe('SkyLayer under a change of its lights', () => {
     expect(skiesBehindChange.isAwaiting(gl)).toBe(false);
   });
 
+  it('holds the view of no renderer while two at other frames each dirty one sky in every frame', async () => {
+    built.next = recordedEnvironment().build;
+    const litSky = exposed(2, <LitSky sky={proceduralSky} sun={[1, 2, 3]} />);
+    const mounted = [await mount(litSky), await mount(litSky)];
+    drawFrames(mounted[1]!.gl, 9, () => {});
+    for (let frame = 10; frame < 15; frame += 1) {
+      for (const { scene, gl } of mounted) {
+        canvasShaderTime(gl).advance(frame, 0, 3600);
+        for (const exposure of [2, 4]) drawAtExposure(scene, exposure, () => fireSceneRender(scene, camera));
+      }
+    }
+
+    expect(mounted.map(({ gl }) => skiesBehindChange.isAwaiting(gl))).toEqual([false, false]);
+  });
+
   it('holds no view over an ALWAYS probe that sees other suns in each frame', async () => {
     built.next = recordedEnvironment().build;
     const { scene, gl } = await mount(
