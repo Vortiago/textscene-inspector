@@ -675,6 +675,137 @@ limits/time/time_rollover_secs.debug.release=60
       }
     );
 
+    it.each([
+      { mode: '2d', shaderTime: 0.014, units: 1000, expected: [14, 0, 0] },
+      { mode: '2d-root', shaderTime: 3.2, units: 50, expected: [160, 0, 0] },
+      { mode: 'in-game', shaderTime: 2, units: 100, expected: [200, 0, 0] },
+      { mode: '2d', shaderTime: 0, units: 10000, expected: GREEN },
+      { mode: '2d', shaderTime: 121.25, units: 100, expected: [125, 0, 0] },
+      { mode: '2d', shaderTime: 1e16, units: 1, expected: [40, 0, 0] },
+      { mode: '2d', shaderTime: 10000000000000042, units: 1, expected: [82, 0, 0] },
+      { mode: '2d', shaderTime: 10000000000000044, units: 1, expected: [84, 0, 0] },
+    ])(
+      'holds TIME at $shaderTime s across a settle in $mode',
+      async ({ mode, shaderTime, units, expected }) => {
+        const { at } = await renderProject(
+          {
+            'project.godot': '[rendering]\nlimits/time/time_rollover_secs=120\n',
+            'main.tscn': clockScene(units),
+          },
+          { mode, shaderTime, hostCalls: [{ settle: true }] }
+        );
+        expect(at([50, 50])).toEqual(expected);
+      }
+    );
+
+    it.each(['2d', '2d-root', 'in-game'])(
+      'steps TIME before a one-shot SubViewport draws in %s',
+      async (mode) => {
+        const main = sceneOf({
+          root: 'Node2D',
+          header: '[ext_resource type="PackedScene" path="res://clock.tscn" id="1"]',
+          resources: `[sub_resource type="ViewportTexture" id="View"]
+viewport_path = NodePath("Once")`,
+          nodes: `[node name="Once" type="SubViewport" parent="."]
+size = Vector2i(100, 100)
+render_target_update_mode = 1
+
+[node name="Clock" parent="Once" instance=ExtResource("1")]
+
+[node name="Read" type="Sprite2D" parent="."]
+position = Vector2(50, 50)
+texture = SubResource("View")`,
+        });
+        const { at } = await renderProject(
+          { 'main.tscn': main, 'clock.tscn': clockScene(100) },
+          { mode, shaderTime: 2 }
+        );
+        expect(at([50, 50])).toEqual([200, 0, 0]);
+      }
+    );
+
+    it.each([
+      ['pose of a relay cycle', 'unit-remote-transform-3d-cycle.tscn'],
+      ['jitter of volumetric fog', 'unit-volumetric-fog-reprojection-amount.tscn'],
+    ])('keeps the %s when pinning shader time', async (_effect, file) => {
+      const scene = join(REPO_ROOT, 'scenes/fixtures', file);
+      const dir = await scratchDir();
+      const ordinary = join(dir, 'ordinary.png');
+      const timed = join(dir, 'timed.png');
+      const view = { scene, width: 160, height: 120 };
+      await renderReference({ ...view, out: ordinary });
+      await renderReference({ ...view, out: timed, shaderTime: 2 });
+      expect(await worstChannelDelta(ordinary, timed)).toBe(0);
+    });
+
+    it('keeps a preprocessed emitter still when pinning shader time', async () => {
+      const scene = join(REPO_ROOT, 'scenes/fixtures/unit-cpuparticles2d.tscn');
+      const dir = await scratchDir();
+      const opening = join(dir, 'opening.png');
+      const timed = join(dir, 'timed.png');
+      await renderReference({ scene, out: opening, shaderTime: 0 });
+      await renderReference({ scene, out: timed, shaderTime: 2 });
+      expect(await worstChannelDelta(opening, timed)).toBe(0);
+    });
+
+    it('holds TIME from a one-shot 3D draw through a settle and resize', async () => {
+      const scene = sceneOf({
+        resources: `[sub_resource type="Shader" id="Clock"]
+code = "shader_type spatial;
+render_mode unshaded, cull_disabled;
+void vertex() { POSITION = vec4(VERTEX.xy, 1.0, 1.0); }
+void fragment() { ALBEDO = TIME == 3.2 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0); }"
+
+[sub_resource type="ShaderMaterial" id="ReadTime"]
+shader = SubResource("Clock")
+
+[sub_resource type="ViewportTexture" id="FirstDraw"]
+viewport_path = NodePath("Once")
+
+[sub_resource type="Shader" id="Compare"]
+code = "shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform sampler2D first_draw;
+void vertex() { POSITION = vec4(VERTEX.xy, 1.0, 1.0); }
+void fragment() { ALBEDO = TIME == 3.2 ? texture(first_draw, vec2(0.5)).rgb : vec3(1.0, 0.0, 0.0); }"
+
+[sub_resource type="ShaderMaterial" id="CheckTime"]
+resource_local_to_scene = true
+shader = SubResource("Compare")
+shader_parameter/first_draw = SubResource("FirstDraw")
+
+[sub_resource type="QuadMesh" id="Face"]
+size = Vector2(2, 2)`,
+        nodes: `[node name="Once" type="SubViewport" parent="."]
+size = Vector2i(32, 32)
+own_world_3d = true
+render_target_update_mode = 1
+
+[node name="Camera" type="Camera3D" parent="Once"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)
+
+[node name="Clock" type="MeshInstance3D" parent="Once"]
+material_override = SubResource("ReadTime")
+mesh = SubResource("Face")
+
+[node name="Check" type="MeshInstance3D" parent="."]
+material_override = SubResource("CheckTime")
+mesh = SubResource("Face")`,
+      });
+      const { at } = await renderProject(
+        { 'main.tscn': scene },
+        {
+          mode: '3d',
+          shaderTime: 3.2,
+          hostCalls: [{ settle: true }],
+          priorSizes: [{ width: 120, height: 80 }],
+          width: 100,
+          height: 100,
+        }
+      );
+      expect(at([50, 50])).toEqual(GREEN);
+    });
+
     it('steps a particle by DELTA while holding shader TIME at zero with --particles settle', async () => {
       const scene = sceneOf({
         root: 'GPUParticles2D',

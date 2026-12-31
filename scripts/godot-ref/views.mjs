@@ -67,6 +67,7 @@ async function diffViewsIn(target, args, { checkLive, rebuild, save = keepMismat
     fixture: target.fixtureName,
     hostCalls: args.hostCalls,
     mode: first.mode,
+    shaderTime: args.shaderTime,
     showCollisions: Boolean(args.collisions),
     storedDepthRead: args.storedDepthRead,
   };

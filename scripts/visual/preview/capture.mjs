@@ -19,6 +19,8 @@ import {
   WORKER_DRAWING_SELECTOR,
 } from './appContract.mjs';
 import { fixtureUrl } from './fixtureUrl.mjs';
+import { fixtureFileUrl } from '../../../apps/textscene-web/src/corpusRoot.ts';
+import { pinShaderTimeThroughConsole } from '../sceneWrites.mjs';
 import { findCanvas2DFrame } from './viewportProbes.mjs';
 import { targetShooter } from './targetShot.mjs';
 import { OPENING, workerFrameGate } from './workerFrames.mjs';
@@ -81,10 +83,33 @@ export async function openScene(
   page,
   baseUrl,
   fixture,
-  { canvas2D = false, camera, storedDepthRead, renderThread, onSlow } = {}
+  { canvas2D = false, camera, storedDepthRead, renderThread, onSlow, shaderTime } = {}
 ) {
-  await gotoFixture(page, baseUrl, fixture, onSlow, { camera, storedDepthRead, renderThread });
+  const open = () => gotoFixture(page, baseUrl, fixture, onSlow, { camera, storedDepthRead, renderThread });
+  if (shaderTime === undefined) await open();
+  else await openAtTime(page, new URL(fixtureFileUrl(fixture), baseUrl), shaderTime, open);
   return findCaptureTarget(page, { canvas2D });
+}
+
+// In-game particles and one-shot SubViewports can consume their first draw before the scene settles.
+async function openAtTime(page, file, shaderTime, open) {
+  let pinned;
+  const matches = (url) => url.href === file.href;
+  const intercept = async (route) => {
+    pinned ??= pinShaderTimeThroughConsole(page, shaderTime);
+    await pinned.then(
+      () => route.fallback(),
+      () => route.abort()
+    );
+  };
+  await page.route(matches, intercept);
+  try {
+    await open();
+    if (!pinned) throw new Error(`Missing scene request for ${file.pathname}`);
+    await pinned;
+  } finally {
+    await page.unroute(matches, intercept);
+  }
 }
 
 /**

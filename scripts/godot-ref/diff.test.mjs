@@ -155,6 +155,15 @@ describe('parseArgs', () => {
     expect(() => parseArgs(['a.tscn', '--stored-depth-read', 'other'])).toThrow();
   });
 
+  it('accepts a fractional instant and refuses a separate step even for zero seconds', () => {
+    expect(parseArgs(['a.tscn', '--time', '0.014']).shaderTime).toBe(0.014);
+    expect(() => parseArgs(['a.tscn', '--time', '0', '--particles', '0'])).toThrow(/--time.*--particles/);
+    expect(() => parseArgs(['a.tscn', '--particles', 'settle', '--time', '2'])).toThrow(
+      /--time.*--particles/
+    );
+    expect(() => parseArgs(['a.tscn', '--time', 'Infinity'])).toThrow(/--time needs/);
+  });
+
   it('takes the seconds Godot advances particles before the capture', () => {
     expect(parseArgs(['a.tscn', '--particles', '2']).particles).toBe(2);
     expect(() => parseArgs(['a.tscn', '--particles', '-1'])).toThrow(
@@ -443,9 +452,10 @@ describe('diffOne', () => {
     try {
       await diffOne(
         { scenePath: '/x/s.tscn', fixtureName: 's.tscn', label: 's' },
-        { frame: false, keep: false },
+        { frame: false, keep: false, shaderTime: 3.2 },
         {
-          render: async ({ mode }) => {
+          render: async ({ mode, shaderTime }) => {
+            expect(shaderTime).toBe(3.2);
             modes.push(mode);
             if (mode !== '2d-root') {
               const error = new Error('Refusing to answer: …');
@@ -454,7 +464,10 @@ describe('diffOne', () => {
             }
             return { out: godotOut, mode: '2d' };
           },
-          capture: async () => solidPng(4, 4),
+          capture: async ({ shaderTime }) => {
+            expect(shaderTime).toBe(3.2);
+            return solidPng(4, 4);
+          },
           outDir: dir,
         }
       );

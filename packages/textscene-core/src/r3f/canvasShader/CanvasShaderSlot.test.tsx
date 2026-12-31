@@ -35,6 +35,7 @@ import { TEXTURE_2D } from '../../resources/textures/texture2d/kind';
 import type { CanvasItemTexture } from '../canvasItemTexture';
 import { CanvasTextureBinding } from '../../shaders/canvas/canvasTexture';
 import { CanvasShaderSlot } from './CanvasShaderSlot';
+import type { CanvasShaderDraw } from './canvasShaderDraw';
 import { loadCanvasShaderDraw } from './loadCanvasShaderDraw';
 import { useAtlasOfImage } from './paddedAtlasTexture.testkit';
 import { defaultTileData, type AtlasSourceModel } from '../../resources/tileset/types';
@@ -184,6 +185,7 @@ function tileOf(texture: AtlasSourceModel['texture'], shader: ShaderText, change
   const tileData = defaultTileData();
   const tile = {
     sizeInAtlas: { x: change === 'wider' ? 2 : 1, y: 1 },
+    animation: null,
     alternatives: new Map([[0, tileData]]),
   };
   const atlasCoords = change === 'moved' ? { x: 1, y: 0 } : origin;
@@ -438,6 +440,93 @@ describe('a reused canvas material', () => {
 });
 
 describe('CanvasShaderSlot', () => {
+  it('holds frame writers off the old sheet while the new normal map loads', async () => {
+    await loadCanvasShaderDraw();
+    const { loader, textures } = createFakeResourceLoader();
+    textures.seed('res://a.png', TEXTURE);
+    const drawRef = { current: null as CanvasShaderDraw | null };
+    const props = slotOf(shaderOf(COMPILED)).props;
+    const render = (sheet: THREE.Texture, normal: string) => {
+      const canvas = loadedValue(
+        TEXTURE_2D,
+        'SubResource("canvas")',
+        `[ext_resource type="Texture2D" path="res://${normal}.png" id="map"]
+[sub_resource type="CanvasTexture" id="canvas"]
+normal_texture = ExtResource("map")`
+      );
+      if (canvas.form !== 'canvas') throw new Error(`expected a CanvasTexture, got ${canvas.form}`);
+      return (
+        <ResourceLoaderProvider loader={loader}>
+          <CanvasShaderSlot
+            {...props}
+            texture={sheet}
+            canvasTexture={{ sampler: SAMPLER, slot: canvas.canvasTexture }}
+            drawRef={drawRef}
+          />
+        </ResourceLoaderProvider>
+      );
+    };
+    const renderer = await ReactThreeTestRenderer.create(render(TEXTURE, 'a'));
+    const original = drawRef.current;
+    expect(original?.source).toBe(topDownTexture(TEXTURE));
+    const next = TEXTURE.clone();
+    await renderer.update(render(next, 'b'));
+    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(1);
+    expect(original?.source).toBe(topDownTexture(TEXTURE));
+    expect(drawRef.current).toBeNull();
+    await act(async () => textures._resolve('res://b.png', TEXTURE.clone()));
+    expect(drawRef.current?.source).toBe(topDownTexture(next));
+    await renderer.unmount();
+  });
+
+  it('keeps frame writers on a draw with no sheet while its first normal map loads', async () => {
+    await loadCanvasShaderDraw();
+    const { loader } = createFakeResourceLoader();
+    const drawRef = { current: null as CanvasShaderDraw | null };
+    const { props } = slotOf(shaderOf(COMPILED));
+    const canvas = loadedValue(
+      TEXTURE_2D,
+      'SubResource("canvas")',
+      `[ext_resource type="Texture2D" path="res://a.png" id="map"]
+[sub_resource type="CanvasTexture" id="canvas"]
+normal_texture = ExtResource("map")`
+    );
+    if (canvas.form !== 'canvas') throw new Error(`expected a CanvasTexture, got ${canvas.form}`);
+    const render = (canvasTexture?: CanvasItemTexture) => (
+      <ResourceLoaderProvider loader={loader}>
+        <CanvasShaderSlot {...props} texture={null} canvasTexture={canvasTexture} drawRef={drawRef} />
+      </ResourceLoaderProvider>
+    );
+    const renderer = await ReactThreeTestRenderer.create(render());
+    const draw = drawRef.current;
+    expect(draw).not.toBeNull();
+    await renderer.update(render({ sampler: SAMPLER, slot: canvas.canvasTexture }));
+    expect(drawRef.current).toBe(draw);
+    await renderer.unmount();
+  });
+
+  it('holds frame writers off a retained sheet until the replacement upload completes', async () => {
+    const { wrapper: Uploads, pending } = fakeTiledUploads();
+    const drawRef = { current: null as CanvasShaderDraw | null };
+    const props = slotOf(shaderOf(COMPILED)).props;
+    const render = (texture: THREE.Texture) => (
+      <Uploads>
+        <CanvasShaderSlot {...props} texture={texture} drawRef={drawRef} />
+      </Uploads>
+    );
+    const renderer = await mountTiled(render(TEXTURE));
+    await finishLinks();
+    await act(async () => pending[0]!.finish(true));
+    const draw = drawRef.current;
+    expect(draw).not.toBeNull();
+    await renderer.update(render(TEXTURE.clone()));
+    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(1);
+    expect(drawRef.current).toBeNull();
+    await act(async () => pending[1]!.finish(true));
+    expect(drawRef.current).toBe(draw);
+    await renderer.unmount();
+  });
+
   it.each([
     ['tile', 'resource', 'upload', true],
     ['sprite', 'resource', 'upload', true],

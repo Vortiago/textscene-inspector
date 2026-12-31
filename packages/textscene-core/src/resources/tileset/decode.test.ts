@@ -12,6 +12,9 @@ import { TscnParser } from '../../parser/TscnParser';
 import { parseTresFile } from '../../parser/parsedResource';
 import type { TscnExternalResource, TscnInternalResource } from '../../parser/types';
 import { countedTable } from '../testing/countedTable';
+import { cellsInAtlasGrid, drawableCells } from './drawableCell';
+import { atlasAtSize } from './decode';
+import { paddedAtlasLayout, paddedAtlasPixels } from './paddedAtlas';
 
 const TILESET_PATH = 'res://tileset.tres';
 
@@ -657,6 +660,387 @@ describe('the base tile of an atlas tile', () => {
       .tiles.get('0:0')!
       .alternatives.get(0)!;
     expect([base.flipH, base.flipV, base.transpose]).toEqual([false, false, false]);
+  });
+});
+
+describe('atlas tile animation', () => {
+  function atlas(writes: string, texture = 'SubResource("image")') {
+    const scene = new TscnParser().parse(`[gd_scene format=3]
+[sub_resource type="GradientTexture2D" id="image"]
+width = 64
+height = 64
+[sub_resource type="CameraTexture" id="camera"]
+camera_feed_id = 7
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = ${texture}
+texture_region_size = Vector2i(16, 16)
+${writes}
+[sub_resource type="TileSet" id="ts"]
+sources/0 = SubResource("atlas")
+[node name="Root" type="TileMapLayer"]
+tile_set = SubResource("ts")`);
+    return tileSetInScene('SubResource("ts")', scene.internalResources, scene.externalResources)!;
+  }
+
+  function animation(writes: string) {
+    return atlas(writes).sources.get(0)!.tiles.get('0:0')!.animation;
+  }
+
+  it.each([
+    '0:0/0 = 0',
+    '0:0/animation_speed = nan\n0:0/animation_mode = 1',
+    '0:0/animation_frame_0/duration = 0.1',
+    '0:0/animation_frame_1/duration = 2\n0:0/animation_frames_count = 1',
+  ])('keeps a single frame static for %s', (writes) => {
+    expect(animation(writes)).toBeNull();
+  });
+
+  it('defaults to one second per frame in a single row', () => {
+    expect(animation('0:0/animation_frames_count = 3')).toEqual({
+      columns: 0,
+      separation: { x: 0, y: 0 },
+      speed: 1,
+      mode: 0,
+      durations: [1, 1, 1],
+    });
+  });
+
+  it('shares the animation of a tile across its alternatives and their cell transforms', () => {
+    const model = atlas(`0:0/animation_columns = 2
+0:0/animation_separation = Vector2i(1, 2)
+0:0/animation_speed = 0.1
+0:0/animation_mode = -7
+0:0/animation_frame_0/duration = 2
+0:0/animation_frame_+2/duration = 0.7
+0:0/1/flip_h = true
+0:0/1/animation_speed = 4`);
+    const cells = drawableCells(
+      model,
+      [0, 1, 0x2001].map((alternativeId, x) => ({
+        coords: { x, y: 0 },
+        atlasCoords: { x: 0, y: 0 },
+        sourceId: 0,
+        alternativeId,
+      }))
+    );
+    const animation = cells[0]!.tile.animation;
+    expect(animation).toEqual({
+      columns: 2,
+      separation: { x: 1, y: 2 },
+      speed: Math.fround(0.1),
+      mode: 4_294_967_289,
+      durations: [2, 1, Math.fround(0.7)],
+    });
+    expect(cells.map(({ tileData }) => tileData.flipH)).toEqual([false, true, true]);
+    expect(cells[1]!.tile.animation).toBe(animation);
+    expect(cells[2]!.tile.animation).toBe(animation);
+  });
+
+  it('retains the last accepted values when a setter refuses a write', () => {
+    expect(
+      animation(`0:0/animation_columns = 2
+0:0/animation_columns = -1
+0:0/animation_separation = Vector2i(1, 1)
+0:0/animation_separation = Vector2i(-1, 0)
+0:0/animation_separation = Vector2i(0, -1)
+0:0/animation_speed = 3.5
+0:0/animation_speed = 0
+0:0/animation_speed = -1
+0:0/animation_mode = 1
+0:0/animation_frames_count = 3
+0:0/animation_frames_count = 0
+0:0/animation_frames_count = -1
+0:0/animation_frame_1/duration = 2
+0:0/animation_frame_1/duration = 0
+0:0/animation_frame_1/duration = -1`)
+    ).toEqual({
+      columns: 2,
+      separation: { x: 1, y: 1 },
+      speed: 3.5,
+      mode: 1,
+      durations: [1, 2, 1],
+    });
+  });
+
+  it('grows before refusing a duration and forgets removed frames when the count shrinks', () => {
+    expect(
+      animation(`0:0/animation_frame_1/duration = 3
+0:0/animation_frame_2/duration = 4
+0:0/animation_frames_count = 2
+0:0/animation_frame_3/duration = 0`)!.durations
+    ).toEqual([1, 3, 1, 1]);
+  });
+
+  it('casts the first Variant to the setter type and reads only the relevant path components', () => {
+    expect(
+      animation(`0:0/animation_speed/extra = 3.5oops
+0:0/animation_mode = 4294967297oops
+0:0/animation_columns = 2oops
+0:0/animation_frames_count = 3oops
+0:0/animation_frame_-1/duration = 9
+0:0/animation_frame_4294967297/duration = 2oops
+0:0/animation_frame_2/durationx = 3`)
+    ).toMatchObject({ mode: 1, speed: 3.5, columns: 2, durations: [1, 2, 1] });
+  });
+
+  it('accepts a string as the speed setter argument', () => {
+    const result = animation(`0:0/animation_frame_1/duration = 2
+0:0/animation_speed = "3.5"`);
+    expect(result!.speed).toBe(3.5);
+  });
+
+  it.each(['1/duration/', '2/duration/extra', '4294967297/duration/extra'])(
+    'ignores a suffix on animation_frame_%s without growing or overwriting a frame',
+    (leaf) => {
+      const result = animation(`0:0/animation_frame_1/duration = 0.75
+0:0/animation_frame_${leaf} = 3`);
+      expect(result!.durations).toEqual([1, 0.75]);
+    }
+  );
+
+  it('accepts a boolean as the speed setter argument', () => {
+    const result = animation(`0:0/animation_frame_1/duration = 2
+0:0/animation_speed = 3.5
+0:0/animation_speed = true`);
+    expect(result!.speed).toBe(1);
+  });
+
+  it('rounds wide integer speed and duration writes once at their float32 setters', () => {
+    const result = animation(`0:0/animation_speed = 1152921573326323713
+0:0/animation_frame_1/duration = 1152921710765277183`);
+    const rounded = 2 ** 60 + 2 ** 37;
+    expect(result).toMatchObject({ speed: rounded, durations: [1, rounded] });
+  });
+
+  it.each([
+    ['4294967296.0', 0],
+    ['4294967297.0', 1],
+    ['9007199254740993', 1],
+    ['"-1"', 4_294_967_295],
+    ['nan', 0],
+    ['inf', 0],
+    ['-inf', 0],
+  ] as const)('keeps the low 32 bits of the int64 animation mode for %s', (literal, expected) => {
+    const result = animation(`0:0/animation_frames_count = 2
+0:0/animation_mode = 2
+0:0/animation_mode = ${literal}`);
+    expect(result!.mode).toBe(expected);
+  });
+
+  it.each([
+    ['nan', NaN],
+    ['inf', Infinity],
+    ['-inf', 1],
+  ] as const)('uses the non-positive guard on %s speed and duration', (literal, expected) => {
+    const result = animation(`0:0/animation_speed = ${literal}\n0:0/animation_frame_1/duration = ${literal}`);
+    expect(result!.speed).toBe(expected);
+    expect(result!.durations).toEqual([1, expected]);
+  });
+
+  it.each([
+    ['past the atlas', '0:0/animation_frames_count = 9'],
+    ['into another tile', '0:2/0 = 0\n0:0/animation_frame_4/duration = 5'],
+    ['across an occupied column', '2:0/0 = 0\n0:0/animation_columns = 0'],
+    ['over a neighbour', '2:0/0 = 0\n0:0/animation_separation = Vector2i(1, 0)'],
+    ['past the bottom edge', '0:0/animation_separation = Vector2i(0, 3)'],
+  ])('refuses a layout change %s', (_name, change) => {
+    const result = animation(`0:0/animation_columns = 2
+0:0/animation_frame_2/duration = 0.5
+${change}`);
+    expect(result).toMatchObject({
+      columns: 2,
+      separation: { x: 0, y: 0 },
+      durations: [1, 1, 0.5],
+    });
+  });
+
+  it('reserves an unbounded atlas without visiting every unwritten frame', () => {
+    const model = atlas('0:0/animation_frame_999999999/duration = 2', 'SubResource("camera")');
+    const durations = model.sources.get(0)!.tiles.get('0:0')!.animation!.durations;
+    expect(durations).toHaveLength(1_000_000_000);
+    expect(durations[999_999_999]).toBe(2);
+  });
+
+  function placedTile(writes: string, atlasX = 0, texture?: string) {
+    const model = atlas(writes, texture);
+    const source = model.sources.get(0)!;
+    const size = { width: 64, height: 64 };
+    const cells = drawableCells(model, [
+      { coords: { x: 0, y: 0 }, atlasCoords: { x: atlasX, y: 0 }, alternativeId: 0, sourceId: 0 },
+    ]);
+    return {
+      cells: cellsInAtlasGrid(cells, source, size),
+      layout: paddedAtlasLayout(source, size).tiles.get(`${atlasX}:0`),
+      tile: source.tiles.get(`${atlasX}:0`)!,
+    };
+  }
+
+  it.each(['margins = Vector2i(16, 0)', 'texture_region_size = Vector2i(32, 64)'])(
+    'keeps the accepted frames when a later write shrinks the grid: %s',
+    (change) => {
+      const { cells } = placedTile(`texture_region_size = Vector2i(16, 64)
+0:0/animation_frames_count = 4
+${change}`);
+      expect(cells[0]!.tile.animation?.durations).toHaveLength(4);
+    }
+  );
+
+  it('checks a reservation made under unknown bounds at its actual atlas origin', () => {
+    const { cells, layout } = placedTile('2:0/animation_frames_count = 3', 2, 'SubResource("camera")');
+    expect(cells[0]!.tile.animation).toBeNull();
+    expect(layout?.frameReservation).toBe('unchecked');
+  });
+
+  it('retains earlier duration writes when the loaded sheet refuses a later frame', () => {
+    const { cells } = placedTile(
+      `2:0/animation_frame_0/duration = 3
+2:0/animation_frame_1/duration = 2
+2:0/animation_frame_2/duration = 1`,
+      2,
+      'SubResource("camera")'
+    );
+    expect(cells[0]!.tile.animation?.durations).toEqual([3, 2]);
+  });
+
+  it('refuses a single jump over the loaded sheet without inventing intermediate frames', () => {
+    const { cells } = placedTile('2:0/animation_frame_2/duration = 3', 2, 'SubResource("camera")');
+    expect(cells[0]!.tile.animation).toBeNull();
+  });
+
+  it('draws the next tile when the loaded sheet refuses an earlier reservation over it', () => {
+    const { cells } = placedTile(
+      `0:0/animation_frames_count = 5
+1:0/animation_frame_1/duration = 2
+1:0/0 = 0`,
+      1,
+      'SubResource("camera")'
+    );
+    expect(cells[0]?.tile.animation?.durations).toEqual([1, 2]);
+  });
+
+  it('omits a tile covered by a reservation that fits the loaded sheet', () => {
+    const { cells } = placedTile(
+      `0:0/animation_frames_count = 4
+1:0/animation_frame_1/duration = 2
+1:0/0 = 0`,
+      1,
+      'SubResource("camera")'
+    );
+    expect(cells).toHaveLength(0);
+  });
+
+  it.each([
+    [5, 1],
+    [4, 0],
+  ])('checks a static tile %i regions wide before drawing its neighbour', (width, visible) => {
+    const { cells } = placedTile(
+      `0:0/size_in_atlas = Vector2i(${width}, 1)
+1:0/0 = 0`,
+      1,
+      'SubResource("camera")'
+    );
+    expect(cells).toHaveLength(visible);
+  });
+
+  it('plays an animation across the space a refused static tile leaves free', () => {
+    const source = atlas(
+      `2:0/size_in_atlas = Vector2i(1, 5)
+0:1/animation_columns = 3
+0:1/animation_frame_5/duration = 2`,
+      'SubResource("camera")'
+    ).sources.get(0)!;
+    const loaded = atlasAtSize(source, { width: 64, height: 64 });
+    expect(loaded.tiles.get('0:1')?.animation?.durations).toEqual([1, 1, 1, 1, 1, 2]);
+  });
+
+  it('keeps the original placement check when a later margin change makes room', () => {
+    const { cells } = placedTile(
+      `margins = Vector2i(16, 0)
+3:0/0 = 0
+margins = Vector2i(0, 0)`,
+      3,
+      'SubResource("camera")'
+    );
+    expect(cells).toHaveLength(0);
+  });
+
+  it('restores the last valid layout when a later column change needs a taller sheet', () => {
+    const { cells } = placedTile(
+      `0:0/animation_frames_count = 4
+0:0/animation_columns = 2
+0:0/animation_separation = Vector2i(1, 1)
+0:0/animation_columns = 1`,
+      0,
+      'SubResource("camera")'
+    );
+    expect(cells[0]!.tile.animation).toMatchObject({ columns: 2, separation: { x: 1, y: 1 } });
+  });
+
+  it('keeps a confirmed reservation when the loaded image is smaller', () => {
+    const source = atlas('0:0/animation_frames_count = 4').sources.get(0)!;
+    expect(atlasAtSize(source, { width: 32, height: 16 })).toBe(source);
+  });
+
+  it('shares the resolved sheet until the loaded dimensions change', () => {
+    const source = atlas('0:0/animation_frames_count = 3', 'SubResource("camera")').sources.get(0)!;
+    const small = atlasAtSize(source, { width: 32, height: 16 });
+    expect(small.tiles.get('0:0')!.animation).toBeNull();
+    expect(atlasAtSize(source, { width: 32, height: 16 })).toBe(small);
+    const large = atlasAtSize(source, { width: 48, height: 16 });
+    expect(large.tiles.get('0:0')!.animation?.durations).toEqual([1, 1, 1]);
+  });
+
+  it('gives two views of a reloading sheet the same model for each size on every read', () => {
+    const source = atlas('0:0/animation_frames_count = 3', 'SubResource("camera")').sources.get(0)!;
+    const sizes = [32, 48].map((width) => ({ width, height: 16 }));
+    const first = sizes.map((size) => atlasAtSize(source, size));
+    const second = sizes.map((size) => atlasAtSize(source, size));
+    expect(second.map((model, view) => model === first[view])).toEqual([true, true]);
+  });
+
+  it('refuses a resize that the texture of that write has no room for', () => {
+    const source = atlas(
+      `0:0/animation_frames_count = 9
+1:0/0 = 0
+texture = SubResource("image")
+1:0/size_in_atlas = Vector2i(4, 1)
+texture = SubResource("camera")`,
+      'SubResource("camera")'
+    ).sources.get(0)!;
+    const sheet = atlasAtSize(source, { width: 128, height: 64 });
+    expect(sheet.tiles.get('1:0')!.sizeInAtlas).toEqual({ x: 1, y: 1 });
+  });
+
+  it('pads the same two frames that the resolved tile plays', () => {
+    const source = atlas(
+      `0:0/animation_frame_1/duration = 2
+0:0/animation_frame_2/duration = 3`,
+      'SubResource("camera")'
+    ).sources.get(0)!;
+    const image = { width: 32, height: 16, data: new Uint8Array(32 * 16 * 4).fill(255) };
+    const sheet = atlasAtSize(source, image);
+    const layout = structuredClone(paddedAtlasLayout(sheet, image));
+    expect(layout.tiles.get('0:0')!.animation?.count).toBe(2);
+    expect(paddedAtlasPixels(image, layout).data.every((byte) => byte === 255)).toBe(true);
+  });
+
+  it('keeps alternative data without drawing a tile on another animation frame', () => {
+    const { cells, layout, tile } = placedTile('0:0/animation_frames_count = 2\n1:0/0 = 0', 1);
+    expect(tile.alternatives.has(0)).toBe(true);
+    expect(cells).toHaveLength(0);
+    expect(layout?.frameReservation).toBe('refused');
+  });
+
+  it('keeps negative atlas coordinates out of the padded copy', () => {
+    const source = atlas(`-1:0/1 = 1
+-1:0/animation_frames_count = 2
+0:-1/1 = 1
+0:-1/animation_frames_count = 2`).sources.get(0)!;
+    const image = { width: 64, height: 64, data: new Uint8Array(64 * 64 * 4).fill(255) };
+    const layout = paddedAtlasLayout(source, image);
+    expect(layout.tiles.get('-1:0')?.frameReservation).toBe('refused');
+    expect(layout.tiles.get('0:-1')?.frameReservation).toBe('refused');
+    expect(paddedAtlasPixels(image, layout).data.every((byte) => byte === 0)).toBe(true);
   });
 });
 

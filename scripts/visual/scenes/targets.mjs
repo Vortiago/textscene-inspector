@@ -8,6 +8,8 @@ export const TILE_AND_TARGET_SCENES = [
   // TileMap and TileMapLayer batched geometry.
   { name: 'tile-map', file: 'unit-tile-map.tscn', mode: '2d' },
   { name: 'tile-map-layer', file: 'unit-tile-map-layer.tscn', mode: '2d' },
+  // The one variable: a tile's second animation frame on the main canvas and in a SubViewport.
+  { name: 'tile-map-layer-animation', file: 'unit-tile-map-layer-animation.tscn', mode: '2d', shaderTime: 2 },
   // Six cells of one atlas tile at six orientations, with the flip and transpose
   // bits in the alternative id as Godot paints them. Every other tile fixture
   // uses alternativeId 0. The marker glyph is asymmetric on both axes, and a wrong

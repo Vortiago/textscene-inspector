@@ -323,27 +323,24 @@ describe('useTexture2D — reference forms', () => {
   });
 
   describe('an AtlasTexture cell for a reader that binds a CanvasTexture by its RID', () => {
+    const region = { atlas: 'SubResource("GradientTexture2D_a")', region: 'Rect2(4, 2, 6, 5)' };
     const resources: TscnInternalResource[] = [
       ...gradientResources,
-      {
-        id: 'cell',
-        type: 'AtlasTexture',
-        data: { atlas: 'SubResource("GradientTexture2D_a")', region: 'Rect2(4, 2, 6, 5)' },
-      },
+      { id: 'cell', type: 'AtlasTexture', data: region },
       { id: 'outer', type: 'CanvasTexture', data: { diffuse_texture: 'SubResource("cell")' } },
     ];
-    const drawn = (id: string, bindsCanvasTexture: boolean) =>
+    const drawn = (id: string, sampling: 'canvas' | 'image') =>
       renderHook(
         () =>
           useTexture2D(referenceIn(`SubResource("${id}")`, [], resources), 'plain', undefined, {
             drawBase: true,
-            bindsCanvasTexture,
+            sampling,
           }),
         { wrapper: withLoader() }
       ).result.current;
 
     it('is the whole sheet, at the size of the cell, inside a CanvasTexture', () => {
-      const { texture, size, atlasCell, uncutAtlas } = drawn('outer', true);
+      const { texture, size, atlasCell, uncutAtlas } = drawn('outer', 'canvas');
       expect(imageSize(texture?.image)).toEqual({ width: 16, height: 16 });
       expect(size).toEqual({ width: 6, height: 5 });
       expect(atlasCell).toBeUndefined();
@@ -351,12 +348,33 @@ describe('useTexture2D — reference forms', () => {
     });
 
     it.each([
-      ['with no CanvasTexture around it', 'cell', true],
-      ['for a reader that copies the pixels', 'outer', false],
-    ])('is the cut cell %s', (_, id, bindsCanvasTexture) => {
-      const { texture, uncutAtlas } = drawn(id, bindsCanvasTexture);
+      ['with no CanvasTexture around it', 'cell', 'canvas'],
+      ['for a reader that copies the pixels', 'outer', 'image'],
+    ] as const)('is the cut cell %s', (_, id, sampling) => {
+      const { texture, uncutAtlas } = drawn(id, sampling);
       expect(imageSize(texture?.image)).toEqual({ width: 6, height: 5 });
       expect(uncutAtlas).toBeUndefined();
+    });
+
+    it('keeps the reported size when the same atlas switches between drawing and copying', () => {
+      const cell = {
+        id: 'margined',
+        type: 'AtlasTexture',
+        data: { ...region, margin: 'Rect2(1, 2, 2, 3)' },
+      };
+      const ref = referenceIn('SubResource("margined")', [], [...gradientResources, cell]);
+      const { result, rerender } = renderHook(
+        (sampling: 'canvas' | 'image') =>
+          useTexture2D(ref, 'plain', undefined, { drawBase: false, sampling }),
+        { initialProps: 'canvas', wrapper: withLoader() }
+      );
+      const reported = { width: 8, height: 8 };
+      expect(imageSize(result.current.texture?.image)).toEqual(reported);
+      rerender('image');
+      expect(result.current.size).toEqual(reported);
+      expect(imageSize(result.current.texture?.image)).toEqual({ width: 6, height: 5 });
+      rerender('canvas');
+      expect(imageSize(result.current.texture?.image)).toEqual(reported);
     });
   });
 

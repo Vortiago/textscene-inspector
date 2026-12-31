@@ -198,13 +198,6 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
     [linked, drawnPlan]
   );
   useDisposeOnRelease(draw);
-  useLayoutEffect(() => {
-    if (!drawRef || !draw) return;
-    drawRef.current = draw;
-    return () => {
-      drawRef.current = null;
-    };
-  }, [drawRef, draw]);
   // After the commit that detaches the fallback's meshes, so a receiver ends on the draw's.
   useLayoutEffect(() => draw?.handOver(), [draw]);
   useLayoutEffect(() => {
@@ -253,10 +246,16 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
     if (isBindable) {
       draw.setSource(drawnTexture, commands);
       shown.current = { slot, plan, lacking };
-    } else if (draw.source === drawnTexture) draw.setCommands(commands);
+    } else if ((draw.source ?? null) === drawnTexture) draw.setCommands(commands);
     else return;
     invalidate();
-  }, [draw, drawnTexture, commands, invalidate, slot, plan, lacking, isBindable]);
+    // A retained draw can play new frames only while it still samples the same sheet.
+    if (!drawRef) return;
+    drawRef.current = draw;
+    return () => {
+      drawRef.current = null;
+    };
+  }, [draw, drawnTexture, commands, invalidate, slot, plan, lacking, isBindable, drawRef]);
 
   const jobs = useOptionalHierarchy()?.jobs;
   const visible = isUploaded || kept !== null;

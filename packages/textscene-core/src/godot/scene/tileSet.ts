@@ -13,7 +13,7 @@ export const TileShape = {
   TILE_SHAPE_HEXAGON: 3,
 } as const;
 
-export const TILE_SHAPE_NAMES = enumNamesByValue(TileShape);
+export const TILE_SHAPE_NAMES = /* @__PURE__ */ enumNamesByValue(TileShape);
 
 /** `TileSet::TileLayout` (`tile_set.h:251-258`): how a staggered shape lays its rows out. */
 export const TileLayout = {
@@ -25,7 +25,7 @@ export const TileLayout = {
   TILE_LAYOUT_DIAMOND_DOWN: 5,
 } as const;
 
-export const TILE_LAYOUT_NAMES = enumNamesByValue(TileLayout);
+export const TILE_LAYOUT_NAMES = /* @__PURE__ */ enumNamesByValue(TileLayout);
 
 /** `TileSet::TileOffsetAxis` (`tile_set.h:260-263`): the axis a staggered shape offsets along. */
 export const TileOffsetAxis = {
@@ -33,7 +33,13 @@ export const TileOffsetAxis = {
   TILE_OFFSET_AXIS_VERTICAL: 1,
 } as const;
 
-export const TILE_OFFSET_AXIS_NAMES = enumNamesByValue(TileOffsetAxis);
+export const TILE_OFFSET_AXIS_NAMES = /* @__PURE__ */ enumNamesByValue(TileOffsetAxis);
+
+/** tile_set.h:622-626 */
+export const TileAnimationMode = {
+  TILE_ANIMATION_MODE_DEFAULT: 0,
+  TILE_ANIMATION_MODE_RANDOM_START_TIMES: 1,
+} as const;
 
 /**
  * `TileSetAtlasSource::TransformBits` (`scene/resources/2d/tile_set.h:628-632`): a cell painted
@@ -50,7 +56,7 @@ const TerrainMode = {
   TERRAIN_MODE_MATCH_SIDES: 2,
 } as const;
 
-export const TERRAIN_MODE_NAMES = enumNamesByValue(TerrainMode);
+export const TERRAIN_MODE_NAMES = /* @__PURE__ */ enumNamesByValue(TerrainMode);
 
 /** `(next_scene_id % 1073741823) + 1`: the ids wrap at 2 ** 30 (`tile_set.cpp:5741`). */
 export const TILE_SET_MAX_SCENE_ID = 1073741823;

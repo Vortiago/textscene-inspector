@@ -39,11 +39,9 @@ export interface AtlasTextureData {
   filterClip: boolean;
 }
 
-/**
- * Where an AtlasTexture's pixels come from and how big it claims to be. `width`
- * and `height` are Godot's `get_width`/`get_height`. `source` is the sampled atlas
- * rectangle, `dest` where it lands in the box, non-zero only with a `margin`.
- */
+export type AtlasTextureRead = 'crop' | 'image';
+
+/** A draw uses the reported size. An image read uses the region size before clipping. */
 export interface AtlasTextureLayout {
   width: number;
   height: number;

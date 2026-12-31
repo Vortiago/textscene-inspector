@@ -11,7 +11,7 @@ import { rasterizeAtlasTexture } from './build';
 import { isLiveTarget, liveTargetCrop } from '../../../r3f/liveTargets';
 import { ownFormatInput } from '../../../r3f/textureAtlas/godotImage';
 import { pinColorSpace } from '../textureView';
-import type { AtlasTextureData } from './types';
+import type { AtlasTextureData, AtlasTextureRead } from './types';
 
 /**
  * A cropped cell, shared between the readers that cut it alike: a caller never disposes it. A cell
@@ -26,10 +26,11 @@ interface AtlasTextureResolution {
 /** Live targets refill the crop after each render. A failed read leaves nothing cached. */
 export function resolveAtlasTexture(
   atlas: AtlasTextureData,
-  sheet: THREE.Texture | null
+  sheet: THREE.Texture | null,
+  sampling: AtlasTextureRead = 'crop'
 ): AtlasTextureResolution | null {
   if (!sheet) return null;
-  const layout = atlasTextureLayout(atlas, imageSize(sheet.image) ?? null);
+  const layout = atlasTextureLayout(atlas, imageSize(sheet.image) ?? null, sampling);
   if (!layout) return null;
   if (isLiveTarget(sheet)) {
     // Pinned, as the sheet is: R3F reasserts `SRGBColorSpace` on a `map` every commit.

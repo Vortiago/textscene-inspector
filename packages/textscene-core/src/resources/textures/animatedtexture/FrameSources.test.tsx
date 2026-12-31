@@ -57,6 +57,7 @@ it('starts paused readers at the authored AtlasTexture frame, binding the whole 
 [sub_resource type="AtlasTexture" id="cell"]
 atlas = ExtResource("sheet")
 region = Rect2(1, 2, 3, 4)
+margin = Rect2(1, 1, 2, 2)
 [sub_resource type="AnimatedTexture" id="movie"]
 frames = 2
 current_frame = 1
@@ -76,7 +77,7 @@ frame_1/texture = SubResource("cell")`);
     </ResourceLoaderProvider>
   );
   const reader = renderHook(() => useTexture2D(ref), { wrapper });
-  expect(reader.result.current.size).toEqual({ width: 3, height: 4 });
+  expect(reader.result.current.size).toEqual({ width: 5, height: 6 });
   expect(reader.result.current.texture?.image).toEqual(sheet.image);
   expect(reader.result.current.getImage?.()?.image).toMatchObject({ width: 3, height: 4 });
   reader.unmount();

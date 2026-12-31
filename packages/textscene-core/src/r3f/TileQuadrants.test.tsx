@@ -64,6 +64,7 @@ const ALTERNATIVES: Partial<AlternativeTileModel>[] = [
 
 const BASE_TILE: AtlasTileModel = {
   sizeInAtlas: { x: 1, y: 1 },
+  animation: null,
   alternatives: new Map(ALTERNATIVES.map((data, altId) => [altId, { ...defaultTileData(), ...data }])),
 };
 

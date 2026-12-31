@@ -107,9 +107,7 @@ export interface CanvasTextureAtlas {
 interface Texture2DDrawOptions extends TextureDrawOptions {
   /** A region reader can sample a placeholder directly, without rasterizing the logical cell. */
   readonly samplePlaceholderSheet?: boolean;
-  /** A canvas item binds an outer CanvasTexture by its RID, whose diffuse is the whole sheet. */
-  readonly bindsCanvasTexture?: boolean;
-  readonly drawPolygon?: boolean;
+  readonly sampling?: 'canvas' | 'polygon' | 'image';
 }
 
 /**
@@ -150,12 +148,16 @@ function useDrawnTexture2D(
     [player, atlas]
   );
   const uncut = options?.samplePlaceholderSheet && declaredSize;
-  const polygon = options?.drawPolygon && atlas;
+  const polygon = options?.sampling === 'polygon' && atlas;
   // An outer CanvasTexture forwards the cell's size and the sheet's RID, canvas_item.cpp:1793.
-  const canvasSheet = slot.canvasOutsideAtlas && (uncut || options?.bindsCanvasTexture);
+  const canvasSheet = slot.canvasOutsideAtlas && (uncut || options?.sampling === 'canvas');
   const uncutAtlas = polygon || (canvasSheet && !uncut) ? atlas : null;
   const drawnAtlas = polygon || canvasSheet ? null : atlas;
-  const cropped = useAtlasTextureCrop(uncut ? null : drawnAtlas, source, player, drawBase);
+  const cropped = useAtlasTextureCrop(uncut ? null : drawnAtlas, source, {
+    animated: player,
+    drawBase,
+    sampling: options?.sampling === 'image' ? 'image' : 'crop',
+  });
   const sheet = slot.result.texture;
   const sampled = drawnAtlas && !uncut ? cropped : sheet;
   const staticSize = player ? undefined : slot.sheetSize;
@@ -193,7 +195,7 @@ export function textureSlotImage(
   sheet: THREE.Texture | null,
   atlas: AtlasTextureData | null
 ): THREE.Texture | null {
-  return atlas ? (resolveAtlasTexture(atlas, sheet)?.texture ?? null) : sheet;
+  return atlas ? (resolveAtlasTexture(atlas, sheet, 'image')?.texture ?? null) : sheet;
 }
 
 /** Where the cell `atlas` cuts lies in `sheet`'s image. Undefined for a cell that draws nothing. */

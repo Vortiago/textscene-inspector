@@ -8,12 +8,13 @@ import { sceneTables } from '../../resources/reading/reading.testkit';
 import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
 import { topDownTexture } from '../../resources/textures/topDownTexture';
 import { tileTextureAt } from '../../resources/tileset/testing/tileTexture';
-import { defaultTileData } from '../../resources/tileset/types';
+import { defaultTileData, type TileAnimation } from '../../resources/tileset/types';
 import { CanvasTextureBinding } from '../../shaders/canvas/canvasTexture';
 import { SceneStack } from '../testing/SceneStack';
 import { fakeTiledUploads } from '../tiledUpload/fakeTiledUploads.testkit';
 import { DEFAULT_SHADER } from './defaultShaders';
 import { loadCanvasShaderDraw } from './loadCanvasShaderDraw';
+import { tilePlayback } from './tilePlayback.testkit';
 import { TileShaderRun } from './TileShaderRun';
 
 vi.mock('../canvasRenderer/canvasNodesHandler', () => ({ useNodesHandler: () => 'ready' }));
@@ -170,10 +171,9 @@ const ORIGIN = { x: 0, y: 0 };
 const SAMPLER = { filter: 0, repeat: 0 };
 const TILE_SIZE = { x: 4, y: 4 };
 const TILE_DATA = defaultTileData();
-const TILE = { sizeInAtlas: { x: 1, y: 1 }, alternatives: new Map([[0, TILE_DATA]]) };
 
 /** A padded tile whose CanvasTexture names `normal`, one of two gradients, as its normal map. */
-function paddedTile(normal: 'a' | 'b') {
+function paddedTile(normal: 'a' | 'b', animation: TileAnimation | null) {
   const gradientTexture = (id: string) =>
     `[sub_resource type="GradientTexture2D" id="${id}"]\ngradient = SubResource("gradient")\nwidth = 8\nheight = 4\n`;
   const { internalResources } = sceneTables(`
@@ -184,13 +184,14 @@ ${['sheet', 'a', 'b'].map(gradientTexture).join('\n')}
 diffuse_texture = SubResource("sheet")
 normal_texture = SubResource("${normal}")
 `);
+  const tile = { sizeInAtlas: { x: 1, y: 1 }, animation, alternatives: new Map([[0, TILE_DATA]]) };
   const source = {
     texture: tileTextureAt('SubResource("canvas")', internalResources),
     margins: ORIGIN,
     separation: ORIGIN,
     textureRegionSize: TILE_SIZE,
     usesTexturePadding: true,
-    tiles: new Map([['0:0', TILE]]),
+    tiles: new Map([['0:0', tile]]),
   };
   const cell = {
     coords: ORIGIN,
@@ -198,7 +199,7 @@ normal_texture = SubResource("${normal}")
     alternativeId: 0,
     sourceId: 0,
     source,
-    tile: TILE,
+    tile,
     tileData: TILE_DATA,
   };
   return (
@@ -215,21 +216,51 @@ normal_texture = SubResource("${normal}")
   );
 }
 
-describe('an edit of the normal map of a padded tile run', () => {
-  it('keeps the copy of the replaced map until the swap, and disposes it once', async () => {
-    await loadCanvasShaderDraw();
-    const { wrapper: Uploads, pending } = fakeTiledUploads();
-    const finishAll = () => act(async () => pending.forEach((upload) => upload.finish(true)));
-    const bind = vi.spyOn(CanvasTextureBinding.prototype, 'bind');
-    const renderer = await ReactThreeTestRenderer.create(<Uploads>{paddedTile('a')}</Uploads>);
-    const meshes = () => renderer.scene.findAllByType('Mesh').length;
-    await vi.waitFor(() => expect(pending).toHaveLength(2));
-    await finishAll();
-    await vi.waitFor(() => expect(meshes()).toBe(1));
-    const replaced = vi.spyOn(bind.mock.lastCall![2]!.normal!, 'dispose');
-
-    await renderer.update(<Uploads>{paddedTile('b')}</Uploads>);
+async function mountPaddedTile(animation: TileAnimation | null) {
+  await loadCanvasShaderDraw();
+  const { wrapper: Uploads, pending } = fakeTiledUploads();
+  const finishAll = () => act(async () => pending.forEach((upload) => upload.finish(true)));
+  const { Playback, writeAt } = tilePlayback();
+  const view = (normal: 'a' | 'b') => (
+    <Playback>
+      <Uploads>{paddedTile(normal, animation)}</Uploads>
+    </Playback>
+  );
+  const renderer = await ReactThreeTestRenderer.create(view('a'));
+  const meshes = () => renderer.scene.findAllByType('Mesh').length;
+  await vi.waitFor(() => expect(pending).toHaveLength(2));
+  await finishAll();
+  await vi.waitFor(() => expect(meshes()).toBe(1));
+  const replaceNormal = async () => {
+    await renderer.update(view('b'));
     await vi.waitFor(() => expect(pending).toHaveLength(4));
+  };
+  const sourceUAt = (seconds: number) => {
+    writeAt(seconds);
+    const mesh = renderer.scene.findByType('Mesh').instance as THREE.Mesh;
+    return mesh.geometry.getAttribute('attrib_F').getX(0);
+  };
+  return { renderer, meshes, replaceNormal, finishAll, sourceUAt };
+}
+
+describe('an edit of the normal map of a padded tile run', () => {
+  it('keeps playing on the same sheet while the replacement normal map uploads', async () => {
+    const animation = { columns: 2, separation: ORIGIN, speed: 1, mode: 0, durations: [1, 1] };
+    const { renderer, replaceNormal, finishAll, sourceUAt } = await mountPaddedTile(animation);
+    expect(sourceUAt(0)).toBeCloseTo(1 / 12);
+    await replaceNormal();
+    expect(sourceUAt(1)).toBeCloseTo(7 / 12);
+    await finishAll();
+    expect(sourceUAt(1.5)).toBeCloseTo(7 / 12);
+    expect(sourceUAt(2)).toBeCloseTo(1 / 12);
+    await renderer.unmount();
+  });
+
+  it('keeps the copy of the replaced map until the swap, and disposes it once', async () => {
+    const bind = vi.spyOn(CanvasTextureBinding.prototype, 'bind');
+    const { renderer, meshes, replaceNormal, finishAll } = await mountPaddedTile(null);
+    const replaced = vi.spyOn(bind.mock.lastCall![2]!.normal!, 'dispose');
+    await replaceNormal();
 
     expect(meshes()).toBe(1);
     expect(replaced).not.toHaveBeenCalled();

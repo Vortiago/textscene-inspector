@@ -18,7 +18,7 @@ import {
   viewStillOpening,
 } from '../previewServer.mjs';
 import { pausePlayer, seekPlayer } from './seekAnimation.mjs';
-import { applySceneWrites, pinShaderTimeThroughConsole, selectThroughConsole } from '../sceneWrites.mjs';
+import { applySceneWrites, selectThroughConsole } from '../sceneWrites.mjs';
 
 /** Most scenes open in a few seconds, so a longer open is logged with its share of the canvas wait. */
 const SLOW_OPEN_MS = 10000;
@@ -62,6 +62,7 @@ export async function captureScene(pageState, baseUrl, scene) {
   const openedAt = performance.now();
   const { target: canvas, reason: canvasReason } = await openScene(page, baseUrl, scene.file, {
     canvas2D,
+    shaderTime: scene.shaderTime,
     ...sceneQuery(scene),
     onSlow: (ms) => console.log(`[visual]   ${scene.name}: no network idle within ${ms}ms`),
   });
@@ -133,8 +134,6 @@ export async function captureScene(pageState, baseUrl, scene) {
     await seekPlayer(page, scene.animationTime);
     await page.mouse.move(0, 0);
   }
-
-  if (scene.shaderTime !== undefined) await pinShaderTimeThroughConsole(page, scene.shaderTime);
 
   const result = await settleCanvas(page, canvas, { screenshotTimeout: scene.settleTimeout });
   if (!result.buffer) return { ...result, reason: withFailedRequests(result.reason, diagnostics) };

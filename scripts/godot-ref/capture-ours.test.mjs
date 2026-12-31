@@ -3,6 +3,21 @@ import { onlyRecording, parseArgs, profileCanvas, timedCapture, timeOursIn } fro
 import { GPU_TIME_DEFAULT_FRAMES, GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import { formatFrameCpu } from '../perf/frameCpu.mjs';
 
+describe('ref:ours --time', () => {
+  it('accepts a fractional instant in a still', () => {
+    expect(parseArgs(['a.tscn', '--2d', '--time', '3.2']).shaderTime).toBe(3.2);
+  });
+
+  it('refuses an invalid instant', () => {
+    expect(() => parseArgs(['a.tscn', '--time', '-1'])).toThrow(/--time needs/);
+  });
+
+  it('refuses a held clock while timing the GPU', () => {
+    expect(() => parseArgs(['a.tscn', '--gpu-time', '--time', '0'])).toThrow(/--time.*--gpu-time/);
+    expect(() => timeOursIn(null, null, { shaderTime: 0 }, 12)).toThrow(/--time.*--gpu-time/);
+  });
+});
+
 describe('ref:ours --effect-stages', () => {
   it('accepts one directory and the same view as a separate timing run', () => {
     expect(

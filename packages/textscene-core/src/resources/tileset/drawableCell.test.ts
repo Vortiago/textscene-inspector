@@ -17,6 +17,7 @@ const SOURCE: AtlasSourceModel = {
       '0:0',
       {
         sizeInAtlas: { x: 1, y: 1 },
+        animation: null,
         alternatives: new Map([
           [0, defaultTileData()],
           [1, { ...defaultTileData(), zIndex: 5 }],
@@ -57,6 +58,19 @@ describe('drawableCells', () => {
 });
 
 describe('cellsInAtlasGrid', () => {
+  it('keeps the base tile if the loaded texture cannot hold the requested frame count', () => {
+    const [placed] = drawableCells(MODEL, [cell(0)]);
+    const animation = { columns: 0, separation: { x: 0, y: 0 }, speed: 1, mode: 0, durations: [1, 2, 3] };
+    const animated = {
+      ...placed!,
+      tile: { ...placed!.tile, animation, frameReservation: 'unchecked' as const },
+    };
+    const [small] = cellsInAtlasGrid([animated], SOURCE, { width: 32, height: 16 });
+    const [large] = cellsInAtlasGrid([animated], SOURCE, { width: 48, height: 16 });
+    expect(small!.tile.animation).toBeNull();
+    expect(large!.tile.animation).toBe(animation);
+  });
+
   it('keeps the cells inside the texture grid and drops those past it', () => {
     const [inside] = drawableCells(MODEL, [cell(0)]);
     const past = { ...inside!, atlasCoords: { x: 2, y: 0 } };

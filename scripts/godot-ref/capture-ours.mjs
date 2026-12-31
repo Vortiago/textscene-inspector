@@ -4,11 +4,20 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fixtureFileUrl } from '../../apps/textscene-web/src/corpusRoot.ts';
 import { writeEffectStages } from './effectStages.mjs';
-import { gpuTimeFramesAt, parseCall, parseSet, probePixels, reportPath, vec3 } from './run.mjs';
+import {
+  gpuTimeFramesAt,
+  nonNegativeNumber,
+  parseCall,
+  parseSet,
+  probePixels,
+  reportPath,
+  validateShaderTime,
+  vec3,
+} from './run.mjs';
 import { formatOursGpuTime, saturationArg } from './oursGpuTime.mjs';
 import { GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import { hostActivity, hostCounters } from '../perf/hostActivity.mjs';
-import { applySceneWrites, pinShaderTimeThroughConsole } from '../visual/sceneWrites.mjs';
+import { applySceneWrites } from '../visual/sceneWrites.mjs';
 import { freeCameraPath, recordedView, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
 import { launchGodotComparisonBrowser, launchHostVulkanBrowser } from '../showcase/browser.mjs';
 import { CANVAS_CAPTURE, windowForCanvas } from '../visual/preview/appContract.mjs';
@@ -88,6 +97,9 @@ export function parseArgs(argv) {
       case '--effect-stages':
         args.effectStages = reportPath(args.effectStages, argv[++i], '--effect-stages');
         break;
+      case '--time':
+        args.shaderTime = nonNegativeNumber('--time', argv[++i]);
+        break;
       case '--gpu-time':
         ({ frames: args.gpuTimeFrames, index: i } = gpuTimeFramesAt(argv, i));
         break;
@@ -125,6 +137,7 @@ export function parseArgs(argv) {
     }
   }
   if (!args.fixture) throw new Error('a fixture filename is required');
+  validateShaderTime(args);
   if (args.effectStages && (args.gpuTimeFrames || args.out || args.probes.length))
     throw new Error('Run --effect-stages separately from --gpu-time, --out and --probe');
   if (args.report && !args.gpuTimeFrames) throw new Error('--report needs --gpu-time');
@@ -163,11 +176,13 @@ export function withHostGpuSession(work) {
 
 /** One capture in a context of its own, in the session of `browser` and `baseUrl`. */
 export function captureOursIn(browser, baseUrl, capture) {
-  return withSettledScene(browser, baseUrl, capture, (_page, buffer) => buffer, { pinTime: true });
+  const still = { ...capture, shaderTime: capture.shaderTime ?? 0 };
+  return withSettledScene(browser, baseUrl, still, (_page, buffer) => buffer);
 }
 
 /** A `textscene.profile()` recording of `frames` frames after the capture settles, with the GPU timed. */
 export function timeOursIn(browser, baseUrl, capture, frames) {
+  validateShaderTime({ ...capture, gpuTimeFrames: frames });
   if (capture.inGameFrame) throw new Error('--gpu-time cannot take an In-game view');
   return withSettledScene(browser, baseUrl, timedCapture(capture), async (page, opening) => {
     // Start playback after the opening image, when Godot restores its time scale for timing.
@@ -281,12 +296,12 @@ async function withSettledScene(
     showCollisions = false,
     storedDepthRead = null,
     inGameFrame = null,
+    shaderTime,
     hostCalls = [],
     showPerformance = false,
     renderThread = undefined,
   },
-  read,
-  { pinTime = false } = {}
+  read
 ) {
   // The editor orbit on both sides (ADR-0025), so a probe at (x, y) hits one point. `--frame` fits both.
   const context = await createCaptureContext(browser, {
@@ -306,34 +321,15 @@ async function withSettledScene(
       sceneCamera,
       recordedCamera,
     });
-    // In-game advances particles on the first draw. Hold the empty view before handing it the scene.
-    let held;
-    if (pinTime && inGameFrame) {
-      const file = new URL(fixtureFileUrl(fixture), baseUrl);
-      await page.route(
-        (url) => url.href === file.href,
-        async (route) => {
-          held ??= pinShaderTimeThroughConsole(page, 0);
-          await held.then(
-            () => route.fallback(),
-            () => route.abort()
-          );
-        }
-      );
-    }
     const { target, reason: targetReason } = await openScene(page, baseUrl, fixture, {
       canvas2D,
       camera: cameraPath,
+      shaderTime,
       storedDepthRead: storedDepthRead ?? undefined,
       renderThread,
       onSlow: (ms) => console.log(`[ours] no network idle within ${ms}ms`),
     });
-    if (held) await held;
     if (!target) throw new Error(targetReason);
-    if (pinTime && !held) {
-      if (inGameFrame) throw new Error(`Missing scene request for ${fixture}`);
-      await pinShaderTimeThroughConsole(page, 0);
-    }
     await applySceneWrites(page, hostCalls, () => settledFrame(page, target));
     const collisionsReason = showCollisions ? await showDisplayOverlay(page, 'Collisions') : null;
     if (collisionsReason) throw new Error(collisionsReason);
@@ -378,7 +374,7 @@ async function main() {
       'Usage: pnpm ref:ours <fixture.tscn> [--out file.png]   (a fixture of fixtures.ts: pnpm generate:fixtures)'
     );
     console.error(
-      '       [--probe x,y] [--patch n] [--frame] [--2d] [--collisions] [--camera x,y,z] [--look-at x,y,z]'
+      '       [--probe x,y] [--patch n] [--frame] [--2d] [--time seconds] [--collisions] [--camera x,y,z] [--look-at x,y,z]'
     );
     console.error(
       '       [--scene-camera [path]] [--settle] [--set path:property=text] [--canvas WIDTHxHEIGHT]'
