@@ -71,12 +71,15 @@ export interface GlobalShaderParameter {
   readonly value: Variant;
 }
 
-/** A project's slots, and the globals Godot adds at start (`material_storage.cpp:1756`). */
+/** What a project's global shader buffer is made from. */
 export interface GlobalBufferSettings {
   readonly bufferSize: number;
+  // material_storage.cpp:1756
   readonly globals: readonly GlobalShaderParameter[];
   readonly linearisesInstanceColours: boolean;
 }
+
+export type InstanceColourRule = Pick<GlobalBufferSettings, 'linearisesInstanceColours'>;
 
 /** Equal for settings of equal values. An INT holds a bigint, which JSON cannot write. */
 export const globalBufferKey = (settings: GlobalBufferSettings): string =>

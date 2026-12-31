@@ -11,7 +11,7 @@ import {
   type ProjectSettings,
 } from './projectSettingsParser.js';
 
-/** The project's global buffer: its size, and its globals in file order. */
+/** The project's global buffer: its size, its globals in file order, and its instance colour rule. */
 export function projectGlobalShaderBuffer(settings: ProjectSettings | null): GlobalBufferSettings {
   return {
     bufferSize: projectGlobalShaderBufferSize(settings),

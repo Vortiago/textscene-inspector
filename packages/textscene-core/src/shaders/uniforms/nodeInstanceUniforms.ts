@@ -1,3 +1,4 @@
+import type { InstanceColourRule } from '../../godot/rendering/globalShaderBuffer.js';
 import type { UniformNode } from '../language/shaderTree.js';
 import { parameterVariants } from './materialParameters.js';
 import {
@@ -28,9 +29,9 @@ export class NodeInstanceUniforms implements InstanceUpdate {
 
   constructor(
     private readonly storage: GlobalShaderUniforms,
-    linearisesInstanceColours = true
+    colourRule: InstanceColourRule
   ) {
-    this.uniforms = new InstanceUniforms(storage, linearisesInstanceColours);
+    this.uniforms = new InstanceUniforms(storage, colourRule);
   }
 
   /** The node's `instance_shader_parameters`, as texts. */
@@ -74,10 +75,7 @@ export function nodeInstanceUniformsOf(
   context: WebGL2RenderingContext
 ): NodeInstanceUniforms {
   if (node.uniforms) return node.uniforms;
-  node.uniforms = new NodeInstanceUniforms(
-    globalShaderUniformsFor(context, node.buffer),
-    node.buffer.linearisesInstanceColours
-  );
+  node.uniforms = new NodeInstanceUniforms(globalShaderUniformsFor(context, node.buffer), node.buffer);
   node.uniforms.setValues(node.values);
   return node.uniforms;
 }

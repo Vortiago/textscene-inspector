@@ -93,7 +93,7 @@ describe('InstanceUniforms', () => {
 
   it('writes a source colour as raw sRGB when instance colours are not linearised', () => {
     const storage = new GlobalShaderUniforms();
-    const instance = new InstanceUniforms(storage, false);
+    const instance = new InstanceUniforms(storage, { linearisesInstanceColours: false });
     instance.set('tint', variant('COLOR', { r: 0.2, g: 0.4, b: 0.6, a: 1 }) as never);
     instance.materialsStart();
     instance.materialsAppend(uniformsOf('instance uniform vec4 tint : source_color;'));

@@ -1,18 +1,16 @@
 [gd_scene format=3]
 
-; The one variable: a canvas_item instance source colour stays raw in gl_compatibility at buffer_size=5000.
-; The tests for it: packages/textscene-core/src/shaders/uniforms/instanceUniforms.test.ts and
-; packages/textscene-core/src/parser/projectShaderGlobals.test.ts;
-; packages/textscene-core/src/shaders/uniforms/nodeInstanceValues.test.ts checks the buffer flag reaches the node slots.
-; No other golden: the existing canvas instance-uniform golden uses the default forward_plus project,
-; so only this gl_compatibility project reads the raw instance colour path.
+; The variables: a canvas_item instance source colour, which gl_compatibility keeps raw, and buffer_size=5000.
+; The tests for each: instanceUniforms.test.ts and nodeInstanceValues.test.ts (the raw colour),
+; projectShaderGlobals.test.ts (the renderer that keeps it raw) and projectSettingsParser.test.ts (the buffer size).
+; No other golden: the other canvas instance uniform golden is in a forward_plus project, which writes linear colours.
 
 [ext_resource type="Texture2D" path="res://textures/sprite2d-marker.png" id="1_marker"]
 
 [sub_resource type="Shader" id="Shader_tint"]
 code = "shader_type canvas_item;
 
-instance uniform vec4 tint : source_color = vec4(0.2, 0.4, 0.6, 1.0);
+instance uniform vec4 tint : source_color = vec4(0.8, 0.4, 0.2, 1.0);
 instance uniform float strength = 0.5;
 instance uniform int steps : instance_index(9) = 2;
 instance uniform bool inverted;
