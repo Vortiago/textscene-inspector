@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { real } from '../../godot/variant/value/variant.js';
-import { baseMaterialSurface, CACHED_TEXTS } from './baseMaterialShader.js';
+import { parsedShader } from '../language/parseShader.js';
+import { everyExpressionIn, isCall } from '../language/treeWalk.js';
+import { baseMaterialSurface, CACHED_TEXTS, generatedMaterial } from './baseMaterialShader.js';
 import * as renderModes from './renderModes.js';
 
 vi.mock('./renderModes.js', { spy: true });
@@ -9,6 +11,44 @@ const NO_TEXTURES = {};
 const codeOf = (materialClass: 'StandardMaterial3D' | 'ORMMaterial3D', properties: Record<string, string>) =>
   baseMaterialSurface(materialClass, properties, NO_TEXTURES).code;
 const writes = () => vi.mocked(renderModes.renderModes).mock.calls.length;
+
+describe('the vertices of a generated proximity fade', () => {
+  const fade = { proximity_fade_enabled: 'true' };
+
+  it('reads the nearest depth at this fragment and level zero', () => {
+    const { surface, depthVertex } = generatedMaterial('StandardMaterial3D', fade, NO_TEXTURES);
+    expect(depthVertex).toBe('mesh');
+    const { tree } = parsedShader(surface.code);
+    const depth = tree.uniforms.filter((uniform) => uniform.hint === 'hint_depth_texture');
+    expect(depth).toMatchObject([{ filter: 'filter_nearest', repeat: 'repeat_disable' }]);
+    const calls = tree.functions.flatMap(({ body }) => [...everyExpressionIn(body)].filter(isCall));
+    const samples = calls.filter(
+      ({ operands: [sampler] }) => sampler?.kind === 'variable' && sampler.name === depth[0]!.name
+    );
+    expect(samples).toMatchObject([
+      { rname: 'textureLod', operands: [{ name: depth[0]!.name }, { name: 'SCREEN_UV' }, { values: [0] }] },
+    ]);
+  });
+
+  it('keeps the billboard scale only when the material asks for it', () => {
+    const billboard = { ...fade, billboard_mode: '1' };
+    const scaled = { ...billboard, billboard_keep_scale: 'true' };
+    expect(generatedMaterial('ORMMaterial3D', billboard, NO_TEXTURES).depthVertex).toBe('billboard');
+    expect(generatedMaterial('ORMMaterial3D', scaled, NO_TEXTURES).depthVertex).toBe('scaled-billboard');
+  });
+
+  it('requires a local read on a known vertex path', () => {
+    for (const properties of [
+      {},
+      { ...fade, refraction_enabled: 'true' },
+      { ...fade, billboard_mode: '2' },
+      { ...fade, billboard_mode: '3' },
+      { ...fade, grow: 'true' },
+    ]) {
+      expect(generatedMaterial('StandardMaterial3D', properties, NO_TEXTURES).depthVertex).toBeUndefined();
+    }
+  });
+});
 
 describe('baseMaterialSurface', () => {
   it('writes one text for one key, as Godot caches one shader per material key', () => {

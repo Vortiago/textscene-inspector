@@ -1,6 +1,6 @@
 import type { BaseMaterialProperties } from '../../resources/materials/material/types';
 import type { ShaderText, ShaderTextureReference } from '../../resources/materials/shadermaterial/types';
-import { baseMaterialSurface } from '../../shaders/material/baseMaterialShader';
+import { generatedMaterial, type DepthVertex } from '../../shaders/material/baseMaterialShader';
 import { textureParameterOf } from '../../shaders/material/materialParameters';
 import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
 import type { ParameterValue } from '../../shaders/uniforms/transpiledUniform';
@@ -37,16 +37,17 @@ export const MISSING_TEXTURE_SOURCE: SurfaceShaderSource = {
   },
 };
 
-/** What a fault names a shader Godot generates for: a BaseMaterial3D's class, or its default material. */
-type GeneratedFor = BaseMaterialProperties['materialClass'] | 'default material';
+/** What a fault names a shader Godot generates for. */
+type GeneratedFor = BaseMaterialProperties['materialClass'] | 'default material' | `${string} debug mode`;
 
 /** A spatial shader's text, and what its material gives each parameter. */
 export interface SurfaceShader {
   readonly code: string;
   /** The address a fault names. */
   readonly file: string;
-  /** The material whose shader Godot generates, or null for a user's ShaderMaterial. */
+  /** The material or debug mode whose shader Godot generates, or null for a user's ShaderMaterial. */
   readonly generatedFor: GeneratedFor | null;
+  readonly depthVertex?: DepthVertex;
   readonly textures: Readonly<Record<string, ShaderTextureReference>>;
   /** The value of each parameter, with the textures and the sizes their slots report once they load. */
   parametersWith(
@@ -87,11 +88,13 @@ function baseMaterial3DSurface(
   { materialClass, address, properties, resources }: BaseMaterialProperties,
   physical: boolean
 ): SurfaceShader {
-  const { code, parameters, textures } = baseMaterialSurface(materialClass, properties, resources, physical);
+  const { surface, depthVertex } = generatedMaterial(materialClass, properties, resources, physical);
+  const { code, parameters, textures } = surface;
   return {
     code,
     file: address ?? materialClass,
     generatedFor: materialClass,
+    depthVertex,
     textures,
     parametersWith: (loaded, slots) => ({ ...parameters, ...loaded, ...albedoTextureSize(slots) }),
   };

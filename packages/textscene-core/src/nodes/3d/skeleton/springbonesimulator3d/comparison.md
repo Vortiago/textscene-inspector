@@ -38,4 +38,4 @@ Strict parsing format-checks these `SpringBoneSimulator3D` properties, plus 2 in
 |  | `springbonesimulator3d-joints-emptied` | error |
 <!-- lint:end -->
 
-The lenient parser reuses `parseNode3D` and keeps only the transform, so every `settings/<i>/` key stays as a raw string in the property bag. Where strict rejects `settings/0/gravity/direction = Vector3(0, 0, 0)` or an index past `setting_count`, the lenient side falls back to nothing and draws the same empty group.
+`index.ts` registers the SkeletonModifier3D parse, which reads `active` and `influence`, so every `settings/<i>/` key stays as a raw string in the property bag. While the simulator is `active`, it takes its place among the skeleton's modifiers and puts each collider that is its direct child on its bone. It writes no bone pose, so `influence` changes nothing. Where strict rejects `settings/0/gravity/direction = Vector3(0, 0, 0)` or an index past `setting_count`, the lenient side falls back to nothing and draws the same empty group.

@@ -1,19 +1,13 @@
-/**
- * Gizmos, both halves of each pair: the unselected render, and the selected one that adds the
- * helper. A scene that sets `gizmos: true` opens with the Gizmos toggle on, which every other
- * capture keeps off. With it on and nothing selected, a node Godot draws a gizmo for in every
- * node still shows it (ADR-0056). A plugin material draws the faint variant, and a plugin that
- * passes the node's own material, as the cast nodes' do, or a material of its own, as the Skeleton3D's
- * does, passes full colour. A node Godot draws a
- * gizmo for only when selected shows none.
- */
-
 export const GIZMO_SCENES = [
   // Select the node, capture the gizmo. These pin the real tree-click → selection → gizmo path for
   // every gizmo node type. Thin AA gizmo lines and the selection box are AA-sensitive.
-  // The three 2D joint markers at the default and a long length and offset, on a rotated and a scaled node. Godot draws them
-  // for every node, so nothing is selected.
+  // The three 2D joint markers at the default and a long length and offset, on a rotated and a scaled node.
+  // Godot draws the markers and the two overlays after them for every node, so nothing is selected.
   { name: 'joint-2d-markers', file: 'unit-joint-2d-markers.tscn', gizmos: true, mode: '2d' },
+  // The variables: the rect, `show_rect`, tints, rotation and child order of a VisibleOnScreenNotifier2D and its Enabler.
+  { name: 'visible-on-screen-overlay-2d', file: 'unit-visible-on-screen-overlay-2d.tscn', gizmos: true, mode: '2d' },
+  // The variables: the radius, the cell size, the colour and the depth of a RootMotionView grid.
+  { name: 'root-motion-view-grid', file: 'unit-root-motion-view-grid.tscn', gizmos: true },
   { name: 'marker2d-selected', file: 'unit-marker2d.tscn', gizmos: true, select: 'Marker2DRoot/DefaultMarker', mode: '2d' },
   // A Bone2D chain: Godot draws a kite from each bone to its Bone2D child in every state, and only the
   // outline turns red when the bone itself is selected (`skeleton_2d.cpp:189-310`).
@@ -63,14 +57,17 @@ export const GIZMO_SCENES = [
   { name: 'physical-bone-3d-glb-selected', file: 'unit-physical-bone-3d-glb.tscn', camera: 'Root/Camera3D', gizmos: true, select: 'Root/Model/Skeleton3D/Simulator/Sword' },
   // The variables: the PhysicalBone3D joint under an imported Skeleton3D, and the bone of that skeleton.
   { name: 'physical-bone-3d-glb-unselected', file: 'unit-physical-bone-3d-glb.tscn', camera: 'Root/Camera3D', gizmos: true },
-  // The variables: each PhysicalBone3D seats on its posed bone and body offset, with its box and joint beside the bone, and a
-  // RemoteTransform3D under a body pushes the seat.
+  // The variables: the pose, offset and RemoteTransform3D that seat a PhysicalBone3D, and the bone gizmo.
   {
     name: 'physical-bone-3d-rest-seat',
     file: 'unit-physical-bone-3d-rest-seat.tscn',
     gizmos: true,
     collisions: true,
   },
+  // The variables: the SpringBoneCollision3D gizmos, the inside colour and the seats on the bones.
+  { name: 'spring-bone-collision-3d-unselected', file: 'unit-spring-bone-collision-gizmos.tscn', camera: 'Root/Camera3D', gizmos: true },
+  // The variables: the same scene, with the selected sphere drawn over the box.
+  { name: 'spring-bone-collision-3d-selected', file: 'unit-spring-bone-collision-gizmos.tscn', camera: 'Root/Camera3D', gizmos: true, select: 'Root/Skeleton3D/Simulator/Sphere' },
   // The SoftBody3D wireframe: the triangle edges of its mesh in the collision debug colour.
   { name: 'softbody3d-selected', file: 'unit-softbody3d.tscn', gizmos: true, select: 'Root/SoftBody3D' },
   { name: 'softbody3d-unselected', file: 'unit-softbody3d.tscn', gizmos: true },

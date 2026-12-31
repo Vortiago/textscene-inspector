@@ -27,6 +27,7 @@ import { useProjectSettings } from '../../../r3f/contexts/ProjectSettingsContext
 import { useTreeOrder } from '../../../r3f/contexts/TreeOrderContext';
 import { assignedUsers, LightmapInstance, lightmapsOf } from '../../../r3f/lightmap/sceneLightmaps';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
+import { visualLayersUserData } from '../../../r3f/visualLayers';
 import { useUniqueNamePaths } from '../../../r3f/useUniqueNames';
 import { Node3D } from '../../base/node3d/Component';
 import { LightmapGIGizmo } from './Gizmo';
@@ -35,13 +36,13 @@ import type { LightmapGIProperties } from './types';
 const NO_PATHS: readonly string[] = [];
 
 export function LightmapGI({ node, children }: NodeComponentProps) {
-  const { lightData, shadowmaskMode } = node.properties as LightmapGIProperties;
+  const { lightData, shadowmaskMode, layers } = node.properties as LightmapGIProperties;
   const { value: data } = useNodeResource(lightData, LIGHTMAP_GI_DATA);
   return (
     <Node3D node={node}>
       {data && (
         <>
-          <BakedLightmap data={data} shadowmaskMode={shadowmaskMode} />
+          <BakedLightmap data={data} shadowmaskMode={shadowmaskMode} layers={layers} />
           <PluginGizmo drawnFor="selected-only">
             <LightmapGIGizmo probes={data.captureProbes} />
           </PluginGizmo>
@@ -56,9 +57,11 @@ export function LightmapGI({ node, children }: NodeComponentProps) {
 function BakedLightmap({
   data,
   shadowmaskMode,
+  layers,
 }: {
   data: LightmapGIData;
   shadowmaskMode: LightmapGIProperties['shadowmaskMode'];
+  layers: number;
 }) {
   const scene = useThree((state) => state.scene);
   const invalidate = useThree((state) => state.invalidate);
@@ -126,7 +129,7 @@ function BakedLightmap({
   ]);
 
   return (
-    <object3D ref={setObject}>
+    <object3D ref={setObject} userData={visualLayersUserData(layers)}>
       {data.lightmapTextures.map((texturePath) => (
         <AtlasTextureLoad key={`lightmap:${texturePath}`} path={texturePath} report={lightmapLoads.report} />
       ))}

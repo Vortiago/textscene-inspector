@@ -1,0 +1,52 @@
+[gd_scene format=3]
+
+; The variables: which collision nodes draw, and the prisms that a CollisionPolygon3D draws.
+; Left to right: a hidden shape draws, a disabled one leaves a gap, then an L and an unfilled star.
+; Which nodes draw: nodes/physics/shared/CollisionOverlay.test.tsx.
+; The pieces of a polygon: nodes/physics/3d/collisionpolygon3d/polygonPrisms.test.ts.
+; No other golden: none has a hidden node, a disabled node or a CollisionPolygon3D.
+
+[sub_resource type="BoxShape3D" id="Hidden"]
+size = Vector3(0.8, 0.8, 0.8)
+
+[sub_resource type="BoxShape3D" id="Disabled"]
+size = Vector3(0.8, 0.8, 0.8)
+
+[node name="CollisionVisibility" type="Node3D"]
+
+[node name="HiddenGroup" type="Node3D" parent="."]
+visible = false
+
+[node name="Body" type="StaticBody3D" parent="HiddenGroup"]
+transform = Transform3D(0.8, 0, 0.6, 0, 1, 0, -0.6, 0, 0.8, 0, 0, 0)
+
+[node name="Hidden" type="CollisionShape3D" parent="HiddenGroup/Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.44, 0, -1.08)
+visible = false
+shape = SubResource("Hidden")
+debug_color = Color(1, 1, 0, 1)
+
+[node name="Bodies" type="StaticBody3D" parent="."]
+
+[node name="Disabled" type="CollisionShape3D" parent="Bodies"]
+transform = Transform3D(0.8, 0, 0.6, 0, 1, 0, -0.6, 0, 0.8, -0.7, 0, 0)
+shape = SubResource("Disabled")
+disabled = true
+
+[node name="L" type="CollisionPolygon3D" parent="Bodies"]
+transform = Transform3D(0.8, 0, 0.6, 0, 1, 0, -0.6, 0, 0.8, 0.6, 0, 0)
+depth = 0.6
+polygon = PackedVector2Array(-0.5, -0.5, 0.5, -0.5, 0.5, 0, 0, 0, 0, 0.5, -0.5, 0.5)
+debug_color = Color(0.2, 1, 0.4, 1)
+
+[node name="Star" type="CollisionPolygon3D" parent="Bodies"]
+transform = Transform3D(0.8, 0, 0.6, 0, 1, 0, -0.6, 0, 0.8, 2, 0, 0)
+depth = 0.2
+polygon = PackedVector2Array(0.15, -0.15, 0.6, 0, 0.15, 0.15, 0, 0.6, -0.15, 0.15, -0.6, 0, -0.15, -0.15, 0, -0.6)
+debug_color = Color(1, 0.3, 0.3, 1)
+debug_fill = false
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5)
+current = true
+fov = 50.0

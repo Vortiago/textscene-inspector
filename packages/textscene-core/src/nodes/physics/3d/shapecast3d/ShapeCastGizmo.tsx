@@ -12,6 +12,7 @@ import type { Vector3 } from '../../../../godot/math/vector.js';
 import { castTargetLine } from '../../shared/castTarget';
 import { useCastGizmoLook, type CastGizmoLook } from '../../shared/castGizmoLook';
 import { shapeDebugLines } from '../../shared/shapeDebugLines';
+import { convexShapePoints } from '../../shared/convexShapePoints';
 import { useConvexDebugMesh } from '../../shared/useConvexDebugMesh';
 
 interface ShapeCastGizmoProps {
@@ -59,6 +60,6 @@ function SyncWireframe({ shape, look }: ShapeWireframeProps) {
 
 /** The wireframe of a convex shape, which draws once the lazy hull builder loads. */
 function ConvexHullWireframe({ shape, look }: ShapeWireframeProps) {
-  const hull = useConvexDebugMesh(shape);
+  const hull = useConvexDebugMesh(convexShapePoints(shape));
   return hull && <GizmoLine positions={hull.lines} color={look.color} opacity={look.opacity} />;
 }

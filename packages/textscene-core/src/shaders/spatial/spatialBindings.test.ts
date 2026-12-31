@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { installMaskHost, withMask } from '../shadows/shadowPassHooks.testkit.js';
 import { GODOT_SHADER_QUALITY, type ShaderQuality } from './packedSpecialisation.js';
 import { SHADOW_QUALITIES } from '../../godot/rendering/lights/softShadowKernel.js';
 import type { NodeFrame, TextureNode, UniformNode } from 'three/webgpu';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, onTestFinished } from 'vitest';
 import type { EnvironmentFog } from '../pipeline/environmentFog.js';
 import {
   SCENE_BINDINGS,
@@ -668,6 +669,16 @@ describe('beforeEachDraw', () => {
     draw(new THREE.PerspectiveCamera(60, 2, 0.5, 90));
     expect([value('z_near'), value('z_far')]).toEqual([0.5, 90]);
     expect((value('viewport_size') as THREE.Vector2).toArray()).toEqual([32, 16]);
+  });
+
+  it('writes the layers each camera shows', () => {
+    installMaskHost(onTestFinished);
+    const { draw, value } = eachDraw();
+    const layers = [2, 3].map((cullMask) => {
+      draw(withMask(new THREE.PerspectiveCamera(), cullMask));
+      return value('camera_visible_layers');
+    });
+    expect(layers).toEqual([2, 3]);
   });
 
   it("writes the next draw's camera over the last one's", () => {

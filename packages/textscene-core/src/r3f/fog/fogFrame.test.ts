@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { VOLUMETRIC_FOG_DEFAULTS } from '../../godot/rendering/environment/volumetricFog';
 import { environmentSettingsOf } from '../../resources/environment/testing/environmentSettings';
 import { skyLightUserData } from '../sky/skyLight';
+import { setCameraCullMask, setVisualLayers } from '../visualLayers';
 import { captureFog, finishFog, prepareFog, type FogSettings } from './fogFrame';
 import type { VolumetricFogPass } from './volumetricFogPass';
 import { fogUniforms } from './fogUniforms';
@@ -86,6 +87,18 @@ describe('prepareFog', () => {
     expect(fogUniforms.sunSkyColors[3]).toBe(1);
     expect(fogUniforms.sunSurfaceColors[4]).toBeCloseTo(2, 5);
     expect(fogUniforms.sunSkyColors[7]).toBe(0);
+  });
+
+  it('writes the suns on the camera mask, however many off it come first', () => {
+    const hidden = Array.from({ length: 8 }, () => sun(1));
+    for (const light of hidden) setVisualLayers(light, 2);
+    const view = camera.clone();
+    setCameraCullMask(view, 1);
+    prepareFog(renderer, new THREE.Scene(), view, settings({ fog_enabled: 'true' }), volumePass(), {
+      ...NO_OBJECTS,
+      lights: [...hidden, sun(3)],
+    });
+    expect([fogUniforms.sunSurfaceColors[0], fogUniforms.sunSurfaceColors[4]]).toEqual([3, 0]);
   });
 
   it("writes the sky's sun at the exposure of the render, as the surfaces' light already is (sky.cpp:1086)", () => {

@@ -9,8 +9,11 @@ import { boolOr, enumOr, intOr, parseOptionalFloat, parseOptionalInt } from '../
 import { DEFAULT_CANVAS_CULL_MASK } from '../../../godot/rendering/canvasCull';
 import { parseNode } from '../../node/parser';
 import { MSAA_DISABLED, MSAA_MODES } from '../../../godot/rendering/msaa';
-import { SCREEN_SPACE_AA_MODES, ScreenSpaceAA } from '../../../godot/scene/viewport';
 import {
+  DEBUG_DRAW_MODES,
+  DebugDraw,
+  SCREEN_SPACE_AA_MODES,
+  ScreenSpaceAA,
   VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_FILTER,
   VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_REPEAT,
   VIEWPORT_TEXTURE_FILTERS,
@@ -82,6 +85,7 @@ export function parseViewport(
     gui_embed_subwindows: boolOr(properties.gui_embed_subwindows, false, context),
     texture_mipmap_bias: parseOptionalFloat(properties.texture_mipmap_bias),
     mesh_lod_threshold: parseOptionalFloat(properties.mesh_lod_threshold) ?? DEFAULT_MESH_LOD_THRESHOLD,
+    debug_draw: enumOr(properties.debug_draw, DebugDraw.DISABLED, DEBUG_DRAW_MODES, context),
     use_occlusion_culling: boolOr(properties.use_occlusion_culling, false, context),
     anisotropic_filtering_level: parseAnisotropicFilteringLevel(properties.anisotropic_filtering_level),
     positional_shadow_atlas_size: parseOptionalInt(properties.positional_shadow_atlas_size),

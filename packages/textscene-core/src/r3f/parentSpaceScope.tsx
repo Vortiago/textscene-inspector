@@ -9,7 +9,7 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { extend } from '@react-three/fiber';
 import * as THREE from 'three';
-import { SpaceAnchoredObject } from './SpaceAnchoredObject';
+import { OverlaySeat, SpaceAnchoredObject } from './SpaceAnchoredObject';
 import type { TscnNode } from '../parser/types.js';
 import { spaceFamilyOf, type SpaceFamily } from '../godot/scene/parentSpace.js';
 import { isTopLevelItem } from './canvasPaintOrder.js';
@@ -24,8 +24,19 @@ export function useWorldRoot(): THREE.Object3D | null {
   return useContext(WorldRootContext);
 }
 
+/** Holds the overlays of a world root. It mounts after the nodes, so three updates each node first. */
+const OverlayRootContext = createContext<THREE.Object3D | null>(null);
+OverlayRootContext.displayName = 'OverlayRootContext';
+
+/** Publishes the world root `value` to `children`, and mounts the root of their overlays after them. */
 export function WorldRootProvider({ value, children }: { value: THREE.Object3D; children: ReactNode }) {
-  return <WorldRootContext.Provider value={value}>{children}</WorldRootContext.Provider>;
+  const [overlayRoot] = useState(() => new THREE.Object3D());
+  return (
+    <WorldRootContext.Provider value={value}>
+      <OverlayRootContext.Provider value={overlayRoot}>{children}</OverlayRootContext.Provider>
+      <primitive object={overlayRoot} />
+    </WorldRootContext.Provider>
+  );
 }
 
 /**
@@ -47,9 +58,17 @@ export function WorldRoot({ children }: { children: ReactNode }) {
 const ParentTypeContext = createContext<string | null>(null);
 ParentTypeContext.displayName = 'ParentTypeContext';
 
-/** The type of the node rendering this subtree, which only that node knows. Null outside a dispatcher. */
-export function useParentType(): string | null {
+/** The type of the node that renders this subtree, which is the node itself inside its own component. */
+function useParentType(): string | null {
   return useContext(ParentTypeContext);
+}
+
+const OwnParentTypeContext = createContext<string | null>(null);
+OwnParentTypeContext.displayName = 'OwnParentTypeContext';
+
+/** @canonical The type of the parent of the node whose component calls this, null for a scene root */
+export function useOwnParentType(): string | null {
+  return useContext(OwnParentTypeContext);
 }
 
 /** The space family of the node rendering this subtree. */
@@ -58,8 +77,13 @@ export function useParentSpaceFamily(): SpaceFamily | null {
   return parentType === null ? null : spaceFamilyOf(parentType);
 }
 
+/** Gives the type of a node to its children, and that of its parent to its own component. */
 export function ParentTypeProvider({ value, children }: { value: string; children: ReactNode }) {
-  return <ParentTypeContext.Provider value={value}>{children}</ParentTypeContext.Provider>;
+  return (
+    <OwnParentTypeContext.Provider value={useParentType()}>
+      <ParentTypeContext.Provider value={value}>{children}</ParentTypeContext.Provider>
+    </OwnParentTypeContext.Provider>
+  );
 }
 
 /**
@@ -98,18 +122,22 @@ export function AttachedToObject({
   updateMatrix?: THREE.Object3D['updateMatrix'];
   children: ReactNode;
 }) {
-  // Stable per target: R3F detaches and attaches again when the function changes.
-  const attachToTarget = useCallback(
-    (_parent: unknown, self: THREE.Object3D) => {
-      target.add(self);
-      return () => target.remove(self);
-    },
-    [target]
-  );
+  const attachToTarget = useAttachTo(target);
   return (
     <object3D key={target.uuid} attach={attachToTarget} scale={scale} {...(updateMatrix && { updateMatrix })}>
       {children}
     </object3D>
+  );
+}
+
+/** An `attach` that puts an object in `target`, stable per target: R3F attaches again when it changes. */
+function useAttachTo(target: THREE.Object3D | null) {
+  return useCallback(
+    (_parent: unknown, self: THREE.Object3D) => {
+      target?.add(self);
+      return () => self.removeFromParent();
+    },
+    [target]
   );
 }
 
@@ -122,4 +150,20 @@ export function TopLevelScope({ node, children }: { node: TscnNode; children: Re
   const isTopLevel = isTopLevelItem(node) && spaceFamilyOf(node.type) === 'Node3D';
   if (!isTopLevel || !worldRoot) return <>{children}</>;
   return <SpaceAnchored args={[worldRoot]}>{children}</SpaceAnchored>;
+}
+
+/** Draws `children` in the space of the node that renders it, whether or not that node is visible. */
+export function VisibleOverlay({ children }: { children: ReactNode }) {
+  const overlayRoot = useContext(OverlayRootContext);
+  const attachToRoot = useAttachTo(overlayRoot);
+  const [seat] = useState(() => new OverlaySeat());
+  if (!overlayRoot) return <>{children}</>;
+  return (
+    <>
+      <primitive object={seat} />
+      <primitive object={seat.overlay} attach={attachToRoot}>
+        {children}
+      </primitive>
+    </>
+  );
 }

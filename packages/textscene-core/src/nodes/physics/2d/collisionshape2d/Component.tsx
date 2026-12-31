@@ -4,6 +4,7 @@ import { COLLISION_SHAPE_2D_ONE_WAY_LINE_WIDTH } from '../../../../godot/scene/o
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { useNodeResource } from '../../../../resources/reading';
 import { SHAPE_2D } from '../../../../resources/shapes/shape2d';
+import { useAnimatedValue } from '../../../../r3f/contexts/AnimatedValueContext';
 import { useViewShow } from '../../../../r3f/viewShow/ViewShowContext';
 import { DEFAULT_COLLISION_DEBUG_COLOR } from '../../shared/debugColor';
 import { oneWayArrow } from '../shared/oneWayArrow';
@@ -18,7 +19,8 @@ export function CollisionShape2D({ node, children }: NodeComponentProps) {
 
   const shape = useNodeResource(properties.shape, SHAPE_2D);
   const debugColour = properties.debugColor ?? DEFAULT_COLLISION_DEBUG_COLOR;
-  const isDisabled = properties.disabled === true;
+  const animatedDisabled = useAnimatedValue('disabled', ([value]) => value !== 0);
+  const isDisabled = animatedDisabled ?? properties.disabled === true;
   const isOneWay = properties.oneWayCollision === true;
   const parts = useMemo(() => {
     if (!showCollisions || !shape.value) return null;

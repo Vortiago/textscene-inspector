@@ -397,11 +397,7 @@ render_target_update_mode = 4
     expect(published()).toBeNull();
   });
 
-  /**
-   * No camera is not an error: Godot renders the viewport's clear colour and
-   * nothing else. The target is still published, so a consumer can tell an
-   * unrendered viewport from a missing one.
-   */
+  // A consumer tells a viewport with no camera from a missing one by its target.
   it('publishes a target for content with no camera', async () => {
     const { published } = await renderScene(NO_CAMERA_SCENE);
     expect(published()).not.toBeNull();

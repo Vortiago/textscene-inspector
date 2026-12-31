@@ -102,6 +102,16 @@ describe('<SceneShadowFitter> positional fit in the scene contents', () => {
     expect(spotLights(renderer).every((light) => light.shadow.mapSize.x === 1024)).toBe(true);
   });
 
+  it('fits no light for a render with an override material, as a height field draws none', async () => {
+    const renderer = await renderScene(spotRow(1));
+    const scene = renderer.scene.instance as THREE.Scene;
+    scene.overrideMaterial = new THREE.ShaderMaterial();
+    renderThrough(renderer, editorCamera());
+    scene.overrideMaterial = null;
+    const [light] = spotLights(renderer);
+    expect((light!.shadow as AtlasSpotShadow).slot ?? null).toBeNull();
+  });
+
   it('stops fitting once unmounted (error case)', async () => {
     const renderer = await renderScene(spotRow(1));
     const scene = renderer.scene.instance as THREE.Scene;

@@ -5,12 +5,12 @@ status: unimplemented
 fixture: unit-spring-bone-collision-capsule-3d.tscn
 # image: unit-spring-bone-collision-capsule-3d
 visual: false
-renders_as: nothing yet, Godot's spring solver collides bones with it, the previewer does not
+renders_as: nothing yet of its push on the spring bones, but its editor gizmo on its bone
 ---
 
 # SpringBoneCollisionCapsule3D
 
-The capsule-shaped collider a SpringBoneSimulator3D consults while resolving its spring bones. The previewer runs no spring solver (ADR-0045), so the capsule guards nothing, and the node mounts as its base with its children still showing.
+The capsule-shaped collider a SpringBoneSimulator3D consults while resolving its spring bones. The previewer runs no spring solver (ADR-0045), so the capsule guards nothing. It stands on its bone, carries its children and draws its editor gizmo.
 
 ## Linting
 
@@ -31,9 +31,20 @@ Strict parsing format-checks these `SpringBoneCollisionCapsule3D` properties, pl
 | `valid-springbonecollisioncapsule3d-shape` | `springbonecollisioncapsule3d-radius-exceeds-half-height` | error |
 <!-- lint:end -->
 
-SpringBoneCollisionCapsule3D registers `parseNode3D` directly, so `radius`, `height` and `inside` are never read and a malformed one is dropped silently. Strict warns when `radius` exceeds half of `height`. Godot's setters then rewrite the other property to restore that invariant, so the loaded capsule differs from the one on disk.
+`parser.ts` reads `radius`, `height` and `inside` beside the bone of the base. Strict reports a `radius` past half of `height`. Godot's setters then rewrite the other property, in file order, and the parser does the same.
+
+## The seat
+
+Under an active SpringBoneSimulator3D that is its parent, the capsule stands on its bone, as in Godot. `position_offset` turns with the bone and does not scale with it. `rotation_offset` turns the capsule on the spot. The pose is the one at the simulator's place among the modifiers, and a clip that moves the bone moves the capsule. A capsule with no bone, or under an inactive simulator, keeps its own transform. A node that reads the capsule, such as a RemoteTransform3D beneath it, reads the seat of the file pose.
+
+## The gizmo
+
+With the Gizmos toggle on, the capsule draws the gizmo of Godot's editor, selected or not. It has two outlines, a ring at each end and four sides, in blue. They take a purple tone where `inside` is on. The lines never fade, and the scene in front hides them. The lines of the selected capsule are lighter and draw over everything (ADR-0056).
 
 ## Known limitations
 
+- **Editor only** The gizmo draws for every capsule when the Gizmos toggle is on, which a capture keeps off.
 - **Needs runtime** Godot's SpringBoneSimulator3D resolves its bones against this capsule each frame, but here the bones hold their rest pose.
-- **Editor only** The capsule gizmo appears only in Godot's editor, but here it is absent.
+- **Approximated** While a clip plays, a RemoteTransform3D under the capsule keeps the push of the file pose.
+- **Approximated** A RemoteTransform3D under the capsule keeps its push from where another one put the capsule, before the simulator puts it back.
+- **Approximated** A transform track that moves the capsule or its simulator takes the capsule off its bone, where Godot puts it back.

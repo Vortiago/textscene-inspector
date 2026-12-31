@@ -6,6 +6,9 @@ import { POINT_CORNERS, QUAD_VERTICES } from '../../godot/rendering/emulatedPoin
 
 const CORNERS = POINT_CORNERS.map(([x, y]) => vec2(x, y));
 
+/** @canonical The unit corner of each vertex of two triangles that form a quad */
+export const QUAD_CORNER = array(CORNERS).element(vertexIndex.mod(QUAD_VERTICES)) as unknown as Vec2;
+
 /** Godot's Vulkan device draws a point of size 0.5, 0 or -3 exactly as one of size 1. */
 const SMALLEST_POINT_SIZE = 1;
 
@@ -28,7 +31,6 @@ export function sizesPoints(namesRead: ReadonlySet<string>): boolean {
 }
 
 export function devicePoints(): DevicePoints {
-  const corner = array(CORNERS).element(vertexIndex.mod(QUAD_VERTICES)) as unknown as Vec2;
   const pointSize = property('float', 'godot_point_size') as unknown as ReturnType<typeof float>;
   return {
     size: {
@@ -37,11 +39,10 @@ export function devicePoints(): DevicePoints {
       initial: float(1) as unknown as Node,
       store: (value) => (pointSize.assign(value as never) as unknown as Stacked).toStack(),
     },
-    coord: varying(corner) as unknown as Node,
+    coord: varying(QUAD_CORNER) as unknown as Node,
     expand: (clip, viewportSize) => {
       const pixels = max(pointSize, float(SMALLEST_POINT_SIZE));
-      const offset = corner
-        .mul(2)
+      const offset = QUAD_CORNER.mul(2)
         .sub(1)
         .mul(pixels.div(viewportSize as never))
         .mul(clip.w);

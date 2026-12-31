@@ -26,6 +26,7 @@ describe('directionalShadowDeclaration', () => {
       directional_shadow_max_distance: 80,
       directional_shadow_pancake_size: 5,
       directional_shadow_fade_start: 0.5,
+      shadow_caster_mask: 6,
     });
     expect(declaration).toEqual({
       maxDistance: 80,
@@ -43,6 +44,7 @@ describe('directionalShadowDeclaration', () => {
       splitOffsets: [0.3, 0.4, 0.9],
       blendSplits: true,
       sharesAtlas: true,
+      casterMask: 6,
     });
   });
 

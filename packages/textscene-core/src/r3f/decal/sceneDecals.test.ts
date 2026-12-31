@@ -12,7 +12,7 @@ import { rootViewportDescription } from '../viewportRender/viewportDescription';
 import { markEditorHelper } from '../editorHelpers';
 import { repeatInstanceOf, setRepeatInstance } from '../../shaders/pipeline/repeats/repeatSources';
 import { instanceLayers } from '../instanceLayers/instanceLayersChunk';
-import { visualLayersOf } from '../visualLayers';
+import { setCameraCullMask, setVisualLayers, visualLayersOf } from '../visualLayers';
 import { GODOT_DEFAULT_VISUAL_LAYERS, GODOT_EDITOR_GIZMO_LAYERS } from '../../godot/scene/visualLayers';
 import { DecalObject } from './decalObject';
 import { DecalRows } from './decalRows';
@@ -94,6 +94,21 @@ describe('SceneDecals', () => {
     render();
 
     expect(shownDecals[SHOWN_COUNT]).toBe(0);
+  });
+
+  it.each([
+    [1, 2],
+    [2, 1],
+    [4, 0],
+  ])('shows the decals on a camera mask of %i: %i', async (cullMask, count) => {
+    const other = decalObject({}, [2]);
+    setVisualLayers(other, 2);
+    const { camera, render } = await sceneWith(decalObject(), decalObject({}, [1]), other);
+    setCameraCullMask(camera, cullMask);
+
+    render();
+
+    expect(shownDecals[SHOWN_COUNT]).toBe(count);
   });
 
   it('shows no decal whose texture has not loaded', async () => {

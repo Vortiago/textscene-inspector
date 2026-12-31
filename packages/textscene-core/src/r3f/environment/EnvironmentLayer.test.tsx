@@ -5,6 +5,10 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { EnvironmentLayer } from './EnvironmentLayer';
 import { CaptureRenderer } from '../testing/CaptureRenderer';
 import { VolumetricFogPass } from '../fog/volumetricFogPass';
+import { DebugDraw } from '../../godot/scene/viewport';
+import { drawInDebugMode } from '../debugDraw/debugDraw.testkit';
+import { drawAsProbeCapture } from '../testing/worldRenders';
+import { fireSceneRender } from '../testing/fireSceneRender';
 import { environmentSettingsOf } from '../../resources/environment/testing/environmentSettings';
 import type { ViewQuality } from '@textscene/utils/viewShow';
 import * as lazy from '../../resources/useLazyModule';
@@ -72,6 +76,29 @@ describe('<EnvironmentLayer> background', () => {
       background_color: 'Color(0.2, 0.3, 0.4, 1)',
     });
     expect((scene.background as THREE.DataTexture | null)?.isDataTexture).toBe(true);
+  });
+
+  it.each([
+    ['a colour', '1'],
+    ['an unresolved sky', '2'],
+  ])('draws %s in no Overdraw view (render_forward_clustered.cpp:1984)', async (_name, background_mode) => {
+    const { scene } = await mountLayer({ background_mode });
+    const shown = scene.background;
+    const camera = new THREE.PerspectiveCamera();
+    drawInDebugMode(DebugDraw.OVERDRAW, () => fireSceneRender(scene, camera));
+    const inOverdraw = scene.background;
+    fireSceneRender(scene, camera);
+    expect(shown).not.toBeNull();
+    expect([inOverdraw, scene.background]).toEqual([null, shown]);
+  });
+
+  it('keeps the clear colour an interior capture stages over an unresolved sky', async () => {
+    const { scene } = await mountLayer({ background_mode: '2' });
+    const clearColor = new THREE.Color(0x123456);
+    scene.background = clearColor;
+    const interior = { isInterior: true, hasShadows: false, isRealTime: false, meshLodThreshold: 1 };
+    drawAsProbeCapture(interior, () => fireSceneRender(scene, new THREE.PerspectiveCamera()));
+    expect(scene.background).toBe(clearColor);
   });
 
   it('restores the background it found on unmount', async () => {

@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { batchTimes } from './batchTimes.mjs';
 import { uploadBytes } from './uploadBytes.mjs';
+import { blitWork } from './workCounts.mjs';
 import { compareJobProfiles, webEditMetrics } from './compareJobs.mjs';
 import { LONG_TASK_LIMIT_MS, longTasksAfterFirstReply } from '../e2e/textureWorkProbe.mjs';
 
@@ -418,6 +419,23 @@ function liveHostCoverage(runs) {
   });
 }
 
+function recordedBlits(view) {
+  // A blit row proves coverage even in a report that predates the flag.
+  return Array.isArray(view?.draws) && (view.blitsRecorded === true || view.draws.some((row) => row?.blit));
+}
+
+function blitsInWindow(frame, drawView, invalid) {
+  if (
+    drawView?.stall ||
+    drawView?.frames !== frame.frames ||
+    !Array.isArray(drawView.draws) ||
+    drawView.mode !== frame.mode ||
+    !isDeepStrictEqual(drawView.device, frame.device)
+  )
+    throw invalid('mismatched draw recording');
+  return blitWork(drawView.draws, invalid);
+}
+
 // An animation has no fixed image. Match each view's settings and check the pictures in ref:diff.
 function liveFrameRun(report, index, reports, { steps }) {
   const { fixture, browser, frames, warmup, inGame, playShaders, renderThread, views, from, gesture } =
@@ -440,6 +458,9 @@ function liveFrameRun(report, index, reports, { steps }) {
     throw invalid();
   const rows = new Map();
   const add = rowWriter(rows, invalid);
+  const withDraws = steps && report.drawViews !== undefined;
+  if (withDraws && (!Array.isArray(report.drawViews) || report.drawViews.length !== views.length))
+    throw invalid('incomplete draw recording');
   const devices = views.map((view, i) => {
     const { device, timings, fps, frameMs, cpuMs, drawCallsPerFrame } = view ?? {};
     if (
@@ -487,6 +508,10 @@ function liveFrameRun(report, index, reports, { steps }) {
     }
     add(label, metrics);
     if (steps) addTimingSteps(timings, invalid, (name, values) => add(`${label} ${name}`, values));
+    if (withDraws) {
+      const blits = blitsInWindow(view, report.drawViews[i], invalid);
+      if (reports.every((run) => recordedBlits(run?.drawViews?.[i]))) add(`${label} Blits`, blits);
+    }
     return { ...comparableDevice(device), mode: view.mode };
   });
   const setup = { fixture, browser, frames, warmup, inGame, playShaders, renderThread, devices };
@@ -563,6 +588,10 @@ function gpuRun(report, index, reports, { frameOnly }) {
   if (reports.every((run) => run?.recording?.timings?.worldTransformsPerFrame !== undefined))
     Object.assign(frame, sceneWork(timings));
   addShaderCounts(frame, timings, reports, (run) => run?.recording?.timings);
+  if (draws) {
+    const blits = blitWork(draws, problem);
+    if (reports.every((run) => recordedBlits(run?.recording))) Object.assign(frame, blits);
+  }
   add('GPU frame', frame);
   if (lowMs > medianMs || medianMs > highMs || !frameMs || gpuBusyShare !== gpuMs / frameMs)
     throw problem('inconsistent frame spread or busy share');

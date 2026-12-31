@@ -21,6 +21,7 @@ import { godotColorToLinear } from '../godotColor';
 import { useDraws3D } from './draws3D';
 import { useViewQuality, useViewShow } from '../viewShow/ViewShowContext';
 import { SkyLayer } from '../sky/SkyLayer';
+import { drawnSkyOf, showsBackgroundColor } from './drawnSky';
 import { NodePathProvider } from '../contexts/NodePathContext';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 import { FogLayer } from '../fog/FogLayer';
@@ -32,6 +33,7 @@ import { followSceneExposure } from '../exposure/sceneExposure';
 import { useExposureFactor } from './worldExposure';
 import { scaledRgb } from '../../utils/colorParser';
 import { LRUCache } from '../../resources/LRUCache';
+import { renderedDebugDraw } from '../debugDraw/renderedDebugDraw';
 import { renderClearsBlack, renderUnderWay } from '../viewportRender/worldRender';
 import {
   DrawnEnvironment,
@@ -78,7 +80,7 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
   // colour background), be shown without lighting it (ambient DISABLED), or only be reflected.
   const showsSky = settings.background.mode === BackgroundMode.BG_SKY;
   const skyAmbient = settings.skyAmbient;
-  const reflectsSky = settings.skyReflection;
+  const drawnSky = drawnSkyOf({ settings, sky });
   const draws3D = useDraws3D();
   const { settings: projectSettings } = useProjectSettings();
   const renderer = rendererOf(projectRenderingMethod(projectSettings));
@@ -91,6 +93,7 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
   // One value decides the fog programs, the fogged colour background and the fog passes.
   const hasFog = draws3D && showFog && (!!settings.fog || !!volumetric);
   const scatters = useScatters();
+  const fogScattersSun = hasFog && (settings.fog?.sunScatter ?? 0) > FOG_SUN_SCATTER_MIN;
   const environment = useEnvironmentKey();
   useColorBackground(settings, !!sky, hasFog);
   useFlatAmbient(settings.ambient);
@@ -103,6 +106,7 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
           color={settings.background.color}
           energyMultiplier={settings.background.energyMultiplier * (settings.background.intensity ?? 1)}
           ignoresExposure={settings.background.ignoresExposure === true}
+          fogScattersSun={fogScattersSun}
           isClearColor={settings.background.mode === BackgroundMode.BG_CLEAR_COLOR}
           rotation={settings.skyRotation}
         />
@@ -110,18 +114,18 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
       {draws3D && (ssr || ssao || ssil || scatters) && (
         <ScreenSpaceEffectsLayer ssr={ssr} ssao={ssao} ssil={ssil} environment={environment} />
       )}
-      {sky && (showsSky || skyAmbient || reflectsSky) && (
+      {drawnSky && (
         <AtHolder path={holderPath}>
           <SkyLayer
-            sky={sky}
+            sky={drawnSky}
             intensity={settings.background.intensity}
             asBackground={showsSky}
             energyMultiplier={settings.background.energyMultiplier}
             rotation={settings.skyRotation}
             contribution={skyAmbient ? skyAmbient.contribution : 0}
             isAmbientSource={skyAmbient?.isAmbientSource ?? false}
-            reflects={reflectsSky}
-            fogScattersSun={hasFog && (settings.fog?.sunScatter ?? 0) > FOG_SUN_SCATTER_MIN}
+            reflects={settings.skyReflection}
+            fogScattersSun={fogScattersSun}
             toneMapping={settings.toneMapping}
           />
         </AtHolder>
@@ -168,6 +172,15 @@ function useFlatAmbient(ambient: EnvironmentSettings['ambient']): void {
   }, [scene, environment, color, energy, isClearColor]);
 }
 
+/** Runs `show` in each render with a background. An interior capture keeps the colour its stage drew. */
+function followBackground(scene: THREE.Scene, show: (exposure: number | null) => void): () => void {
+  return followSceneExposure(scene, (exposure) => {
+    if (renderUnderWay()?.probeCapture?.isInterior) return;
+    if (renderedDebugDraw().drawsBackground) show(exposure);
+    else scene.background = null;
+  });
+}
+
 /** Draws an unfogged colour background, or a placeholder for a sky that does not resolve. */
 function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasFog: boolean): void {
   const scene = useThree((state) => state.scene);
@@ -200,9 +213,7 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
       const showAt = (factor: number) => setBackground(scene, textureAt(factor), 1);
       const stopRegistering = registerEnvironmentPart(scene, environment, () => {
         const restoreBackground = showBackground(scene, textureAt(exposure), 1);
-        // An interior capture keeps the clear colour its stage drew (`captureStage.ts`).
-        const stopFollowing = followSceneExposure(scene, (drawn) => {
-          if (renderUnderWay()?.probeCapture?.isInterior) return;
+        const stopFollowing = followBackground(scene, (drawn) => {
           // A BG_CLEAR_COLOR background is the clear of a viewport that clears to black.
           if (isClearColor && renderClearsBlack()) scene.background = null;
           else showAt(ignoresExposure ? 1 : (drawn ?? 1));
@@ -221,9 +232,14 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
       // A sky we cannot resolve, such as a ShaderMaterial sky. A mid-blue solid reads as
       // "sky here" rather than as a black void.
       const placeholder = clearColorTexture(UNRESOLVED_SKY_COLOR);
-      const stopRegistering = registerEnvironmentPart(scene, environment, () =>
-        showBackground(scene, placeholder, 1)
-      );
+      const stopRegistering = registerEnvironmentPart(scene, environment, () => {
+        const restoreBackground = showBackground(scene, placeholder, 1);
+        const stopFollowing = followBackground(scene, () => setBackground(scene, placeholder, 1));
+        return () => {
+          stopFollowing();
+          restoreBackground();
+        };
+      });
       return () => {
         stopRegistering();
         placeholder.dispose();
@@ -248,7 +264,3 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
 const KEPT_BACKGROUND_FACTORS = 4;
 
 const UNRESOLVED_SKY_COLOR = { r: 0.5, g: 0.6, b: 0.75 };
-
-function showsBackgroundColor(mode: number): boolean {
-  return mode === BackgroundMode.BG_COLOR || mode === BackgroundMode.BG_CLEAR_COLOR;
-}
