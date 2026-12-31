@@ -24,7 +24,7 @@ import {
   type AutomaticSkin,
 } from './skeletonBindings';
 import { BonePoses } from './skeletonPose';
-import { globalPoseAtSimulator } from '../skeleton/physicalbonesimulator3d/simulatorPose';
+import { globalPoseAtModifier } from '../skeleton/shared/poseAtModifier';
 import './index';
 import '../meshinstance3d/index';
 import '../skeleton/copytransformmodifier3d/index';
@@ -778,7 +778,7 @@ ${SIMULATOR}${HELD_BODY}${COPY}`);
     skeleton.children.reverse();
     const below = posedOver(main);
     const simulator = skeleton.children[1]!;
-    expect(globalPoseAtSimulator(below.posesUnder(null), simulator, 1)).toEqual(below.globalPose(1));
+    expect(globalPoseAtModifier(below.posesUnder(null), simulator, 1)).toEqual(below.globalPose(1));
   });
 
   it('reads a global pose from before the modifiers', () => {

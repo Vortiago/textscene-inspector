@@ -4,27 +4,20 @@ import { liveNodePatches, sceneAttachments } from '../../../../r3f/liveNodePatch
 import { attachmentBindings } from '../../../3d/skeleton/boneattachment3d/attachmentBindings.js';
 import { liveScenePassResults, type LiveScenePass } from '../../../../r3f/liveScenePass.js';
 import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
-import { keptPerLivePath } from '../../../../r3f/keptPerLivePath.js';
 import { layeredPatches, NO_PATCHES, type NodePatch, type NodePatches } from '../../../../r3f/nodePatch.js';
 import {
   identityTransform3D,
   multiplyTransform3D,
   orthonormalizedTransform3D,
-  sameTransform3D,
   type Transform3D,
 } from '../../../../godot/math/transform3d.js';
-import { sameElements } from '../../../../utils/sameElements.js';
+import { keepSeat, type PlacedSeat } from '../../../3d/skeleton3d/placedSeat.js';
 import { posedSkeletonOf, type PosedSkeleton } from '../../../3d/skeleton3d/skeletonBindings.js';
 import type { BoneSample } from '../../../3d/skeleton3d/poseSample.js';
 import type { BoneSeat } from '../../../3d/skeleton3d/useSeatedGroup.js';
-import { globalPoseAtSimulator } from '../../../3d/skeleton/physicalbonesimulator3d/simulatorPose.js';
+import { globalPoseAtModifier } from '../../../3d/skeleton/shared/poseAtModifier.js';
 import { boneSimulationOf } from './boneSimulation.js';
 import type { PhysicalBone3DProperties } from './types.js';
-
-interface PlacedSeat extends BoneSeat {
-  posed: PosedSkeleton;
-  space: readonly Transform3D[];
-}
 
 type AttachmentBindings = ReturnType<typeof attachmentBindings>;
 
@@ -121,13 +114,6 @@ function seatsOver(
   return seats;
 }
 
-const keepSeat = keptPerLivePath<PlacedSeat>(
-  (kept, seat) =>
-    kept.posePath === seat.posePath &&
-    kept.posed === seat.posed &&
-    sameElements(kept.space, seat.space, sameTransform3D)
-);
-
 function seatOf(
   link: LiveLink,
   tree: LiveTree,
@@ -154,7 +140,7 @@ function seatOf(
   }
   // Under a Skeleton3D, the slot is the skeleton's own simulator, the last modifier, so the final pose.
   const atSlot = (pose: BoneSample | null) =>
-    globalPoseAtSimulator(posed.posesUnder(pose), parent.step.node, bone);
+    globalPoseAtModifier(posed.posesUnder(pose), parent.step.node, bone);
   // `PhysicalBoneSimulator3D::_process_modification`, `physical_bone_simulator_3d.cpp:366-380`
   const isBound = binds(parent.path, bone);
   const isFollowing = isActive && isBound;

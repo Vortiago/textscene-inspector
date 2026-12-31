@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { applyModifierWrites, nodePathLeaf, readModifierSettings, stringLeaf } from './modifierSettings';
+import {
+  applyModifierWrites,
+  nodePathLeaf,
+  quaternionLeaf,
+  readModifierSettings,
+  stringLeaf,
+} from './modifierSettings';
 import {
   LIMIT_ANGULAR_VELOCITY_MODIFIER_3D_CHAINS,
   TWO_BONE_IK_3D_SETTINGS,
@@ -16,6 +22,35 @@ describe('stringLeaf', () => {
 
   it('converts a number to a bone name', () => {
     expect(stringLeaf('42')).toBe('42');
+  });
+});
+
+describe('quaternionLeaf', () => {
+  const HALF_TURN = { x: 0, y: 1, z: 0, w: 0 };
+
+  it('reads the four stored floats', () => {
+    expect(quaternionLeaf('Quaternion(0.5, -0.5, 0.25, 1)', HALF_TURN)).toEqual({
+      x: 0.5,
+      y: -0.5,
+      z: 0.25,
+      w: 1,
+    });
+  });
+
+  it.each([undefined, 'Quaternion('])('keeps the fallback for %j, which stores no value', (raw) => {
+    expect(quaternionLeaf(raw, HALF_TURN)).toBe(HALF_TURN);
+  });
+
+  it.each(['"text"', 'Vector3(1, 2, 3)'])(
+    'is the identity for %j, which casts to no turn (error case)',
+    (raw) => {
+      expect(quaternionLeaf(raw, HALF_TURN)).toEqual({ x: 0, y: 0, z: 0, w: 1 });
+    }
+  );
+
+  it('turns a Basis into its rotation, as the file Variant cast does (edge case)', () => {
+    const { x, y, z, w } = quaternionLeaf('Basis(0, 0, 1, 0, 1, 0, -1, 0, 0)', HALF_TURN);
+    expect([x, y, z, w].map((value) => Number(value.toFixed(4)))).toEqual([0, 0.7071, 0, 0.7071]);
   });
 });
 

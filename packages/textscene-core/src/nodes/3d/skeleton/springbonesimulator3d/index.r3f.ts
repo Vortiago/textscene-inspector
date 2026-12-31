@@ -1,14 +1,18 @@
-/**
- * SpringBoneSimulator3D drives spring-bone physics into the bones of its parent Skeleton3D. That
- * drive is a gap here (ADR-0045), so it registers `pending` on the Node3D component and its
- * children still land in the right transform space.
- */
+import type { TscnNode } from '../../../../parser/types';
+import type { PoseModifierReader } from '../../skeleton3d/poseModifier';
+import { readPoseAtModifier } from '../shared/poseAtModifier';
+import { registerSkeletonModifier } from '../shared/registerSkeletonModifier';
+import type { SpringBoneCollision3DProperties } from '../springbonecollision3d/types';
 
-import { nodeComponentRegistry } from '../../../../r3f/NodeComponentRegistry';
-import { Node3D } from '../../../base/node3d/Component';
+const isOnBone = ({ properties }: TscnNode): boolean => {
+  const { boneName, bone } = properties as Partial<SpringBoneCollision3DProperties>;
+  return !!boneName || (bone ?? -1) >= 0;
+};
 
-nodeComponentRegistry.register({
-  typeName: 'SpringBoneSimulator3D',
-  Component: Node3D,
-  renderIntent: 'pending',
-});
+// A reader makes a glTF clip pose its bones in script each frame, so it runs only for a collider that reads.
+const readSpringBoneSimulator: PoseModifierReader = (node, world) =>
+  node.children.some(isOnBone) ? readPoseAtModifier(node, world) : null;
+readSpringBoneSimulator.readsOnly = true;
+
+// The spring drive of the bones is a gap (ADR-0045). The seat of a collider on its bone is not.
+registerSkeletonModifier('SpringBoneSimulator3D', readSpringBoneSimulator, 'pending');

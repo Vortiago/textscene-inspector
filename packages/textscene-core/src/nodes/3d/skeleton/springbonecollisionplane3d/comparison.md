@@ -10,7 +10,7 @@ renders_as: nothing yet, Godot's spring solver pushes bones off its plane, the p
 
 # SpringBoneCollisionPlane3D
 
-An infinite plane that pushes a SpringBoneSimulator3D's bones back along its normal, +Y after the node's rotation. The previewer runs no spring solver (ADR-0045), so the plane pushes nothing, and the node mounts as its base.
+An infinite plane that pushes a SpringBoneSimulator3D's bones back along its normal, +Y after the node's rotation. The previewer runs no spring solver (ADR-0045), so the plane pushes nothing. It stands on its bone, carries its children and draws its editor gizmo.
 
 ## Linting
 
@@ -24,9 +24,16 @@ Strict parsing format-checks the inherited set (4 inherited from SpringBoneColli
 | `valid-springbonecollision3d-parent` (type-family match) | `springbonecollision3d-outside-springbonesimulator3d` | warning |
 <!-- lint:end -->
 
-SpringBoneCollisionPlane3D binds no property of its own and registers `parseNode3D` directly. The lenient side never reads the inherited `bone_name`, `bone`, `position_offset` and `rotation_offset`. A malformed one is dropped silently, while strict reports it through SpringBoneCollision3D's validators.
+SpringBoneCollisionPlane3D binds no property of its own, so it registers the parser of SpringBoneCollision3D, which reads the bone and its offsets. A value that parser cannot read keeps the default, and only strict reports it.
+
+## The seat
+
+Under an active SpringBoneSimulator3D the plane stands on its bone, as in Godot. `position_offset` turns with the bone and does not scale with it. `rotation_offset` turns the plane on the spot. The pose is the one at the simulator's place among the modifiers, and a clip that moves the bone moves the plane. A plane with no bone, or under an inactive simulator, keeps its own transform.
+
+## The gizmo
+
+With the Gizmos toggle on, the plane draws the gizmo of Godot's editor, selected or not. It has an arrow along the normal and a dashed square of one metre, in blue. The lines never fade, and the scene in front hides them. The lines of the selected plane are lighter and draw over everything (ADR-0056).
 
 ## Known limitations
 
 - **Needs runtime** Godot's SpringBoneSimulator3D pushes its bones off this plane each frame, but here the bones hold their rest pose.
-- **Editor only** The plane gizmo appears only in Godot's editor, but here it is absent.
