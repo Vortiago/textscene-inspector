@@ -13,6 +13,9 @@ const HEIGHT = 8;
 const STRIDE = WIDTH * 4;
 const ROWS = 3;
 const PARTIAL_ROW = HEIGHT / 2;
+// A driver can use a different resolve for a full-width strip. Exercise both offsets.
+const START_X = 3;
+const END_X = 12;
 
 export class DepthResolveProbe {
   private readonly depth = new Map<number, boolean>();
@@ -48,10 +51,12 @@ export class DepthResolveProbe {
   static matches(pixels: Float32Array): boolean {
     if (pixels.length !== STRIDE * ROWS) return false;
     let previous = (1 + LEFT_Z) / 2;
-    for (let offset = 0; offset < STRIDE; offset += 4) {
+    for (let x = 0; x < WIDTH; x++) {
+      const offset = 4 * x;
       const depth = pixels[offset]!;
       if (!(depth > previous && depth < (1 + RIGHT_Z) / 2)) return false;
-      if (depth !== pixels[offset + STRIDE] || pixels[offset + STRIDE * 2] !== 1) return false;
+      const expected = x >= START_X && x < END_X ? depth : 1;
+      if (pixels[offset + STRIDE] !== expected || pixels[offset + STRIDE * 2] !== 1) return false;
       previous = depth;
     }
     return true;
@@ -79,7 +84,9 @@ function resolvedDepthRows(renderer: THREE.WebGLRenderer, frame: THREE.WebGLRend
   });
   const mesh = depthRampMesh(LEFT_Z, RIGHT_Z);
   const clear = new THREE.Vector4(0, PARTIAL_ROW, WIDTH, 2);
-  const row = [new THREE.Box2(new THREE.Vector2(0, PARTIAL_ROW), new THREE.Vector2(WIDTH, PARTIAL_ROW + 1))];
+  const region = [
+    new THREE.Box2(new THREE.Vector2(START_X, PARTIAL_ROW), new THREE.Vector2(END_X, PARTIAL_ROW + 1)),
+  ];
   const pixels = new Float32Array(STRIDE * ROWS);
   mesh.onAfterRender = () => {
     const framebuffer = framebufferOf(renderer, source);
@@ -90,7 +97,7 @@ function resolvedDepthRows(renderer: THREE.WebGLRenderer, frame: THREE.WebGLRend
     renderer.state.setScissorTest(true);
     renderer.clearDepth();
     renderer.state.setScissorTest(false);
-    blit(renderer, framebuffer, copy, mask, row);
+    blit(renderer, framebuffer, copy, mask, region);
     renderer.setRenderTarget(source);
   };
   try {

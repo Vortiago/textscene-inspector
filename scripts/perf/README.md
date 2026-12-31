@@ -741,7 +741,8 @@ Record both builds with `--draws` and save them under different names.
 Run `pnpm perf:compare before.json after.json --steps` to compare the `Blits` row for each view.
 The row shows total calls per frame and requested pixels per frame for each attachment.
 A combined depth and stencil blit counts as one call and adds its pixels to both totals.
-The comparison omits this row if any recording has no blits for that view.
+The recorder sets `blitsRecorded` to true even if the view made zero copies.
+The comparison omits the row if any view in the pair has neither this flag nor a recorded blit.
 
 Use `msaa-3d/perf-proximity-depth.tscn` to check the region size on three quads.
 Use `perf-proximity-depth-one-sample.tscn` for the same scene with MSAA off.
@@ -1019,7 +1020,7 @@ run may finish before the GPU returns a sample. Check the busy share even for a
 saturated recording. This mode cannot guarantee a particular GPU clock.
 
 Add `--draws` to `pnpm ref:ours --gpu-time` to record each draw, clear and blit.
-If both reports include blits, the `GPU frame` row shows total calls and requested pixels for each attachment.
+If both reports measured blits, the `GPU frame` row shows total calls and requested pixels for each attachment, including zeros.
 Use `pnpm perf:compare --frame-only` if the rectangle sizes change.
 Each command adds a timer query. Run both builds again without `--draws` to measure the frame with less overhead.
 

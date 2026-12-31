@@ -420,7 +420,8 @@ function liveHostCoverage(runs) {
 }
 
 function recordedBlits(view) {
-  return Array.isArray(view?.draws) && view.draws.some((row) => row?.blit);
+  // A blit row proves coverage even in a report that predates the flag.
+  return Array.isArray(view?.draws) && (view.blitsRecorded === true || view.draws.some((row) => row?.blit));
 }
 
 function blitsInWindow(frame, drawView, invalid) {
@@ -432,7 +433,7 @@ function blitsInWindow(frame, drawView, invalid) {
     !isDeepStrictEqual(drawView.device, frame.device)
   )
     throw invalid('mismatched draw recording');
-  return blitWork(drawView.draws);
+  return blitWork(drawView.draws, invalid);
 }
 
 // An animation has no fixed image. Match each view's settings and check the pictures in ref:diff.
@@ -509,7 +510,6 @@ function liveFrameRun(report, index, reports, { steps }) {
     if (steps) addTimingSteps(timings, invalid, (name, values) => add(`${label} ${name}`, values));
     if (withDraws) {
       const blits = blitsInWindow(view, report.drawViews[i], invalid);
-      // A report from before blit recording also has no blit rows.
       if (reports.every((run) => recordedBlits(run?.drawViews?.[i]))) add(`${label} Blits`, blits);
     }
     return { ...comparableDevice(device), mode: view.mode };
@@ -589,7 +589,7 @@ function gpuRun(report, index, reports, { frameOnly }) {
     Object.assign(frame, sceneWork(timings));
   addShaderCounts(frame, timings, reports, (run) => run?.recording?.timings);
   if (draws) {
-    const blits = blitWork(draws);
+    const blits = blitWork(draws, problem);
     if (reports.every((run) => recordedBlits(run?.recording))) Object.assign(frame, blits);
   }
   add('GPU frame', frame);

@@ -70,6 +70,29 @@ describe('framebuffer copies in the draw window', () => {
     expect(results.some((row) => row.metric === 'depthBlitPixelsPerFrame')).toBe(false);
   });
 
+  it('counts a measured zero when the last blit disappears', () => {
+    const after = recorded({ object: 'Box', callsPerFrame: 1 });
+    after.drawViews[0].blitsRecorded = true;
+    const { results } = compareReports([recorded(final), after], steps);
+    expect(results.find((row) => row.metric === 'blitCallsPerFrame')).toMatchObject({
+      before: 1,
+      after: 0,
+    });
+    expect(results.find((row) => row.metric === 'depthBlitPixelsPerFrame')).toMatchObject({
+      before: 640 * 360,
+      after: 0,
+    });
+  });
+
+  it('identifies the recording, expected input and faulty row', () => {
+    expect(() => compareReports([recorded(final), recorded(null)], steps)).toThrow(
+      /recording 2: expected .*draw .*got null/
+    );
+    expect(() => compareReports([recorded(depth(-10, 2)), recorded(final)], steps)).toThrow(
+      /recording 1: expected .*blit .*got .*-10/s
+    );
+  });
+
   it('refuses a short, mismatched or malformed draw window', () => {
     for (const invalid of [
       { frames: 59 },

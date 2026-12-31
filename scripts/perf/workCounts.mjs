@@ -1,4 +1,4 @@
-import { isDeepStrictEqual } from 'node:util';
+import { inspect, isDeepStrictEqual } from 'node:util';
 
 /** Cells: step, CPU ms, GPU ms, draws, runs. A row with no runs holds only a late GPU result, so it goes. */
 export function parseWorkCounts({ drawCalls, sceneRenders, programs, rows, geometry }, pointSteps = []) {
@@ -73,7 +73,7 @@ function validBlit(blit) {
 
 // A depth resolve can share the colour blit without adding a call.
 /** @canonical Count WebGL blits and the pixels requested for each attachment per frame */
-export function blitWork(draws) {
+export function blitWork(draws, problem = Error) {
   const work = {
     blitCallsPerFrame: 0,
     colourBlitPixelsPerFrame: 0,
@@ -81,11 +81,14 @@ export function blitWork(draws) {
     stencilBlitPixelsPerFrame: 0,
   };
   for (const draw of draws) {
-    if (!draw || typeof draw !== 'object') throw new Error('Invalid draw row');
+    if (!draw || typeof draw !== 'object' || Array.isArray(draw))
+      throw problem(`expected a draw row object, got ${inspect(draw)}`);
     const { blit, callsPerFrame } = draw;
     if (blit === undefined) continue;
     if (!blit || !validBlit(blit) || !Number.isFinite(callsPerFrame) || callsPerFrame <= 0)
-      throw new Error('Invalid blit in draw recording');
+      throw problem(
+        `expected a blit with positive integer dimensions, attachment flags and positive callsPerFrame, got ${inspect(draw)}`
+      );
     const pixels = blit.width * blit.height * callsPerFrame;
     work.blitCallsPerFrame += callsPerFrame;
     if (blit.colour) work.colourBlitPixelsPerFrame += pixels;

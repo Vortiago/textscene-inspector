@@ -63,9 +63,21 @@ describe('blits in GPU capture reports', () => {
     expect(results.some((row) => row.metric === 'depthBlitPixelsPerFrame')).toBe(false);
   });
 
+  it('compares the first blit with a measured zero', () => {
+    const before = profile(6);
+    before.recording.blitsRecorded = true;
+    const { results } = compareReports([before, captured(80, 32, 2)], { frameOnly: true });
+    expect(results.find((row) => row.metric === 'depthBlitPixelsPerFrame')).toMatchObject({
+      before: 0,
+      after: 80 * 32 * 2,
+    });
+  });
+
   it('refuses a malformed depth region even when the command groups differ', () => {
     const reports = [captured(955, 756, 1), captured(80, -1, 2)];
-    expect(() => compareReports(reports, { frameOnly: true })).toThrow(/blit/);
+    expect(() => compareReports(reports, { frameOnly: true })).toThrow(
+      /GPU recording 2: expected .*blit .*got .*-1/s
+    );
   });
 
   it('validates each measured blit beside a recording without any', () => {

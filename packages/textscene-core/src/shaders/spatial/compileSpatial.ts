@@ -22,15 +22,7 @@ export function compileSpatial(
 ): SpatialCompile {
   try {
     const spatial = transpileSpatial(code, options);
-    if (
-      depthVertex &&
-      !options.skinned &&
-      !options.blendShapes &&
-      options.multiMesh === undefined &&
-      (options.renderingMethod ?? 'forward_plus') === 'forward_plus'
-    ) {
-      setDepthVertex(spatial.material, depthVertex);
-    }
+    if (depthVertex && spatial.repeats) setDepthVertex(spatial.material, depthVertex);
     const declarations = [...spatial.parameters.values()].map((parameter) => parameter.declaration);
     return { spatial, samplers: shaderSamplers(declarations) };
   } catch (error) {
