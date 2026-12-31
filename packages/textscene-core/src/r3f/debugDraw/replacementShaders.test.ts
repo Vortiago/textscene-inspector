@@ -20,6 +20,10 @@ describe('replacementShaderOf', () => {
     expect(replacementShaderOf('overdraw', 'gl_compatibility').code).toBe(COMPATIBILITY_OVERDRAW_SHADER);
   });
 
+  it('names its debug mode in a fault', () => {
+    expect(replacementShaderOf('shadow-splits').generatedFor).toBe('Directional Shadow Splits debug mode');
+  });
+
   it('draws Mobile as Forward+ (edge case)', () => {
     expect(replacementShaderOf('overdraw', 'mobile')).toBe(replacementShaderOf('overdraw'));
   });

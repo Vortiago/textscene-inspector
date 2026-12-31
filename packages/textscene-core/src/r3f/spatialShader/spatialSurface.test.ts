@@ -200,12 +200,15 @@ describe('the debug replacements of a surface', () => {
     expect(replacementOf(material, 'lighting')).toBe(material);
   });
 
-  it('leave a surface its own material, with one warning, where their shader draws none (error case)', () => {
+  it('leave surfaces their own materials, with one warning, where their shader fails (error case)', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
-    const { material } = spatialOf(DEFAULT_MATERIAL_SHADER);
-    vi.mocked(compileSpatial).mockReturnValueOnce({ failure: new Error('too many samplers') });
-    const drawn = [1, 2].map(() => replacementOf(material, 'lighting'));
-    expect(drawn).toEqual([material, material]);
+    const materials = [1, 2].map(() => spatialOf(DEFAULT_MATERIAL_SHADER).material);
+    const failure = { failure: new Error('too many samplers') };
+    vi.mocked(compileSpatial).mockReturnValueOnce(failure).mockReturnValueOnce(failure);
+    expect(materials.map((material) => replacementOf(material, 'lighting') === material)).toEqual([
+      true,
+      true,
+    ]);
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
   });

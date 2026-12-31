@@ -9,9 +9,10 @@ import { rendererOf, type RenderingMethod } from '../../shaders/preprocessor/ren
 import { surfaceShaderOf, type SurfaceShader } from '../spatialShader/surfaceShader.js';
 
 function replacementShader(code: string, mode: string): SurfaceShader {
-  return surfaceShaderOf({
+  const surface = surfaceShaderOf({
     defaultMaterial: { code, file: `the ${mode} debug material`, parameters: {}, textures: {} },
   });
+  return { ...surface, generatedFor: `${mode} debug mode` };
 }
 
 const RENDERING_DEVICE: Readonly<Record<DebugReplacement, SurfaceShader>> = {

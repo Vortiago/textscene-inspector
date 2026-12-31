@@ -46,10 +46,12 @@ describe('setDebugReplacements', () => {
 
   it('builds a new replacement for a surface that draws after its dispose (edge case)', () => {
     const surface = new THREE.MeshBasicMaterial();
-    setDebugReplacements(surface, built);
-    const freed = drawWithDebugSurfaces('overdraw', drawnMaterialOf, surface);
+    const replacements = [built(), built()];
+    let builds = 0;
+    setDebugReplacements(surface, () => replacements[builds++]!);
+    drawWithDebugSurfaces('overdraw', drawnMaterialOf, surface);
     surface.dispose();
-    expect(drawWithDebugSurfaces('overdraw', drawnMaterialOf, surface)).not.toBe(freed);
+    expect(drawWithDebugSurfaces('overdraw', drawnMaterialOf, surface)).toBe(replacements[1]!.material);
   });
 });
 

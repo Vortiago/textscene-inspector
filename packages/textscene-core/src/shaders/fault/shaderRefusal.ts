@@ -8,8 +8,10 @@ export interface ShaderRefusal {
 export type ShaderUnDrawn = { readonly refusal: ShaderRefusal } | { readonly failure: unknown };
 
 /** What a surface draws in place of the shader Godot generates for `generatedFor`. */
-const generatedFallbackOf = (generatedFor: string): string =>
-  generatedFor === 'default material' ? 'nothing' : "Godot's default 3D surface";
+function generatedFallbackOf(generatedFor: string): string {
+  if (generatedFor === 'default material') return 'nothing';
+  return generatedFor.endsWith(' debug mode') ? "the surface's own material" : "Godot's default 3D surface";
+}
 
 /**
  * The spatial shader a warning names: the user's own, or the one Godot generates for `generatedFor`.
