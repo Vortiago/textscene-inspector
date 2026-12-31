@@ -71,10 +71,11 @@ export function itemLightingGlsl(space: CanvasColorSpace): string {
 uniform vec3 uCanvasModulate;
 uniform float uLightMode;
 const float canvasModulateFloor = ${canvasModulateFloorIn(space)};
+// canvas.glsl:727-760
 vec3 canvasShaded(vec3 color) { return ${space.storesHalfFloats ? 'color' : 'clamp(color, 0.0, 1.0)'}; }`;
 }
 
-/** The program cache key of `base` in `space`: the source differs in each. */
+/** The program cache key of `base` in `space`, as a lit source differs in each. */
 export function canvasProgramKey(base: string, space: CanvasColorSpace): string {
   if (space.isLinear) return `${base}-linear`;
   return space.storesHalfFloats ? `${base}-half-float` : base;

@@ -49,10 +49,11 @@ export function viewportTransfer(
 
 const TRANSFERS: Record<TexelTransfer, string> = {
   none: 'texel',
-  decode: 'vec4( sRGBTransferEOTF( texel ).rgb, texel.a )',
+  // A half float below 0 is NaN in the EOTF's pow.
+  decode: 'vec4( sRGBTransferEOTF( max( texel, 0.0 ) ).rgb, texel.a )',
   encode: 'vec4( sRGBTransferOETF( clamp( texel, 0.0, 1.0 ) ).rgb, texel.a )',
   opaque: 'vec4( texel.rgb, 1.0 )',
-  'decode-opaque': 'vec4( sRGBTransferEOTF( texel ).rgb, 1.0 )',
+  'decode-opaque': 'vec4( sRGBTransferEOTF( max( texel, 0.0 ) ).rgb, 1.0 )',
   'encode-opaque': 'vec4( sRGBTransferOETF( clamp( texel, 0.0, 1.0 ) ).rgb, 1.0 )',
 };
 

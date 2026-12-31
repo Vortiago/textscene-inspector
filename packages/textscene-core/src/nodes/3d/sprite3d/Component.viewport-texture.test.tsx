@@ -1,9 +1,11 @@
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { useEffect } from 'react';
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { ViewportTextureProvider } from '../../../r3f/contexts/ViewportTextureContext';
 import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
+import { useProjectSettings } from '../../../r3f/contexts/ProjectSettingsContext';
 import { withProject } from '../../../r3f/testing/ProjectFixture';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
 import { ViewportTexturePublisher, viewportEntry } from '../../../r3f/testing/ViewportTexturePublisher';
@@ -28,12 +30,22 @@ const ENTRY = viewportEntry(
   { plain: view('plain'), decoding: view('decoding') }
 );
 
+function SettledProbe({ onSettled }: { onSettled: () => void }) {
+  const { isSettled } = useProjectSettings();
+  useEffect(() => {
+    if (isSettled) onSettled();
+  }, [isSettled, onSettled]);
+  return null;
+}
+
 async function mountUnder(method: string) {
   const ProjectFixture = withProject(`[rendering]\nrenderer/rendering_method="${method}"\n`);
   const rawProperties = { texture: 'SubResource("View")' };
   const properties = parseSprite3D(heading('Sprite3D', { name: 'S' }), rawProperties);
+  const onSettled = vi.fn();
   const renderer = await ReactThreeTestRenderer.create(
     <ProjectFixture>
+      <SettledProbe onSettled={onSettled} />
       <SceneResourcesProvider
         internalResources={[subResource('ViewportTexture', 'View', { viewport_path: 'NodePath("View")' })]}
       >
@@ -46,6 +58,7 @@ async function mountUnder(method: string) {
       </SceneResourcesProvider>
     </ProjectFixture>
   );
+  await vi.waitFor(() => expect(onSettled).toHaveBeenCalled());
   return untilTranslated(findMesh(renderer.scene));
 }
 

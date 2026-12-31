@@ -884,7 +884,11 @@ describe('bootstrapScript — the capture of an HDR viewport', () => {
   });
 
   it('converts no colour of gl_compatibility, whose HDR target holds sRGB numbers', () => {
-    expect(bootstrap()).toContain('_linear_to_srgb_value(values[index]) if is_linear else values[index]');
+    const script = bootstrap();
+    expect(script).toContain(
+      'var is_linear := RenderingServer.get_current_rendering_method() != "gl_compatibility"\n'
+    );
+    expect(script).toContain('_linear_to_srgb_value(values[index]) if is_linear else values[index]');
   });
 });
 

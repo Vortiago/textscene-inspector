@@ -9,21 +9,16 @@ import { markSrgbBytes } from '../srgbByteTextures';
 import { pinColorSpace } from '../../resources/textures/textureView';
 import type { CanvasColorSpace } from '../canvasColorSpace';
 
-/**
- * The target the tonemap pass of a 3D world writes, which holds no depth: the world draws into its
- * own buffer (`r3f/environment/offscreenToneMap.ts`). Godot tonemaps each viewport into its own
- * target as sRGB-encoded 8-bit texels (`tonemap.glsl` `linear_to_srgb`), so the storage is SRGB8_ALPHA8, which
- * encodes on write and decodes on sample in hardware. The LINEAR tag keeps the shader from encoding
- * too: an sRGB tag would stack a shader encode on the hardware encode. A viewport that uses HDR
- * skips the encode and stores linear half floats (`renderer_scene_render_rd.cpp:744`), as its canvas does.
- */
+/** The hardware encodes and decodes the 8-bit target, so the shader writes linear numbers into it. */
 export function createSceneTarget(
   width: number,
   height: number,
   name: string,
   space: CanvasColorSpace
 ): THREE.WebGLRenderTarget {
+  // renderer_scene_render_rd.cpp:744
   if (space.isLinear) return createLinearCanvasTarget(width, height, name);
+  // drivers/gles3/storage/texture_storage.cpp:2264 `_update_render_target_color`
   if (space.storesHalfFloats) return createSrgbHalfFloatTarget(width, height, name);
   const target = createTarget(width, height, name);
   // Pinned: R3F stamps `SRGBColorSpace` on a target bound to an albedo `map`, and three reads

@@ -42,6 +42,7 @@ vi.mock('../canvasShader/loadCanvasShaderDraw.js', () => ({
 
 import { World2DContents } from './World2DContents';
 import { createExternalStore } from '@textscene/utils/externalStore';
+import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 import { withProject } from '../testing/ProjectFixture';
 import { TiledUploadQueue } from '../tiledUpload/TiledUploadQueue';
 import { r3fStateProbe } from '../testing/R3FStateProbe';
@@ -131,13 +132,20 @@ describe('World2DContents canvas frame', () => {
 describe('World2DContents canvas colour space', () => {
   const canvasIsLinearUnder = async (project: string | null) => {
     const ProjectFixture = withProject(project);
+    let isSettled = false;
+    const SettledProbe = () => {
+      isSettled = useProjectSettings().isSettled;
+      return null;
+    };
     const rendered = await ReactThreeTestRenderer.create(
       <ProjectFixture>
+        <SettledProbe />
         <SelectionProvider>
           <World2DContents {...baseProps} />
         </SelectionProvider>
       </ProjectFixture>
     );
+    await waitFor(() => expect(isSettled).toBe(true));
     return rendered.scene.findAllByProps({ name: 'canvas-linear:true' }).length === 1;
   };
 

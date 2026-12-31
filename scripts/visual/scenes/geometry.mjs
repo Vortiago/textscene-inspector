@@ -54,6 +54,12 @@ export const GEOMETRY_SCENES = [
   { name: 'gpuparticles3d-heightfield', file: 'unit-gpuparticles3d-heightfield.tscn' },
   // The variables: a sub-emitter fed at a constant rate, and one fed as each parent particle ends.
   { name: 'gpuparticles3d-sub-emitter', file: 'unit-gpuparticles3d-sub-emitter.tscn' },
+  // The variables: the colour of a ParticleProcessMaterial and of a process shader in gl_compatibility.
+  // Godot 4.6.3: the boxes read (162, 96, 228) and (138, 208, 107), at most 1/255 from ours.
+  {
+    name: 'gpuparticles3d-compatibility-color',
+    file: 'compatibility-lit/unit-compatibility-particle-colors.tscn',
+  },
   // A MultiMeshInstance3D with a buffer: four boxes in a row, each coloured by its instance colour.
   { name: 'multimeshinstance3d-instances', file: 'unit-multi-mesh-instance-3d-instances.tscn' },
   // The one variable: the renderer. The same four instances through GLES3's instancing variant.
