@@ -6,6 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
+import { canvasColorSpaceOf, SRGB_HALF_FLOAT_CANVAS, type CanvasColorSpace } from '../canvasColorSpace';
 import { apartLightCapacity, normalMappedLightingProps } from './normalMappedLighting';
 import { normalMappedUniforms } from './testing/lightUniforms';
 
@@ -22,9 +23,9 @@ void main() {
 }
 `;
 
-function compile(capacity: number, isLinearCanvas = false) {
+function compile(capacity: number, space: CanvasColorSpace = canvasColorSpaceOf(false)) {
   const shared = normalMappedUniforms();
-  const props = normalMappedLightingProps(shared, capacity, isLinearCanvas);
+  const props = normalMappedLightingProps(shared, capacity, space);
   const shader = {
     vertexShader: STOCK_VERTEX,
     fragmentShader: STOCK_FRAGMENT,
@@ -59,11 +60,14 @@ describe('normalMappedLightingProps', () => {
     ]);
   });
 
-  it('defines the linear canvas at compile time, with a program key of its own', () => {
-    const linear = compile(2, true);
-    expect(linear.shader.fragmentShader).toContain('#define LINEAR_CANVAS\n');
-    expect(compile(2).shader.fragmentShader).not.toContain('#define LINEAR_CANVAS');
-    expect(linear.props.injection.cacheKey).not.toBe(compile(2).props.injection.cacheKey);
+  it('clamps a lit colour only in an 8-bit canvas, with a program key for each canvas', () => {
+    const programs = [canvasColorSpaceOf(false), SRGB_HALF_FLOAT_CANVAS, canvasColorSpaceOf(true)].map(
+      (space) => compile(2, space)
+    );
+    expect(
+      programs.map(({ shader }) => shader.fragmentShader.includes('return clamp(color, 0.0, 1.0)'))
+    ).toEqual([true, false, false]);
+    expect(new Set(programs.map(({ props }) => props.injection.cacheKey)).size).toBe(3);
   });
 
   it("lights in the numbers three's colour output writes, after it, with no transfer call", () => {

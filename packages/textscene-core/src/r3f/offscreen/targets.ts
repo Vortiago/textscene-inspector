@@ -24,6 +24,7 @@ export function createSceneTarget(
   space: CanvasColorSpace
 ): THREE.WebGLRenderTarget {
   if (space.isLinear) return createLinearCanvasTarget(width, height, name);
+  if (space.storesHalfFloats) return createSrgbHalfFloatTarget(width, height, name);
   const target = createTarget(width, height, name);
   // Pinned: R3F stamps `SRGBColorSpace` on a target bound to an albedo `map`, and three reads
   // this pass's output space from the tag, so the stamp would add an sRGB OETF (1.5-6.5x too bright).
@@ -67,7 +68,7 @@ function createLinearCanvasTarget(width: number, height: number, name: string): 
   return target;
 }
 
-/** The numbers of an sRGB canvas, those above 1 included, which a canvas consumer reads as its bytes. */
+/** sRGB numbers, those above 1 included, which a canvas consumer reads as its bytes. */
 function createSrgbHalfFloatTarget(width: number, height: number, name: string): THREE.WebGLRenderTarget {
   const target = createTarget(width, height, name, THREE.HalfFloatType);
   storeSrgbBytes(target.texture);

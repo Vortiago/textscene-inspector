@@ -29,7 +29,7 @@ describe('compileSpatial', () => {
       'shader_type spatial;\nuniform sampler2D paint : source_color;\nvoid fragment() { ALBEDO = texture(paint, UV).rgb; }\n',
       { renderingMethod }
     );
-    expect('spatial' in compile && compile.samplers.paint?.decodesSrgb).toBe(decodesSrgb);
+    expect(compile).toMatchObject({ samplers: { paint: { decodesSrgb } } });
   });
 
   it("gives Godot's refusal of a lit text before its own", () => {

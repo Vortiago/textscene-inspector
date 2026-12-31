@@ -69,10 +69,15 @@ describe('useSubViewportCanvasColorSpace', () => {
     await waitFor(() => expect(result.current).toBe(SRGB_HALF_FLOAT_CANVAS));
   });
 
-  it("ignores the root's hdr_2d (edge case)", () => {
-    const { result } = renderHook(() => useSubViewportCanvasColorSpace({ use_hdr_2d: false }), {
-      wrapper: project('forward_plus', true),
-    });
-    expect(result.current).toBe(SRGB_CANVAS);
+  it("ignores the root's hdr_2d (edge case)", async () => {
+    const { result } = renderHook(
+      () => ({
+        root: useRootCanvasColorSpace(),
+        subViewport: useSubViewportCanvasColorSpace({ use_hdr_2d: false }),
+      }),
+      { wrapper: project('forward_plus', true) }
+    );
+    await waitFor(() => expect(result.current.root).toBe(LINEAR_CANVAS));
+    expect(result.current.subViewport).toBe(SRGB_CANVAS);
   });
 });

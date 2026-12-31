@@ -878,15 +878,13 @@ describe('bootstrapScript — the capture of an HDR viewport', () => {
   it('converts the float image to sRGB before it saves, and the settle comparison reads the raw texels', () => {
     const script = bootstrap();
     expect(script).toContain('_viewport_image(source).save_png(OUT)');
-    expect(script).toContain('if source.use_hdr_2d and ');
+    expect(script).toContain('if source.use_hdr_2d:');
     expect(script).toContain('image.convert(Image.FORMAT_RGBAF)');
     expect(script).toContain('var picture := source.get_texture().get_image().get_data()');
   });
 
-  it('keeps the image of gl_compatibility, whose HDR target holds sRGB numbers', () => {
-    expect(bootstrap()).toContain(
-      'use_hdr_2d and RenderingServer.get_current_rendering_method() != "gl_compatibility":'
-    );
+  it('converts no colour of gl_compatibility, whose HDR target holds sRGB numbers', () => {
+    expect(bootstrap()).toContain('_linear_to_srgb_value(values[index]) if is_linear else values[index]');
   });
 });
 

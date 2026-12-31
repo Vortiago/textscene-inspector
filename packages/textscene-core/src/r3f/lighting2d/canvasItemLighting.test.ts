@@ -9,6 +9,7 @@ import * as THREE from 'three';
 
 import { canvasItemLightingProps, CANVAS_MODULATE_FLOOR, LIGHT_POINT } from './canvasItemLighting';
 import { CanvasItemMaterialLightMode } from '../../godot/scene/canvasItemMaterial';
+import { canvasColorSpaceOf, SRGB_HALF_FLOAT_CANVAS, type CanvasColorSpace } from '../canvasColorSpace';
 import { lightUniforms } from './testing/lightUniforms';
 import type { EnumValue } from '../../godot/classdb/enumNames.js';
 
@@ -21,10 +22,13 @@ void main() {
 }
 `;
 
-function compile(lightMode: EnumValue<typeof CanvasItemMaterialLightMode>, isLinearCanvas = false) {
+function compile(
+  lightMode: EnumValue<typeof CanvasItemMaterialLightMode>,
+  space: CanvasColorSpace = canvasColorSpaceOf(false)
+) {
   const shared = lightUniforms();
   shared.lightMode.value = lightMode;
-  const props = canvasItemLightingProps(shared, isLinearCanvas);
+  const props = canvasItemLightingProps(shared, space);
   const shader = {
     vertexShader: '',
     fragmentShader: STOCK_FRAGMENT,
@@ -33,6 +37,9 @@ function compile(lightMode: EnumValue<typeof CanvasItemMaterialLightMode>, isLin
   props.injection.onBeforeCompile.call(new THREE.MeshBasicMaterial(), shader);
   return { props, shader, shared };
 }
+
+/** The 8-bit canvas, then the two that store half floats. */
+const CANVASES = [canvasColorSpaceOf(false), SRGB_HALF_FLOAT_CANVAS, canvasColorSpaceOf(true)];
 
 describe('canvasItemLightingProps', () => {
   it('injects the light path for an ordinary item', () => {
@@ -89,7 +96,7 @@ describe('canvasItemLightingProps', () => {
   });
 
   it('floors a linear canvas at the converted floor the CPU folds in, not at the sRGB step', () => {
-    const { shader } = compile(CanvasItemMaterialLightMode.NORMAL, true);
+    const { shader } = compile(CanvasItemMaterialLightMode.NORMAL, canvasColorSpaceOf(true));
     const floor = Number(/const float canvasModulateFloor = ([\d.e-]+);/.exec(shader.fragmentShader)![1]);
     expect(floor).toBeCloseTo(0.000304, 6);
   });
@@ -117,15 +124,19 @@ describe('canvasItemLightingProps', () => {
     expect(shader.fragmentShader.indexOf('vec3 albedo = gl_FragColor.rgb')).toBeGreaterThan(encoded);
   });
 
-  it('defines the linear canvas at compile time, with a program key of its own', () => {
-    // Godot adds the light to the linear albedo in a half-float target, which holds above 1
-    // (`canvas.glsl:727-760`); the copy to the screen clamps.
-    const linear = compile(CanvasItemMaterialLightMode.NORMAL, true);
-    const srgb = compile(CanvasItemMaterialLightMode.NORMAL);
-    expect(linear.shader.fragmentShader).toContain('#define LINEAR_CANVAS\n');
-    expect(srgb.shader.fragmentShader).not.toContain('#define LINEAR_CANVAS');
-    expect(linear.shader.uniforms.uLinearCanvas).toBeUndefined();
-    expect(linear.props.injection.cacheKey).not.toBe(srgb.props.injection.cacheKey);
+  it('clamps a lit colour only in an 8-bit canvas', () => {
+    const clamps = (space: CanvasColorSpace) =>
+      compile(CanvasItemMaterialLightMode.NORMAL, space).shader.fragmentShader.includes(
+        'return clamp(color, 0.0, 1.0)'
+      );
+    expect(CANVASES.map(clamps)).toEqual([true, false, false]);
+  });
+
+  it('gives the program of each canvas a key of its own', () => {
+    const keys = CANVASES.map(
+      (space) => compile(CanvasItemMaterialLightMode.NORMAL, space).props.injection.cacheKey
+    );
+    expect(new Set(keys).size).toBe(3);
   });
 
   it('declares the mode uniform, so a light_mode edit reaches the GPU', () => {
@@ -165,7 +176,7 @@ describe('canvasItemLightingProps', () => {
   });
 
   it('throws, naming the hook, for a shader with no colorspace hook (error case)', () => {
-    const props = canvasItemLightingProps(lightUniforms(), false);
+    const props = canvasItemLightingProps(lightUniforms(), canvasColorSpaceOf(false));
     const shader = {
       vertexShader: '',
       fragmentShader: 'void other() {}',

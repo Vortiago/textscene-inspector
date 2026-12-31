@@ -20,7 +20,7 @@ describe('compileCanvas', () => {
       { usesLinearColors }
     );
 
-    expect('item' in compile && compile.samplers.paint?.decodesSrgb).toBe(usesLinearColors);
+    expect(compile).toMatchObject({ samplers: { paint: { decodesSrgb: usesLinearColors } } });
   });
 
   it("refuses a text Godot does not compile, with Godot's message", () => {

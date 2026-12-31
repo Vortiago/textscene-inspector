@@ -1,12 +1,3 @@
-/**
- * How a canvas item takes the light, per `canvas.glsl`: `color.rgb = albedo × S`. `useCanvasItemTint`
- * composes `albedo × canvas_modulation`, so the injection divides the tint out. A non-HDR 2D
- * viewport (`hdr_2d` false) never goes linear, so the injection runs after three's
- * `colorspace_fragment` has written the sRGB numbers, and does Godot's arithmetic on them with its
- * [0, 1] clamp, as Godot's shader does, with no conversion of its own. A linear canvas (`hdr_2d`
- * true) is a program variant: it holds linear half floats, so the light adds to the linear albedo
- * with no clamp (`canvas.glsl:727-760`). The light colours stay as authored.
- */
 /*
  * Portions ported from Godot Engine (MIT).
  * Copyright (c) 2014-present Godot Engine contributors.
@@ -14,9 +5,10 @@
  */
 
 import type * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import type { ProgramInjection } from '../materialProgramInputs.js';
 import { editedProgram } from '../programEdit/chunkPatch.js';
-import { canvasColorSpaceOf, canvasNumbersOf } from '../canvasColorSpace.js';
+import { canvasNumbersOf, type CanvasColorSpace } from '../canvasColorSpace.js';
 import { CanvasItemMaterialLightMode } from '../../godot/scene/canvasItemMaterial.js';
 
 /**
@@ -30,8 +22,8 @@ export const CANVAS_MODULATE_FLOOR = 1 / 255;
  * The floor in the numbers the canvas draws with. The CPU floors the sRGB tint, then converts it,
  * so a linear canvas divides by the converted floor: a bigger one would darken a dim tint's albedo.
  */
-const canvasModulateFloorIn = (isLinearCanvas: boolean): number =>
-  canvasNumbersOf(canvasColorSpaceOf(isLinearCanvas), {
+const canvasModulateFloorIn = (space: CanvasColorSpace): number =>
+  canvasNumbersOf(space, {
     r: CANVAS_MODULATE_FLOOR,
     g: CANVAS_MODULATE_FLOOR,
     b: CANVAS_MODULATE_FLOOR,
@@ -73,35 +65,28 @@ export interface CanvasItemLightingUniforms {
   readonly lightMode: THREE.IUniform;
 }
 
-/**
- * The declarations every lit item's program reads, and the clamp of its canvas space. A linear canvas
- * is a compile-time `#define`, not a uniform: the canvas space is fixed per viewport, and the
- * program then carries no dead branch (cache key suffix: `canvasProgramKey`).
- */
-export function itemLightingGlsl(isLinearCanvas: boolean): string {
-  return `${isLinearCanvas ? '#define LINEAR_CANVAS\n' : ''}uniform vec2 uLightResolution;
+/** The declarations every lit item's program reads, and the clamp an 8-bit target makes before the blend. */
+export function itemLightingGlsl(space: CanvasColorSpace): string {
+  return `uniform vec2 uLightResolution;
 uniform vec3 uCanvasModulate;
 uniform float uLightMode;
-const float canvasModulateFloor = ${canvasModulateFloorIn(isLinearCanvas)};
-#ifdef LINEAR_CANVAS
-vec3 canvasShaded(vec3 color) { return color; }
-#else
-vec3 canvasShaded(vec3 color) { return clamp(color, 0.0, 1.0); }
-#endif`;
+const float canvasModulateFloor = ${canvasModulateFloorIn(space)};
+vec3 canvasShaded(vec3 color) { return ${space.storesHalfFloats ? 'color' : 'clamp(color, 0.0, 1.0)'}; }`;
 }
 
-/** The program cache key of `base`, apart for a linear canvas, whose source differs. */
-export const canvasProgramKey = (base: string, isLinearCanvas: boolean): string =>
-  isLinearCanvas ? `${base}-linear` : base;
+/** The program cache key of `base` in `space`: the source differs in each. */
+export function canvasProgramKey(base: string, space: CanvasColorSpace): string {
+  if (space.isLinear) return `${base}-linear`;
+  return space.storesHalfFloats ? `${base}-half-float` : base;
+}
 
-const preambleFor = (isLinearCanvas: boolean): string => `uniform sampler2D uLightList;
+const preambleOf = perObject(
+  (space: CanvasColorSpace): string => `uniform sampler2D uLightList;
 uniform sampler2D uShadowTint;
 uniform float uLit;
-${itemLightingGlsl(isLinearCanvas)}
-void main() {`;
-
-/** The two preambles depend only on module constants, so they are built once. */
-const UNIFORM_PREAMBLES = { srgb: preambleFor(false), linear: preambleFor(true) };
+${itemLightingGlsl(space)}
+void main() {`
+);
 
 /** Midpoints between adjacent LightMode ordinals, so the GLSL never tests equality. */
 const midpoint = (a: number, b: number) => ((a + b) / 2).toFixed(1);
@@ -151,12 +136,12 @@ const PROGRAM_CACHE_KEY = 'godot-canvas-light';
  */
 export function canvasItemLightingProps(
   uniforms: CanvasItemLightingUniforms,
-  isLinearCanvas: boolean
+  space: CanvasColorSpace
 ): CanvasItemLightingProps {
   return {
     transparent: true,
     injection: {
-      cacheKey: canvasProgramKey(PROGRAM_CACHE_KEY, isLinearCanvas),
+      cacheKey: canvasProgramKey(PROGRAM_CACHE_KEY, space),
       onBeforeCompile: (shader) => {
         shader.uniforms.uLightList = uniforms.lightBuffer;
         shader.uniforms.uShadowTint = uniforms.shadowTintBuffer;
@@ -171,7 +156,7 @@ export function canvasItemLightingProps(
             fragment: [
               {
                 three: 'void main() {',
-                godot: isLinearCanvas ? UNIFORM_PREAMBLES.linear : UNIFORM_PREAMBLES.srgb,
+                godot: preambleOf(space),
               },
               { three: '#include <colorspace_fragment>', godot: LIGHT_INJECTION },
             ],

@@ -6,7 +6,7 @@
 
 import { useCallback, useMemo } from 'react';
 import type * as THREE from 'three';
-import type { CanvasColorSpace } from '../canvasColorSpace';
+import { canvasColorSpaceOf, type CanvasColorSpace } from '../canvasColorSpace';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { createSceneTarget } from '../offscreen/targets';
 
@@ -34,7 +34,13 @@ export function useBackdropTarget(
   space: CanvasColorSpace
 ): (wanted: boolean) => THREE.WebGLRenderTarget | null {
   const holder = useMemo(
-    () => new TargetHolder(() => readFromTop(createSceneTarget(width, height, `${name}::canvas`, space))),
+    // The world reads its background in linear. An sRGB half-float canvas is decoded into it.
+    () =>
+      new TargetHolder(() =>
+        readFromTop(
+          createSceneTarget(width, height, `${name}::canvas`, canvasColorSpaceOf(space.storesHalfFloats))
+        )
+      ),
     [width, height, name, space]
   );
   useDisposeOnRelease(holder);

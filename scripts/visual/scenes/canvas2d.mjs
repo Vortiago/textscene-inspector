@@ -671,7 +671,8 @@ export const CANVAS_2D_SCENES = [
   // stored. Godot 4.6.3 `--mode 2d`: (150,150) rgb(54,54,54) grey, (250,150) rgb(127,128,0) the linear
   // blend, (350,150) rgb(255,255,63) a value above 1, and (350,350) rgb(255,160,31) the same at modulate 0.5.
   { name: 'sub-viewport-hdr-2d', file: 'unit-sub-viewport-hdr-2d.tscn', mode: '2d' },
-  // The variables: hdr_2d of the root and of a SubViewport in gl_compatibility, and a sampler of its picture.
+  // The variables: hdr_2d of the root and of a SubViewport in gl_compatibility, a sampler of its picture,
+  // and colours above 1 from a light, a Label, and items behind and over a 3D world.
   // Godot 4.6.3: 0 px over 2/255, max 1.
   {
     name: 'sub-viewport-hdr-2d-compatibility',

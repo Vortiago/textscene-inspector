@@ -4,6 +4,7 @@
  */
 
 import { canvasItemFacing } from '../../canvasItemFacing';
+import { canvasColorSpaceOf } from '../../canvasColorSpace';
 import { canvasItemLightingProps } from '../canvasItemLighting';
 import { canvasItemBlendState } from '../../../resources/materials/canvasitemmaterial/renderer';
 import { CanvasItemMaterialBlendMode } from '../../../godot/scene/canvasItemMaterial';
@@ -15,6 +16,6 @@ export function litPixelMaterial(): CanvasItemPixelMaterial {
   return {
     ...canvasItemFacing(),
     ...canvasItemBlendState(CanvasItemMaterialBlendMode.ADD),
-    ...canvasItemLightingProps(lightUniforms(), false),
+    ...canvasItemLightingProps(lightUniforms(), canvasColorSpaceOf(false)),
   };
 }

@@ -98,6 +98,15 @@ describe('createSceneTarget in a linear canvas', () => {
   });
 });
 
+describe('createSceneTarget in an sRGB half-float canvas', () => {
+  it('stores the encoded tonemap as half floats, which a canvas consumer reads as its bytes', () => {
+    const { texture } = createSceneTarget(64, 64, 'Probe', SRGB_HALF_FLOAT_CANVAS);
+    expect(texture.internalFormat).toBe('RGBA16F');
+    expect(texture.colorSpace).toBe(THREE.SRGBColorSpace);
+    expect(holdsSrgbBytes(texture)).toBe(true);
+  });
+});
+
 describe('createCanvasTarget', () => {
   /**
    * Godot's canvas writes its sRGB numbers straight into the target

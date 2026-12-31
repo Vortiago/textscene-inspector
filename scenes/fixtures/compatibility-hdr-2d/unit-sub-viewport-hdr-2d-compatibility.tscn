@@ -1,11 +1,14 @@
 [gd_scene format=3]
 
-; The variables: hdr_2d on the root, use_hdr_2d on a SubViewport, and a source_color sampler of its picture.
+; The variables: hdr_2d on the root, use_hdr_2d on a SubViewport, a source_color sampler of its picture, and
+; colours above 1 from a 2D light, a Label, and items behind and over a 3D world.
 ; The tests for each: viewportCanvasColorSpace.test.tsx (both settings), canvasFrame.test.ts and targets.test.ts
-; (the half floats that keep a colour above 1) and compileCanvas.test.ts (the sampler).
+; (the half floats that keep a colour above 1), compileCanvas.test.ts (the sampler), canvasItemLighting.test.ts
+; (the light), TextRun.test.tsx (the Label) and useBackdropTarget.test.ts (behind the world).
 ; No other golden: every other HDR 2D golden is in a forward_plus project, whose canvas is linear.
 ; Top row: an instance source colour, a raw uniform, a half red over green, and a veil over a colour of 3.
-; Bottom row: the SubViewport at half brightness, and its picture through a canvas_item shader.
+; Middle row: the SubViewport at half brightness, and its picture through a canvas_item shader.
+; Bottom row, at half brightness: the lit item with the Label, and the world between two items.
 
 [sub_resource type="Shader" id="Shader_instance"]
 code = "shader_type canvas_item;
@@ -44,6 +47,28 @@ void fragment() {
 resource_local_to_scene = true
 shader = SubResource("Shader_picture")
 shader_parameter/picture = SubResource("ViewportTexture_view")
+
+[sub_resource type="Gradient" id="Gradient_cookie"]
+colors = PackedColorArray(1, 1, 1, 1, 0, 0, 0, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_cookie"]
+gradient = SubResource("Gradient_cookie")
+width = 128
+height = 128
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="Environment" id="Environment_canvas"]
+background_mode = 3
+background_canvas_max_layer = -1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_grey"]
+shading_mode = 0
+albedo_color = Color(0.5, 0.5, 0.5, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_grey"]
+material = SubResource("StandardMaterial3D_grey")
 
 [node name="Root" type="Node2D"]
 
@@ -105,3 +130,70 @@ material = SubResource("ShaderMaterial_picture")
 position = Vector2(220, 120)
 texture = SubResource("ViewportTexture_view")
 centered = false
+
+[node name="DimmedLit" type="SubViewportContainer" parent="."]
+modulate = Color(0.5, 0.5, 0.5, 1)
+offset_left = 20.0
+offset_top = 240.0
+offset_right = 200.0
+offset_bottom = 400.0
+
+[node name="View" type="SubViewport" parent="DimmedLit"]
+use_hdr_2d = true
+size = Vector2i(180, 160)
+render_target_update_mode = 4
+
+[node name="Item" type="Polygon2D" parent="DimmedLit/View"]
+color = Color(0.4, 0.5, 0.6, 1)
+polygon = PackedVector2Array(0, 0, 180, 0, 180, 110, 0, 110)
+
+[node name="Light" type="PointLight2D" parent="DimmedLit/View"]
+position = Vector2(90, 55)
+color = Color(1, 0.8, 0.5, 1)
+energy = 6.0
+texture = SubResource("GradientTexture2D_cookie")
+
+[node name="Label" type="Label" parent="DimmedLit/View"]
+modulate = Color(3, 2, 1, 1)
+offset_left = 10.0
+offset_top = 115.0
+offset_right = 170.0
+offset_bottom = 155.0
+theme_override_colors/font_color = Color(0.5, 0.5, 0.8, 1)
+theme_override_font_sizes/font_size = 28
+text = "Above 1"
+
+[node name="DimmedWorld" type="SubViewportContainer" parent="."]
+modulate = Color(0.5, 0.5, 0.5, 1)
+offset_left = 220.0
+offset_top = 240.0
+offset_right = 400.0
+offset_bottom = 400.0
+
+[node name="View" type="SubViewport" parent="DimmedWorld"]
+own_world_3d = true
+use_hdr_2d = true
+size = Vector2i(180, 160)
+render_target_update_mode = 4
+
+[node name="Camera3D" type="Camera3D" parent="DimmedWorld/View"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="DimmedWorld/View"]
+environment = SubResource("Environment_canvas")
+
+[node name="Box" type="MeshInstance3D" parent="DimmedWorld/View"]
+mesh = SubResource("BoxMesh_grey")
+
+[node name="Behind" type="CanvasLayer" parent="DimmedWorld/View"]
+layer = -1
+
+[node name="Bright" type="Polygon2D" parent="DimmedWorld/View/Behind"]
+modulate = Color(3, 2, 1, 1)
+color = Color(0.5, 0.4, 0.2, 1)
+polygon = PackedVector2Array(20, 20, 160, 20, 160, 100, 20, 100)
+
+[node name="Over" type="Polygon2D" parent="DimmedWorld/View"]
+modulate = Color(3, 3, 3, 0.5)
+color = Color(0.5, 0.2, 0.7, 1)
+polygon = PackedVector2Array(60, 80, 120, 80, 120, 150, 60, 150)

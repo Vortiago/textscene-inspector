@@ -222,10 +222,12 @@ export function OffscreenViewportPass({
   // hold no light pass.
   const frameSteps = useMemo(() => canvasFrameStepsOf(lightHost), [lightHost]);
 
-  // The canvas items of a viewport draw after its 3D render, into the same target. In sRGB, the frame's
-  // bytes return to the SRGB8_ALPHA8 storage decoded, which the hardware encodes back to the same
-  // bytes. A linear frame returns to the half-float storage as it is.
-  const canvasFrameTransfer = canvasSpace.isLinear ? 'none' : 'decode';
+  // The numbers a target takes from the canvas frame: only a world's target is linear under an sRGB canvas.
+  const transferInto = useCallback(
+    ({ texture }: THREE.WebGLRenderTarget) =>
+      !canvasSpace.isLinear && texture.colorSpace === THREE.LinearSRGBColorSpace ? 'decode' : 'none',
+    [canvasSpace]
+  );
   const canvasFramePass = useMemo(
     (): CanvasFramePass => ({
       frame,
@@ -246,13 +248,13 @@ export function OffscreenViewportPass({
         transparentBg,
         /** @perFrame */
         draw: () => {
-          canvasFramePass.colour = canvasFrameTransfer;
+          canvasFramePass.colour = transferInto(into);
           canvasFramePass.isTransparent = transparentBg;
           if (inWindow) drawCanvasKeys(canvasScene!, inWindow, renderCanvasFrame, canvasFramePass);
           else renderCanvasFrame(canvasFramePass);
         },
       }),
-    [gl, transparentBg, canvasScene, canvasFrameTransfer, canvasFramePass]
+    [gl, transparentBg, canvasScene, canvasFramePass, transferInto]
   );
   const worldPass = useMemo(
     (): WorldPass => ({

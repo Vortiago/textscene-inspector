@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { canvasColorSpaceOf } from '../../../../../r3f/canvasColorSpace';
 import { shapeFillInjection, type ShapeFillUniforms } from './shapeFillProgram';
 import type { ShapeFragment } from './shapeFragment';
 
@@ -24,7 +25,7 @@ function compiled(fragment: ShapeFragment, isLinearCanvas: boolean, own = unifor
     fragmentShader: THREE.ShaderLib.basic.fragmentShader,
     uniforms: {} as Record<string, THREE.IUniform>,
   };
-  shapeFillInjection(fragment, own, isLinearCanvas).onBeforeCompile.call(
+  shapeFillInjection(fragment, own, canvasColorSpaceOf(isLinearCanvas)).onBeforeCompile.call(
     new THREE.MeshBasicMaterial(),
     shader
   );
@@ -63,7 +64,7 @@ describe('shapeFillInjection', () => {
 
   it('keys the program by fragment and canvas space', () => {
     const key = (fragment: ShapeFragment, isLinear: boolean) =>
-      shapeFillInjection(fragment, uniforms(), isLinear).cacheKey;
+      shapeFillInjection(fragment, uniforms(), canvasColorSpaceOf(isLinear)).cacheKey;
     expect(key(FRAGMENT, false)).not.toBe(key({ ...FRAGMENT, name: 'wheel' }, false));
     expect(key(FRAGMENT, false)).not.toBe(key(FRAGMENT, true));
   });

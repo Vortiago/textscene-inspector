@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { composeInjections } from '../materialProgramInputs';
 import { createClipMasking } from './clipMask';
+import { canvasColorSpaceOf } from '../canvasColorSpace';
 import { canvasItemLightingProps } from '../lighting2d/canvasItemLighting';
 import { lightUniforms } from '../lighting2d/testing/lightUniforms';
 import { canvasItemBlendState } from '../../resources/materials/canvasitemmaterial/build';
@@ -64,7 +65,7 @@ describe('a clip mask over a blend that changes', () => {
 
 describe('a clip mask over a lit owner', () => {
   it('replaces the lit colour, as Godot draws the owner with its unshaded clip shader', () => {
-    const lit = canvasItemLightingProps(lightUniforms(), false).injection;
+    const lit = canvasItemLightingProps(lightUniforms(), canvasColorSpaceOf(false)).injection;
     const shader = {
       vertexShader: THREE.ShaderLib.basic.vertexShader,
       fragmentShader: THREE.ShaderLib.basic.fragmentShader,
