@@ -46,6 +46,8 @@ export interface ViewportProperties extends Omit<NodeProperties, 'transform'> {
   gui_embed_subwindows: boolean;
   /** The mipmap bias of the viewport's 3D material samplers. Absent takes the project setting. */
   texture_mipmap_bias?: number;
+  /** `Viewport::DebugDraw`: how the viewport's 3D view draws in place of its normal picture. */
+  debug_draw: number;
   /** The screen error in pixels a mesh LOD may show. */
   mesh_lod_threshold: number;
   /** Whether occluders hide instances from the viewport's camera. */

@@ -112,7 +112,6 @@ export const baseTypeAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'gui_snap_controls_to_pixels',
       'oversampling',
       'oversampling_override',
-      'debug_draw',
       'use_xr',
       'world_3d',
     ],

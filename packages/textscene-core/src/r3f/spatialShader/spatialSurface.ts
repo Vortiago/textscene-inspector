@@ -29,6 +29,12 @@ import {
 } from '../../shaders/spatial/transpileSpatial.js';
 import type { ShaderSampler } from '../../shaders/uniforms/shaderSamplers.js';
 import type { SurfaceShader } from './surfaceShader.js';
+import { replacementShaderOf } from '../debugDraw/replacementShaders.js';
+import {
+  setDebugReplacements,
+  type BuiltReplacement,
+  type DebugReplacement,
+} from '../../shaders/pipeline/debugSurfaces.js';
 import { warnOnce } from '../../utils/warnOnce.js';
 import { renderedEnvironmentFog, renderedVolumetricFog } from '../fog/fogFrame.js';
 import { renderedSuns } from '../surfaceLight/surfaceLight.js';
@@ -136,6 +142,48 @@ interface SurfaceDrawState extends SceneSource {
  * @notPerFrame a surface compiles once for each shader text
  */
 export function spatialSurfaceOf(
+  gl: THREE.WebGLRenderer,
+  shader: SurfaceShader,
+  options: SurfaceOptions
+): SpatialSurface {
+  const surface = compiledSurfaceOf(gl, shader, options);
+  // A point keeps its own draw: the replacement's shader makes none.
+  if ('spatial' in surface && !surface.spatial.pointDraw) {
+    const { material } = surface.spatial;
+    setDebugReplacements(
+      material,
+      (replacement) =>
+        debugReplacementOf(gl, replacement, {
+          ...options,
+          isFaded: options.isFaded || material.transparent,
+          isReplacement: true,
+        }) ?? { material, dispose: () => {} }
+    );
+  }
+  return surface;
+}
+
+/**
+ * What a debug mode draws in place of a surface built with `options`, or null where its shader fails.
+ * @notPerFrame a surface builds each replacement once
+ */
+function debugReplacementOf(
+  gl: THREE.WebGLRenderer,
+  replacement: DebugReplacement,
+  options: SurfaceOptions
+): BuiltReplacement | null {
+  const shader = replacementShaderOf(replacement, options.renderingMethod);
+  const surface = compiledSurfaceOf(gl, shader, options);
+  if ('refusal' in surface) {
+    warnOnce(shader, 'refusal', surface.refusal);
+    return null;
+  }
+  const { spatial } = surface;
+  return { material: spatial.material, dispose: () => disposeSpatial(spatial) };
+}
+
+/** @notPerFrame a surface compiles once for each shader text */
+function compiledSurfaceOf(
   gl: THREE.WebGLRenderer,
   shader: SurfaceShader,
   { roughnessLimiter, quality, projectorFilter, ...options }: SurfaceOptions

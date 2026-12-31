@@ -37,6 +37,8 @@ import { hasEnvironmentOn } from '../environment/sceneEnvironment.js';
 import { sceneSkyLight, unmixedAmbientLight } from '../surfaceLight/sceneSkyLight.js';
 import { EMISSION_EXPOSURE } from '../exposure/emissionExposure.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
+import { emptyScene } from '../debugDraw/emptiedScene.js';
+import { renderedDebugDraw } from '../debugDraw/renderedDebugDraw.js';
 import { shownScreenSpaceEffects } from '../screenSpaceEffects/shownEffects.js';
 import { sceneDecalCount, sceneShownDecals } from '../decal/useSceneDecals.js';
 import { lightProjectorAtlasView } from '../../nodes/3d/decal/decalAtlas.js';
@@ -133,6 +135,7 @@ function collectScene(state: SceneSource, draw: SpatialDraw, pass: ScenePass | n
   sceneOfDraw(spatial, drawn, draw);
   // A caster must not place the colour view's positional lights before the atlas has all its slots.
   if (drawn.drawsColour) collectColour(drawn, state, scene);
+  emptyScene(drawn, renderedDebugDraw().sceneLists);
   return drawn;
 }
 

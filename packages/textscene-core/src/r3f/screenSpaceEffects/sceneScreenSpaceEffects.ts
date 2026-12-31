@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FIRST_OPAQUE_STEP, LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
+import { debugModeForcesAlphaPass } from '../../shaders/pipeline/debugSurfaces.js';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import {
   createFirstOpaqueSentinel,
@@ -174,13 +175,9 @@ export class SceneScreenSpaceEffects {
     this.lastSentinel.dispose();
   }
 
-  /**
-   * A world buffer's effects, or null where Godot runs none: a reflection probe's capture
-   * (`render_forward_clustered.cpp:2086`, `:750`). Every 3D render draws into a world buffer
-   * (`toneMapPass.ts`), so the canvas is no world.
-   */
+  /** `render_forward_clustered.cpp:750`, `:1123`, `:2086` */
   private worldOf(target: THREE.WebGLRenderTarget | null): WorldEffects | null {
-    if (!target || renderUnderWay()?.probeCapture) return null;
+    if (!target || renderUnderWay()?.probeCapture || debugModeForcesAlphaPass()) return null;
     let world = this.worlds.get(target);
     if (!world) {
       world = new WorldEffects();

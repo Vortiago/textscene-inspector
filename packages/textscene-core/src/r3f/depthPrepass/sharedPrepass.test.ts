@@ -19,6 +19,8 @@ import {
   setPrepassDraw,
   type DepthPrepassOptions,
 } from '../../shaders/pipeline/depthPrepass.js';
+import { createSceneDepthPrepass } from './depthPrepass.js';
+import { drawWithDebugSurfaces, setDebugReplacements } from '../../shaders/pipeline/debugSurfaces.js';
 import { timeEachDraw } from '../frameProfile/frameRecording.js';
 import { setNormalRoughnessDraw } from '../../shaders/pipeline/normalRoughnessDraws.js';
 import { installEffectStageReader } from '../../shaders/effects/effectStageReader.js';
@@ -85,17 +87,22 @@ interface View {
   options?: DepthPrepassOptions;
   effect?: Effect;
   shader?: boolean;
+  hint?: 'hint_screen_texture' | 'hint_normal_roughness_texture';
   stencil?: boolean;
   requestFrame?: () => void;
 }
 
-async function view({
-  options = {},
-  effect,
-  shader = true,
-  stencil = false,
-  requestFrame = () => {},
-}: View = {}) {
+async function view(
+  {
+    options = {},
+    effect,
+    shader = true,
+    hint = 'hint_normal_roughness_texture',
+    stencil = false,
+    requestFrame = () => {},
+  }: View = {},
+  makeDepth = createDepthPrepass
+) {
   const { renderer } = await testRenderer();
   installGodotShading(renderer, { renderingMethod: options.renderingMethod });
   const camera = new THREE.PerspectiveCamera();
@@ -109,7 +116,7 @@ async function view({
     scene.onAfterRender = effects.end;
     onTestFinished(() => effects.dispose());
   }
-  const depth = createDepthPrepass(options);
+  const depth = makeDepth(options);
   const back = createBackBuffers();
   const surface = new THREE.Mesh(
     new THREE.BoxGeometry(),
@@ -118,7 +125,7 @@ async function view({
   const reader = new THREE.Mesh(surface.geometry, new THREE.MeshBasicMaterial({ transparent: true }));
   reader.visible = shader;
   setBuffersRead(reader.material, {
-    hints: new Set(['hint_normal_roughness_texture']),
+    hints: new Set([hint]),
     samplers: PLAIN_SAMPLERS,
   });
   const plain = new THREE.MeshDepthMaterial({ colorWrite: false });
@@ -202,6 +209,59 @@ describe.each([0, 4])('opaque surface at WebGL samples=%i', (samples) => {
     } else {
       expect(back.textures.normalRoughness).toBe(normalTargets[0]!.texture);
     }
+  });
+});
+
+describe.each([0, 4])('debug material at WebGL samples=%i', (samples) => {
+  const cases: (View & { name: string; replaced: boolean })[] = [
+    { name: 'a shader reads normals', replaced: true },
+    { name: 'only SSAO reads normals', effect: 'ssao', shader: false, replaced: true },
+    { name: 'only a screen read', hint: 'hint_screen_texture', replaced: false },
+  ];
+
+  it.each(cases)(
+    'uses the depth of the right material in Lighting with $name',
+    async ({ replaced, ...inputs }) => {
+      const { draw, surface } = await view(inputs, createSceneDepthPrepass);
+      const replacement = new THREE.MeshBasicMaterial();
+      const depth = new THREE.MeshDepthMaterial({ colorWrite: false });
+      const normal = new THREE.MeshNormalMaterial();
+      const variants: string[] = [];
+      depth.onBeforeRender = () => {
+        variants.push('depth');
+      };
+      normal.onBeforeRender = () => {
+        variants.push('normal');
+      };
+      setPrepassDraw(replacement, { material: depth });
+      setNormalRoughnessDraw(replacement, { material: normal });
+      setDebugReplacements(surface.material, () => ({
+        material: replacement,
+        dispose: () => {
+          replacement.dispose();
+          depth.dispose();
+          normal.dispose();
+        },
+      }));
+      const target = worldBuffer(samples);
+      const original = drawWithDebugSurfaces('lighting', draw, target);
+      expect(original).toEqual(replaced ? ['colour'] : ['depth', 'colour']);
+      const expected = replaced ? Array<string>(samples || 1).fill('normal') : [];
+      if (samples && replaced) expected.push('depth');
+      expect(variants).toEqual(expected);
+      const count = variants.length;
+      expect(draw(target)).toContain(replaced ? 'normal' : 'depth');
+      expect(variants).toHaveLength(count);
+    }
+  );
+
+  it('leaves both kinds of reader without a prepass in Overdraw', async () => {
+    const { draw, back } = await view({ effect: 'ssao' }, createSceneDepthPrepass);
+    const target = worldBuffer(samples);
+    expect(drawWithDebugSurfaces('overdraw', draw, target)).toEqual(['colour']);
+    expect(back.textures.normalRoughness).toBeNull();
+    expect(draw(target)).toContain('normal');
+    expect(back.textures.normalRoughness).not.toBeNull();
   });
 });
 

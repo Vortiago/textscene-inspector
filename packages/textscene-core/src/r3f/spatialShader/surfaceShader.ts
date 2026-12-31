@@ -37,15 +37,15 @@ export const MISSING_TEXTURE_SOURCE: SurfaceShaderSource = {
   },
 };
 
-/** What a fault names a shader Godot generates for: a BaseMaterial3D's class, or its default material. */
-type GeneratedFor = BaseMaterialProperties['materialClass'] | 'default material';
+/** What a fault names a shader Godot generates for. */
+type GeneratedFor = BaseMaterialProperties['materialClass'] | 'default material' | `${string} debug mode`;
 
 /** A spatial shader's text, and what its material gives each parameter. */
 export interface SurfaceShader {
   readonly code: string;
   /** The address a fault names. */
   readonly file: string;
-  /** The material whose shader Godot generates, or null for a user's ShaderMaterial. */
+  /** The material or debug mode whose shader Godot generates, or null for a user's ShaderMaterial. */
   readonly generatedFor: GeneratedFor | null;
   readonly depthVertex?: DepthVertex;
   readonly textures: Readonly<Record<string, ShaderTextureReference>>;

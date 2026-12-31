@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { DEFAULT_QUALITY } from '@textscene/utils/viewShow';
 import { testRenderer } from '../../testing/recordingWebGL.js';
-import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { drawWithDebugSurfaces, type DebugSurfaces } from '../../shaders/pipeline/debugSurfaces';
+import { PREPASS_SCOPE, prepassView } from '../../shaders/pipeline/prepassView';
 import type { OpaqueSentinel } from '../../shaders/pipeline/opaqueSentinel';
 import {
   SSAO_ENVIRONMENT_DEFAULTS,
   SSAO_PROJECT_DEFAULTS,
 } from '../../godot/rendering/environment/screenSpaceAmbientOcclusion';
+import { SSS_PROJECT_DEFAULTS } from '../../godot/rendering/environment/subsurfaceScattering';
 import { SceneScreenSpaceEffects, type ScreenSpaceSettings } from './sceneScreenSpaceEffects';
 import { SCREEN_SPACE_STATE, screenSpaceState } from './screenSpaceState';
 import { occlusionFold } from '../screenSpaceAmbientOcclusion/ssaoUniforms';
@@ -37,7 +40,7 @@ const SETTINGS: ScreenSpaceSettings = {
 };
 
 /** A render of one world buffer at `settings`, begun but not yet at its opaque list. */
-async function begunRender(settings: ScreenSpaceSettings) {
+async function begunRender(settings: ScreenSpaceSettings, surfaces: DebugSurfaces = 'own') {
   const target = new THREE.WebGLRenderTarget(4, 4);
   const { renderer } = await testRenderer();
   renderer.setRenderTarget(target);
@@ -48,7 +51,7 @@ async function begunRender(settings: ScreenSpaceSettings) {
     () => {}
   );
   const camera = new THREE.PerspectiveCamera();
-  effects.begin(target);
+  drawWithDebugSurfaces(surfaces, effects.begin, target);
   onTestFinished(() => effects.dispose());
   return { renderer, effects, camera };
 }
@@ -58,7 +61,10 @@ function reach(sentinel: OpaqueSentinel, renderer: THREE.WebGLRenderer, camera: 
   mesh.onBeforeRender(renderer, new THREE.Scene(), camera, mesh.geometry, mesh.material, null!);
 }
 
+beforeEach(() => PREPASS_SCOPE.leaveDraw());
+
 afterEach(() => {
+  PREPASS_SCOPE.returnToDraw();
   screenSpaceState.fill(0);
   occlusionFold.fill(0);
 });
@@ -124,5 +130,37 @@ describe('SceneScreenSpaceEffects', () => {
     reach(effects.firstSentinel, renderer, camera);
 
     expect(screenSpaceState[SCREEN_SPACE_STATE.showsOcclusion]).toBe(0);
+  });
+
+  describe('the normals of the prepass', () => {
+    it('are requested from the start of a render that traces a reflection', async () => {
+      await begunRender(SETTINGS);
+      expect(prepassView().needsNormals).toBe(true);
+    });
+
+    it('are not requested for scattering alone (render_forward_clustered.cpp:1893-1909)', async () => {
+      await begunRender({ ...SETTINGS, reflection: null, scattering: SSS_PROJECT_DEFAULTS });
+      expect(prepassView().needsNormals).toBe(false);
+    });
+
+    it('go back to what the outer render writes at the end of a nested one', async () => {
+      await begunRender(SETTINGS);
+      PREPASS_SCOPE.leaveDraw();
+      try {
+        const inner = await begunRender({ ...SETTINGS, reflection: null });
+        expect(prepassView().needsNormals).toBe(false);
+        inner.effects.end();
+      } finally {
+        PREPASS_SCOPE.returnToDraw();
+      }
+      expect(prepassView().needsNormals).toBe(true);
+    });
+  });
+
+  it('draws none in a debug mode that draws every surface in the alpha pass', async () => {
+    const { renderer, effects, camera } = await begunRender(SETTINGS, 'overdraw');
+    expect(prepassView().needsNormals).toBe(false);
+    reach(effects.firstSentinel, renderer, camera);
+    expect([...screenSpaceState]).toEqual([...screenSpaceState].fill(0));
   });
 });

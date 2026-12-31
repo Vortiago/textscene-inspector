@@ -6,6 +6,7 @@ import {
   type OpaqueSentinel,
 } from './opaqueSentinel.js';
 import { colourDepthNow, colourDepthOf, restoreColourDepth, testAgainstPrepass } from './colourDepth.js';
+import { debugModeForcesAlphaPass, drawnMaterialOf, drawsReplacements } from './debugSurfaces.js';
 import type { DrawScope } from './drawScope.js';
 import { drawSurface, visibleSurfaces, type Surface } from './opaqueSurfaces.js';
 import {
@@ -145,6 +146,8 @@ export interface DepthPrepassOptions {
   readonly disabledVendors?: string;
   /** The prepass draw of a material whose maker set none, `ownProgramDraw` when left out. */
   readonly unset?: PrepassDrawOf;
+  /** Whether an external host writes normals itself, for a debug mode that replaces materials. */
+  readonly drawsNormalRoughness?: (scene: THREE.Scene, camera: THREE.Camera) => boolean;
   /** Runs the prepass's draws, so a caller can time them. */
   readonly timed?: PrepassTimer;
   readonly timedNormals?: PrepassTimer;
@@ -218,6 +221,8 @@ interface PrepassState {
   readonly isProbeCapture: () => boolean;
   readonly normals: NormalRoughnessPrepass;
   readonly drawNormals: (camera: THREE.Camera) => void;
+  readonly drawsNormalRoughness: (scene: THREE.Scene, camera: THREE.Camera) => boolean;
+  drawsReplacedDepth: boolean;
   /** Written only by `prepassDrawIn`, and emptied at the end of each prepass. */
   readonly draws: Map<THREE.Material, PrepassDraw | null>;
   /** The draw `timed` runs: it reads the pass in progress below. */
@@ -243,6 +248,7 @@ export function createDepthPrepass({
   isEnabled = true,
   disabledVendors = DEPTH_PREPASS_DISABLED_VENDORS,
   unset = ownProgramDraw,
+  drawsNormalRoughness = () => false,
   timed = runUntimed,
   timedNormals,
   isProbeCapture = () => false,
@@ -253,6 +259,8 @@ export function createDepthPrepass({
     const state: PrepassState = {
       renderer,
       normals,
+      drawsNormalRoughness,
+      drawsReplacedDepth: false,
       timedNormals,
       isProbeCapture,
       drawNormals: (camera) => drawPrepassSurfaces(state, camera, true),
@@ -305,9 +313,20 @@ export function createDepthPrepass({
 /** @perFrame */
 function prepassDrawIn(state: PrepassState, material: THREE.Material): PrepassDraw | null {
   const { draws } = state;
-  if (!draws.has(material))
-    draws.set(material, material.visible ? prepassDrawOf(material, state.unset) : null);
+  if (!draws.has(material)) draws.set(material, material.visible ? shownPrepassDraw(state, material) : null);
   return draws.get(material)!;
+}
+
+/**
+ * `render_forward_clustered.cpp:358-378`, `:1132`, `rasterizer_scene_gles3.cpp:3134`
+ * @perFrame
+ */
+function shownPrepassDraw(
+  { unset, drawsReplacedDepth }: PrepassState,
+  material: THREE.Material
+): PrepassDraw | null {
+  const draw = prepassDrawOf(material, unset);
+  return draw && drawsReplacedDepth ? prepassDrawOf(drawnMaterialOf(material), unset) : draw;
 }
 
 /**
@@ -324,7 +343,16 @@ function drawPrepassOf(
   view.hasDepthPass = true;
   view.buffers = null;
   const { colourDepthFunc } = state;
-  if (colourDepthFunc === null) return;
+  if (colourDepthFunc === null || debugModeForcesAlphaPass()) return state.normals.releaseUnused(webgl);
+  // render_forward_clustered.cpp:1893-1906
+  const writesNormals =
+    state.renderer === 'forward_plus' &&
+    view.needsNormals &&
+    !state.isProbeCapture() &&
+    !drawsTransmissionPass(webgl);
+  state.drawsReplacedDepth =
+    drawsReplacements() &&
+    (state.renderer === 'gl_compatibility' || writesNormals || state.drawsNormalRoughness(scene, camera));
   const isDrawn = projectDrawsPrepass(state.renderer, webgl, state);
   if (!isDrawn && visibleSurfaces(scene, camera, forcesPrepass, state).length === 0)
     return state.normals.releaseUnused(webgl);
@@ -336,7 +364,16 @@ function drawPrepassOf(
   state.surfaces = surfaces;
   state.repeats.startDrawing();
   try {
-    if (!drawNormalRoughness(state, webgl, camera)) state.timed(webgl, state.drawSurfaces);
+    if (!writesNormals) state.normals.releaseUnused(webgl);
+    const sharedDepth =
+      writesNormals &&
+      state.normals.draw(
+        webgl,
+        camera,
+        state.drawNormals,
+        state.timedNormals ?? view.reader?.timeNormals ?? runUntimed
+      );
+    if (!sharedDepth) state.timed(webgl, state.drawSurfaces);
   } finally {
     state.repeats.endDrawing();
   }
@@ -344,29 +381,8 @@ function drawPrepassOf(
   if (!isDrawn) return;
   for (let index = 0; index < surfaces.length; index++) {
     const { material } = surfaces[index]!;
-    if (!material.transparent) testAgainstPrepass(material, colourDepthFunc);
+    if (!material.transparent) testAgainstPrepass(drawnMaterialOf(material), colourDepthFunc);
   }
-}
-
-/** @perFrame */
-function drawNormalRoughness(state: PrepassState, webgl: THREE.WebGLRenderer, camera: THREE.Camera): boolean {
-  const view = prepassView();
-  // render_forward_clustered.cpp:1893-1906
-  if (
-    state.renderer !== 'forward_plus' ||
-    !view.needsNormals ||
-    state.isProbeCapture() ||
-    drawsTransmissionPass(webgl)
-  ) {
-    state.normals.releaseUnused(webgl);
-    return false;
-  }
-  return state.normals.draw(
-    webgl,
-    camera,
-    state.drawNormals,
-    state.timedNormals ?? view.reader?.timeNormals ?? runUntimed
-  );
 }
 
 /** @perFrame */

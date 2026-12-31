@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { visualLayersUserData } from '../visualLayers';
-import { ExposedSkyLights, readSkyLights } from './sceneSkyLights';
+import { DebugDraw } from '../../godot/scene/viewport';
+import { drawInDebugMode } from '../debugDraw/debugDraw.testkit';
+import { setCameraCullMask, visualLayersUserData } from '../visualLayers';
+import { ExposedSkyLights, readSkyLights, skyLightsMask } from './sceneSkyLights';
 
 /** A scene with one sun on each of `layers`, whose energies are their tree order from 1. */
 function sunsOn(...layers: number[]): THREE.Scene {
@@ -47,6 +49,18 @@ describe('readSkyLights', () => {
     scene.children[0]!.userData = visualLayersUserData(2);
 
     expect(readSkyLights(scene, first).seenBy(1).lights).toEqual([]);
+  });
+});
+
+describe('skyLightsMask', () => {
+  it.each([
+    [DebugDraw.DISABLED, 5],
+    [DebugDraw.LIGHTING, 5],
+    [DebugDraw.UNSHADED, 0],
+  ])('under debug_draw %i is %i for a camera with a cull mask of 5', (mode, mask) => {
+    const camera = new THREE.PerspectiveCamera();
+    setCameraCullMask(camera, 5);
+    expect(drawInDebugMode(mode, () => skyLightsMask(camera))).toBe(mask);
   });
 });
 

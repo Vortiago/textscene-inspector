@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawnMaterialOf } from './debugSurfaces.js';
 import type { PrepassDraw } from './depthPrepass.js';
 
 /** Written only by `setSeparateSpecularDraw`, and cleared of each material as it is disposed. */
@@ -16,9 +17,12 @@ export function setSeparateSpecularDraw(material: THREE.Material, draw: PrepassD
   material.addEventListener('dispose', forget);
 }
 
-/** The draw its maker set, null for a material no maker set one for. @perFrame */
+/**
+ * The draw its maker set, or its debug replacement's, null for a material no maker set one for.
+ * @perFrame
+ */
 export const separateSpecularDrawOf = (material: THREE.Material): PrepassDraw | null =>
-  separateSpecularDraws.get(material) ?? null;
+  separateSpecularDraws.get(drawnMaterialOf(material)) ?? null;
 
 /** Whether a live material draws a separate specular, so a frame with none walks no scene. @perFrame */
 export const drawsSeparateSpecular = (): boolean => separateSpecularDraws.size > 0;

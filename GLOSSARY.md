@@ -823,8 +823,16 @@ What displays a **sub-viewport**'s render target (a `SubViewportContainer` or a 
 _Avoid_: "viewport container" for the concept. "render target" for the surface.
 
 **Viewport description** (`ViewportDescription` in `r3f/viewportRender/viewportDescription.ts`, ADR-0078):
-What a viewport gives each render it draws: its MSAA, debanding, transparent background, mipmap bias, positional shadow atlas, anisotropic level and fallback Environment, and its rules for the camera, the editor chrome and the preview environment. An adapter builds it from a source: `rootViewportDescription` from the project settings with the editor's rules, `gameViewportDescription` with the game's, and `subViewportDescription` from a SubViewport's properties.
+What a viewport gives each render it draws: its MSAA, debanding, transparent background, mipmap bias, positional shadow atlas, anisotropic level, debug draw rules and fallback Environment, and its rules for the camera, the editor chrome and the preview environment. An adapter builds it from a source: `rootViewportDescription` from the project settings with the editor's rules, `gameViewportDescription` with the game's, and `subViewportDescription` from a SubViewport's properties.
 _Avoid_: "viewport config", "viewport settings" for the value. A `project*` read beside a render.
+
+**Debug draw rules** (`debugDrawRulesOf` in `r3f/debugDraw/debugDrawRules.ts`):
+What a viewport's `debug_draw` changes in its 3D frame: the camera effects, the lists a surface reads, the background, the mesh LODs and the surfaces. A reader takes them from the viewport description of the render under way, and no reader compares a mode number. A mode that the renderer or the previewer lacks has the rules of Disabled.
+_Avoid_: "debug mode flags".
+
+**Debug replacement** (`shaders/pipeline/debugSurfaces.ts`):
+The material that a debug mode draws in place of a surface's own: Godot's default material, the overdraw material or the white shadow split material. It keeps the deforms and the instances of the surface. Shadow maps draw the surface's own material.
+_Avoid_: "override material".
 
 **Embedded window** (`nodes/windows/window/`):
 A visible Window, Popup or PopupPanel that a viewport draws on its own canvas instead of the system's. The window's Controls draw into its target as a **sub-viewport**'s do, rooted at the window itself (ADR-0033).

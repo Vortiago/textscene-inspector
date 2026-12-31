@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { copyWireframe, drawInWireframe, drawWithDebugSurfaces } from './debugSurfaces.js';
 import { copyPolygonMode, drawAsLines, installGodotPolygonMode } from './polygonMode.js';
 
 const LINE = 0x1b01;
@@ -135,5 +136,46 @@ describe('Godot’s polygon mode on a WebGL renderer', () => {
     const material = lineMaterial();
     recordingRenderer(lineContext(false)).draw(material);
     expect(material.wireframe).toBe(false);
+  });
+});
+
+describe('The Wireframe mode on a WebGL renderer', () => {
+  function wireframeSurface(): THREE.MeshBasicMaterial {
+    const material = new THREE.MeshBasicMaterial();
+    drawInWireframe(material);
+    return material;
+  }
+
+  it('draws a surface as lines during a Wireframe draw alone', () => {
+    const renderer = recordingRenderer(lineContext(true));
+    const surface = wireframeSurface();
+    drawWithDebugSurfaces('lines', renderer.draw, surface);
+    renderer.draw(surface);
+    expect(renderer.modes).toEqual([LINE, FILL]);
+  });
+
+  it('draws the prepass copy of a surface as lines, and its caster filled', () => {
+    const renderer = recordingRenderer(lineContext(true));
+    const surface = wireframeSurface();
+    const [prepass, caster] = [new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial()];
+    copyWireframe(surface, prepass);
+    copyPolygonMode(surface, caster);
+    drawWithDebugSurfaces('lines', renderer.draw, prepass);
+    drawWithDebugSurfaces('lines', renderer.draw, caster);
+    expect(renderer.modes).toEqual([LINE, FILL]);
+  });
+
+  it('gives a nested viewport its own surfaces, and the outer one returns after', () => {
+    const renderer = recordingRenderer(lineContext(true));
+    const surface = wireframeSurface();
+    drawWithDebugSurfaces(
+      'lines',
+      () => {
+        drawWithDebugSurfaces('own', renderer.draw, surface);
+        renderer.draw(surface);
+      },
+      undefined
+    );
+    expect(renderer.modes).toEqual([FILL, LINE]);
   });
 });
