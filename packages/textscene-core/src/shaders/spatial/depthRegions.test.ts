@@ -317,6 +317,21 @@ it('discards a fully clipped reader without dropping a visible one', () => {
   covers(bounds(depth.regions), 350, 250, 100, 100);
 });
 
+it('keeps an empty region set while only the bounding sphere intersects the view', () => {
+  const { mesh, read } = view();
+  const fade = mesh.material;
+  expect(read()).toHaveLength(1);
+  // The half width is 0.5 but the sphere extends 0.707 along X. The right clip plane is at 4.
+  mesh.position.x = 4.6;
+  expect(read()).toEqual([]);
+  mesh.material = authored(REMOTE).material;
+  expect(read()).toBeNull();
+  mesh.material = fade;
+  expect(read()).toEqual([]);
+  mesh.position.x = 4.4;
+  expect(read()).toHaveLength(1);
+});
+
 it('covers the full axis when opposite transforms can lose the projected position in float32', () => {
   const { mesh, camera, target } = view();
   mesh.position.x = camera.position.x = 1e8;

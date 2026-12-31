@@ -89,9 +89,9 @@ export class DepthRegions {
   private pixels = 0;
   private needsFullFrame = false;
 
-  // Null requires a full copy. The next walk reuses all the boxes.
+  // An empty list proves that all readers miss the frame. Null gives no such guarantee.
   get regions(): readonly THREE.Box2[] | null {
-    return this.needsFullFrame || !this.boxes.length ? null : this.boxes;
+    return this.needsFullFrame || this.count === 0 ? null : this.boxes;
   }
 
   /** @perFrame */

@@ -35,6 +35,8 @@ Forward+ can limit the depth blit when every visible depth reader is a generated
 The generator identifies the transform before compilation. Matching shader text gives no such guarantee.
 Each draw of the view projects the current vertices into framebuffer rows.
 The bounds include the billboard basis, float rounding, edge samples and adjacent fragment invocations.
+A cull margin can keep a mesh in the draw list after its last triangle leaves the view.
+When every depth reader misses the frame, the previewer skips both the depth blit and the conversion.
 The source and destination rectangles match so WebGL can resolve the samples.
 One draw converts the depth in all these rectangles to R32F (`copy_effects.cpp:495-530`).
 The vertex shader reads up to 16 rectangles from uniforms and draws two triangles per rectangle.

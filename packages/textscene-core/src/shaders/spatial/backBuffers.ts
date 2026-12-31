@@ -357,8 +357,13 @@ function copyFrameOf(
   state.readsScreen = hints.has('hint_screen_texture');
   state.readsDepth = hints.has('hint_depth_texture');
   if (!state.readsScreen && !state.readsDepth) return state.copies.releaseTwins();
-  state.depthRegions = depthRegions;
+  // Even a clipped draw can bind the texture. Keep it fitted, but only copy what a fragment or stage reads.
   state.copies.fit(copyShapeOf(renderer, samplers));
+  state.depthRegions = depthRegions && !effectStageReader() ? depthRegions : null;
+  if (state.depthRegions?.length === 0) {
+    state.readsDepth = false;
+    if (!state.readsScreen) return;
+  }
   state.renderer = renderer;
   state.camera = camera;
   state.timed(renderer, 'copy', state.drawCopy);
@@ -377,9 +382,7 @@ function copyBuffersOf({
   readsDepth,
 }: BackBufferState): void {
   const regions =
-    depthRegions && !effectStageReader() && depthProbeOf(renderer!.state).allows(renderer!)
-      ? depthRegions
-      : null;
+    readsDepth && depthRegions && depthProbeOf(renderer!.state).allows(renderer!) ? depthRegions : null;
   const source = frameSourceOf(renderer!);
   if (readsScreen) copies.copyScreen(renderer!, source, camera!);
   if (readsDepth) copies.copyDepth(renderer!, source, regions);

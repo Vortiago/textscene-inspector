@@ -343,8 +343,9 @@ export const SCENARIOS = [
     seconds: 7,
     run: runProximityScenario,
     check: checkProximity,
-    measure: ({ regional, full, difference }) =>
-      `depth regions  ${regional.calls} blits, ${regional.pixels} of ${full.pixels} pixels, ${difference} changed`,
+    measure: ({ regional, full, difference, clipped, clippedDifference }) =>
+      `depth regions  ${regional.calls} blits, ${regional.pixels} of ${full.pixels} pixels, ${difference} changed` +
+      `, clipped ${clipped.calls} blits, ${clippedDifference} changed`,
   },
   {
     name: 'drawing buffer',
