@@ -81,6 +81,10 @@ describe('copyTexels', () => {
     expect(copyWith('decode').drawn.fragment).toContain('sRGBTransferEOTF');
   });
 
+  it('clamps a half float below 0 before the decode, whose pow gives NaN for it', () => {
+    expect(copyWith('decode').drawn.fragment).toContain('sRGBTransferEOTF( max( texel, 0.0 ) )');
+  });
+
   it('encodes each texel for a copy that holds the bytes an sRGB storage decoded', () => {
     expect(copyWith('encode').drawn.fragment).toContain('sRGBTransferOETF');
   });
@@ -100,7 +104,9 @@ describe('copyTexels', () => {
   });
 
   it('decodes each texel and writes alpha 1 for an opaque copy into sRGB storage', () => {
-    expect(copyWith('decode-opaque').drawn.fragment).toContain('vec4( sRGBTransferEOTF( texel ).rgb, 1.0 )');
+    expect(copyWith('decode-opaque').drawn.fragment).toContain(
+      'vec4( sRGBTransferEOTF( max( texel, 0.0 ) ).rgb, 1.0 )'
+    );
   });
 
   it("reads the source's edge texel for a cropped texel past the source, as a clamped sampler does", () => {

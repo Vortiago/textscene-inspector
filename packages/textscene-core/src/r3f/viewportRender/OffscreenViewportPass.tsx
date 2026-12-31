@@ -17,6 +17,7 @@ import { CanvasSpaceProvider } from '../canvasRootScope';
 import { WorldRootProvider } from '../parentSpaceScope';
 import * as THREE from 'three';
 
+import { useViewportTarget } from './useViewportTarget';
 import type { NodeComponentProps } from '../NodeComponentRegistry';
 import { ViewportDescriptionProvider } from './viewportDescriptionContext';
 import { CanvasOverWorldScopeProvider } from './canvasOverWorldScope';
@@ -52,7 +53,7 @@ import {
   runCanvasFrame,
   type CanvasFrameSteps,
 } from '../world2D/canvasFrameSequence';
-import { viewportCanvasColorSpace } from './viewportTargetOptions';
+import { useSubViewportCanvasColorSpace } from './viewportCanvasColorSpace';
 import { OffscreenToneMapStage, type OffscreenToneMap } from '../environment/offscreenToneMap';
 import { ViewportPassAttributes } from '../environment/worldExposure';
 import { useCurrentCamera2D } from '../currentCamera';
@@ -70,7 +71,6 @@ import type { ViewportDescription } from './viewportDescription';
 import { renderScene3D } from '../sceneCull/renderScene3D';
 import { frameOnScreen } from '../canvasShader/sceneScreen';
 import { drawWorld, type WorldRender } from './worldRender';
-import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { hideEditorHelpers, showObjects } from '../editorHelpers';
 import { snappedView } from './canvasSnap';
 import { viewAnchorMatrix } from '../viewportLayerAnchor';
@@ -147,16 +147,16 @@ export function OffscreenViewportPass({
     [rendersInline, mainScene, drawnCanvasWorld, node.name]
   );
 
-  const canvasSpace = viewportCanvasColorSpace(properties);
+  const canvasSpace = useSubViewportCanvasColorSpace(properties);
   // One sample: a 3D pass multisamples its world buffer, and a 2D pass its canvas frame.
-  const target = useMemo(
+  const createTarget = useCallback(
     () =>
       kind === '3d'
         ? createSceneTarget(width, height, node.name, canvasSpace)
         : createCanvasTarget(width, height, node.name, canvasSpace),
     [kind, width, height, node.name, canvasSpace]
   );
-  useDisposeOnRelease(target);
+  const target = useViewportTarget(createTarget);
   const { gate, clearMode, renderState } = useGatedViewport(path, properties);
   const drawsCanvasOverWorld = canvasOverWorld !== null;
   const msaaMode = kind === '3d' ? viewport.msaa3D : viewport.msaa2D;
@@ -222,10 +222,12 @@ export function OffscreenViewportPass({
   // hold no light pass.
   const frameSteps = useMemo(() => canvasFrameStepsOf(lightHost), [lightHost]);
 
-  // The canvas items of a viewport draw after its 3D render, into the same target. In sRGB, the frame's
-  // bytes return to the SRGB8_ALPHA8 storage decoded, which the hardware encodes back to the same
-  // bytes. A linear frame returns to the half-float storage as it is.
-  const canvasFrameTransfer = canvasSpace.isLinear ? 'none' : 'decode';
+  // The numbers a target takes from the canvas frame: only a world's target is linear under an sRGB canvas.
+  const transferInto = useCallback(
+    ({ texture }: THREE.WebGLRenderTarget) =>
+      !canvasSpace.isLinear && texture.colorSpace === THREE.LinearSRGBColorSpace ? 'decode' : 'none',
+    [canvasSpace]
+  );
   const canvasFramePass = useMemo(
     (): CanvasFramePass => ({
       frame,
@@ -246,13 +248,13 @@ export function OffscreenViewportPass({
         transparentBg,
         /** @perFrame */
         draw: () => {
-          canvasFramePass.colour = canvasFrameTransfer;
+          canvasFramePass.colour = transferInto(into);
           canvasFramePass.isTransparent = transparentBg;
           if (inWindow) drawCanvasKeys(canvasScene!, inWindow, renderCanvasFrame, canvasFramePass);
           else renderCanvasFrame(canvasFramePass);
         },
       }),
-    [gl, transparentBg, canvasScene, canvasFrameTransfer, canvasFramePass]
+    [gl, transparentBg, canvasScene, canvasFramePass, transferInto]
   );
   const worldPass = useMemo(
     (): WorldPass => ({

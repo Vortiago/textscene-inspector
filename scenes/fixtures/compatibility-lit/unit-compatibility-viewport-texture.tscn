@@ -1,0 +1,72 @@
+[gd_scene format=3]
+
+; The variables: a SubViewport's picture on a StandardMaterial3D, on a ShaderMaterial and on a Sprite3D, in gl_compatibility.
+; The tests for each: compileSpatial.test.ts (the source_color sampler of both materials) and
+; Component.viewport-texture.test.tsx of sprite3d (the Sprite3D).
+; No other golden: every other ViewportTexture golden is in a forward_plus project, which reads the picture in linear.
+
+[sub_resource type="ViewportTexture" id="ViewportTexture_view"]
+viewport_path = NodePath("View")
+
+[sub_resource type="StandardMaterial3D" id="Material_screen"]
+resource_local_to_scene = true
+shading_mode = 0
+albedo_texture = SubResource("ViewportTexture_view")
+
+[sub_resource type="Shader" id="Shader_screen"]
+code = "shader_type spatial;
+render_mode unshaded;
+uniform sampler2D picture : source_color;
+void fragment() {
+	ALBEDO = texture(picture, UV).rgb;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_screen"]
+resource_local_to_scene = true
+shader = SubResource("Shader_screen")
+shader_parameter/picture = SubResource("ViewportTexture_view")
+
+[sub_resource type="QuadMesh" id="QuadMesh_screen"]
+size = Vector2(1.5, 1)
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 1
+background_color = Color(0.1, 0.12, 0.16, 1)
+
+[node name="Root" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4)
+
+[node name="View" type="SubViewport" parent="."]
+size = Vector2i(150, 100)
+render_target_update_mode = 4
+
+[node name="Left" type="ColorRect" parent="View"]
+offset_right = 90.0
+offset_bottom = 100.0
+color = Color(0.2, 0.4, 0.6, 1)
+
+[node name="Over" type="ColorRect" parent="View"]
+offset_left = 50.0
+offset_right = 150.0
+offset_bottom = 70.0
+color = Color(1, 0.5, 0, 0.5)
+
+[node name="Standard" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0.7, 0)
+mesh = SubResource("QuadMesh_screen")
+surface_material_override/0 = SubResource("Material_screen")
+
+[node name="Shaded" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0.7, 0)
+mesh = SubResource("QuadMesh_screen")
+surface_material_override/0 = SubResource("ShaderMaterial_screen")
+
+[node name="Sprite" type="Sprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.7, 0)
+texture = SubResource("ViewportTexture_view")

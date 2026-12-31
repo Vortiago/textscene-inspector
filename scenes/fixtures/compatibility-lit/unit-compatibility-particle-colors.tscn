@@ -1,0 +1,53 @@
+[gd_scene format=3]
+
+; The variables: the process material's colour in gl_compatibility, set by a ParticleProcessMaterial on the left
+; and by a source_color uniform of a process shader on the right.
+; The test for each: packages/textscene-core/src/shaders/particles/compileParticles.test.ts.
+; No other golden: every other GPUParticles golden is in a forward_plus project, whose process reads linear colours.
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_drawn"]
+shading_mode = 0
+vertex_color_use_as_albedo = true
+
+[sub_resource type="BoxMesh" id="BoxMesh_drawn"]
+material = SubResource("StandardMaterial3D_drawn")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_tint"]
+gravity = Vector3(0, 0, 0)
+color = Color(0.5, 0.3, 0.8, 1)
+
+[sub_resource type="Shader" id="Shader_tint"]
+code = "shader_type particles;
+uniform vec4 tint : source_color = vec4(0.4, 0.7, 0.3, 1.0);
+void start() {
+	COLOR = tint;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_tint"]
+shader = SubResource("Shader_tint")
+
+[sub_resource type="Environment" id="Environment_plain"]
+background_mode = 1
+background_color = Color(0.2, 0.2, 0.2, 1)
+
+[node name="Root" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_plain")
+
+[node name="ProcessMaterial" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, 0)
+amount = 1
+lifetime = 100.0
+explosiveness = 1.0
+process_material = SubResource("ParticleProcessMaterial_tint")
+draw_pass_1 = SubResource("BoxMesh_drawn")
+
+[node name="ProcessShader" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+amount = 1
+lifetime = 100.0
+explosiveness = 1.0
+process_material = SubResource("ShaderMaterial_tint")
+draw_pass_1 = SubResource("BoxMesh_drawn")

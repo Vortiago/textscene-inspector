@@ -114,6 +114,12 @@ export const MATERIAL_SCENES = [
     name: 'material-standard-compatibility-lamp-limit',
     file: 'compatibility-lit/unit-compatibility-lamp-limit.tscn',
   },
+  // The variables: a SubViewport's picture on two materials and a Sprite3D. Godot 4.6.3: 0 px over 2/255, max 1.
+  {
+    name: 'material-standard-compatibility-viewport-texture',
+    file: 'compatibility-lit/unit-compatibility-viewport-texture.tscn',
+    camera: 'Root/Camera3D',
+  },
   // The one variable: a rigid and a skinned surface share a light list. Godot 4.6.3: 0 px over 2/255, max 1.
   {
     name: 'material-spatial-shader-compatibility-skin-lamps',

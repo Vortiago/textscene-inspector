@@ -110,14 +110,14 @@ export class InstanceUniforms implements InstanceSlots {
     return undefined;
   }
 
-  /** `global_shader_parameters_instance_update` (`material_storage.cpp:1862-1919`). */
+  /** `global_shader_parameters_instance_update` (`material_storage.cpp:1862-1922`). */
   private write({ index, value, flags }: Item): void {
     if (this.ownLocation < 0) return;
     const type = datatypeOf(value, flags);
     if (!type) return;
     const slot = this.ownLocation + index;
-    // Instances always use linear colour in this renderer (`material_storage.cpp:1918`).
-    const lanes = valueLanes(type, 0, value, true);
+    // renderer_rd/storage_rd/material_storage.cpp:1920, drivers/gles3/storage/material_storage.cpp:2131
+    const lanes = valueLanes(type, 0, value, this.storage.linearisesInstanceColours);
     const { scalar } = shapeOf(type)!;
     if (this.storage.write(slot, scalar, lanes)) this.version++;
   }

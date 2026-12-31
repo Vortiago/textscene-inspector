@@ -9,7 +9,7 @@ renders_as: each draw pass at every particle, in a settled pose
 
 # GPUParticles3D
 
-GPUParticles3D is Godot's GPU-simulated emitter. The previewer settles a port of the engine's particle shader in the engine's frame loop. With Play shaders on or in the In-game view, it steps active emitters in view. It draws each draw pass at every live particle. The start colour is in linear light, as the material's `source_color` makes it.
+GPUParticles3D is Godot's GPU-simulated emitter. The previewer settles a port of the engine's particle shader in the engine's frame loop. With Play shaders on or in the In-game view, it steps active emitters in view. It draws each draw pass at every live particle. The start colour is in linear light, as the material's `source_color` makes it. In Compatibility it is the authored colour, because GLES3 converts no material colour (`drivers/gles3/storage/material_storage.cpp:717`).
 
 ## Linting
 

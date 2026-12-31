@@ -1,13 +1,3 @@
-/**
- * Takes over the 2D canvas's render and runs each frame's steps (`canvasFrameSequence.ts`). The
- * draw goes through the canvas frame, whose rows the y-down camera (`world2DCamera.ts`) holds
- * upside down. The project's `msaa_2d` sets the frame's sample count: off, or on a device with no
- * count at or below the mode's, the frame is single-sampled. The project's `hdr_2d` sets its space:
- * a linear half-float frame, which the copy to the drawing buffer converts to sRGB. The camera and
- * this component go together: a `World2DCamera` drawn straight to the drawing buffer shows the
- * canvas upside down.
- */
-
 import { useCallback } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector2 } from 'three';
@@ -15,7 +5,7 @@ import { useRootViewportDescription } from '../viewportRender/useRootViewportDes
 import { createCanvasFrame } from './canvasFrame.js';
 import { useMultisampledTarget } from '../offscreen/multisampledTarget.js';
 import { viewportTransfer } from '../texelCopy.js';
-import { useRootCanvasColorSpace } from '../rootCanvasColorSpace.js';
+import { useRootCanvasColorSpace } from '../viewportRender/viewportCanvasColorSpace.js';
 import { runCanvasFrame, type CanvasFrameSteps } from './canvasFrameSequence.js';
 import { frameOnScreen } from '../canvasShader/sceneScreen.js';
 import { isFirstLoadHeld } from '../firstLoad/firstLoadGate.js';

@@ -882,6 +882,14 @@ describe('bootstrapScript — the capture of an HDR viewport', () => {
     expect(script).toContain('image.convert(Image.FORMAT_RGBAF)');
     expect(script).toContain('var picture := source.get_texture().get_image().get_data()');
   });
+
+  it('converts no colour of gl_compatibility, whose HDR target holds sRGB numbers', () => {
+    const script = bootstrap();
+    expect(script).toContain(
+      'var is_linear := RenderingServer.get_current_rendering_method() != "gl_compatibility"\n'
+    );
+    expect(script).toContain('_linear_to_srgb_value(values[index]) if is_linear else values[index]');
+  });
 });
 
 describe('probePixels', () => {

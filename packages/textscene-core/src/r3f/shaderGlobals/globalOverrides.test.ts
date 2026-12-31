@@ -19,7 +19,7 @@ describe('projectGlobalTextures', () => {
     ]);
     expect([Object.keys(shader.references), shader.samplers]).toEqual([
       ['noise'],
-      { noise: { kind: 'volume', isColor: false } },
+      { noise: { kind: 'volume', decodesSrgb: false } },
     ]);
   });
 

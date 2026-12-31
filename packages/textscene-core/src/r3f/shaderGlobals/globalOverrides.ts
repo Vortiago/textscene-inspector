@@ -35,7 +35,7 @@ export function globalTextures(
     const reference = pick(global);
     if (!reference) continue;
     references[name] = reference;
-    samplers[name] = { kind: GLOBAL_TEXTURE_KINDS[type], isColor: false };
+    samplers[name] = { kind: GLOBAL_TEXTURE_KINDS[type], decodesSrgb: false };
   }
   return { references, samplers };
 }

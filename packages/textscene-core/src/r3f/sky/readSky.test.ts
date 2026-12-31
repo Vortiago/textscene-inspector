@@ -23,7 +23,7 @@ describe('useReadSky', () => {
     const { result } = renderHook(() => useReadSky(shaderSky(CODE), transpiler, { decoders: { zstd } }));
     const material = result.current?.material;
     expect(material?.usage.samplers).toEqual({
-      faces: { kind: 'cube', isColor: false },
+      faces: { kind: 'cube', decodesSrgb: false },
     });
   });
 

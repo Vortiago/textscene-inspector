@@ -10,7 +10,7 @@ const keyOf = (state: ShaderGlobalsState | null) => renderHook(() => useGlobalTe
 
 describe('useGlobalTexturesKey', () => {
   it('changes when a read global loads its texture', () => {
-    const state = new ShaderGlobalsState({ bufferSize: 4096, globals: [] });
+    const state = new ShaderGlobalsState({ bufferSize: 4096, globals: [], linearisesInstanceColours: true });
     const { result } = keyOf(state);
     const before = result.current;
 
@@ -19,7 +19,7 @@ describe('useGlobalTexturesKey', () => {
   });
 
   it("changes when an override replaces a read global's texture", () => {
-    const state = new ShaderGlobalsState({ bufferSize: 4096, globals: [] });
+    const state = new ShaderGlobalsState({ bufferSize: 4096, globals: [], linearisesInstanceColours: true });
     state.setTextures(new Map([['clouds', new Texture()]]));
     const { result } = keyOf(state);
     const before = result.current;
@@ -29,7 +29,7 @@ describe('useGlobalTexturesKey', () => {
   });
 
   it('keeps its value when a global the material does not read changes', () => {
-    const state = new ShaderGlobalsState({ bufferSize: 4096, globals: [] });
+    const state = new ShaderGlobalsState({ bufferSize: 4096, globals: [], linearisesInstanceColours: true });
     const { result } = keyOf(state);
     const before = result.current;
 

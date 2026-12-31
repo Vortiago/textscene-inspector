@@ -45,7 +45,7 @@ export function skyUsage(tree: ShaderNode | null): SkyUsage {
     position: names.has('POSITION'),
     hasBufferUniforms: tree.uniforms.some((uniform) => !isSamplerType(uniform.type)),
     passColors: PASS_COLORS.filter(({ builtIn }) => names.has(builtIn)).map(({ resolution }) => resolution),
-    samplers: shaderSamplers(tree.uniforms),
+    samplers: shaderSamplers(tree.uniforms, { usesLinearColors: true }),
     globalSamplers: tree.uniforms
       .filter(({ scope, type }) => scope === 'global' && isSamplerType(type))
       .map(({ name }) => name),
