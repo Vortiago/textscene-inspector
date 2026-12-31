@@ -892,7 +892,6 @@ ${ROOT_ONLY_VIEWPORT_PROPERTIES.map(({ property }) => `\t"${property}",`).join('
 ]
 const MODE := "${mode}"
 const SCENE_CAMERA := ${sceneCamera ? 'true' : 'false'}
-const FRAMES_BOUNDS := ${frame && !camera && !restore ? 'true' : 'false'}
 const SCENE_CAMERA_PATH := ${gdString(sceneCameraPath ?? '')}
 const FOV := ${fov}
 const PARTICLES_PROCESS := ${particles === PARTICLES_SETTLE ? 0 : particles}
@@ -1014,10 +1013,6 @@ ${restoreNodes}	if PREVIEWS:
 	if not _build_csg(target):
 		return
 	_place_camera(target)
-	if _frames_moved_nodes(target):
-		# frame_pre_draw follows the last transform flush of its frame.
-		RenderingServer.frame_pre_draw.connect(
-			_reframe.bind(get_viewport().get_camera_3d(), target, _label_bounds(target)), CONNECT_ONE_SHOT)
 ${restoreCamera}${beforeWait}	for size in RESIZES:
 		await _converge(get_viewport())
 		get_window().size = size
@@ -1546,11 +1541,10 @@ func _write_mode(kind: String) -> void:
 	file.store_string(kind)
 	file.close()
 
-# The union box as drawn. --frame uses the smaller box a Label3D has before its text shapes.
 func _write_bounds(target: Node) -> void:
 	if BOUNDS_OUT == "":
 		return
-	var b := _scene_bounds(target)
+	var b := _scene_bounds(target, _drawn_box)
 	var file := FileAccess.open(BOUNDS_OUT, FileAccess.WRITE)
 	if file == null:
 		return
@@ -1583,30 +1577,23 @@ func _build_csg(node: Node) -> bool:
 
 ${PREVIEW_LIGHTING_GD}
 
-func _frames_moved_nodes(target: Node) -> bool:
-	if not FRAMES_BOUNDS or (SCENE_CAMERA and _find_camera(target) != null):
-		return false
-	return _has_transform_driver(target)
-
-# remote_transform_3d.cpp:118, bone_attachment_3d.cpp:282,305,311
-func _has_transform_driver(node: Node) -> bool:
-	if node is RemoteTransform3D or node is BoneAttachment3D:
-		return true
-	return node.get_children().any(_has_transform_driver)
-
-# One fit: a relay cycle never settles, and refitting it frames another step than the previewer.
-func _reframe(cam: Camera3D, target: Node, label_bounds: Dictionary) -> void:
-	_fit_bounds(cam, _scene_bounds(target, label_bounds))
-	# The next flush is a frame away, and this frame draws now.
-	cam.force_update_transform()
-
-# label_3d.cpp:241
-func _label_bounds(target: Node) -> Dictionary:
-	var bounds := {}
-	for visual in _visuals(target, true):
-		if visual is Label3D:
-			bounds[visual] = visual.get_aabb()
-	return bounds
+# The first fit is at once, so a caller reads a placed camera.
+func _fit_while_converging(cam: Camera3D, target: Node) -> void:
+	var fitted := _scene_bounds(target, _framed_box)
+	_fit_bounds(cam, fitted)
+	for frame in CONVERGENCE_FRAMES:
+		# frame_pre_draw follows the last transform flush of its frame (scene_tree.cpp:721).
+		await RenderingServer.frame_pre_draw
+		var bounds := _scene_bounds(target, _framed_box)
+		var is_settled := bounds == fitted
+		# A relay cycle never settles, and the previewer frames its first step.
+		if frame == 0 or is_settled:
+			_fit_bounds(cam, bounds)
+			# The next flush is a frame away, and this frame draws now.
+			cam.force_update_transform()
+		if is_settled:
+			return
+		fitted = bounds
 
 func _place_camera(target: Node) -> void:
 ${
@@ -1644,7 +1631,7 @@ ${
 	cam.fov = FOV
 ${
   frame
-    ? '\t_fit_bounds(cam, _scene_bounds(target))'
+    ? '\t_fit_while_converging(cam, target)'
     : `\t_look_from_editor_side(cam, Vector3.ZERO, ${EDITOR_CAMERA_DISTANCE})`
 }
 	cam.make_current()`
@@ -1695,20 +1682,27 @@ func _find_camera(node: Node) -> Camera3D:
 # VisualInstance3D too, so unioning every visual pulls the centre towards a
 # light the previewer never framed on. A sun 5 units up moved the derived
 # look-at by 3 units.
-func _scene_bounds(node: Node, label_bounds: Dictionary = {}) -> AABB:
-	var geometry: Variant = _union(_visuals(node, true), label_bounds)
+func _scene_bounds(node: Node, box_of: Callable) -> AABB:
+	var geometry: Variant = _union(_visuals(node, true), box_of)
 	if geometry != null:
 		return geometry
-	var any: Variant = _union(_visuals(node, false), label_bounds)
+	var any: Variant = _union(_visuals(node, false), box_of)
 	if any != null:
 		return any
 	return AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
 
-func _union(visuals: Array, label_bounds: Dictionary) -> Variant:
+func _drawn_box(visual: VisualInstance3D) -> AABB:
+	return visual.get_aabb()
+
+# frameSceneBounds.ts frames a Label3D as a point, the box it has before its text shapes.
+func _framed_box(visual: VisualInstance3D) -> AABB:
+	return AABB() if visual is Label3D else visual.get_aabb()
+
+func _union(visuals: Array, box_of: Callable) -> Variant:
 	var bounds := AABB()
 	var seeded := false
 	for visual: VisualInstance3D in visuals:
-		var world: AABB = visual.global_transform * label_bounds.get(visual, visual.get_aabb())
+		var world: AABB = visual.global_transform * box_of.call(visual)
 		if seeded:
 			bounds = bounds.merge(world)
 		else:

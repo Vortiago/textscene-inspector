@@ -19,6 +19,7 @@ import { framedCamera } from './framedCamera.mjs';
 import { GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import {
   bootstrapScript,
+  CONVERGENCE_FRAMES,
   EDITOR_FOV,
   PARTICLES_SETTLE,
   RENDER_BUDGET_MS,
@@ -362,31 +363,50 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9)
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
 
-  it('frames the targets of three chained relays in each order of the four nodes', async () => {
-    const ordersOf = (hops) =>
-      hops.length === 0
-        ? [[]]
-        : hops.flatMap((hop) =>
-            ordersOf(hops.filter((other) => other !== hop)).map((rest) => [hop, ...rest])
-          );
-    const hopIn = (chain, hop) =>
-      hop === 0
-        ? `[node name="Hop0" type="MeshInstance3D" parent="${chain}"]
-mesh = SubResource("Box")`
-        : `[node name="Hop${hop}" type="RemoteTransform3D" parent="${chain}"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, ${4 * hop}, 0, 0)
-remote_path = NodePath("../Hop${hop - 1}")`;
-    const chains = ordersOf([0, 1, 2, 3]).map((order, index) => {
-      const chain = `Chain${index}`;
-      return [`[node name="${chain}" type="Node3D" parent="."]`, ...order.map((hop) => hopIn(chain, hop))];
-    });
-    // Each box ends at x 12, so one box still on its way widens the first fit.
-    const { delta, settledBounds } = await renderFramedPair(
-      await writeScene(
-        sceneOf({ resources: '[sub_resource type="BoxMesh" id="Box"]', nodes: chains.flat().join('\n\n') })
-      )
+  it('frames the target of twelve chained relays, listed out of order', async () => {
+    const relays = [5, 10, 2, 7, 12, 4, 9, 1, 6, 11, 3, 8].map(
+      (hop) => `[node name="Hop${hop}" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, ${hop}, 0, 0)
+remote_path = NodePath("../Hop${hop - 1}")`
     );
-    expect(settledBounds.position[0]).toBeCloseTo(11.5, 5);
+    const scene = sceneOf({
+      resources: '[sub_resource type="BoxMesh" id="Box"]',
+      nodes: `[node name="Still" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box")
+
+[node name="Hop0" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box")
+
+${relays.join('\n\n')}`,
+    });
+    const { delta, settledBounds } = await renderFramedPair(await writeScene(scene));
+    expect(settledBounds.size[0]).toBeCloseTo(13, 5);
+    expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
+  });
+
+  it('frames the node that a ModifierBoneTarget3D carries to a written bone', async () => {
+    const scene = sceneOf({
+      resources: '[sub_resource type="BoxMesh" id="Box"]',
+      nodes: `[node name="Still" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box")
+
+[node name="Skeleton" type="Skeleton3D" parent="."]
+bones/0/name = "Tip"
+bones/0/parent = -1
+bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+bones/0/enabled = true
+
+[node name="Target" type="ModifierBoneTarget3D" parent="Skeleton"]
+bone_name = "Tip"
+bone = 0
+
+[node name="Carried" type="MeshInstance3D" parent="Skeleton/Target"]
+mesh = SubResource("Box")`,
+    });
+    const { delta, settledBounds } = await renderFramedPair(await writeScene(scene), {
+      hostCalls: [{ path: 'Skeleton', property: 'bones/0/position', text: 'Vector3(12, 0, 0)' }],
+    });
+    expect(settledBounds.size[0]).toBeCloseTo(13, 5);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
 
@@ -426,16 +446,20 @@ mesh = SubResource("BoxMesh_green")
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
 
-  it('keeps the Label3D camera on unit-torus-mesh.tscn', async () => {
+  it.each([
+    ['before its text shapes', []],
+    ['after its text shapes', [{ settle: true }]],
+  ])('frames a Label3D as a point %s', async (_, hostCalls) => {
     const scene = join(REPO_ROOT, 'scenes/fixtures/unit-torus-mesh.tscn');
     const { framed, delta } = await renderFramedPair(scene, {
+      hostCalls,
       bounds: { position: [-1.5, -2, -1.5], size: [3, 4, 3] },
     });
     await expectContent(framed, isOrange);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
 
-  it('keeps unshaped Label3D bounds with a relay', async () => {
+  it('frames a Label3D as a point beside a relay', async () => {
     const scene = await writeFixtureVariant(
       'unit-torus-mesh.tscn',
       (source) =>
@@ -876,29 +900,6 @@ func _ready() -> void:
   }
 
   describe('when --frame places its camera', () => {
-    it('keeps the camera it places in a scene where no node moves another', async () => {
-      const scene = sceneOf({
-        resources: '[sub_resource type="BoxMesh" id="Box"]',
-        nodes: `[node name="Body" type="StaticBody3D" parent="."]
-
-[node name="Box" type="MeshInstance3D" parent="Body"]
-mesh = SubResource("Box")`,
-      });
-      const probe = `extends Node
-
-func _ready() -> void:
-    var capture := preload("res://capture.gd").new()
-    add_child(capture)
-    var camera := get_viewport().get_camera_3d()
-    var placed := camera.global_transform
-    capture.get_node("Root/Body").position.x = 5.0
-    await RenderingServer.frame_post_draw
-    print("KEPT ", camera.global_transform == placed)
-`;
-      const output = await runCaptureScript(scene, probe, '3d', { frame: true });
-      expect(printedField(output, 'KEPT ')).toBe('true');
-    });
-
     it.each([
       ['--scene-camera', { sceneCamera: true }, '(0.0, 0.0, 9.0)'],
       ['--camera', { camera: [0, 0, 7], lookAt: [0, 0, 0] }, '(0.0, 0.0, 7.0)'],
@@ -935,20 +936,20 @@ func _ready() -> void:
       expect(printedField(output, 'KEPT ')).toBe('true');
     });
 
-    it('fits the camera to a moved node once, not on every frame', async () => {
+    it('holds the fit of the first frame on a relay cycle, which never settles', async () => {
       const probe = `extends Node
 
 func _ready() -> void:
-    var capture := preload("res://capture.gd").new()
-    add_child(capture)
+    add_child(preload("res://capture.gd").new())
     await RenderingServer.frame_post_draw
     var camera := get_viewport().get_camera_3d()
     var fitted := camera.global_transform
-    capture.get_node("Root/Relay").position.x = 3.0
-    await RenderingServer.frame_post_draw
+    for _frame in ${CONVERGENCE_FRAMES}:
+        await RenderingServer.frame_post_draw
     print("KEPT ", camera.global_transform == fitted)
 `;
-      const output = await runCaptureScript(MOVED_BOX, probe, '3d', { frame: true });
+      const cycle = join(REPO_ROOT, 'scenes/fixtures/unit-remote-transform-3d-cycle.tscn');
+      const output = await runCaptureScript(await readFile(cycle, 'utf8'), probe, '3d', { frame: true });
       expect(printedField(output, 'KEPT ')).toBe('true');
     });
 
