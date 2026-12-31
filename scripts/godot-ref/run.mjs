@@ -79,7 +79,7 @@ export const FOG_HISTORY_MAX_CYCLES = 48;
 export const RENDER_QUIET_FRAMES = 150;
 export const RENDER_QUIET_MSEC = 2000;
 
-/** Process frames before the render wait. A `--frame` camera placed after a flush uses up one of them. */
+/** Process frames before the render wait, in which an import lands and shaped text measures. */
 export const CONVERGENCE_FRAMES = 6;
 
 /** The longest fog convergence, then the quiet window: the frames the render wait allows. */
@@ -892,7 +892,7 @@ ${ROOT_ONLY_VIEWPORT_PROPERTIES.map(({ property }) => `\t"${property}",`).join('
 ]
 const MODE := "${mode}"
 const SCENE_CAMERA := ${sceneCamera ? 'true' : 'false'}
-const FRAMES_BOUNDS := ${frame && !camera ? 'true' : 'false'}
+const FRAMES_BOUNDS := ${frame && !camera && !restore ? 'true' : 'false'}
 const SCENE_CAMERA_PATH := ${gdString(sceneCameraPath ?? '')}
 const FOV := ${fov}
 const PARTICLES_PROCESS := ${particles === PARTICLES_SETTLE ? 0 : particles}
@@ -917,8 +917,6 @@ ${gpuTimeScript({ frames: gpuTimeFrames, out: gpuTimeOut })}${viewCapture ? VIEW
 # exit code. A mid-walk quit() would be reset to 0 by that same call.
 var _refused := false
 var _capture_frame := NEVER_SETTLES_CAPTURE_FRAME
-# Set when the camera used up a frame. The next _converge clears it.
-var _camera_spent_frame := false
 
 func _ready() -> void:
 	# A fixed seed, because a GPUParticles3D without use_fixed_seed takes its seed from
@@ -1015,10 +1013,11 @@ ${restoreNodes}	if PREVIEWS:
 	# A refusal must not reach _place_camera: rendering nothing is the whole point.
 	if not _build_csg(target):
 		return
+	_place_camera(target)
 	if _frames_moved_nodes(target):
-		await _place_camera_after_flush(target)
-	else:
-		_place_camera(target)
+		# frame_pre_draw follows the last transform flush of its frame.
+		RenderingServer.frame_pre_draw.connect(
+			_reframe.bind(get_viewport().get_camera_3d(), target, _label_bounds(target)), CONNECT_ONE_SHOT)
 ${restoreCamera}${beforeWait}	for size in RESIZES:
 		await _converge(get_viewport())
 		get_window().size = size
@@ -1393,11 +1392,7 @@ func _take_preview_seed(emitter: Node) -> void:
 # count is. Our side reaches the same standstill by screenshots until two are
 # byte-identical.
 func _converge(source: Viewport) -> void:
-	var frames := CONVERGENCE_FRAMES
-	if _camera_spent_frame:
-		frames -= 1
-		_camera_spent_frame = false
-	for _i in frames:
+	for _i in CONVERGENCE_FRAMES:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	await _await_reflection_probe_captures(source)
@@ -1599,16 +1594,10 @@ func _has_transform_driver(node: Node) -> bool:
 		return true
 	return node.get_children().any(_has_transform_driver)
 
-func _place_camera_after_flush(target: Node) -> void:
-	var label_bounds := _label_bounds(target)
-	await get_tree().process_frame
-	await RenderingServer.frame_pre_draw
-	_place_camera(target, label_bounds)
-	# This frame draws after its last flush, so the camera's own notification would wait for the next one.
-	get_viewport().get_camera_3d().force_update_transform()
-	# A view capture that starts inside a draw sees half of it.
-	await RenderingServer.frame_post_draw
-	_camera_spent_frame = true
+func _reframe(cam: Camera3D, target: Node, label_bounds: Dictionary) -> void:
+	_fit_bounds(cam, _scene_bounds(target, label_bounds))
+	# The next flush is a frame away, and this frame draws now.
+	cam.force_update_transform()
 
 # label_3d.cpp:241
 func _label_bounds(target: Node) -> Dictionary:
@@ -1618,7 +1607,7 @@ func _label_bounds(target: Node) -> Dictionary:
 			bounds[visual] = visual.get_aabb()
 	return bounds
 
-func _place_camera(target: Node, label_bounds: Dictionary = {}) -> void:
+func _place_camera(target: Node) -> void:
 ${
   camera
     ? `	var cam := Camera3D.new()
@@ -1652,10 +1641,16 @@ ${
       }	var cam := Camera3D.new()
 	add_child(cam)
 	cam.fov = FOV
-	var distance := float(${EDITOR_CAMERA_DISTANCE})
 ${
   frame
-    ? `	var bounds := _scene_bounds(target, label_bounds)
+    ? '\t_fit_bounds(cam, _scene_bounds(target))'
+    : `\t_look_from_editor_side(cam, Vector3.ZERO, ${EDITOR_CAMERA_DISTANCE})`
+}
+	cam.make_current()`
+}
+
+func _fit_bounds(cam: Camera3D, bounds: AABB) -> void:
+	var distance := float(${EDITOR_CAMERA_DISTANCE})
 	var span: float = maxf(maxf(bounds.size.x, bounds.size.y), bounds.size.z)
 	# A point (an empty particle AABB, a Label3D before its text shapes) has no span to fit, and a
 	# distance of 0 puts the camera inside it. frameSceneBounds.ts keeps the camera's own distance,
@@ -1665,13 +1660,11 @@ ${
 	var fit_tangent := tan(deg_to_rad(FOV) / 2.0) * minf(1.0, view_size.x / view_size.y)
 	if span > 0.0:
 		distance = (span / 2.0 / fit_tangent) * ${FRAME_MARGIN}
-	var focus := bounds.get_center()`
-    : `	var focus := Vector3.ZERO`
-}
+	_look_from_editor_side(cam, bounds.get_center(), distance)
+
+func _look_from_editor_side(cam: Camera3D, focus: Vector3, distance: float) -> void:
 	cam.global_position = focus + ${gdVec3(EDITOR_CAMERA_DIRECTION)} * distance
 	cam.look_at(focus, Vector3.UP)
-	cam.make_current()`
-}
 
 func _find_camera(node: Node) -> Camera3D:
 	if SCENE_CAMERA_PATH != "":
@@ -1710,7 +1703,7 @@ func _scene_bounds(node: Node, label_bounds: Dictionary = {}) -> AABB:
 		return any
 	return AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
 
-func _union(visuals: Array, label_bounds: Dictionary = {}) -> Variant:
+func _union(visuals: Array, label_bounds: Dictionary) -> Variant:
 	var bounds := AABB()
 	var seeded := false
 	for visual: VisualInstance3D in visuals:

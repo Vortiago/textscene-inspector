@@ -82,17 +82,14 @@ describe('Forward+ view capture (real Godot)', { timeout }, () => {
 
   it('captures a framed relay with its derived camera', async ({ onTestFinished }) => {
     const dir = await scratch(onTestFinished);
-    const input = await scratch(onTestFinished);
-    const scene = join(input, 'relay.tscn');
-    const source = await readFile(join(REPO_ROOT, 'scenes/fixtures/unit-remote-transform-3d.tscn'), 'utf8');
-    const updated = source.replace(
-      'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)',
-      'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, 0)'
-    );
-    expect(updated).not.toBe(source);
-    await writeFile(scene, updated);
+    const scene = join(REPO_ROOT, 'scenes/fixtures/unit-remote-transform-3d.tscn');
     const size = { width: 160, height: 120 };
-    const options = { scene, ...size, frame: true };
+    const options = {
+      scene,
+      ...size,
+      frame: true,
+      hostCalls: [{ path: 'Relay', property: 'position', text: 'Vector3(12, 0, 0)' }],
+    };
     const ordinary = join(dir, 'ordinary.png');
     const boundsOut = join(dir, 'ordinary.bounds.json');
     await renderReference({ ...options, out: ordinary, boundsOut });

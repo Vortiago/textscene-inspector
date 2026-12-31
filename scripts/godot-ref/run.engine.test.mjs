@@ -14,6 +14,7 @@ import { REPO_ROOT } from '../repoRoot.mjs';
 import { printedField, runGodotScriptToExit } from '../godot-probes/godotRun.mjs';
 import { CANVAS_2D_CAPTURE } from '../visual/preview/appContract.mjs';
 import { compareImages } from '../visual/imageDelta.mjs';
+import { pixelsWhere } from '../vscode/pixels.mjs';
 import { framedCamera } from './framedCamera.mjs';
 import { GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import {
@@ -41,14 +42,8 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
     expect(result.sizeMismatch).toBeUndefined();
     return result.maxChannelDelta;
   };
-  const expectContent = async (path, isContent) => {
-    const { data } = PNG.sync.read(await readFile(path));
-    let count = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      if (isContent(data[i], data[i + 1], data[i + 2])) count++;
-    }
-    expect(count).toBeGreaterThan(0);
-  };
+  const expectContent = async (path, isContent) =>
+    expect(pixelsWhere(await readFile(path), isContent)).toBeGreaterThan(0);
   /** The rasteriser's 1/255 blend-rounding floor. */
   const ROUNDING_FLOOR = 1;
 
@@ -83,20 +78,17 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
     return { framed, delta: await worstChannelDelta(framed, derived), settledBounds };
   }
 
-  const writeFixtureVariant = async (fixture, update) => {
-    const dir = await scratchDir();
-    const scene = join(dir, fixture);
-    const source = await readFile(join(REPO_ROOT, 'scenes/fixtures', fixture), 'utf8');
-    const updated = update(source);
-    expect(updated).not.toBe(source);
-    await writeFile(scene, updated);
-    return scene;
-  };
-
   const writeScene = async (text) => {
     const scene = join(await scratchDir(), 'main.tscn');
     await writeFile(scene, text);
     return scene;
+  };
+
+  const writeFixtureVariant = async (fixture, update) => {
+    const source = await readFile(join(REPO_ROOT, 'scenes/fixtures', fixture), 'utf8');
+    const updated = update(source);
+    expect(updated).not.toBe(source);
+    return writeScene(updated);
   };
 
   const SIBLING_RELAYS = `[gd_scene format=3]
@@ -145,6 +137,8 @@ surface_material_override/0 = SubResource("StandardMaterial3D_moved")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, 0)
 remote_path = NodePath("../MovedBox")
 `;
+  const isBlue = (r, g, b) => b > 150 && b > r + 40 && b > g + 20;
+  const isOrange = (r, g, b) => r > 150 && g > 50 && g < 200 && b < 120;
   const isMovedBox = (r, g, b) => r < 80 && g > 200 && b < 80;
 
   const scene = join(import.meta.dirname, 'scenes', 'preview-lighting.tscn');
@@ -360,7 +354,7 @@ remote_path = NodePath("../MovedBox")
       )
     );
     const { framed, delta } = await renderFramedPair(scene);
-    await expectContent(framed, (r, g, b) => b > 150 && b > r + 40 && b > g + 20);
+    await expectContent(framed, isBlue);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
 
@@ -390,7 +384,7 @@ remote_path = NodePath("../Skeleton3D/Driver")
   it('keeps the camera on a local relay', async () => {
     const scene = join(REPO_ROOT, 'scenes/fixtures/unit-remote-transform-3d-local.tscn');
     const { framed, delta } = await renderFramedPair(scene);
-    await expectContent(framed, (r, g, b) => b > 150 && b > r + 40 && b > g + 20);
+    await expectContent(framed, isBlue);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
 
@@ -399,7 +393,7 @@ remote_path = NodePath("../Skeleton3D/Driver")
     const { framed, delta } = await renderFramedPair(scene, {
       bounds: { position: [-1.5, -2, -1.5], size: [3, 4, 3] },
     });
-    await expectContent(framed, (r, g, b) => r > 150 && g > 50 && g < 200 && b < 120);
+    await expectContent(framed, isOrange);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
 
@@ -416,7 +410,7 @@ remote_path = NodePath("../Torus")
     const { framed, delta } = await renderFramedPair(scene, {
       bounds: { position: [0, -2, -1.5], size: [5.5, 4, 3] },
     });
-    await expectContent(framed, (r, g, b) => r > 150 && g > 50 && g < 200 && b < 120);
+    await expectContent(framed, isOrange);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
 
@@ -445,8 +439,6 @@ mesh = SubResource("PlaneMesh_ground")
       frame: true,
     });
     await renderReference({ scene, out: plainOut, boundsOut: plainBoundsOut, width: 160, height: 120 });
-    expect(existsSync(framedOut)).toBe(true);
-    expect(existsSync(plainOut)).toBe(true);
     // The cycle reaches the render backstop at the harness capture frame.
     expect(framed.warnings).toEqual([
       'godot-ref: the picture did not settle, so it is captured as it stands',
@@ -855,9 +847,13 @@ func _ready() -> void:
   }
 
   describe('when --frame places its camera', () => {
-    it('places the --frame camera at once in a scene where no node moves another', async () => {
+    it('keeps the camera it places in a scene where no node moves another', async () => {
       const scene = sceneOf({
+        resources: '[sub_resource type="BoxMesh" id="Box"]',
         nodes: `[node name="Body" type="StaticBody3D" parent="."]
+
+[node name="Box" type="MeshInstance3D" parent="Body"]
+mesh = SubResource("Box")
 
 [node name="Skeleton" type="Skeleton3D" parent="."]
 
@@ -866,20 +862,24 @@ func _ready() -> void:
       const probe = `extends Node
 
 func _ready() -> void:
-    add_child(preload("res://capture.gd").new())
-    print("PLACED ", get_viewport().get_camera_3d() != null)
+    var capture := preload("res://capture.gd").new()
+    add_child(capture)
+    var camera := get_viewport().get_camera_3d()
+    var placed := camera.global_transform
+    capture.get_node("Root/Body").position.x = 5.0
+    await RenderingServer.frame_post_draw
+    print("KEPT ", camera.global_transform == placed)
 `;
       const output = await runCaptureScript(scene, probe, '3d', { frame: true });
-      expect(printedField(output, 'PLACED ')).toBe('true');
+      expect(printedField(output, 'KEPT ')).toBe('true');
     });
 
-    it('draws the first frame of a deferred --frame camera from where it stands', async () => {
+    it('draws the first frame with the camera on the node a relay moves', async () => {
       const probe = `extends Node
 
 func _ready() -> void:
     add_child(preload("res://capture.gd").new())
-    while get_viewport().get_camera_3d() == null:
-        await RenderingServer.frame_post_draw
+    await RenderingServer.frame_post_draw
     get_viewport().get_texture().get_image().save_png("res://first.png")
     print("FIRST ", Marshalls.raw_to_base64(FileAccess.get_file_as_bytes("res://first.png")))
 `;

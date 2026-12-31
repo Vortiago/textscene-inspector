@@ -43,6 +43,9 @@ such as a lone CPUParticles3D or a lone Label3D (its position before the text
 shapes), have no span to fit. Both harnesses keep the editor camera's distance
 and re-point at the point.
 
+A node that a RemoteTransform3D or a BoneAttachment3D moves counts at the place
+it moves to, in both harnesses.
+
 The viewport navigates like Godot's editor rather than like a web viewer
 (ADR-0029, `GodotEditorControls.tsx`, maths in `godotEditorCursor.ts`). Left-drag
 stays free for selection, as in Godot.
