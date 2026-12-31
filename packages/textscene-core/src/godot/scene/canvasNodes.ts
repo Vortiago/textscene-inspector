@@ -1,6 +1,7 @@
 /** Godot 4.6.3's BackBufferCopy and TouchScreenButton facts a scene's properties carry. */
 
 import { enumNamesByValue, pascalCaseLabel, relabelEnumNames } from '../classdb/enumNames.js';
+import type { Rect2 } from '../math/rect2.js';
 
 /** `BackBufferCopy::CopyMode` (`scene/2d/back_buffer_copy.h:39-43`). */
 export const BackBufferCopyMode = {
@@ -8,6 +9,9 @@ export const BackBufferCopyMode = {
   RECT: 1,
   VIEWPORT: 2,
 } as const;
+
+// back_buffer_copy.h:46
+export const BACK_BUFFER_COPY_DEFAULT_RECT: Rect2 = Object.freeze({ x: -100, y: -100, w: 200, h: 200 });
 
 /** Each copy mode by its integer, as `back_buffer_copy.cpp:98` hints it. */
 export const BACK_BUFFER_COPY_MODE_NAMES = relabelEnumNames(

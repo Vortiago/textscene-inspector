@@ -1,7 +1,7 @@
-/** What more than one VisibleOnScreen slice reads: the enable mode of both Enablers and the 3D notifier box. */
-
 import { enumNamesByValue } from '../classdb/enumNames.js';
 import type { Aabb } from '../math/aabb.js';
+import type { Rgba } from '../math/math.js';
+import type { Rect2 } from '../math/rect2.js';
 
 /**
  * `VisibleOnScreenEnabler2D::EnableMode` and `VisibleOnScreenEnabler3D::EnableMode`,
@@ -25,3 +25,14 @@ export const VISIBLE_ON_SCREEN_NOTIFIER_3D_DEFAULT_AABB: Aabb = Object.freeze({
   position: Object.freeze({ x: -1, y: -1, z: -1 }),
   size: Object.freeze({ x: 2, y: 2, z: 2 }),
 });
+
+// visible_on_screen_notifier_2d.cpp:143
+export const VISIBLE_ON_SCREEN_NOTIFIER_2D_DEFAULT_RECT: Rect2 = Object.freeze({
+  x: -10,
+  y: -10,
+  w: 20,
+  h: 20,
+});
+
+// visible_on_screen_notifier_2d.cpp:113
+export const VISIBLE_ON_SCREEN_NOTIFIER_2D_FILL: Rgba = Object.freeze({ r: 1, g: 0.5, b: 1, a: 0.2 });

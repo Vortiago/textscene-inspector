@@ -1,0 +1,44 @@
+[gd_scene format=3]
+
+; The variables: the size and the sign of `rect`, `show_rect`, `modulate`, `self_modulate`, the rotation and the child order of the editor rect.
+; Left to right: the default, a negative size, `show_rect` off, the Enabler, a rotated tint, a self tint, and a child over its parent.
+; visibleonscreennotifier2d/Component.test.tsx holds the corners of the rect and the toggle.
+; components/CanvasItem2D.test.tsx holds the tints and the rotation. r3f/canvasPaintOrder.test.ts holds the child order.
+; No other golden: no other scene with the Gizmos toggle on holds either node.
+
+[node name="Root" type="Node2D"]
+
+[node name="Default" type="VisibleOnScreenNotifier2D" parent="."]
+position = Vector2(80, 200)
+
+[node name="Negative" type="VisibleOnScreenNotifier2D" parent="."]
+position = Vector2(240, 260)
+rect = Rect2(0, 0, -90, -120)
+
+[node name="Hidden" type="VisibleOnScreenNotifier2D" parent="."]
+position = Vector2(320, 200)
+rect = Rect2(-40, -60, 80, 120)
+show_rect = false
+
+[node name="Enabler" type="VisibleOnScreenEnabler2D" parent="."]
+position = Vector2(440, 200)
+rect = Rect2(-40, -60, 80, 120)
+
+[node name="Tinted" type="VisibleOnScreenNotifier2D" parent="."]
+modulate = Color(0, 1, 0, 1)
+position = Vector2(560, 200)
+rotation = 0.4
+rect = Rect2(-40, -60, 80, 120)
+
+[node name="SelfTinted" type="VisibleOnScreenNotifier2D" parent="."]
+self_modulate = Color(1, 1, 1, 0.5)
+position = Vector2(700, 200)
+rect = Rect2(-40, -60, 80, 120)
+
+[node name="Covered" type="VisibleOnScreenNotifier2D" parent="."]
+position = Vector2(860, 200)
+rect = Rect2(-60, -60, 120, 120)
+
+[node name="Child" type="Polygon2D" parent="Covered"]
+color = Color(0.2, 0.5, 0.9, 1)
+polygon = PackedVector2Array(-20, -20, 80, -20, 80, 40, -20, 40)
