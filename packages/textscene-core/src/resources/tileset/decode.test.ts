@@ -990,6 +990,27 @@ margins = Vector2i(0, 0)`,
     expect(large.tiles.get('0:0')!.animation?.durations).toEqual([1, 1, 1]);
   });
 
+  it('gives two views of a reloading sheet the same model for each size on every read', () => {
+    const source = atlas('0:0/animation_frames_count = 3', 'SubResource("camera")').sources.get(0)!;
+    const sizes = [32, 48].map((width) => ({ width, height: 16 }));
+    const first = sizes.map((size) => atlasAtSize(source, size));
+    const second = sizes.map((size) => atlasAtSize(source, size));
+    expect(second.map((model, view) => model === first[view])).toEqual([true, true]);
+  });
+
+  it('refuses a resize that the texture of that write has no room for', () => {
+    const source = atlas(
+      `0:0/animation_frames_count = 9
+1:0/0 = 0
+texture = SubResource("image")
+1:0/size_in_atlas = Vector2i(4, 1)
+texture = SubResource("camera")`,
+      'SubResource("camera")'
+    ).sources.get(0)!;
+    const sheet = atlasAtSize(source, { width: 128, height: 64 });
+    expect(sheet.tiles.get('1:0')!.sizeInAtlas).toEqual({ x: 1, y: 1 });
+  });
+
   it('pads the same two frames that the resolved tile plays', () => {
     const source = atlas(
       `0:0/animation_frame_1/duration = 2

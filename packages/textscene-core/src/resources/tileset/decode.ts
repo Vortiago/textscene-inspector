@@ -137,14 +137,15 @@ export function decodeAtlasSource(
     usesTexturePadding: boolSlotValue(properties.use_texture_padding) !== false,
     tiles: resolveTiles(tiles, follow, hasTextureArea),
   };
-  if (needsReplay) pendingFrames.set(source, { properties, textureSizes });
+  if (needsReplay) pendingFrames.set(source, { properties, textureSizes, resolved: new Map() });
   return source;
 }
 
 interface PendingFrames {
   properties: Readonly<Record<string, string>>;
   textureSizes: ReadonlyMap<string, SizeAtLoad>;
-  resolved?: { width: number; height: number; source: AtlasSourceModel };
+  /** By `${width}x${height}`: two views can hold the sheet at two sizes while it reloads. */
+  resolved: Map<string, AtlasSourceModel>;
 }
 
 // eslint-disable-next-line no-restricted-syntax -- Only decodeAtlasSource has the writes to register here.
@@ -156,7 +157,9 @@ export function atlasAtSize(source: AtlasSourceModel, { width, height }: ImageSi
   const pending = pendingFrames.get(source);
   if (!pending) return source;
   const { properties, textureSizes, resolved } = pending;
-  if (resolved?.width === width && resolved.height === height) return resolved.source;
+  const size = `${width}x${height}`;
+  const known = resolved.get(size);
+  if (known) return known;
   const { tiles } = readAtlasWrites(properties, (ref) =>
     ref === properties.texture ? { x: width, y: height } : (textureSizes.get(ref) ?? null)
   );
@@ -165,7 +168,7 @@ export function atlasAtSize(source: AtlasSourceModel, { width, height }: ImageSi
     const tile = source.tiles.get(coords);
     if (tile) result.tiles.set(coords, atlasTile(written, tile.alternatives));
   }
-  pending.resolved = { width, height, source: result };
+  resolved.set(size, result);
   return result;
 }
 
@@ -252,15 +255,8 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, sizeOf: (
   };
   let textureRef: string | undefined;
   let needsReplay = false;
+  let textureSize: SizeAtLoad = Object.hasOwn(properties, 'texture') ? NO_AREA : null;
   const textureSizes = new Map<string, SizeAtLoad>();
-  const currentTextureSize = (): SizeAtLoad => {
-    if (textureRef === undefined) return Object.hasOwn(properties, 'texture') ? NO_AREA : null;
-    const cached = textureSizes.get(textureRef);
-    if (cached !== undefined) return cached;
-    const size = sizeOf(textureRef);
-    textureSizes.set(textureRef, size);
-    return size;
-  };
   const tiles = new Map<string, WrittenTile>();
   const occupancy = new AtlasOccupancy();
 
@@ -271,7 +267,7 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, sizeOf: (
     const columns = rect.x + rect.w;
     const rows = rect.y + rect.h;
     const fits = sizeFits(
-      currentTextureSize(),
+      textureSize,
       layout.margins.x + columns * layout.textureRegionSize.x + (columns - 1) * layout.separation.x,
       layout.margins.y + rows * layout.textureRegionSize.y + (rows - 1) * layout.separation.y
     );
@@ -302,6 +298,8 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, sizeOf: (
   for (const [key, value] of propertyWrites(properties)) {
     if (key === 'texture') {
       textureRef = value;
+      textureSize = sizeOf(value);
+      textureSizes.set(value, textureSize);
       continue;
     }
     const slot = LAYOUT_KEYS.get(key);
@@ -349,7 +347,7 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, sizeOf: (
     if (!data) tile.alternatives.set(altId, (data = new Map()));
     if (alt[2] !== undefined) data.set(alt[2], { key, value });
   }
-  const hasTextureArea = sizeFits(currentTextureSize(), 1, 1) !== false;
+  const hasTextureArea = sizeFits(textureSize, 1, 1) !== false;
   return { layout, tiles, hasTextureArea, textureSizes, needsReplay };
 }
 
@@ -364,11 +362,11 @@ function writeTiming(tile: WrittenTile, key: string, value: string, frame: numbe
     return;
   }
   if (key !== 'animation_speed' && (frame < 0 || frame >= tile.frames.count)) return;
-  const seconds = fileFloatArgument(value, 'firstVariantFloat32');
+  const argument = fileFloatArgument(value, 'firstVariantFloat32');
   // tile_set.cpp:5090,5152
-  if (seconds === undefined || seconds <= 0) return;
-  if (key === 'animation_speed') tile.speed = seconds;
-  else (tile.durations ??= [])[frame] = seconds;
+  if (argument === undefined || argument <= 0) return;
+  if (key === 'animation_speed') tile.speed = argument;
+  else (tile.durations ??= [])[frame] = argument;
 }
 
 function writtenFrames(
