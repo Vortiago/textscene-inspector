@@ -46,7 +46,7 @@ describe('captureOursIn', () => {
     beforeEach(() => {
       gestures.length = 0;
       createCaptureContext.mockResolvedValue({ newPage: async () => page, close: vi.fn() });
-      openScene.mockResolvedValue({ target: { hover: async () => {} } });
+      openScene.mockResolvedValue({ target: { hover: async () => gestures.push('hover') } });
     });
 
     it('fits the camera as the scene opens when nothing writes to it', async () => {
@@ -58,7 +58,7 @@ describe('captureOursIn', () => {
     it('fits the camera only after the writes', async () => {
       await capture({ hostCalls: [write] });
       expect(createCaptureContext.mock.calls[0][1]).toMatchObject({ frameOnOpen: false });
-      expect(gestures).toEqual(['write', 'f']);
+      expect(gestures).toEqual(['write', 'hover', 'f']);
     });
   });
 });

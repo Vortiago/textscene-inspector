@@ -1759,21 +1759,23 @@ func _scene_bounds(node: Node) -> AABB:
 	return AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
 
 # The running game resets the transform of each SoftBody3D in its first flush (soft_body_3d.cpp:285-297).
+# Keyed by the body and its mesh, because the game builds a new mesh at the origin.
 var _authored_soft_body_boxes := {}
 
 func _keep_soft_body_boxes(target: Node) -> void:
 	for visual in _visuals(target, true):
 		if visual is SoftBody3D and not _is_reset(visual):
-			_authored_soft_body_boxes[visual] = visual.global_transform * visual.get_aabb()
+			_authored_soft_body_boxes[[visual, visual.mesh]] = visual.global_transform * visual.get_aabb()
 
 func _is_reset(body: SoftBody3D) -> bool:
 	return body.top_level and body.transform == Transform3D.IDENTITY
 
-# frameSceneBounds.ts frames a Label3D as a point too.
+# A Label3D is a point here and in frameSceneBounds.ts, so no camera depends on when its text shapes.
 func _framed_box(visual: VisualInstance3D) -> AABB:
 	if visual is Label3D:
 		return AABB(visual.global_position, Vector3.ZERO)
-	return _authored_soft_body_boxes.get(visual, visual.global_transform * visual.get_aabb())
+	var box := visual.global_transform * visual.get_aabb()
+	return _authored_soft_body_boxes.get([visual, visual.mesh], box) if visual is SoftBody3D else box
 
 func _union(visuals: Array) -> Variant:
 	var bounds := AABB()

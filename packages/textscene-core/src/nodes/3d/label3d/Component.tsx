@@ -40,7 +40,7 @@ export function Label3D({ node, children }: NodeComponentProps) {
         <PendingSuspense>
           <LabelGlyphs nodeRef={groupRef} properties={properties} />
         </PendingSuspense>
-        {/* A point, not a box: Godot and the previewer both shape the text after the first camera fit. */}
+        {/* A point, not a box, so no camera depends on when the text shapes. */}
         <FramePoint />
       </group>
       {/* Descendants sit in a sibling group with the same transform: `billboard`

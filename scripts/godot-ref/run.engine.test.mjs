@@ -352,10 +352,25 @@ surface_material_override/0 = SubResource("Green")
   });
 
   it.each([
-    ['after a settle', { hostCalls: [{ settle: true }] }],
-    ['in a running game', { previews: false }],
-    ['in a running game after a settle', { previews: false, hostCalls: [{ settle: true }] }],
-  ])('reports the authored bounds of a SoftBody3D %s', async (_, options) => {
+    ['its authored place after a settle', 2, { hostCalls: [{ settle: true }] }],
+    ['its authored place in a running game', 2, { previews: false }],
+    [
+      'its authored place in a running game after a settle',
+      2,
+      { previews: false, hostCalls: [{ settle: true }] },
+    ],
+    [
+      'the origin, where a running game puts a new mesh after a settle',
+      0,
+      {
+        previews: false,
+        hostCalls: [
+          { settle: true },
+          { path: 'SoftBody3D', property: 'mesh', text: 'Object(PlaneMesh,"size":Vector2(8, 8))' },
+        ],
+      },
+    ],
+  ])('reports the bounds of a SoftBody3D at %s', async (_, height, options) => {
     const dir = await scratchDir();
     const boundsOut = join(dir, 'shot.bounds.json');
     await renderReference({
@@ -367,7 +382,7 @@ surface_material_override/0 = SubResource("Green")
       ...options,
     });
     const bounds = JSON.parse(await readFile(boundsOut, 'utf8'));
-    expect(bounds.position[1]).toBeCloseTo(2, 3);
+    expect(bounds.position[1]).toBeCloseTo(height, 3);
   });
 
   /** A box face of a KEEP_ACTIVE SoftBody3D keeps one flat shade: the reason is in `_freeze_game_logic`. */
