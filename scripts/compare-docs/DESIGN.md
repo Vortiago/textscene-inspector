@@ -42,8 +42,8 @@ at its node origin to the bounds, in both harnesses. So does a Label3D, whatever
 its text. Bounds that are one point have no span to fit. Both harnesses keep the editor camera's distance
 and re-point at the point.
 
-A node that another node moves, such as the target of a RemoteTransform3D, counts
-at the place it moves to, in both harnesses.
+A node that a RemoteTransform3D or a BoneAttachment3D moves counts at the place
+it moves to, in both harnesses.
 
 The viewport navigates like Godot's editor rather than like a web viewer
 (ADR-0029, `GodotEditorControls.tsx`, maths in `godotEditorCursor.ts`). Left-drag

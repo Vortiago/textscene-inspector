@@ -92,6 +92,18 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
     return writeScene(updated);
   };
 
+  const writeCycleWithoutGround = () =>
+    writeFixtureVariant('unit-remote-transform-3d-cycle.tscn', (source) =>
+      source.replace(
+        `[node name="Ground" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3, 0)
+mesh = SubResource("PlaneMesh_ground")
+
+`,
+        ''
+      )
+    );
+
   const SIBLING_RELAYS = `[gd_scene format=3]
 
 [sub_resource type="BoxMesh" id="BoxMesh_box"]
@@ -363,10 +375,14 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9)
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
 
-  it('frames the target of twelve chained relays, listed out of order', async () => {
-    const relays = [5, 10, 2, 7, 12, 4, 9, 1, 6, 11, 3, 8].map(
+  it.each([
+    // Only the last relay stands off the origin, so the first frame draws the box where it was.
+    ['four', [1, 2, 4, 3], (hop) => (hop === 4 ? 12 : 0)],
+    ['twelve', [5, 10, 2, 7, 12, 4, 9, 1, 6, 11, 3, 8], (hop) => hop],
+  ])('frames the target of %s chained relays, listed out of order', async (_, hops, placeOf) => {
+    const relays = hops.map(
       (hop) => `[node name="Hop${hop}" type="RemoteTransform3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, ${hop}, 0, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, ${placeOf(hop)}, 0, 0)
 remote_path = NodePath("../Hop${hop - 1}")`
     );
     const scene = sceneOf({
@@ -478,16 +494,7 @@ remote_path = NodePath("../Torus")
 
   it('terminates a framed relay cycle', async () => {
     const dir = await scratchDir();
-    const scene = await writeFixtureVariant('unit-remote-transform-3d-cycle.tscn', (source) =>
-      source.replace(
-        `[node name="Ground" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3, 0)
-mesh = SubResource("PlaneMesh_ground")
-
-`,
-        ''
-      )
-    );
+    const scene = await writeCycleWithoutGround();
     const framedOut = join(dir, 'framed.png');
     const framedBoundsOut = join(dir, 'framed.bounds.json');
     const plainOut = join(dir, 'plain.png');
@@ -948,7 +955,7 @@ func _ready() -> void:
         await RenderingServer.frame_post_draw
     print("KEPT ", camera.global_transform == fitted)
 `;
-      const cycle = join(REPO_ROOT, 'scenes/fixtures/unit-remote-transform-3d-cycle.tscn');
+      const cycle = await writeCycleWithoutGround();
       const output = await runCaptureScript(await readFile(cycle, 'utf8'), probe, '3d', { frame: true });
       expect(printedField(output, 'KEPT ')).toBe('true');
     });

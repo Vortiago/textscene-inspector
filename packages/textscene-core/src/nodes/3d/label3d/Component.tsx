@@ -40,7 +40,7 @@ export function Label3D({ node, children }: NodeComponentProps) {
         <PendingSuspense>
           <LabelGlyphs nodeRef={groupRef} properties={properties} />
         </PendingSuspense>
-        {/* A point, not a box: Godot's `_place_camera` frames the label before it shapes text. */}
+        {/* A point, not a box: `_framed_box` of the Godot reference harness counts a label as one. */}
         <FramePoint />
       </group>
       {/* Descendants sit in a sibling group with the same transform: `billboard`

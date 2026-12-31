@@ -1579,21 +1579,18 @@ ${PREVIEW_LIGHTING_GD}
 
 # The first fit is at once, so a caller reads a placed camera.
 func _fit_while_converging(cam: Camera3D, target: Node) -> void:
-	var fitted := _scene_bounds(target, _framed_box)
-	_fit_bounds(cam, fitted)
+	var last := _scene_bounds(target, _framed_box)
+	_fit_bounds(cam, last)
 	for frame in CONVERGENCE_FRAMES:
 		# frame_pre_draw follows the last transform flush of its frame (scene_tree.cpp:721).
 		await RenderingServer.frame_pre_draw
 		var bounds := _scene_bounds(target, _framed_box)
-		var is_settled := bounds == fitted
-		# A relay cycle never settles, and the previewer frames its first step.
-		if frame == 0 or is_settled:
+		# A chain of relays can settle in a later frame. A cycle never does, and keeps its first fit.
+		if frame == 0 or bounds == last:
 			_fit_bounds(cam, bounds)
 			# The next flush is a frame away, and this frame draws now.
 			cam.force_update_transform()
-		if is_settled:
-			return
-		fitted = bounds
+		last = bounds
 
 func _place_camera(target: Node) -> void:
 ${
@@ -1640,7 +1637,7 @@ ${
 func _fit_bounds(cam: Camera3D, bounds: AABB) -> void:
 	var distance := float(${EDITOR_CAMERA_DISTANCE})
 	var span: float = maxf(maxf(bounds.size.x, bounds.size.y), bounds.size.z)
-	# A point (an empty particle AABB, a Label3D before its text shapes) has no span to fit, and a
+	# A point (an empty particle AABB, a lone Label3D) has no span to fit, and a
 	# distance of 0 puts the camera inside it. frameSceneBounds.ts keeps the camera's own distance,
 	# which is the editor distance on open.
 	# The narrower half angle, as fitTangent in frameSceneBounds.ts: FOV is vertical (KEEP_HEIGHT).
@@ -1694,7 +1691,7 @@ func _scene_bounds(node: Node, box_of: Callable) -> AABB:
 func _drawn_box(visual: VisualInstance3D) -> AABB:
 	return visual.get_aabb()
 
-# frameSceneBounds.ts frames a Label3D as a point, the box it has before its text shapes.
+# frameSceneBounds.ts frames a Label3D as a point too.
 func _framed_box(visual: VisualInstance3D) -> AABB:
 	return AABB() if visual is Label3D else visual.get_aabb()
 

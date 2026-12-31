@@ -75,8 +75,7 @@ describe('<Label3D>', () => {
   }
 
   it('mounts a zero-size frame point at the node origin, so auto-framing sees the label before the lazy glyphs mount', async () => {
-    // A point, not a text-sized box: Godot places its framing camera before
-    // Label3D shapes text, so each label adds only its origin (Component.tsx).
+    // A point, not a text-sized box: each label adds only its origin (Component.tsx).
     const renderer = await renderLabel(
       makeNode({ text: 'A somewhat long caption for this test', font_size: 32, pixel_size: 0.02 })
     );
