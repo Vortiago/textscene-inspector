@@ -18,11 +18,14 @@ import type { CollisionPolygon2DProperties } from './types';
 type DrawnProperties = Pick<CollisionPolygon2DProperties, 'polygon' | 'build_mode' | 'one_way_collision'>;
 
 // collision_polygon_2d.cpp:126
-export function polygonParts({ polygon, build_mode, one_way_collision }: DrawnProperties): ShapePart[] {
+export function polygonParts(
+  { polygon, build_mode, one_way_collision }: DrawnProperties,
+  scene: object
+): ShapePart[] {
   const points = vector2Elements(polygon);
   const isSolid = build_mode === CollisionPolygon2DBuildMode.BUILD_SOLIDS;
   const parts: ShapePart[] = [];
-  if (points.length > 2) parts.push(...(isSolid ? pieceParts(polygon) : []), outlinePart(points));
+  if (points.length > 2) parts.push(...(isSolid ? pieceParts(polygon, scene) : []), outlinePart(points));
   if (one_way_collision) parts.push(ONE_WAY_PART);
   return parts;
 }
@@ -39,9 +42,9 @@ function outlinePart(points: readonly Vector2[]): ShapePart {
   };
 }
 
-function pieceParts(polygon: Float32Array): ShapePart[] {
+function pieceParts(polygon: Float32Array, scene: object): ShapePart[] {
   let colour = COLLISION_POLYGON_2D_FIRST_COLOR;
-  return convexPieces(polygon, '[CollisionPolygon2D] Drawing the outline alone').map((piece) => {
+  return convexPieces(polygon, scene, '[CollisionPolygon2D] Drawing the outline alone').map((piece) => {
     colour = nextPieceColour(colour);
     return { drawing: [{ kind: 'fill', points: piece, role: 'shape' }], colour };
   });

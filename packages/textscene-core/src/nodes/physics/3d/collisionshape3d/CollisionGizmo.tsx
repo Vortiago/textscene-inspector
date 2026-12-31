@@ -5,7 +5,7 @@ import { ConvexHullMesh } from '../../shared/ConvexHullMesh';
 import { ShapeDebugMesh } from '../../shared/ShapeDebugMesh';
 import { shapeDebugFaces } from '../../shared/shapeDebugFaces';
 import { shapeDebugLines } from '../../shared/shapeDebugLines';
-import { convexShapePoints } from '../../shared/useConvexDebugMesh';
+import { convexShapePoints } from '../../shared/convexShapePoints';
 
 interface CollisionGizmoProps {
   shape: Shape3DResource;

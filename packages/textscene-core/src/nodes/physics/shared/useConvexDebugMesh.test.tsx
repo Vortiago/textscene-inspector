@@ -4,8 +4,7 @@ import type { ReactNode } from 'react';
 import { FLOATS_PER_SEGMENT, FLOATS_PER_TRIANGLE } from '../../../godot/math/vector';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
-import type { Shape3DResource } from '../../../resources/shapes/shape3d';
-import { convexShapePoints, useConvexDebugMesh } from './useConvexDebugMesh';
+import { useConvexDebugMesh } from './useConvexDebugMesh';
 
 const tetrahedron = () => Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1);
 const pyramid = () => Float32Array.of(0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1);
@@ -42,23 +41,5 @@ describe('useConvexDebugMesh', () => {
     await waitFor(() =>
       expect(result.current).toEqual({ lines: new Float32Array(0), faces: new Float32Array(0) })
     );
-  });
-});
-
-describe('convexShapePoints', () => {
-  const convex = (data: Record<string, string>): Shape3DResource => ({ type: 'ConvexPolygonShape3D', data });
-  const point = { points: 'PackedVector3Array(1, 2, 3)' };
-
-  it('decodes the points of the shape', () => {
-    expect(convexShapePoints(convex(point))).toEqual(Float32Array.of(1, 2, 3));
-  });
-
-  it('gives the same array for the same shape', () => {
-    const shape = convex(point);
-    expect(convexShapePoints(shape)).toBe(convexShapePoints(shape));
-  });
-
-  it('gives no point for a shape that stores none', () => {
-    expect(convexShapePoints(convex({}))).toEqual(new Float32Array());
   });
 });

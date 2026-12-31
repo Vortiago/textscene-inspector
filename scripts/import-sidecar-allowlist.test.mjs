@@ -24,7 +24,7 @@ const SKIP_DIRS = new Set(['node_modules', '.git', 'games']);
  * the asset's unwrap cache.
  */
 const HONOURED = new Set([
-  // An engine class below Node3D. Any other reads as Node3D.
+  // An engine class below Node3D. `namesScriptClass` guards the rest.
   'nodes/root_type',
   'nodes/root_scale',
   'nodes/apply_root_scale',
@@ -363,6 +363,9 @@ function isListedDeviation(deviations, key, value) {
   return DYNAMIC_FONT_MUST_BE_DEFAULT.has(key) && deviations[key] === value;
 }
 
+/** Whether `nodes/root_type` has the form the editor writes for a script class, `Player (player.gd)`. */
+const namesScriptClass = ({ params }) => params['nodes/root_type']?.includes(' (') ?? false;
+
 /** Each parameter of a read sidecar that leaves its asserted default, as one line. */
 function defaultFindings(name, { importer, params }, deviations = {}) {
   const findings = [];
@@ -432,6 +435,19 @@ describe('.import sidecar allowlist (ADR-0028)', () => {
     expect(
       sidecars.flatMap((file) => defaultFindings(rel(file), READ.get(file), KNOWN_FONT_DEVIATIONS[rel(file)]))
     ).toEqual([]);
+  });
+
+  // resource_importer_scene.cpp:1366
+  it('finds no GLB whose root is a script class, which the previewer cannot resolve', () => {
+    expect(sidecars.filter((file) => namesScriptClass(READ.get(file))).map(rel)).toEqual([]);
+  });
+
+  it.each([
+    ['StaticBody3D', false],
+    ['', false],
+    ['Player (player.gd)', true],
+  ])('reads a root type of "%s" as a script class: %s', (rootType, isScriptClass) => {
+    expect(namesScriptClass({ params: { 'nodes/root_type': rootType } })).toBe(isScriptClass);
   });
 
   it('flags a texture sidecar that changes the channels of its image', () => {

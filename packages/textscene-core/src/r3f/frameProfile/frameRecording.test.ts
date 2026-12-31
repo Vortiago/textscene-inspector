@@ -1883,19 +1883,6 @@ describe('framebuffer copies', () => {
     expect(view!.draws!.filter((row) => !row.blit)).toMatchObject([{ object: 'Blit' }]);
   });
 
-  it('names an overlay draw after the node of its seat', async () => {
-    const renderer = cpuOnlyRenderer();
-    renderer.renderBufferDirect = () => {};
-    const profile = timed(renderer);
-    const seat = new OverlaySeat();
-    named(new THREE.Group(), 'Shape').add(seat);
-    const outline = new THREE.LineSegments();
-    named(new THREE.Object3D(), 'Overlays').add(seat.overlay.add(outline));
-    const recorded = recordFrames({ frames: 2, draws: true });
-    runFrames(profile, 0, 2, () => draw(renderer, outline, new THREE.LineBasicMaterial()));
-    expect((await recorded)[0]!.draws).toMatchObject([{ object: 'Shape' }]);
-  });
-
   it('identifies full and partial copies of the same buffer in a performance issue', async () => {
     const renderer = cpuOnlyRenderer();
     const gl = blitContext(renderer);
@@ -1915,6 +1902,19 @@ describe('framebuffer copies', () => {
 });
 
 describe('recordFrames with draws', () => {
+  it('names an overlay draw after the node of its seat', async () => {
+    const renderer = cpuOnlyRenderer();
+    renderer.renderBufferDirect = () => {};
+    const profile = timed(renderer);
+    const seat = new OverlaySeat();
+    named(new THREE.Group(), 'Shape').add(seat);
+    const outline = new THREE.LineSegments();
+    named(new THREE.Object3D(), 'Overlays').add(seat.overlay.add(outline));
+    const recorded = recordFrames({ frames: 2, draws: true });
+    runFrames(profile, 0, 2, () => draw(renderer, outline, new THREE.LineBasicMaterial()));
+    expect((await recorded)[0]!.draws).toMatchObject([{ object: 'Shape' }]);
+  });
+
   /** Two frames: each draws the floor twice and a wall once in Scene draw, and the wall in Shadows. */
   async function recordedDraws(): Promise<FrameRecording> {
     const { gpu, renderer } = drawingRenderer(2);

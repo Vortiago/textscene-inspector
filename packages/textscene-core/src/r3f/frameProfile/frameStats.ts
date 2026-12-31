@@ -135,7 +135,7 @@ export interface FrameTimings {
 /** The source of a draw, clear or framebuffer blit. */
 export interface DrawSource {
   step: StepKey;
-  /** The object's name, named ancestor or type. Clears and framebuffer copies use Clear and Blit. */
+  /** The object's name, named ancestor or type. A clear or blit is Clear or Blit, an overlay its node. */
   object: string;
   /** The material name or type, the cleared target or the attachments and size of a blit. */
   material: string;

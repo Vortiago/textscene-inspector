@@ -1,6 +1,4 @@
 import { perObject } from '@textscene/utils/perObject';
-import type { Shape3DResource } from '../../../resources/shapes/shape3d';
-import { decodeConvexPolygonShape3D } from '../../../resources/shapes/convexpolygonshape3d';
 import { memoisedImport } from '../../../resources/memoisedImport';
 import { useLazyModule } from '../../../resources/useLazyModule';
 import { convexDebugMesh, type HullBuilder } from './convexDebugMesh';
@@ -11,11 +9,6 @@ const loadConvexGeometry = memoisedImport(() => import('three/addons/geometries/
 
 const hullsBuiltBy = perObject((Builder: HullBuilder) =>
   perObject((points: Float32Array) => convexDebugMesh(points, Builder))
-);
-
-/** @canonical The points of a ConvexPolygonShape3D, one array for each shape */
-export const convexShapePoints = perObject(
-  (shape: Shape3DResource) => decodeConvexPolygonShape3D(shape.data).points
 );
 
 /**

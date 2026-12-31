@@ -15,7 +15,7 @@ import { ParentTypeProvider } from '../../../r3f/parentSpaceScope';
 import { isUnderEditorHelper } from '../../../r3f/editorHelpers';
 import { NodeDispatcher } from '../../../r3f/NodeDispatcher';
 import { SceneStack } from '../../../r3f/testing/SceneStack';
-import { settlePendingLoads } from '../../../r3f/testing/settleLoads';
+import { renderSettled } from '../../../r3f/testing/renderSettled';
 import { ViewShowProvider } from '../../../r3f/viewShow/ViewShowContext';
 import { visibleInTree } from '../../../r3f/visibleInTree';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
@@ -25,7 +25,6 @@ import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import type { ResourceLoader } from '../../../resources/ResourceLoader';
 import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
-import { createPendingProbe } from '../../../resources/testing/pendingProbe';
 import { BodyChild } from './BodyChild.testkit';
 import { CollisionOverlay } from './CollisionOverlay';
 import '../../../r3f/nodes/index';
@@ -66,7 +65,6 @@ async function mount(
   const scene = new TscnParser().parse(
     `[gd_scene format=3]\n[ext_resource type="PackedScene" path="${CRATE}" id="crate"]\n[sub_resource type="BoxShape3D" id="Box"]\n[node name="Root" type="Node3D"]\n${nodes}`
   );
-  const probe = createPendingProbe();
   let selection: SelectionContextValue;
   let animated: AnimatedValueRegistry;
   function Observer() {
@@ -74,20 +72,22 @@ async function mount(
     animated = useAnimatedValueRegistry()!;
     return null;
   }
-  const tree = (
+  const Stack = ({ children }: { children: ReactNode }) => (
     <ViewShowProvider show={{ collisions, gizmos: false }}>
       <AnimatedValueProvider>
         <SceneStack scene={scene} loader={loader}>
-          <probe.Probe />
-          <Observer />
-          <NodeDispatcher nodes={scene.nodes} />
+          {children}
         </SceneStack>
       </AnimatedValueProvider>
     </ViewShowProvider>
   );
-  const renderer = await ReactThreeTestRenderer.create(tree);
-  await settlePendingLoads(probe);
-  await renderer.update(tree);
+  const renderer = await renderSettled(
+    <>
+      <Observer />
+      <NodeDispatcher nodes={scene.nodes} />
+    </>,
+    Stack
+  );
   return {
     renderer,
     selection: selection!,

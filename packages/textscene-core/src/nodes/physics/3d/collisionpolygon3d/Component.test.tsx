@@ -6,6 +6,7 @@ import { debugColours, lineOpacities } from '../../../../r3f/testing/GizmoScene'
 import { renderSettled } from '../../../../r3f/testing/renderSettled';
 import { ViewShowProvider } from '../../../../r3f/viewShow/ViewShowContext';
 import { BodyChild } from '../../shared/BodyChild.testkit';
+import { SpentScene } from '../../shared/SpentScene.testkit';
 import { CollisionPolygon3D } from './Component';
 
 const L_SHAPE = 'polygon = PackedVector2Array(-1, -1, 1, -1, 1, 0, 0, 0, 0, 1, -1, 1)';
@@ -35,6 +36,15 @@ describe('<CollisionPolygon3D>', () => {
     const renderer = await drawn(<CollisionPolygon3D node={polygonNode(L_SHAPE, 'debug_fill = false')} />);
     expect(renderer.scene.findAllByType('LineSegments')).toHaveLength(2);
     expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+  });
+
+  it('draws nothing in a scene whose polygons took all its work', async () => {
+    const renderer = await drawn(
+      <SpentScene>
+        <CollisionPolygon3D node={polygonNode(L_SHAPE)} />
+      </SpentScene>
+    );
+    expect(renderer.scene.findAllByType('LineSegments')).toHaveLength(0);
   });
 
   it('moves its children, and draws nothing, with no polygon', async () => {

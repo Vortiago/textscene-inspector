@@ -10,6 +10,8 @@ const cornersOf = (prism: Float32Array) =>
 const L_SHAPE = flat(-1, -1, 1, -1, 1, 0, 0, 0, 0, 1, -1, 1);
 
 // The corners are what Godot 4.6.3 printed for the shapes of the same polygon.
+const SCENE = {};
+
 describe('polygonPrisms', () => {
   it.each([
     ['an L', L_SHAPE, ['-1,-1 1,-1 1,0 0,0', '-1,1 -1,-1 0,0 0,1']],
@@ -28,7 +30,7 @@ describe('polygonPrisms', () => {
     ['two corners', flat(0, 0, 1, 0), []],
     ['no corner', flat(), []],
   ])('cuts %s into the convex pieces of Godot', (_name, polygon, pieces) => {
-    expect(polygonPrisms(polygon, 1).map((prism) => cornersOf(prism).join(' '))).toEqual(pieces);
+    expect(polygonPrisms(polygon, 1, SCENE).map((prism) => cornersOf(prism).join(' '))).toEqual(pieces);
   });
 
   it.each([
@@ -36,12 +38,12 @@ describe('polygonPrisms', () => {
     [-3, -1.5],
     [0, 0],
   ])('puts a depth of %d at both sides of the polygon', (depth, front) => {
-    const [prism] = polygonPrisms(L_SHAPE, depth);
+    const [prism] = polygonPrisms(L_SHAPE, depth, SCENE);
     expect([prism![2]! + 0, prism![5]! + 0]).toEqual([front, 0 - front]);
   });
 
   it('cuts one polygon once for each depth', () => {
-    const [first, again, deeper] = [1, 1, 2].map((depth) => polygonPrisms(L_SHAPE, depth));
+    const [first, again, deeper] = [1, 1, 2].map((depth) => polygonPrisms(L_SHAPE, depth, SCENE));
     expect(again).toBe(first);
     expect(deeper).not.toBe(first);
   });

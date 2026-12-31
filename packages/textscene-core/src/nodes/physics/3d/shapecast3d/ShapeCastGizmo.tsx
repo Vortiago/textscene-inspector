@@ -12,7 +12,8 @@ import type { Vector3 } from '../../../../godot/math/vector.js';
 import { castTargetLine } from '../../shared/castTarget';
 import { useCastGizmoLook, type CastGizmoLook } from '../../shared/castGizmoLook';
 import { shapeDebugLines } from '../../shared/shapeDebugLines';
-import { convexShapePoints, useConvexDebugMesh } from '../../shared/useConvexDebugMesh';
+import { convexShapePoints } from '../../shared/convexShapePoints';
+import { useConvexDebugMesh } from '../../shared/useConvexDebugMesh';
 
 interface ShapeCastGizmoProps {
   /** The effective `target_position`, Godot's default when unauthored. */

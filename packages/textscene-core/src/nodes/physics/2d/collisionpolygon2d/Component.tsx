@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useOptionalHierarchy } from '../../../../r3f/contexts/HierarchyContext';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { usePublishEditRect } from '../../../../r3f/editRect/editRects';
 import { useViewShow } from '../../../../r3f/viewShow/ViewShowContext';
@@ -16,9 +17,10 @@ export function CollisionPolygon2D({ node, children }: NodeComponentProps) {
   usePublishEditRect(useMemo(() => collisionPolygon2DEditRect(polygon), [polygon]));
   const { collisions: isShown } = useViewShow();
   const lazy = moduleOf(useLazyModuleState(loadPolygonParts, isShown));
+  const scene = useOptionalHierarchy()?.sceneGraph ?? polygon;
   const parts = useMemo(
-    () => lazy?.polygonParts({ polygon, build_mode, one_way_collision }) ?? null,
-    [lazy, polygon, build_mode, one_way_collision]
+    () => lazy?.polygonParts({ polygon, build_mode, one_way_collision }, scene) ?? null,
+    [lazy, polygon, build_mode, one_way_collision, scene]
   );
   return (
     <ShapePartsNode node={node} parts={parts}>
