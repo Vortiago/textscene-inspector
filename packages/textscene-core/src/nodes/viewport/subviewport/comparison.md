@@ -159,3 +159,4 @@ surface whole.
 - **Approximated** A surface of points keeps its own material under Lighting, Overdraw and Directional Shadow Splits, where Godot draws each point one pixel wide.
 - **Approximated** A consumer surface inside its own viewport's frustum samples a target still being written, with a driver-defined result.
 - **Needs runtime** A viewport whose camera or world a script assigns draws as if the script had not run.
+- **Resource gap** A viewport whose scene file stores a `world_3d` draws its parent's world, or its own under `own_world_3d`.

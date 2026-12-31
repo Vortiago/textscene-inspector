@@ -5,6 +5,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { EnvironmentLayer } from './EnvironmentLayer';
 import { DebugDraw } from '../../godot/scene/viewport';
 import { drawInDebugMode } from '../debugDraw/debugDraw.testkit';
+import { drawAsProbeCapture } from '../testing/worldRenders';
 import { fireSceneRender } from '../testing/fireSceneRender';
 import { environmentSettingsOf } from '../../resources/environment/testing/environmentSettings';
 import type { ViewQuality } from '@textscene/utils/viewShow';
@@ -76,6 +77,15 @@ describe('<EnvironmentLayer> background', () => {
     fireSceneRender(scene, camera);
     expect(shown).not.toBeNull();
     expect([inOverdraw, scene.background]).toEqual([null, shown]);
+  });
+
+  it('keeps the clear colour an interior capture stages over an unresolved sky', async () => {
+    const { scene } = await mountLayer({ background_mode: '2' });
+    const clearColor = new THREE.Color(0x123456);
+    scene.background = clearColor;
+    const interior = { isInterior: true, hasShadows: false, isRealTime: false, meshLodThreshold: 1 };
+    drawAsProbeCapture(interior, () => fireSceneRender(scene, new THREE.PerspectiveCamera()));
+    expect(scene.background).toBe(clearColor);
   });
 
   it('restores the background it found on unmount', async () => {
