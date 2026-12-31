@@ -7,9 +7,8 @@ import { scaledRgb } from '../../utils/colorParser';
 import { registerEnvironmentPart, useEnvironmentKey } from '../environment/sceneEnvironment';
 import { followSceneExposure } from '../exposure/sceneExposure';
 import { useShaderErrorReport } from '../viewStatus/shaderErrorReport';
-import { renderClearsBlack, renderUnderWay } from '../viewportRender/worldRender';
-import { cameraCullMask } from '../visualLayers';
-import { ExposedSkyLights, readSkyLights, type SceneSkyLights } from './sceneSkyLights';
+import { renderClearsBlack, renderDrawsBackground } from '../viewportRender/worldRender';
+import { ExposedSkyLights, readSkyLights, skyLightsMask, type SceneSkyLights } from './sceneSkyLights';
 import { showSkyBackground } from './skyBackground';
 import { skyEuler } from './skyRotation';
 import { useSkyTranslator } from './skyTranspiler';
@@ -65,7 +64,7 @@ export function FogOnlySky({
     /** @perFrame */
     const showSuns = (camera: THREE.Camera, exposure: number) => {
       if (!sceneSuns.current) return;
-      const { lights, key } = sceneSuns.current.seenBy(cameraCullMask(camera));
+      const { lights, key } = sceneSuns.current.seenBy(skyLightsMask(camera));
       if (key === shownKey && exposure === shownExposure) return;
       shownKey = key;
       shownExposure = exposure;
@@ -75,8 +74,7 @@ export function FogOnlySky({
     const stopRegistering = registerEnvironmentPart(scene, environment, () => {
       const stopShowing = showSkyBackground(scene);
       const stopFollowing = followSceneExposure(scene, (drawn, camera) => {
-        // An interior capture keeps the clear colour its stage drew (`captureStage.ts`).
-        if (renderUnderWay()?.probeCapture?.isInterior) return;
+        if (!renderDrawsBackground()) return;
         if (isClearColor && renderClearsBlack()) return;
         if (fogScattersSun) showSuns(camera, drawn ?? 1);
         drawAt(ignoresExposure ? 1 : (drawn ?? 1));

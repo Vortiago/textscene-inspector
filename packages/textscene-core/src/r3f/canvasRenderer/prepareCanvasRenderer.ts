@@ -6,6 +6,7 @@ import { installGodotOpaqueOrder } from '../../shaders/pipeline/opaqueOrder.js';
 import { installListRepeats } from '../../shaders/pipeline/repeats/listRepeats.js';
 import { installGodotTransparentOrder } from '../../shaders/pipeline/transparentOrder.js';
 import { drawRepeatsThroughSources } from '../../shaders/pipeline/repeats/repeatedDraw.js';
+import { installDebugReplacementDraw } from '../../shaders/pipeline/debugReplacementDraw.js';
 import { installGodotPolygonMode } from '../../shaders/pipeline/polygonMode.js';
 import { installGodotRowFaces } from '../../shaders/pipeline/godotRows.js';
 import { installDrawScopes } from '../../shaders/pipeline/drawScopes.js';
@@ -21,6 +22,7 @@ export function prepareCanvasRenderer({ gl }: Pick<RootState, 'gl'>): void {
   installListRepeats(gl);
   drawRepeatsThroughSources(gl);
   installGodotPolygonMode(gl);
+  installDebugReplacementDraw(gl);
   installGodotRowFaces(gl);
   installDrawScopes(gl);
 }

@@ -5,6 +5,8 @@ import {
   type InstanceGi,
   type LightmapTextures,
 } from '../../shaders/spatial/lightmaps';
+import { replacedMaterialOf } from '../../shaders/pipeline/debugSurfaces';
+import { rendersUnlit } from '../debugDraw/renderedDebugDraw';
 import type { CaptureSubject } from './lightmapCaptures';
 import { boundLightmap } from './lightmapProgram';
 import { lightmapsOf } from './sceneLightmaps';
@@ -56,7 +58,7 @@ const captureSubjectOf = (object: THREE.Object3D): CaptureSubject | undefined =>
 export function drawnGiOf({ scene, object, material }: GiDraw): DrawnGi | null {
   if (material.transparent) return null;
   const lightmaps = lightmapsOf(scene);
-  const assignment = boundLightmap(material);
+  const assignment = boundLightmap(replacedMaterialOf(material));
   if (assignment) {
     const { lightmap, user } = assignment;
     const index = shownIndexOf(lightmaps, assignment);
@@ -82,22 +84,26 @@ export function drawnGiOf({ scene, object, material }: GiDraw): DrawnGi | null {
 export function drawsGi(scene: THREE.Scene, object: THREE.Object3D, material: THREE.Material): boolean {
   if (material.transparent) return false;
   const lightmaps = lightmapsOf(scene);
-  const assignment = boundLightmap(material);
+  const assignment = boundLightmap(replacedMaterialOf(material));
   return (assignment ? shownIndexOf(lightmaps, assignment) : captureIndexOf(lightmaps, object)) >= 0;
 }
 
 /**
- * The index of the bound lightmap among those shown, or -1 for one hidden or with no atlas yet.
+ * The index of the bound lightmap among those shown, or -1 for one hidden, with no atlas yet, or unlit.
  * @perFrame
  */
 function shownIndexOf(
   lightmaps: ReturnType<typeof lightmapsOf>,
   { lightmap }: NonNullable<ReturnType<typeof boundLightmap>>
 ): number {
-  return lightmap.atlas ? lightmaps.shown.indexOf(lightmap) : -1;
+  if (!lightmap.atlas || rendersUnlit()) return -1;
+  return lightmaps.shown.indexOf(lightmap);
 }
 
-/** @perFrame */
+/**
+ * `render_forward_clustered.cpp:1005`
+ * @perFrame
+ */
 function captureIndexOf(lightmaps: ReturnType<typeof lightmapsOf>, object: THREE.Object3D): number {
   const subject = captureSubjectOf(object);
   return subject ? lightmaps.captures.indexOf(subject) : -1;

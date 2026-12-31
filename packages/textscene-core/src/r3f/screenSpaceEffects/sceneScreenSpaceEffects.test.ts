@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
+import { drawWithDebugSurfaces } from '../../shaders/pipeline/debugSurfaces';
 import type { OpaqueSentinel } from '../../shaders/pipeline/opaqueSentinel';
 import {
   SSAO_ENVIRONMENT_DEFAULTS,
   SSAO_PROJECT_DEFAULTS,
 } from '../../godot/rendering/environment/screenSpaceAmbientOcclusion';
+import { SSS_PROJECT_DEFAULTS } from '../../godot/rendering/environment/subsurfaceScattering';
 import { SceneScreenSpaceEffects, type ScreenSpaceSettings } from './sceneScreenSpaceEffects';
 import { SCREEN_SPACE_STATE, screenSpaceState } from './screenSpaceState';
 import { occlusionFold } from '../screenSpaceAmbientOcclusion/ssaoUniforms';
@@ -113,5 +115,38 @@ describe('SceneScreenSpaceEffects', () => {
     reach(effects.firstSentinel, renderer, camera);
 
     expect(screenSpaceState[SCREEN_SPACE_STATE.showsOcclusion]).toBe(0);
+  });
+
+  describe('the normals of the prepass', () => {
+    const writesNormals = () => screenSpaceState[SCREEN_SPACE_STATE.writesNormals];
+
+    it('are written from the start of a render that traces a reflection', () => {
+      begunRender(SETTINGS);
+      expect(writesNormals()).toBe(1);
+    });
+
+    it('are not written for scattering alone (render_forward_clustered.cpp:1893-1909)', () => {
+      begunRender({ ...SETTINGS, reflection: null, scattering: SSS_PROJECT_DEFAULTS });
+      expect(writesNormals()).toBe(0);
+    });
+
+    it('go back to what the outer render writes at the end of a nested one', () => {
+      begunRender(SETTINGS);
+      const inner = begunRender({ ...SETTINGS, reflection: null });
+      inner.effects.end();
+      expect(writesNormals()).toBe(1);
+    });
+  });
+
+  it('draws none in a debug mode that draws every surface in the alpha pass', () => {
+    drawWithDebugSurfaces(
+      'overdraw',
+      () => {
+        const { renderer, effects, camera } = begunRender(SETTINGS);
+        reach(effects.firstSentinel, renderer, camera);
+      },
+      undefined
+    );
+    expect([...screenSpaceState]).toEqual([...screenSpaceState].fill(0));
   });
 });

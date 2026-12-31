@@ -5,7 +5,16 @@ import { mipmapBiasUniform } from '../testing/mipmapBiasUniform';
 import { fakeCanvasRenderer } from '../testing/fakeCanvasRenderer';
 import { useViewportAnisotropy } from '../viewportAnisotropy';
 import { rootViewportDescription } from './viewportDescription';
-import { drawWorld, renderClearsBlack, renderUnderWay, type WorldRender } from './worldRender';
+import { DebugDraw } from '../../godot/scene/viewport';
+import { debugModeForcesAlphaPass } from '../../shaders/pipeline/debugSurfaces';
+import { drawInDebugMode } from '../debugDraw/debugDraw.testkit';
+import {
+  drawWorld,
+  renderClearsBlack,
+  renderDrawsBackground,
+  renderUnderWay,
+  type WorldRender,
+} from './worldRender';
 
 function worldRender(mipmapBias: number): WorldRender {
   return {
@@ -159,5 +168,39 @@ describe('renderClearsBlack', () => {
 
   it('is false outside any render (error case)', () => {
     expect(renderClearsBlack()).toBe(false);
+  });
+});
+
+describe('renderDrawsBackground', () => {
+  it('is false for Overdraw alone (render_forward_clustered.cpp:1984)', () => {
+    const modes = [DebugDraw.DISABLED, DebugDraw.UNSHADED, DebugDraw.OVERDRAW, DebugDraw.WIREFRAME];
+    expect(modes.map((mode) => drawInDebugMode(mode, renderDrawsBackground))).toEqual([
+      true,
+      true,
+      false,
+      true,
+    ]);
+  });
+
+  it('is true outside any render (edge case)', () => {
+    expect(renderDrawsBackground()).toBe(true);
+  });
+
+  it('is true again after an Overdraw draw that throws (error case)', () => {
+    const fail = () => {
+      throw new Error('a draw that fails');
+    };
+    expect(() => drawInDebugMode(DebugDraw.OVERDRAW, fail)).toThrow('a draw that fails');
+    expect(renderDrawsBackground()).toBe(true);
+  });
+});
+
+describe('drawWorld and the debug surfaces', () => {
+  it("draws each world with its own viewport's, beside a world in a debug mode", () => {
+    const seen = drawInDebugMode(DebugDraw.OVERDRAW, () => [
+      drawInDebugMode(DebugDraw.DISABLED, debugModeForcesAlphaPass),
+      debugModeForcesAlphaPass(),
+    ]);
+    expect(seen).toEqual([false, true]);
   });
 });
