@@ -479,6 +479,32 @@ normal_texture = ExtResource("map")`
     await renderer.unmount();
   });
 
+  it('keeps frame writers on a draw with no sheet while its first normal map loads', async () => {
+    await loadCanvasShaderDraw();
+    const { loader } = createFakeResourceLoader();
+    const drawRef = { current: null as CanvasShaderDraw | null };
+    const { props } = slotOf(shaderOf(COMPILED));
+    const canvas = loadedValue(
+      TEXTURE_2D,
+      'SubResource("canvas")',
+      `[ext_resource type="Texture2D" path="res://a.png" id="map"]
+[sub_resource type="CanvasTexture" id="canvas"]
+normal_texture = ExtResource("map")`
+    );
+    if (canvas.form !== 'canvas') throw new Error(`expected a CanvasTexture, got ${canvas.form}`);
+    const render = (canvasTexture?: CanvasItemTexture) => (
+      <ResourceLoaderProvider loader={loader}>
+        <CanvasShaderSlot {...props} texture={null} canvasTexture={canvasTexture} drawRef={drawRef} />
+      </ResourceLoaderProvider>
+    );
+    const renderer = await ReactThreeTestRenderer.create(render());
+    const draw = drawRef.current;
+    expect(draw).not.toBeNull();
+    await renderer.update(render({ sampler: SAMPLER, slot: canvas.canvasTexture }));
+    expect(drawRef.current).toBe(draw);
+    await renderer.unmount();
+  });
+
   it('holds frame writers off a retained sheet until the replacement upload completes', async () => {
     const { wrapper: Uploads, pending } = fakeTiledUploads();
     const drawRef = { current: null as CanvasShaderDraw | null };

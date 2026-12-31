@@ -246,7 +246,7 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
     if (isBindable) {
       draw.setSource(drawnTexture, commands);
       shown.current = { slot, plan, lacking };
-    } else if (draw.source === drawnTexture) draw.setCommands(commands);
+    } else if ((draw.source ?? null) === drawnTexture) draw.setCommands(commands);
     else return;
     invalidate();
     // A retained draw can play new frames only while it still samples the same sheet.

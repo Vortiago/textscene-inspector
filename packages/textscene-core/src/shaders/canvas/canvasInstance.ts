@@ -57,8 +57,7 @@ class WritableRecord implements InstanceRecord {
   /** @perFrame */
   setItem(item: CanvasItemDraw): void {
     writeWorld(this.floats, WORLD, item.transform);
-    // The Uint32Array converts -1 without boxing the unsigned result of a function call.
-    this.words[INSTANCE_UNIFORMS_OFS] = item.instanceUniformsLocation ?? -1;
+    this.words[INSTANCE_UNIFORMS_OFS] = instanceUniformsWord(item);
   }
 }
 
@@ -67,7 +66,8 @@ class WritableRecord implements InstanceRecord {
  * @perFrame
  */
 export function instanceUniformsWord({ instanceUniformsLocation = -1 }: CanvasItemDraw): number {
-  return instanceUniformsLocation >>> 0;
+  // The shared constant, not `>>> 0`: V8 boxes each unsigned result over 2^31.
+  return instanceUniformsLocation < 0 ? NO_INSTANCE_UNIFORMS : instanceUniformsLocation;
 }
 
 /** `_update_transform_2d_to_mat2x3` (`renderer_canvas_render_rd.cpp:76`): the axes, then the origin. */
