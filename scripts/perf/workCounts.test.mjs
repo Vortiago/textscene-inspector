@@ -40,9 +40,20 @@ describe('framebuffer blits', () => {
       view(small, copy({ ...depth, width: 20, stencil: true }), copy(colour)),
       view(copy({ ...depth, width: canvas.width + 1, height: 1 }), copy(colour)),
       view(copy({ ...depth, width: 0, height: 1 }), copy(colour)),
-      view(copy({ ...depth, width: 5, height: 1 }, 0.5), copy(colour)),
     ]) {
       expect(blitMismatch([complete, bad], 2, budget)).toMatch(/blit/);
+    }
+  });
+
+  it('sums the rates when a moving reader changes size between frames', () => {
+    const budget = [{ ...depth, regions: { maxCalls: 1, maxFraction: 0.01 } }, colour];
+    const region = (width, calls = 0.5) => copy({ ...depth, width, height: 100 }, calls);
+    const moving = (second) => view(region(20), second, copy(colour));
+    expect(blitMismatch([moving(region(25))], 2, budget)).toBeNull();
+    expect(blitMismatch([moving(region(35))], 2, budget)).toMatch(/pixels/);
+    expect(blitMismatch([moving(region(15, 1))], 2, budget)).toMatch(/calls/);
+    for (const calls of [0, -0.5, Infinity, NaN, '0.5']) {
+      expect(blitMismatch([moving(region(10, calls))], 2, budget)).toMatch(/blit/);
     }
   });
 
@@ -87,6 +98,7 @@ describe('framebuffer blits', () => {
       copy({ ...depth, stencil: true }),
       copy({ ...depth, width: canvas.width - 1 }),
       copy({ ...depth, step: colour.step }),
+      copy(depth, 0.5),
       copy(depth, 1.5),
     ]) {
       expect(blitMismatch([view(row, copy(colour))], 2, expected)).toMatch(/blit/);

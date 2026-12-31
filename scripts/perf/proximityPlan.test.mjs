@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TscnParser } from '../../packages/textscene-core/src/parser/TscnParser.ts';
 import { unquoteString } from '../../packages/textscene-core/src/parser/utils.ts';
 import { resolveSubResourceRef } from '../../packages/textscene-core/src/resources/SubResourceResolver.ts';
+import { GlslangFolding } from '../../packages/textscene-core/src/shaders/language/glslangFolding.ts';
+import { godotConstantDouble } from '../../packages/textscene-core/src/shaders/language/godotNumber.ts';
 import { parsedShader } from '../../packages/textscene-core/src/shaders/language/parseShader.ts';
 import {
   everyExpression,
@@ -36,6 +38,14 @@ function depthCoordinates(shader) {
   );
   expect(samples).toHaveLength(1);
   return samples[0].operands[1];
+}
+
+function sampleAt(uv, position) {
+  const folding = new GlslangFolding(godotConstantDouble);
+  for (const part of everyExpression(uv)) {
+    if (part.kind === 'variable' && part.name === 'SCREEN_UV') folding.bindConstant(part, position);
+  }
+  return folding.lanesOf(uv);
 }
 
 it('stages seven different saves and restores the original MSAA scene', () =>
@@ -105,9 +115,13 @@ describe('depth readers after a save', () => {
       const shader = resolveSubResourceRef(remote.data.shader, scenes.get(label).internalResources);
       expect(shader?.type, label).toBe('Shader');
       const uv = depthCoordinates(shader);
-      const readsScreen = [...everyExpression(uv)].some((part) => part.name === 'SCREEN_UV');
-      expect(readsScreen, label).toBe(label === 'offset');
-      expect(uv.name, label).not.toBe('SCREEN_UV');
+      for (const [u, v] of [
+        [0.1, 0.15],
+        [0.6, 0.75],
+      ]) {
+        const expected = label === 'remote' ? [0.5, 0.5] : [u + 0.3, v + 0.15];
+        expect(sampleAt(uv, [u, v]), label).toEqual(expected.map((value) => expect.closeTo(value, 6)));
+      }
     }
   });
 

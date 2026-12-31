@@ -62,7 +62,8 @@ function validSize({ width, height }) {
   return [width, height].every((value) => Number.isSafeInteger(value) && value > 0);
 }
 
-function validBlit(blit) {
+function validBlit(blit, callsPerFrame) {
+  if (!blit || !Number.isFinite(callsPerFrame) || callsPerFrame <= 0) return false;
   const { colour, depth, stencil } = blit;
   return (
     validSize(blit) &&
@@ -85,7 +86,7 @@ export function blitWork(draws, problem = Error) {
       throw problem(`expected a draw row object, got ${inspect(draw)}`);
     const { blit, callsPerFrame } = draw;
     if (blit === undefined) continue;
-    if (!blit || !validBlit(blit) || !Number.isFinite(callsPerFrame) || callsPerFrame <= 0)
+    if (!validBlit(blit, callsPerFrame))
       throw problem(
         `expected a blit with positive integer dimensions, attachment flags and positive callsPerFrame, got ${inspect(draw)}`
       );
@@ -134,14 +135,13 @@ export function blitMismatch(views, frames, expected) {
       );
       if (
         !budget ||
-        !validBlit(blit) ||
-        !Number.isSafeInteger(callsPerFrame) ||
-        callsPerFrame <= 0 ||
+        !validBlit(blit, callsPerFrame) ||
         w > width ||
         h > height ||
-        (!budget.regions && (w !== width || h !== height))
+        (!budget.regions && (w !== width || h !== height || callsPerFrame !== 1))
       )
         return `view ${index + 1} unexpected blit in ${step}: ${JSON.stringify(blit)}, ${callsPerFrame} calls/frame`;
+      // A moving region can have a different size on each frame, with a fraction of a call in each row.
       budget.calls += callsPerFrame;
       budget.pixels += w * h * callsPerFrame;
     }
