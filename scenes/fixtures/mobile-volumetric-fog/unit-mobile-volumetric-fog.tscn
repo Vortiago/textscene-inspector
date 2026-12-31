@@ -2,7 +2,7 @@
 
 ; The one variable: the project renderer, mobile, with volumetric_fog_density 0.15.
 ; r3f/environment/EnvironmentLayer.test.tsx checks that mobile prepares no volumetric pass;
-; godot/rendering/volumetricFogSupport.test.ts checks all three renderer capabilities.
+; shaders/preprocessor/renderingMethod.test.ts checks all three renderers.
 ; No other golden: no other mobile project enables volumetric fog.
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_1"]

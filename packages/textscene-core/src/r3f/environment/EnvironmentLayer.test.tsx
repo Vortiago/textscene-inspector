@@ -64,7 +64,6 @@ async function mountLayer(properties: Record<string, string>, options: MountOpti
   return {
     scene,
     gl: captured.current!,
-    camera: new THREE.PerspectiveCamera(),
     unmount: () => renderer.unmount(),
   };
 }
@@ -119,42 +118,23 @@ describe('<EnvironmentLayer> fog', () => {
     expect(scene.fog).not.toBeNull();
   });
 
-  it('draws no volumetric pass in a mobile project', async () => {
-    project.settings = { 'rendering/renderer/rendering_method': 'mobile' };
-    const prepare = vi.spyOn(VolumetricFogPass.prototype, 'prepare').mockReturnValue(0);
-    const { scene, gl, camera, unmount } = await mountLayer({ volumetric_fog_enabled: 'true' });
-
-    gl.shadowMap.render([], scene, camera);
-
-    expect(prepare).not.toHaveBeenCalled();
-    await unmount();
-  });
-
-  it('draws one volumetric pass in a forward_plus project', async () => {
-    project.settings = { 'rendering/renderer/rendering_method': 'forward_plus' };
-    const prepare = vi.spyOn(VolumetricFogPass.prototype, 'prepare').mockReturnValue(0);
-    const { scene, gl, camera, unmount } = await mountLayer({ volumetric_fog_enabled: 'true' });
-
-    gl.shadowMap.render([], scene, camera);
-
-    expect(prepare).toHaveBeenCalledOnce();
-    await unmount();
-  });
-
-  it('preserves depth fog without a volumetric pass in a mobile project', async () => {
-    project.settings = { 'rendering/renderer/rendering_method': 'mobile' };
-    const prepare = vi.spyOn(VolumetricFogPass.prototype, 'prepare').mockReturnValue(0);
-    const { scene, gl, camera, unmount } = await mountLayer({
-      fog_enabled: 'true',
-      volumetric_fog_enabled: 'true',
-    });
-
-    gl.shadowMap.render([], scene, camera);
-
-    expect(scene.fog).not.toBeNull();
-    expect(prepare).not.toHaveBeenCalled();
-    await unmount();
-  });
+  it.each([
+    { method: 'forward_plus', fog: {}, passes: 1, showsFog: true },
+    { method: 'mobile', fog: {}, passes: 0, showsFog: false },
+    { method: 'gl_compatibility', fog: {}, passes: 0, showsFog: false },
+    { method: 'mobile', fog: { fog_enabled: 'true' }, passes: 0, showsFog: true },
+    { method: 'gl_compatibility', fog: { fog_enabled: 'true' }, passes: 0, showsFog: true },
+  ])(
+    'draws $passes volumetric passes in a $method project with depth fog $fog',
+    async ({ method, fog, passes, showsFog }) => {
+      project.settings = { 'rendering/renderer/rendering_method': method };
+      const prepare = vi.spyOn(VolumetricFogPass.prototype, 'prepare').mockReturnValue(0);
+      const { scene, gl } = await mountLayer({ ...fog, volumetric_fog_enabled: 'true' });
+      gl.shadowMap.render([], scene, new THREE.PerspectiveCamera());
+      expect(prepare).toHaveBeenCalledTimes(passes);
+      expect(scene.fog !== null).toBe(showsFog);
+    }
+  );
 
   it('draws no fog while the viewport hides it', async () => {
     const { scene } = await mountLayer(
