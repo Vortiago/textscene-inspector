@@ -371,6 +371,7 @@ it('prepares a SubViewport with its own depth and stencil before its first draw 
         transparentBackground={false}
         usesDebanding={false}
         usesFxaa={false}
+        drawsEffects
         name="Subview"
       />
     ),
