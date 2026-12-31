@@ -10,7 +10,7 @@ import {
 import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
 import { useViewWork } from '../../resources/ResourceLoaderContext.js';
-import { isViewWorking } from '../sceneWork.js';
+import { useViewQuality } from '../viewShow/ViewShowContext.js';
 import { observeSceneCamera, observeSceneRenderEnd } from '../sceneRenderCamera.js';
 import { registerEnvironmentPart, type Environment } from '../environment/sceneEnvironment.js';
 import type {
@@ -41,6 +41,7 @@ export function ScreenSpaceEffectsLayer({ ssr, ssao, ssil, environment }: Screen
   const scene = useThree((state) => state.scene);
   const host = useOptionalHierarchy()?.scene;
   const work = useViewWork();
+  const quality = useViewQuality();
   const invalidate = useThree((state) => state.invalidate);
   const { settings: projectSettings } = useProjectSettings();
   const isHalfSizeReflection = useMemo(
@@ -79,9 +80,8 @@ export function ScreenSpaceEffectsLayer({ ssr, ssao, ssil, environment }: Screen
       get revision() {
         return host?.revision() ?? 0;
       },
-      get hasWork() {
-        return isViewWorking(work);
-      },
+      quality,
+      work,
     },
     drawsDepthPrepass,
     scattering: scattersInProject(sssProject) ? sssProject : null,

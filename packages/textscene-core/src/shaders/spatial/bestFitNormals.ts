@@ -5,11 +5,7 @@ import { onlyPassFor } from '../template/compute/onlyPassFor.js';
 import { readAsStored } from '../language/readAsStored.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
 import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
-import {
-  bestFitNormalsTable,
-  filledBestFitNormalsTable,
-  setBestFitNormalsFill,
-} from '../pipeline/bestFitNormalsTable.js';
+import { bestFitNormalsTable, setBestFitNormalsFill } from '../pipeline/bestFitNormalsTable.js';
 
 const bestFitNormalPassOf = onlyPassFor('forward_clustered/best_fit_normal.glsl');
 
@@ -18,11 +14,6 @@ export function bestFitNormalsNode(): TextureNode {
   const node = shaderUvTexture(bestFitNormalsTable.texture);
   readAsStored(node);
   return node;
-}
-
-/** `renderer`'s table, which its first call fills (`render_forward_clustered.cpp:5050-5085`). */
-export function filledBestFitNormals(renderer: THREE.WebGLRenderer): THREE.Texture {
-  return filledBestFitNormalsTable(renderer, (table) => fill(renderer, table));
 }
 
 /** The pass stores at its invocation's texel, so it draws a fragment per texel of the table. */

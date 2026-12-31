@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { testRenderer } from '../../testing/recordingWebGL.js';
+import { installScissorTracking } from './drawOffscreen.js';
 import { NormalRoughnessPrepass } from './normalRoughnessPrepass.js';
 import { PREPASS_SCOPE, prepassView, type PrepassTimer } from './prepassView.js';
 
@@ -8,6 +9,7 @@ const run: PrepassTimer = (_renderer, draw) => draw();
 
 async function setup() {
   const { renderer } = await testRenderer();
+  installScissorTracking(renderer);
   const camera = new THREE.PerspectiveCamera();
   const prepass = new NormalRoughnessPrepass();
   PREPASS_SCOPE.leaveDraw();
@@ -67,6 +69,39 @@ describe('normal-roughness prepass', () => {
       expect(renderer.getRenderTarget()).toBe(world);
       expect(renderer.getCurrentViewport(seen)).toEqual(world.viewport);
     }
+  });
+
+  it.each([0, 4])('keeps a viewport set after binding the world at %i samples', async (samples) => {
+    const { renderer, camera, prepass } = await setup();
+    const world = new THREE.WebGLRenderTarget(64, 32, { samples });
+    if (samples) Object.assign(renderer.properties.get(world) as object, { __useRenderToTexture: false });
+    else world.depthTexture = new THREE.DepthTexture(64, 32, THREE.FloatType);
+    onTestFinished(() => world.dispose());
+    const full = world.viewport.clone();
+    const right = new THREE.Vector4(32, 0, 32, 32);
+    const seen = new THREE.Vector4();
+    renderer.setRenderTarget(world);
+    renderer.setViewport(right);
+    const crop = new THREE.Vector4(34, 5, 20, 22);
+    renderer.setScissor(crop);
+    renderer.setScissorTest(true);
+    let draws = 0;
+    const check = () => {
+      draws++;
+      expect(renderer.getCurrentViewport(seen)).toEqual(right);
+      expect(renderer.getRenderTarget()!.scissor).toEqual(crop);
+      expect(renderer.getRenderTarget()!.scissorTest).toBe(true);
+    };
+    expect(prepass.draw(renderer, camera, check, run)).toBe(!samples);
+    expect(draws).toBe(samples || 1);
+    expect(renderer.getRenderTarget()).toBe(world);
+    expect(renderer.getCurrentViewport(seen)).toEqual(right);
+    expect(world.viewport).toEqual(full);
+    expect(world.scissorTest).toBe(false);
+    expect(world.scissor).toEqual(full);
+    prepass.draw(renderer, camera, check, run);
+    renderer.setRenderTarget(world);
+    expect(renderer.getCurrentViewport(seen)).toEqual(full);
   });
 
   it('restores the target after a failed draw and can draw the next frame', async () => {

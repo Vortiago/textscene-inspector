@@ -3,7 +3,7 @@ import { perObject } from '@textscene/utils/perObject';
 import { clearColourToZero, clearToZero } from './clearToZero.js';
 import { fillBestFitNormalsTable } from './bestFitNormalsTable.js';
 import { drawsGodotRows } from './godotRows.js';
-import { drawOffscreen } from './drawOffscreen.js';
+import { copyDrawRegion, drawOffscreen } from './drawOffscreen.js';
 import { PrepassBuffers } from './prepassBuffers.js';
 import { prepassView, type PrepassTimer } from './prepassView.js';
 import { StatePerRender } from './statePerRender.js';
@@ -123,14 +123,7 @@ function matchView(
 ): void {
   const targets = buffers.samplePrepasses;
   const first = targets[0]!;
-  renderer.getCurrentViewport(first.viewport);
-  if (world) {
-    first.scissor.copy(world.scissor);
-    first.scissorTest = world.scissorTest;
-  } else {
-    renderer.getScissor(first.scissor).multiplyScalar(renderer.getPixelRatio()).floor();
-    first.scissorTest = renderer.getScissorTest();
-  }
+  copyDrawRegion(renderer, world, first);
   for (let index = 1; index < targets.length; index++) {
     const target = targets[index]!;
     target.viewport.copy(first.viewport);

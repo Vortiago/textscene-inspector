@@ -101,7 +101,7 @@ function collectSurfaces(child: THREE.Object3D, groupOrder: number): void {
 
 /** @perFrame */
 function collectObjectSurfaces(object: DrawnObject, groupOrder: number): void {
-  // A host fallback that accepts every material would otherwise draw the sentinel that started its pass.
+  // A host callback that accepts every material would otherwise draw the sentinel that started its pass.
   if (isEngineDraw(object)) return;
   const { geometry, material } = object;
   if (!Array.isArray(material)) {

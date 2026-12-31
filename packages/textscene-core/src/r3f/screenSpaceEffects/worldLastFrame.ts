@@ -5,16 +5,14 @@ import {
 } from '../../godot/rendering/environment/screenSpaceLastFrame.js';
 import type { LastFrameBuffers } from '../../shaders/effects/lastFrame/lastFrameBuffers.js';
 import { FittedBuffers } from './fittedBuffers.js';
-import { FollowUpFrames, IndirectLightFrames } from './followUpFrames.js';
+import { FollowUpFrames, type FrameInputs } from './followUpFrames.js';
 import type { LastFrameDraw } from './lastFrameDraw.js';
 
 /** What the last frame is shaped by at each render, past whether SSIL reads it. */
-export interface LastFrameSettings {
+export interface LastFrameSettings extends FrameInputs {
   /** The project's `screen_space_reflection/half_size`. */
   isSsrHalfSize: boolean;
   draw: LastFrameDraw;
-  readonly revision: number;
-  readonly hasWork: boolean;
 }
 
 /** The colour SSR and SSIL read from the frame before (`ss_effects.cpp:366-420`). */
@@ -24,39 +22,38 @@ export class WorldLastFrame {
   private readonly buffers = new FittedBuffers(
     (_renderer, shape: LastFrameShape): LastFrameBuffers => new this.draw!.LastFrameBuffers(shape)
   );
-  private readonly frames = new FollowUpFrames();
-  private light: IndirectLightFrames | null = null;
+  private frames: FollowUpFrames | null = null;
   private context: THREE.WebGLState | null = null;
 
   /** The last frame at the shape a render of `size` reads (`render_forward_clustered.cpp:1589-1591`). */
   fit(
     renderer: THREE.WebGLRenderer,
     size: { width: number; height: number },
-    lightCamera: THREE.Camera | null,
+    camera: THREE.Camera,
+    readsLight: boolean,
     settings: LastFrameSettings
   ): LastFrameBuffers {
     this.draw = settings.draw;
     const previous = this.buffers.current;
-    const shape = lastFrameShape(size, !!lightCamera, settings.isSsrHalfSize);
+    const shape = lastFrameShape(size, readsLight, settings.isSsrHalfSize);
     const buffers = this.buffers.fit(renderer, shape);
-    // Both a resize and a context restore give the light a blank image again.
-    if (previous !== buffers || this.context !== renderer.state) this.light = null;
-    this.context = renderer.state;
-    if (lightCamera) {
-      this.light ??= new IndirectLightFrames();
-      this.light.begin(lightCamera, settings.revision, settings.hasWork);
-    } else this.light = null;
+    // Switching from six levels to one leaves the reflection with a blank image, as does a restore.
+    if (!this.frames || previous !== buffers || this.context !== renderer.state) {
+      this.frames = new FollowUpFrames(readsLight);
+      this.context = renderer.state;
+    }
+    this.frames.begin(camera, settings);
     return buffers;
   }
 
   /** Frames still to draw. The caller restores the renderer's target. */
   finish(renderer: THREE.WebGLRenderer, frame: THREE.Texture): number {
     this.draw!.copyLastFrame(renderer, this.buffers.current!, frame);
-    return this.light ? this.light.copied() : Number(this.frames.copied());
+    return this.frames!.copied();
   }
 
   release(renderer: THREE.WebGLRenderer): void {
-    this.light = null;
+    this.frames = null;
     this.context = null;
     this.buffers.release(renderer);
   }

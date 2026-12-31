@@ -228,7 +228,7 @@ export class SceneScreenSpaceEffects {
     const { renderer } = this;
     drawOffscreen(renderer, () => {
       const lastFrameBuffers =
-        lastFrame && world.lastFrame.fit(renderer, prepass.shape, indirectLight ? camera : null, lastFrame);
+        lastFrame && world.lastFrame.fit(renderer, prepass.shape, camera, !!indirectLight, lastFrame);
       const linearDepth = depth && world.depth.downsample(renderer, prepass, camera, depth);
       if (drawsOcclusion) world.occlusion.generate(renderer, prepass, linearDepth!, camera, occlusion!);
       if (indirectLight) {

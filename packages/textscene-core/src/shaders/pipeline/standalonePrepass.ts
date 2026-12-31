@@ -9,7 +9,7 @@ import type { PrepassTimer } from './prepassView.js';
 // A shader package host may add the back buffers alone, without installing a depth prepass.
 export class StandalonePrepass {
   private readonly normals = new NormalRoughnessPrepass();
-  /** Selected once in the visible walk, including a host fallback that can change during a draw. */
+  /** Selected once in the visible walk, including a host callback that can change during a draw. */
   private readonly draws = new Map<THREE.Material, PrepassDraw | null>();
   private renderer: THREE.WebGLRenderer | null = null;
   private scene: THREE.Scene | null = null;

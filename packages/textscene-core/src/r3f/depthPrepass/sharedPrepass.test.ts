@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DEFAULT_QUALITY } from '@textscene/utils/viewShow';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { testRenderer } from '../../testing/recordingWebGL.js';
 import { takeFramesToConverge } from '../viewStatus/awaitedWork.js';
@@ -60,7 +61,13 @@ async function settingsFor(effect: Effect, drawsDepthPrepass: boolean): Promise<
           }
         : null,
     depth: { project: SSAO_PROJECT_DEFAULTS, draw: await loadDepthDraw() },
-    lastFrame: { isSsrHalfSize: true, draw: await loadLastFrameDraw(), revision: 0, hasWork: false },
+    lastFrame: {
+      isSsrHalfSize: true,
+      draw: await loadLastFrameDraw(),
+      revision: 0,
+      work: null,
+      quality: DEFAULT_QUALITY,
+    },
     drawsDepthPrepass,
     scattering: null,
   };
@@ -93,8 +100,8 @@ async function view({
   const camera = new THREE.PerspectiveCamera();
   camera.position.z = 4;
   const scene = new THREE.Scene();
-  if (effect) {
-    const settings = await settingsFor(effect, options.isEnabled ?? true);
+  const settings = effect ? await settingsFor(effect, options.isEnabled ?? true) : null;
+  if (settings) {
     const effects = new SceneScreenSpaceEffects(renderer, () => settings, requestFrame);
     scene.add(effects.lastSentinel, effects.firstSentinel);
     scene.onBeforeRender = (gl) => effects.begin(gl.getRenderTarget());
@@ -146,7 +153,7 @@ async function view({
     renderer.render(scene, camera);
     return draws;
   }
-  return { surface, reader, draw, normalTargets, back, scene, depth, renderer, camera };
+  return { surface, reader, draw, normalTargets, back, scene, depth, renderer, camera, settings };
 }
 
 const CASES: (View & { name: string; pass: 'depth' | 'normal' | 'none' })[] = [
@@ -200,14 +207,18 @@ describe.each([0, 4])('opaque surface at WebGL samples=%i', (samples) => {
 describe('prepass targets', () => {
   it('reports and draws the remaining indirect light bounces after a change and stops at rest', async () => {
     let requests = 0;
-    const { draw, renderer, camera } = await view({
+    const { draw, renderer, camera, settings } = await view({
       effect: 'ssil',
       requestFrame: () => requests++,
     });
     const world = worldBuffer();
+    const stages: string[] = [];
+    onTestFinished(installEffectStageReader((_gl, name) => stages.push(name)));
     function frame() {
       requests = 0;
+      stages.length = 0;
       draw(world);
+      expect(stages).toEqual(['normal-roughness', 'screen-space depth', 'ssil', 'last frame']);
       const left = takeFramesToConverge(renderer);
       expect(requests).toBe(left > 0 ? 1 : 0);
       return left;
@@ -219,8 +230,32 @@ describe('prepass targets', () => {
     expect(frame()).toBe(initial);
     for (let left = initial - 1; left >= 0; left--) expect(frame()).toBe(left);
     expect(frame()).toBe(0);
+    settings!.lastFrame = { ...settings!.lastFrame!, quality: { ...DEFAULT_QUALITY, shadows: false } };
+    expect(frame()).toBe(initial);
+    expect(frame()).toBe(initial - 1);
     world.setSize(48, 48);
     expect(frame()).toBe(initial);
+  });
+
+  it('draws the first reflection again after switching out of indirect lighting', async () => {
+    let requests = 0;
+    const { draw, renderer, settings } = await view({ effect: 'ssr', requestFrame: () => requests++ });
+    const world = worldBuffer();
+    function frame() {
+      requests = 0;
+      draw(world);
+      const left = takeFramesToConverge(renderer);
+      expect(requests).toBe(left > 0 ? 1 : 0);
+      return left;
+    }
+    expect(frame()).toBe(1);
+    settings!.indirectLight = (await settingsFor('ssil', true)).indirectLight;
+    const bounces = frame();
+    expect(bounces).toBeGreaterThan(1);
+    for (let left = bounces - 1; left >= 0; left--) expect(frame()).toBe(left);
+    settings!.indirectLight = null;
+    expect(frame()).toBe(1);
+    expect(frame()).toBe(0);
   });
 
   it('brings back the clamped screen sampler when a shader returns after a frame without reads', async () => {

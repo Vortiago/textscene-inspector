@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DEFAULT_QUALITY } from '@textscene/utils/viewShow';
 import { testRenderer } from '../../testing/recordingWebGL.js';
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { OpaqueSentinel } from '../../shaders/pipeline/opaqueSentinel';
@@ -24,7 +25,13 @@ const SETTINGS: ScreenSpaceSettings = {
   occlusion: null,
   indirectLight: null,
   depth: null,
-  lastFrame: { isSsrHalfSize: true, draw: {} as LastFrameDraw, revision: 0, hasWork: false },
+  lastFrame: {
+    isSsrHalfSize: true,
+    draw: {} as LastFrameDraw,
+    revision: 0,
+    work: null,
+    quality: DEFAULT_QUALITY,
+  },
   drawsDepthPrepass: true,
   scattering: null,
 };

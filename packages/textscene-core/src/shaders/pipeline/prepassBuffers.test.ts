@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { wrapSceneRender } from './drawScope.js';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { testRenderer } from '../../testing/recordingWebGL.js';
 import { PrepassBuffers } from './prepassBuffers.js';
 
@@ -39,7 +40,23 @@ describe('the buffers of one prepass', () => {
     expect(buffers.resolved?.textures).toEqual([buffers.frameNormalRoughness, buffers.frameDepth]);
     renderer.info.autoReset = false;
     renderer.info.reset();
+    const sources = new Set<THREE.Texture>();
+    onTestFinished(
+      wrapSceneRender(renderer, (render) => (mesh, camera) => {
+        if (mesh instanceof THREE.Mesh && mesh.material instanceof THREE.ShaderMaterial) {
+          for (const uniform of Object.values(mesh.material.uniforms)) {
+            if (uniform.value instanceof THREE.Texture) sources.add(uniform.value);
+          }
+        }
+        return render(mesh, camera);
+      })
+    );
     buffers.resolve(renderer);
+    expect(sources.size).toBe(2 * samples);
+    for (const target of targets) {
+      expect(sources.has(target.texture)).toBe(true);
+      expect(sources.has(target.depthTexture!)).toBe(true);
+    }
     expect(renderer.info.render.calls).toBe(1);
     expect(renderer.getRenderTarget()).toBe(buffers.resolved);
     const freed: THREE.WebGLRenderTarget[] = [];
