@@ -24,3 +24,13 @@ export class SpaceAnchoredObject extends THREE.Object3D {
     else this.matrixWorld.copy(this.matrix);
   }
 }
+
+/** The place of an overlay among the objects of its node. The overlay hangs where no ancestor hides it. */
+export class OverlaySeat extends THREE.Object3D {
+  readonly overlay = new SpaceAnchoredObject(this);
+}
+
+/** @canonical The seat of the overlay `object`, or null for any other object */
+export function overlaySeatOf(object: THREE.Object3D): OverlaySeat | null {
+  return object instanceof SpaceAnchoredObject && object.space instanceof OverlaySeat ? object.space : null;
+}

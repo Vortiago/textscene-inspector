@@ -311,6 +311,10 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
     reason: 'The geometry base parser leaves the bake setting above to the validator.',
   },
 
+  CollisionPolygon3D: {
+    linterOnly: ['margin'],
+    reason: 'The margin feeds the physics solver, and the debug mesh of a convex shape leaves it out.',
+  },
   RootMotionView: {
     linterOnly: ['animation_path', 'zero_y'],
     reason:

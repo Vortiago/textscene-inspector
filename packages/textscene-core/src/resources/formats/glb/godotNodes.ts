@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import type { GLTFReference } from 'three/addons/loaders/GLTFLoader.js';
 import { GiMode } from '../../../godot/scene/geometryInstance';
 import type { EnumValue } from '../../../godot/classdb/enumNames';
+import { GLTF_ROOT_CLASS } from '../../../godot/import/gltf';
 import type { GltfImportNames } from '../../../godot/import/gltfImportNames';
 import type { GltfSceneNode } from '../../../godot/import/gltfImportScene';
 import { parentPathOf } from '../../../utils/nodePath';
@@ -29,6 +30,8 @@ interface ImportedScene {
   readonly bones?: BoneTables;
   readonly scale: number;
   readonly isRootVisible: boolean;
+  /** Absent where the import sidecar names none. */
+  readonly rootClass?: string;
 }
 
 // eslint-disable-next-line no-restricted-syntax -- cloneWithMaterials shares the imported scene across roots
@@ -41,6 +44,16 @@ export function shareImportedScene(source: THREE.Object3D, clone: THREE.Object3D
 
 export function importedBoneTables(root: THREE.Object3D): BoneTables | undefined {
   return importedScenes.get(root)?.bones;
+}
+
+/** The Godot class of the root of the asset. */
+export function importedRootClass(root: THREE.Object3D): string {
+  return importedScenes.get(root)?.rootClass ?? GLTF_ROOT_CLASS;
+}
+
+export function setImportedRootClass(root: THREE.Object3D, rootClass: string): void {
+  const imported = importedScenes.get(root);
+  if (imported) importedScenes.set(root, { ...imported, rootClass });
 }
 
 export function bakedBoneScale(root: THREE.Object3D): number {

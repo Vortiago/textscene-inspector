@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { AnimationUpdateMode } from '../../../godot/scene/animation.js';
+import { AnimationInterpolation, AnimationUpdateMode } from '../../../godot/scene/animation.js';
 import type { GodotAnimation } from './animationResolver';
 import { splitTracks, type TrackScene } from './drivenTracks';
 import type { GodotTrack } from './trackParser';
@@ -147,12 +147,13 @@ describe('splitTracks', () => {
     expect(target!.sample(1, false)![0]).not.toBeCloseTo(0.5, 2);
   });
 
-  it('steps a frame track and gives the stepped key as a one-tuple', () => {
+  it('steps a discrete frame track and gives the stepped key as a one-tuple', () => {
     const frame = track({
       type: 'value',
       targetPath: 'Sprite',
       subnames: [],
       property: 'frame',
+      updateMode: AnimationUpdateMode.DISCRETE,
       keys: [
         { time: 0, transition: 1, value: 0 },
         { time: 1, transition: 1, value: 3 },
@@ -183,7 +184,7 @@ describe('splitTracks', () => {
     const continuous = sampleOf(AnimationUpdateMode.CONTINUOUS);
 
     expect([discrete(1.5, false), discrete(1.5, true)]).toEqual([[1], [2]]);
-    expect([continuous(1.5, false), continuous(1.5, true)]).toEqual([[1], [1]]);
+    expect([continuous(1.4, false), continuous(1.4, true)]).toEqual([[1], [1]]);
   });
 
   it('returns null for a value track with no key to give', () => {
@@ -192,26 +193,52 @@ describe('splitTracks', () => {
     expect(target!.sample(1, false)).toBeNull();
   });
 
-  it('holds a frame or visible key until the next, whatever interp says, and reads a bool as 1 or 0', () => {
-    const flips = (property: string) =>
-      track({
+  // The values are what Godot 4.6.3 gives for the same keys.
+  it.each([
+    ['visible', AnimationInterpolation.NEAREST, [false, true, false], [0, 0, 1, 1, 1, 1, 0]],
+    ['visible', AnimationInterpolation.LINEAR, [false, true, false], [0, 1, 1, 1, 1, 0, 0]],
+    ['disabled', AnimationInterpolation.LINEAR, [false, true, false], [0, 1, 1, 1, 1, 0, 0]],
+    ['frame', AnimationInterpolation.NEAREST, [0, 4, 1], [0, 0, 4, 4, 4, 4, 1]],
+    ['frame', AnimationInterpolation.LINEAR, [0, 4, 1], [1, 2, 4, 3, 3, 2, 1]],
+    ['frame', AnimationInterpolation.LINEAR, [0, 7, 7, 6], [2, 4, 7, 7, 7, 7, 7]],
+    ['frame', AnimationInterpolation.CUBIC, [0, 7, 7, 6], [1, 3, 7, 8, 8, 7, 7]],
+  ])('blends a continuous %s track at interpolation %i and rounds it', (property, interp, keys, played) => {
+    const flips = track({
+      type: 'value',
+      targetPath: 'Decal',
+      subnames: [],
+      property,
+      interp,
+      updateMode: AnimationUpdateMode.CONTINUOUS,
+      keys: keys.map((value, time) => ({ time, transition: 1, value })),
+    });
+    const [value] = splitTracks(clip(flips), SCENE).values;
+    const times = [0.3, 0.5, 1, 1.4, 1.5, 1.6, 2];
+
+    expect(times.map((time) => value!.sample(time, false)![0])).toEqual(played);
+  });
+
+  it.each([false, true])(
+    'gives the key of a discrete track as it stands, moving back: %s',
+    (isMovingBack) => {
+      const shown = track({
         type: 'value',
         targetPath: 'Decal',
         subnames: [],
-        property,
-        interp: 1,
-        keys: [
-          { time: 0, transition: 1, value: false },
-          { time: 2, transition: 1, value: true },
-        ],
+        property: 'visible',
+        updateMode: AnimationUpdateMode.DISCRETE,
+        keys: [{ time: 0, transition: 1, value: 0.25 }],
       });
-    const [visible] = splitTracks(clip(flips('visible')), SCENE).values;
+      const [value] = splitTracks(clip(shown), SCENE).values;
 
-    expect([visible!.sample(0, false), visible!.sample(1.9, false), visible!.sample(2, false)]).toEqual([
-      [0],
-      [0],
-      [1],
-    ]);
+      expect(value!.sample(0, isMovingBack)).toEqual([0.25]);
+    }
+  );
+
+  it('gives the array of a held key where the property needs no cast', () => {
+    const [fade] = splitTracks(clip(FADE({ interp: AnimationInterpolation.NEAREST })), SCENE).values;
+
+    expect(fade!.sample(0.2, false)).toBe(fade!.sample(0.3, false));
   });
 
   it('keys each value by its node and property, once', () => {

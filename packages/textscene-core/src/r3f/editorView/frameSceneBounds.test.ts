@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { OverlaySeat } from '../SpaceAnchoredObject';
 import * as THREE from 'three';
 import { frameSceneBounds } from './frameSceneBounds';
 import { editorHelperUserData, nodeIconUserData } from '../editorHelpers';
@@ -154,6 +155,38 @@ describe('frameSceneBounds — editor chrome meshes frame with the gizmos', () =
     expect(controls.target.x).toBeCloseTo(0, 5);
     expect(controls.target.y).toBeCloseTo(0, 5);
     expect(camera.position.length()).toBeLessThan(before + 100);
+  });
+});
+
+describe('frameSceneBounds: a node with an overlay', () => {
+  function overlaidNode(x: number) {
+    const node = new THREE.Object3D();
+    node.position.set(x, 0, 0);
+    const seat = new OverlaySeat();
+    node.add(seat);
+    seat.overlay.add(
+      new THREE.LineSegments(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-1, 0, 0), new THREE.Vector3(1, 0, 0)])
+      )
+    );
+    return { node, overlay: seat.overlay };
+  }
+
+  it('frames on the overlay of the node, which hangs outside it', () => {
+    const controls = { target: new THREE.Vector3(), update: () => {} };
+    frameSceneBounds(overlaidNode(7).node, makeCamera(), controls);
+    expect(controls.target.toArray()).toEqual([7, 0, 0]);
+  });
+
+  it('frames the scene without the overlay of a node that is out of the frame', () => {
+    const near = overlaidNode(7);
+    const excluded = overlaidNode(50);
+    excluded.node.userData.tscnFrameExcluded = true;
+    const scene = new THREE.Scene();
+    scene.add(near.node, excluded.node, near.overlay, excluded.overlay);
+    const controls = { target: new THREE.Vector3(), update: () => {} };
+    frameSceneBounds(scene, makeCamera(), controls);
+    expect(controls.target.toArray()).toEqual([7, 0, 0]);
   });
 });
 
