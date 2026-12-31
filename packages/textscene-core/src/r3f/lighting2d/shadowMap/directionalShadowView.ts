@@ -14,21 +14,11 @@ import { perObject } from '@textscene/utils/perObject';
 import type { Quad2, ShadowCasterEdges } from '../shadowCasterEdges';
 import { useCanvasLighting2D, type LightPassStep } from '../lightPassContext';
 import type { CanvasClip } from '../lightPassHost';
-import type { Rect2 } from '../../../godot/math/rect2';
+import { rect2Corners } from '../../../godot/math/rect2';
 import type { Vector2 } from '../../../godot/math/vector.js';
 
 /** Reused by every sample, which reads it before the next one writes it. */
 const scratch = new THREE.Vector3();
-
-/** `rect` as the corners in NDC order. */
-function rectQuad({ x, y, w, h }: Rect2): Quad2 {
-  return [
-    { x, y },
-    { x: x + w, y },
-    { x: x + w, y: y + h },
-    { x, y: y + h },
-  ];
-}
 
 /**
  * The light node's Godot +Y axis, into `scratch`. Godot's +Y is the previewer's -Y, and
@@ -39,7 +29,7 @@ function readLightDirection(anchor: THREE.Object3D): THREE.Vector3 {
 }
 
 /** The quad of each clip a host hands out, so a still canvas hands the map build the same quad. */
-const quadOfClip = perObject((clip: CanvasClip): Quad2 => rectQuad(clip.rect));
+const quadOfClip = perObject((clip: CanvasClip): Quad2 => rect2Corners(clip.rect));
 
 /**
  * The view for the light whose node is `anchor`, over `clip`. It returns `previous` itself while

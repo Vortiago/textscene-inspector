@@ -1,4 +1,4 @@
-import type { Rect2 } from '../../../godot/math/rect2';
+import { rect2Corners, type Rect2 } from '../../../godot/math/rect2';
 import type { Vector2 } from '../../../godot/math/vector';
 import {
   transform2DGetRotation,
@@ -51,11 +51,6 @@ export function sameMarker(a: SelectionMarker2D | null, b: SelectionMarker2D | n
 /** `_draw_selection` greys any item with the meta, `false` included (canvas_item_editor_plugin.cpp:3788). */
 const hasLockMeta = (node: TscnNode) => 'metadata/_edit_lock_' in node.rawProperties;
 
-function cornersOf(global: Transform2DColumns, { x, y, w, h }: Rect2): Vector2[] {
-  return [
-    { x, y },
-    { x: x + w, y },
-    { x: x + w, y: y + h },
-    { x, y: y + h },
-  ].map((corner) => transform2DXform(global, corner));
+function cornersOf(global: Transform2DColumns, rect: Rect2): Vector2[] {
+  return rect2Corners(rect).map((corner) => transform2DXform(global, corner));
 }

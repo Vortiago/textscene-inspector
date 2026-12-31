@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import { COPY_EFFECTS_GROUP_SIZE, COPY_FLAG_SANITIZE_INF_NAN } from '../../godot/rendering/copyEffects.js';
 import { drawCompute } from '../template/compute/drawCompute.js';
 import type { ComputeDraw } from '../template/compute/emitComputePass.js';
 import { onlyPassFor } from '../template/compute/onlyPassFor.js';
+import { TexelQuads } from '../template/compute/texelQuads.js';
 
 const mipmapPassOf = onlyPassFor('effects/copy.glsl', '#define MODE_MIPMAP\n');
 
@@ -20,13 +22,18 @@ const depthCopyPassOf = onlyPassFor(
   new Map([['params.flags', 0]])
 );
 
+const placementOf = perObject((mesh: ComputeDraw['mesh']) => new TexelQuads(mesh));
+
 /** Copies `depth` into `target` (`copy_effects.cpp:495-530`). */
 export function drawDepthCopy(
   renderer: THREE.WebGLRenderer,
   depth: THREE.Texture,
-  target: THREE.WebGLRenderTarget
+  target: THREE.WebGLRenderTarget,
+  regions?: readonly THREE.Box2[] | null
 ): void {
-  dispatchCopy(renderer, depthCopyPassOf(renderer), depth, target);
+  const draw = depthCopyPassOf(renderer);
+  draw.mesh.geometry = placementOf(draw.mesh).cover(target, regions);
+  dispatchCopy(renderer, draw, depth, target);
 }
 
 /** Keeps the matching previous-frame pixels, including Godot's non-finite colour handling. */

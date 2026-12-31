@@ -12,7 +12,7 @@ import {
   renderCountsOf,
 } from './workCounts.mjs';
 
-describe('full-frame blits', () => {
+describe('framebuffer blits', () => {
   const canvas = { width: 600, height: 450 };
   const depth = { step: 'Back buffer copy', colour: false, depth: true, stencil: false };
   const colour = { step: 'Scene draw', colour: true, depth: false, stencil: false };
@@ -24,11 +24,63 @@ describe('full-frame blits', () => {
   });
   const view = (...draws) => ({ frames: 2, draws, device: { canvas } });
 
+  it('counts every depth region and keeps the colour budget exact', () => {
+    const small = copy({ ...depth, width: 30, height: 90 }, 2);
+    const large = copy({ ...depth, width: 90, height: 90 });
+    const budget = [{ ...depth, regions: { maxCalls: 3, maxFraction: 0.05 } }, colour];
+    const complete = view(small, large, copy(colour));
+    expect(blitMismatch([complete], 2, budget)).toBeNull();
+    for (const bad of [
+      view(copy(colour)),
+      view(small, large, copy({ ...colour, width: 300 })),
+      view(copy(depth), copy(colour)),
+      view(small, small, copy(colour)),
+      view(large, large, copy(colour)),
+      view(copy({ ...depth, width: 90, height: 90 }, 2), copy(colour)),
+      view(small, copy({ ...depth, width: 20, stencil: true }), copy(colour)),
+      view(copy({ ...depth, width: canvas.width + 1, height: 1 }), copy(colour)),
+      view(copy({ ...depth, width: 0, height: 1 }), copy(colour)),
+    ]) {
+      expect(blitMismatch([complete, bad], 2, budget)).toMatch(/blit/);
+    }
+  });
+
+  it('sums the rates when a moving reader changes size between frames', () => {
+    const budget = [{ ...depth, regions: { maxCalls: 1, maxFraction: 0.01 } }, colour];
+    const region = (width, calls = 0.5) => copy({ ...depth, width, height: 100 }, calls);
+    const moving = (second) => view(region(20), second, copy(colour));
+    expect(blitMismatch([moving(region(25))], 2, budget)).toBeNull();
+    expect(blitMismatch([moving(region(35))], 2, budget)).toMatch(/pixels/);
+    expect(blitMismatch([moving(region(15, 1))], 2, budget)).toMatch(/calls/);
+    for (const calls of [0, -0.5, Infinity, NaN, '0.5']) {
+      expect(blitMismatch([moving(region(10, calls))], 2, budget)).toMatch(/blit/);
+    }
+  });
+
   it('requires the opaque depth and final colour copies', () => {
     const draws = [copy(colour), { object: 'Blit' }, copy(depth)];
     expect(blitMismatch([view(...draws)], 2, expected)).toBeNull();
     expect(blitMismatch([view(copy(colour))], 2, expected)).toMatch(/blit/);
     expect(blitMismatch([view(copy(depth), copy({ ...colour, depth: true }))], 2, expected)).toMatch(/blit/);
+  });
+
+  it('rejects a regional budget with no pixel or call limit', () => {
+    const one = view(copy({ ...depth, width: 40 }));
+    for (const regions of [{}, { maxCalls: 1 }, { maxFraction: 0.8 }, { maxCalls: 1, maxFraction: 1.5 }]) {
+      expect(blitMismatch([one], 2, [{ ...depth, regions }])).toMatch(/budget/);
+    }
+  });
+
+  it('requires dimensions and complete blit rows in a regional budget', () => {
+    const row = copy({ ...depth, width: 40 });
+    const budget = [{ ...depth, regions: { maxCalls: 1, maxFraction: 0.2 } }];
+    for (const bad of [
+      { ...view(row), device: { canvas: {} } },
+      { ...view(row), draws: {} },
+      view(row, { blit: null }),
+      view(row, null),
+    ])
+      expect(blitMismatch([bad], 2, budget)).toMatch(/blit/);
   });
 
   it('checks both full-frame copies in each view at its own size', () => {
@@ -46,6 +98,7 @@ describe('full-frame blits', () => {
       copy({ ...depth, stencil: true }),
       copy({ ...depth, width: canvas.width - 1 }),
       copy({ ...depth, step: colour.step }),
+      copy(depth, 0.5),
       copy(depth, 1.5),
     ]) {
       expect(blitMismatch([view(row, copy(colour))], 2, expected)).toMatch(/blit/);

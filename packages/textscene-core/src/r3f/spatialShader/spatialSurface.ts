@@ -140,15 +140,19 @@ export function spatialSurfaceOf(
   shader: SurfaceShader,
   { roughnessLimiter, quality, projectorFilter, ...options }: SurfaceOptions
 ): SpatialSurface {
-  const compile = compileSpatial(shader.code, {
-    ...options,
-    file: shader.file,
-    instanceLayers: visualLayersOf,
-    instanceFade: instanceFadeOf,
-    multiMeshRows: drawnRowsOf,
-    instanceGi: (draw) => drawnGiOf(draw)?.gi ?? NO_GI,
-    storedDepthRead: decideStoredDepthRead(gl),
-  });
+  const compile = compileSpatial(
+    shader.code,
+    {
+      ...options,
+      file: shader.file,
+      instanceLayers: visualLayersOf,
+      instanceFade: instanceFadeOf,
+      multiMeshRows: drawnRowsOf,
+      instanceGi: (draw) => drawnGiOf(draw)?.gi ?? NO_GI,
+      storedDepthRead: decideStoredDepthRead(gl),
+    },
+    shader.depthVertex
+  );
   if (!('spatial' in compile)) return { refusal: refusalOf(shader, compile) };
   const { spatial } = compile;
   releasedOnUnmount(dfgTexture());

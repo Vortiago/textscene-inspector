@@ -1,4 +1,6 @@
 import type { Variant } from '../../godot/variant/value/variant.js';
+import { BillboardMode } from '../../godot/rendering/materials/billboardMode.js';
+import { MaterialFeature, MaterialFlag } from '../../godot/rendering/materials/materialFeatures.js';
 import { fragmentFunction, helperFunctions } from './fragmentFunction.js';
 import { keyText, type MaterialKey } from './materialKey.js';
 import { materialParameters, textureParameterOf } from './materialParameters.js';
@@ -57,11 +59,48 @@ export function baseMaterialSurface<Texture>(
   textures: Readonly<Record<string, Texture>>,
   physical = false
 ): BaseMaterialSurface<Texture> {
+  return generatedMaterial(materialClass, properties, textures, physical).surface;
+}
+
+export type DepthVertex = 'mesh' | 'billboard' | 'scaled-billboard';
+
+// material.cpp:1087,1823,1852
+function depthVertexOf({
+  proximityFade,
+  features,
+  flags,
+  grow,
+  billboardMode,
+}: MaterialKey): DepthVertex | undefined {
+  if (!proximityFade || features.has(MaterialFeature.REFRACTION)) return;
+  if (
+    grow ||
+    flags.has(MaterialFlag.FIXED_SIZE) ||
+    flags.has(MaterialFlag.USE_POINT_SIZE) ||
+    flags.has(MaterialFlag.USE_Z_CLIP_SCALE) ||
+    flags.has(MaterialFlag.USE_FOV_OVERRIDE)
+  )
+    return;
+  if (billboardMode === BillboardMode.BILLBOARD_DISABLED) return 'mesh';
+  if (billboardMode === BillboardMode.BILLBOARD_ENABLED) {
+    return flags.has(MaterialFlag.BILLBOARD_KEEP_SCALE) ? 'scaled-billboard' : 'billboard';
+  }
+}
+
+export function generatedMaterial<Texture>(
+  materialClass: MaterialClass,
+  properties: Readonly<Record<string, string>>,
+  textures: Readonly<Record<string, Texture>>,
+  physical = false
+): { surface: BaseMaterialSurface<Texture>; depthVertex: DepthVertex | undefined } {
   const state = materialStateOf(materialClass, materialSettingsOf(properties));
   return {
-    code: shaderTextOf(state.key),
-    parameters: materialParameters(state, physical),
-    textures: texturesByParameter(textures),
+    depthVertex: depthVertexOf(state.key),
+    surface: {
+      code: shaderTextOf(state.key),
+      parameters: materialParameters(state, physical),
+      textures: texturesByParameter(textures),
+    },
   };
 }
 

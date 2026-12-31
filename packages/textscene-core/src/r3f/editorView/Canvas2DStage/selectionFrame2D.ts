@@ -1,5 +1,5 @@
 import { maxOf, minOf } from '../../../godot/math/extremes.js';
-import { ZERO_RECT, type Rect2 } from '../../../godot/math/rect2.js';
+import { rect2Corners, ZERO_RECT, type Rect2 } from '../../../godot/math/rect2.js';
 import {
   transform2DBasisXform,
   transform2DFromParts,
@@ -19,12 +19,7 @@ interface StageSize {
 
 /** A rect's bounds after the rotation `basis` (transform_2d.h:229-240). */
 function rotatedRect(basis: Transform2DColumns, rect: Rect2): Rect2 {
-  const corners = [
-    { x: rect.x, y: rect.y },
-    { x: rect.x + rect.w, y: rect.y },
-    { x: rect.x, y: rect.y + rect.h },
-    { x: rect.x + rect.w, y: rect.y + rect.h },
-  ].map((corner) => transform2DBasisXform(basis, corner));
+  const corners = rect2Corners(rect).map((corner) => transform2DBasisXform(basis, corner));
   const xs = corners.map((p) => p.x);
   const ys = corners.map((p) => p.y);
   const x = minOf(xs);
