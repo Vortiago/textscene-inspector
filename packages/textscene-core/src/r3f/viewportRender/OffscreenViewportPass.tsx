@@ -313,14 +313,15 @@ export function OffscreenViewportPass({
   const drawPass = useCallback(() => {
     const toneMap = kind === '3d' ? toneMapStage.current : null;
     const clear = renderState.beginRender(clearMode, clearColor);
-    const camera = toneMap ? cameraAtPath(passScene, toneMap.cameraPath) : orthoCamera;
-    const exposure = toneMap?.exposure ?? null;
-    // Under BG_CANVAS the layers below `behindTo` draw first, and the world shows them as its background.
+    const worldCamera = toneMap ? cameraAtPath(passScene, toneMap.cameraPath) : null;
     const worldBackground = toneMap?.environment?.background;
     // `renderer_viewport.cpp:650-658`
-    const rendersWorld = toneMap && (camera || worldBackground?.mode === BackgroundMode.BG_CANVAS);
-    const drawsBackground = !rendersWorld || viewport.debugDraw.drawsBackground;
-    const background = camera || !drawsBackground ? worldBackground : undefined;
+    const isEmptyWorld = !worldCamera && worldBackground?.mode === BackgroundMode.BG_CANVAS;
+    const camera = !toneMap || isEmptyWorld ? orthoCamera : worldCamera;
+    const exposure = toneMap?.exposure ?? null;
+    // Under BG_CANVAS the layers below `behindTo` draw first, and the world shows them as its background.
+    const background = camera ? worldBackground : undefined;
+    const drawsBackground = !toneMap || !camera || viewport.debugDraw.drawsBackground;
     const behindTo = canvasScene ? canvasBackdropBound(background, canvasLayers) : null;
     const backdrop = backdropTarget(behindTo !== null && drawsBackground);
     if (backdrop) renderCanvas(backdrop, isBehindWorld(behindTo!));
@@ -352,6 +353,7 @@ export function OffscreenViewportPass({
               frame.draw(gl, passScene, camera, clear.clears, viewportTransfer('none', transparentBg));
               return;
             }
+            worldPass.scene = isEmptyWorld ? EMPTY_WORLD : passScene;
             worldPass.camera = camera;
             worldPass.environment = toneMap!.environment;
             worldPass.exposure = exposure;
@@ -362,7 +364,7 @@ export function OffscreenViewportPass({
           }
         },
       });
-      toneMap?.toneMap(camera);
+      toneMap?.toneMap(worldCamera);
       if (canvasScene) renderCanvas(target, behindTo === null ? null : isOverWorld(behindTo));
     } finally {
       if (camera && restoreAspect !== null && restoreAspect !== aspect) fitToAspect(camera, restoreAspect);
@@ -531,6 +533,9 @@ interface CanvasFramePass {
 function renderCanvasFrame({ frame, gl, scene, camera, colour, isTransparent }: CanvasFramePass): void {
   frame.render(gl, scene, camera, viewportTransfer(colour, isTransparent));
 }
+
+/** What a viewport under Canvas with no camera draws over its layers. */
+const EMPTY_WORLD = new THREE.Scene();
 
 /** What one frame draws of a pass's world. Written only by the pass's draw, and read inside it. */
 interface WorldPass {

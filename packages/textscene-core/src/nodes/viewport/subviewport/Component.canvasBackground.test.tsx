@@ -198,41 +198,51 @@ describe('the clear of a SubViewport', () => {
     expect(drawing(draws, 'Front')).toBeGreaterThan(-1);
   });
 
-  it.each([
-    { mode: BackgroundMode.BG_SKY, debugDraw: DebugDraw.OVERDRAW, color: PROJECT_DEFAULT, showsBehind: true },
-    {
-      mode: BackgroundMode.BG_KEEP,
-      debugDraw: DebugDraw.OVERDRAW,
-      color: PROJECT_DEFAULT,
-      showsBehind: true,
-    },
-    {
-      mode: BackgroundMode.BG_CANVAS,
-      debugDraw: DebugDraw.DISABLED,
-      color: PROJECT_DEFAULT,
-      showsBehind: true,
-    },
-    { mode: BackgroundMode.BG_CANVAS, debugDraw: DebugDraw.OVERDRAW, color: BLACK, showsBehind: false },
-  ])(
-    'is $color with no camera under background_mode $mode and debug_draw $debugDraw (renderer_viewport.cpp:650)',
-    async ({ mode, debugDraw, color: expected, showsBehind }) => {
+  it.each([BackgroundMode.BG_SKY, BackgroundMode.BG_KEEP])(
+    'is its own with no camera under background_mode %i, and every layer draws over it',
+    async (mode) => {
       const clears: unknown[] = [];
-      const scene = inDebugMode(viewportWith(mode).replace(CAMERA, ''), debugDraw);
+      const scene = inDebugMode(viewportWith(mode).replace(CAMERA, ''), DebugDraw.OVERDRAW);
       const [draws] = await framesOf(scene, 1, (_frame, { gl }) => {
         vi.spyOn(gl, 'clear').mockImplementation(
           (color) => void clears.push([color, gl.getClearColor(new THREE.Color()).getHexString()])
         );
       });
-      expect(clears).toEqual([[true, expected]]);
-      expect(drawing(draws!, 'Behind') > -1).toBe(showsBehind);
+      expect(clears).toEqual([[true, PROJECT_DEFAULT]]);
+      expect(drawing(draws!, 'Behind')).toBeGreaterThan(-1);
     }
   );
 
   it('is its own in 2D, whatever the debug mode', async () => {
     const flat = viewportWith(1)
       .replace(CAMERA, '')
-      .replace(/\[node name="Box".*\n/, '');
+      .replace(/\[node name="(Box|WorldEnvironment)".*\n(environment.*\n)?/g, '');
     const draws = await drawsOf(inDebugMode(flat, DebugDraw.OVERDRAW));
-    expect(draws.find((draw) => draw.reached.includes('Behind'))!.clearColor).toBe(PROJECT_DEFAULT);
+    const canvas = draws.find((draw) => draw.reached.includes('Behind'))!;
+    expect([canvas.scene.name, canvas.clearColor]).toEqual(['View::offscreen', PROJECT_DEFAULT]);
+  });
+});
+
+describe('a 3D SubViewport under the Canvas background mode with no camera (renderer_viewport.cpp:650)', () => {
+  async function drawsIn(debugDraw: number): Promise<PassDraw[]> {
+    const scene = viewportWith(3, 0).replace('[node name="Camera3D" type="Camera3D" parent="View"]\n', '');
+    return drawsOf(scene.replace('size =', `debug_draw = ${debugDraw}\nsize =`));
+  }
+  const backdropOf = (draw: PassDraw) => (draw.background as THREE.Texture | null)?.name;
+
+  it('draws an empty world over the layers behind it', async () => {
+    const draws = await drawsIn(DebugDraw.DISABLED);
+    const world = draws.findIndex((draw) => backdropOf(draw) === 'View::canvas::target');
+    expect(draws[world]!.reached).toEqual([]);
+    expect(drawing(draws, 'Behind')).toBeLessThan(world);
+    expect(drawing(draws, 'Front')).toBeGreaterThan(world);
+  });
+
+  it('draws the layers over the world alone in the Overdraw debug mode', async () => {
+    const draws = await drawsIn(DebugDraw.OVERDRAW);
+    const [world] = draws;
+    expect([world!.clearColor, world!.background, world!.reached]).toEqual(['000000', null, []]);
+    expect(drawing(draws, 'Behind')).toBe(-1);
+    expect(drawing(draws, 'Front')).toBeGreaterThan(0);
   });
 });
