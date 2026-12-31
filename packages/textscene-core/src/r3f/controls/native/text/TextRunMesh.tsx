@@ -145,11 +145,7 @@ export interface TextRunProps {
   shadow?: ShadowCastingEffects;
   /** The `layers` of the Label3D the run draws for, which a ReflectionProbe's `cull_mask` tests. */
   layers?: number;
-  /**
-   * Tags the mesh `tscnFrameExcluded`, which `frameSceneBounds.ts` skips. Label3D
-   * only (`LabelGlyphs.tsx`): its glyphs mount asynchronously and could grow the
-   * auto-fit bounds past Godot's camera, which is placed before any text shapes.
-   */
+  /** For a Label3D: `frameSceneBounds.ts` skips the mesh, since the label frames as a point. */
   frameExcluded?: boolean;
   /**
    * What the GeometryInstance3D the run draws for mounts inside the run's mesh (Label3D only):

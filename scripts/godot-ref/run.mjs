@@ -1585,7 +1585,7 @@ func _fit_while_converging(cam: Camera3D, target: Node) -> void:
 		# frame_pre_draw follows the last transform flush of its frame (scene_tree.cpp:721).
 		await RenderingServer.frame_pre_draw
 		var bounds := _scene_bounds(target, _framed_box)
-		# A chain of relays can settle in a later frame. A cycle never does, and keeps its first fit.
+		# A chain of relays can settle in a later frame. A cycle has no settled bounds to fit.
 		if frame == 0 or bounds == last:
 			_fit_bounds(cam, bounds)
 			# The next flush is a frame away, and this frame draws now.
