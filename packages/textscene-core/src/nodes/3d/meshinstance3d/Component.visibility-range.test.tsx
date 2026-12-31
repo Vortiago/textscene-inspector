@@ -20,6 +20,7 @@ import { NodeTree } from '../../../r3f/testing/NodeTree';
 import { fireSceneRender } from '../../../r3f/testing/fireSceneRender';
 import { NodeDispatcher } from '../../../r3f/NodeDispatcher';
 import { SelectionProvider } from '../../../r3f/contexts/SelectionContext';
+import '../csg/csgbox3d/index.r3f';
 import './index.r3f';
 import '../../base/node3d/index.r3f';
 import '../particles/gpuparticles3d/index';
@@ -179,6 +180,13 @@ async function parentAndDetail(proxy: string) {
 describe('<MeshInstance3D> visibility parent', () => {
   it('hides the dependant while its parent draws inside its range', async () => {
     const { detail } = await proxyAndDetail('visibility_range_begin = 5.0');
+    expect(drawsColour(detail)).toBe(false);
+  });
+
+  it('hides the dependant of a CSG root that draws inside its range', async () => {
+    const { detail } = await parentAndDetail(
+      `[node name="Proxy" type="CSGBox3D" parent="."]\nvisibility_range_begin = 5.0\n`
+    );
     expect(drawsColour(detail)).toBe(false);
   });
 

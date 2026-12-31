@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { drawsAddedPasses } from './directionalPasses.js';
+import { drawnMaterialOf } from '../../pipeline/debugSurfaces.js';
 import { setNodeObject } from '../../pipeline/nodeObject.js';
 import { drawsOutsideList } from '../../pipeline/opaqueSurfaces.js';
 import type { TranspiledSpatial } from '../transpileSpatial.js';
@@ -68,7 +69,7 @@ function drawAddedPass(
 ): void {
   // A prepass draw hands its hooks the material of the surface.
   if (drawsOutsideList()) return;
-  const drawn = spatialOfMaterial.get(material);
+  const drawn = spatialOfMaterial.get(drawnMaterialOf(material));
   const added = drawn?.addedPassMaterial;
   if (!added || !drawsAddedPasses(drawn.specialisations)) return;
   setNodeObject(renderer, object, added);

@@ -129,7 +129,7 @@ describe('<EnvironmentLayer> colour background under an exposure', () => {
       expect(drawnTexture()).toBe(drawnTexture());
     });
 
-    it('keeps the clear colour an interior capture stages', async () => {
+    it('keeps the clear colour an interior capture stages over a colour', async () => {
       const { scene } = await mount(BACKGROUND_COLOR, 2);
       const clearColor = new THREE.Color(0x123456);
       drawAtExposure(scene, 3, () => {

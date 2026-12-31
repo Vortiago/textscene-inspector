@@ -18,12 +18,14 @@ import {
   godotNodeName,
   godotScene,
   importedPlayerPath,
+  importedRootClass,
   godotNodePaths,
   godotJoint,
   isGodotSceneRoot,
   isImportedRootVisible,
   setImportedGiMode,
   setImportedLayers,
+  setImportedRootClass,
   skinnedMeshSkeleton,
 } from './godotNodes';
 import { formatReal } from '../../../godot/math/real';
@@ -35,6 +37,26 @@ function byName(root: THREE.Object3D, name: string): THREE.Object3D {
   if (!object) throw new Error(`expected an object named ${name}, got none`);
   return object;
 }
+
+describe('the class of an imported root', () => {
+  it('is what the import sets, on each clone too', async () => {
+    const root = await createGLBMesh(nodesGlb([{ name: 'Part' }]), NO_SIDECAR);
+    setImportedRootClass(root, 'RigidBody3D');
+    expect([root, cloneWithMaterials(root)].map(importedRootClass)).toEqual(['RigidBody3D', 'RigidBody3D']);
+  });
+
+  it('is Node3D where the import sets none', async () => {
+    const root = await createGLBMesh(nodesGlb([{ name: 'Part' }]), NO_SIDECAR);
+    setImportedRootClass(cloneWithMaterials(root), 'RigidBody3D');
+    expect(importedRootClass(root)).toBe('Node3D');
+  });
+
+  it('is Node3D for an object that is no imported asset', () => {
+    const object = new THREE.Object3D();
+    setImportedRootClass(object, 'RigidBody3D');
+    expect(importedRootClass(object)).toBe('Node3D');
+  });
+});
 
 describe('godotNodeName', () => {
   it('gives the name Godot imports a node under, where three spells it otherwise', async () => {

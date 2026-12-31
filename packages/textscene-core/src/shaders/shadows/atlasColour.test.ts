@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WebGLProperties } from 'three/src/renderers/webgl/WebGLProperties.js';
 import { WebGLRenderList } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import { describe, expect, it, onTestFinished } from 'vitest';
+import { drawWithDebugSurfaces, setDebugReplacements } from '../pipeline/debugSurfaces.js';
 import { ENGINE_DRAW_FLAG } from '../pipeline/engineDraw.js';
 import { VolumetricFogProcess } from '../fog/volumetric/volumetricFogProcess.js';
 import { transpileSpatial } from '../spatial/transpileSpatial.js';
@@ -191,6 +192,13 @@ describe.each([
 });
 
 describe('atlas colour for a render', () => {
+  it('reads what the debug replacement of an unshaded surface reads', () => {
+    const { scene, list, mesh } = draw(surface('', 'render_mode unshaded;'));
+    setDebugReplacements(mesh.material, () => ({ material: surface(''), dispose: () => {} }));
+    const select = () => new AtlasColour().select([sun(0, 1)], scene, list);
+    expect([select(), drawWithDebugSurfaces('lighting', select, undefined)]).toEqual([false, true]);
+  });
+
   it('recognises the fog pass as a reader until it leaves the render list', () => {
     const fog = new VolumetricFogProcess();
     const pass = fog.createPass(() => {

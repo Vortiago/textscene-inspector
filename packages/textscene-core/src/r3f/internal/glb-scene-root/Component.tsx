@@ -9,9 +9,13 @@ import { Node3D } from '../../../nodes/base/node3d/Component';
 import { useVisibilityParent } from '../../visibilityRange/VisibilityParentContext';
 import { GlbMeshInstances } from './GlbMeshInstances';
 import { liveScenePassResults, useLiveScenePass } from '../../liveScenePass';
-import { useWorldRoot } from '../../parentSpaceScope';
+import { ParentTypeProvider, useWorldRoot } from '../../parentSpaceScope';
 import { glbFrameSeats, type GlbFrameSeats } from './glbFrameSeats';
-import { importedBoneTables, importedPlayerPath } from '../../../resources/formats/glb/godotNodes';
+import {
+  importedBoneTables,
+  importedPlayerPath,
+  importedRootClass,
+} from '../../../resources/formats/glb/godotNodes';
 import { useLiveTreeSelection, type SharedLiveTree } from '../../useLiveSceneTree';
 import { liveTreeOf } from '../../liveSceneTree';
 import { liveNodePatches, sceneAttachments } from '../../liveNodePatches';
@@ -276,7 +280,9 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
           </primitive>
         )
       )}
-      {children}
+      <ParentTypeProvider value={object ? importedRootClass(object) : node.type}>
+        {children}
+      </ParentTypeProvider>
     </Node3D>
   );
 }

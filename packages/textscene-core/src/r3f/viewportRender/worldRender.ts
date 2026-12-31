@@ -3,6 +3,7 @@ import { clearsBlack, type ViewportDescription } from './viewportDescription.js'
 import type { ViewportShadowAtlas } from '../../shaders/shadows/positional/viewportShadowAtlas.js';
 import type { CanvasSnap } from './canvasSnap.js';
 import type { ProbeCapture } from '../reflectionProbe/captureCameras.js';
+import { drawWithDebugSurfaces } from '../../shaders/pipeline/debugSurfaces.js';
 import { drawAtMipmapBias } from '../../shaders/uniforms/viewportMipmapBias.js';
 import { drawAtAnisotropicLevel } from '../viewportAnisotropy.js';
 
@@ -21,7 +22,7 @@ export interface WorldRender {
 /** Pushed only by `drawWorld` around one draw, and popped when that draw returns. */
 const rendersUnderWay: WorldRender[] = [];
 
-/** Written only by `drawWorld` for `drawAtRenderBias`, which reads them before a nested draw writes them. */
+/** Written only by `drawWorld`. `drawWithRenderSurfaces` reads them before a nested draw writes them. */
 let worldDraw: (arg: unknown) => void = () => undefined;
 let worldArg: unknown;
 
@@ -47,7 +48,11 @@ export function drawWorld<A>(render: WorldRender, draw: (arg: A) => void, arg?: 
 }
 
 function drawAtRenderBias(render: WorldRender): void {
-  drawAtMipmapBias(render.canvasView ? 0 : render.viewport.mipmapBias, worldDraw, worldArg);
+  drawAtMipmapBias(render.canvasView ? 0 : render.viewport.mipmapBias, drawWithRenderSurfaces, render);
+}
+
+function drawWithRenderSurfaces(render: WorldRender): void {
+  drawWithDebugSurfaces(render.viewport.debugDraw.surfaces, worldDraw, worldArg);
 }
 
 /**
@@ -57,6 +62,15 @@ function drawAtRenderBias(render: WorldRender): void {
 export function renderClearsBlack(): boolean {
   const render = renderUnderWay();
   return render !== null && clearsBlack(render.viewport);
+}
+
+/**
+ * False in an interior capture, which keeps the clear colour its stage drew.
+ * @perFrame
+ */
+export function renderDrawsBackground(): boolean {
+  const render = renderUnderWay();
+  return !render || (render.viewport.debugDraw.drawsBackground && !render.probeCapture?.isInterior);
 }
 
 /**

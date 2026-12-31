@@ -150,6 +150,13 @@ export const SCENE_COMPOSITION_SCENES = [
     collisions: true,
     camera: 'CollisionFill/Camera',
   },
+  // The variables: a hidden node and a disabled one, and the prisms of two CollisionPolygon3D nodes.
+  {
+    name: 'collision-visibility',
+    file: 'unit-collision-visibility.tscn',
+    collisions: true,
+    camera: 'CollisionVisibility/Camera',
+  },
   // Decal projects a local SVG checkerboard onto the floor its box intersects
   // (mixed per fragment), one plain and one tinted. The box gizmo
   // is a gizmo, which a capture draws only with `gizmos: true` (ADR-0056), so this is the runtime

@@ -6,7 +6,7 @@ import { quantizeVertexColor } from '../../../godot/rendering/vertexColorQuantiz
 import { SHAPE_3D_DEBUG_FILL_ALPHA } from '../../../godot/scene/shape3d.js';
 import { customDebugColour } from '../../../godot/scene/debugCustomColor.js';
 
-// collision_shape_3d.cpp:237-240
+// collision_shape_3d.cpp:247-250
 /** `debug/shapes/collision/shape_color`. The reference of `debug_color` prints a placeholder of zeros. */
 export const DEFAULT_COLLISION_DEBUG_COLOR: Rgba = Object.freeze({
   r: 0,
@@ -20,9 +20,9 @@ export function parseDebugColor(raw: string | undefined): Rgba {
 }
 
 /**
- * The colour of the fill of a debug shape whose lines have `color`.
+ * The colour of the fill of a collision gizmo whose lines have `color`.
  *
- * @canonical A debug shape's fill colour, as its vertices store it
+ * @canonical A collision gizmo's fill colour, as its vertices store it
  */
 export function debugFillColour(color: Rgba): Rgba {
   return quantizeVertexColor({ ...color, a: color.a * SHAPE_3D_DEBUG_FILL_ALPHA });

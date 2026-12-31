@@ -823,8 +823,16 @@ What displays a **sub-viewport**'s render target (a `SubViewportContainer` or a 
 _Avoid_: "viewport container" for the concept. "render target" for the surface.
 
 **Viewport description** (`ViewportDescription` in `r3f/viewportRender/viewportDescription.ts`, ADR-0078):
-What a viewport gives each render it draws: its MSAA, debanding, transparent background, mipmap bias, positional shadow atlas, anisotropic level and fallback Environment, and its rules for the camera, the editor chrome and the preview environment. An adapter builds it from a source: `rootViewportDescription` from the project settings with the editor's rules, `gameViewportDescription` with the game's, and `subViewportDescription` from a SubViewport's properties.
+What a viewport gives each render it draws: its MSAA, debanding, transparent background, mipmap bias, positional shadow atlas, anisotropic level, debug draw rules and fallback Environment, and its rules for the camera, the editor chrome and the preview environment. An adapter builds it from a source: `rootViewportDescription` from the project settings with the editor's rules, `gameViewportDescription` with the game's, and `subViewportDescription` from a SubViewport's properties.
 _Avoid_: "viewport config", "viewport settings" for the value. A `project*` read beside a render.
+
+**Debug draw rules** (`debugDrawRulesOf` in `r3f/debugDraw/debugDrawRules.ts`):
+What a viewport's `debug_draw` changes in its 3D frame: the camera effects, the lists a surface reads, the background, the mesh LODs and the surfaces. A reader takes them from the viewport description of the render under way, and no reader compares a mode number. A mode that the renderer or the previewer lacks has the rules of Disabled.
+_Avoid_: "debug mode flags".
+
+**Debug replacement** (`shaders/pipeline/debugSurfaces.ts`):
+The material that a debug mode draws in place of a surface's own: Godot's default material, the overdraw material or the white shadow split material. It keeps the deforms and the instances of the surface. Shadow maps draw the surface's own material.
+_Avoid_: "override material".
 
 **Embedded window** (`nodes/windows/window/`):
 A visible Window, Popup or PopupPanel that a viewport draws on its own canvas instead of the system's. The window's Controls draw into its target as a **sub-viewport**'s do, rooted at the window itself (ADR-0033).
@@ -905,7 +913,7 @@ A `[sub_resource]` that carries collision geometry (`BoxShape3D`, `ConvexPolygon
 _Avoid_: "collision mesh".
 
 **Collision gizmo**:
-The outline and the faint fill of a CollisionShape3D's collision-shape resource in the 3D viewport, off by default and driven by `show.collisions`. It is part of the scene, so a nearer surface hides it, unlike a gizmo of the Gizmos toggle. Nodes on one shape share its colour and its fill.
+The outline and the faint fill of a CollisionShape3D's collision-shape resource, or of each convex piece of a CollisionPolygon3D, in the 3D viewport. It is off by default and driven by `show.collisions`. It draws as in a running game: a `disabled` node and one with no CollisionObject3D parent draw none, and a hidden node draws one. It is part of the scene, so a nearer surface hides it, unlike a gizmo of the Gizmos toggle. Nodes on one shape share its colour and its fill.
 _Avoid_: "debug shape", "wireframe".
 
 **Shape drawing** (`resources/shapes/shape2d/drawing.ts`):
@@ -1599,7 +1607,7 @@ _Avoid_: this decision for a driver that plays clips, whose edges the **Clip pla
 
 - A **SceneGraph** holds **Node**s, and its roots feed the **NodeDispatcher**. In 2D **viewport mode**, the **ControlCanvasWalker** draws Control subtrees in the same canvas.
 - A **Node** references **ExtResource**s and **SubResource**s by id, and the **resource event bus** resolves a `.tres`'s own SubResources under a **Sub-resource path** (ADR-0046).
-- A **CollisionShape3D** Node references one **collision-shape resource**, which the **collision gizmo** draws.
+- A **CollisionShape3D** Node references one **collision-shape resource**, which the **collision gizmo** draws. A **CollisionPolygon3D** Node holds its own polygon.
 - The three registries (**NodeRegistry**, **NodeComponentRegistry**, **ControlComponentRegistry**) share `typeName` keys but stay separate to keep the **React-free linter boundary**.
 - A **vertical slice** exposes its behaviour through three **slice entry points**, one per registry domain.
 - **Label3D**, **Label** and **RichTextLabel** share one shaping engine and font, but each run draws as Godot's text server draws it: FreeType's coverage of each outline (ADR-0069).
