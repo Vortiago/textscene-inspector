@@ -2,7 +2,7 @@
  * The one `useFrame` that drives every offscreen viewport pass in dependency
  * order. `@react-three/test-renderer` runs it, since it needs a canvas frame loop.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useThree } from '@react-three/fiber';
 import { useEffect, type ReactNode } from 'react';
@@ -26,6 +26,9 @@ vi.mock('@textscene/utils/logger', async (importOriginal) => {
     },
   };
 });
+
+const project = vi.hoisted(() => ({ renderer: 'forward_plus' }));
+vi.mock('../hooks/useProjectRenderer', () => ({ useProjectRenderer: () => project.renderer }));
 
 import {
   ViewportPassProvider,
@@ -534,6 +537,25 @@ describe('<ViewportPassOrchestrator> and the update mode', () => {
     // A new parse makes a new viewport, and so a new pass with a new render state.
     const next = gatedPass(ONCE);
     await renderer.update(tree(second, next.pass));
+    await renderer.advanceFrames(1, 16);
+    expect(next.log.renders).toBe(0);
+    await renderer.advanceFrames(1, 16);
+    expect(next.log.renders).toBe(1);
+  });
+
+  it('starts the count over under another renderer, its first frame unloaded', async () => {
+    const tree = (pass: ViewportPass) => (
+      <ViewportPassProvider>
+        <Registrar path="a" pass={pass} />
+        <ViewportPassOrchestrator />
+      </ViewportPassProvider>
+    );
+    const renderer = await ReactThreeTestRenderer.create(tree(gatedPass(ONCE).pass));
+    await renderer.advanceFrames(2, 16);
+    project.renderer = 'gl_compatibility';
+    onTestFinished(() => void (project.renderer = 'forward_plus'));
+    const next = gatedPass(ONCE);
+    await renderer.update(tree(next.pass));
     await renderer.advanceFrames(1, 16);
     expect(next.log.renders).toBe(0);
     await renderer.advanceFrames(1, 16);

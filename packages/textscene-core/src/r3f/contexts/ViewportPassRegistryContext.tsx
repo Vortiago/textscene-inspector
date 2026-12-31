@@ -27,6 +27,8 @@ import {
   type GateFrame,
   type PassGate,
 } from '../viewportRender/renderGate.js';
+import type { Renderer } from '../../shaders/preprocessor/renderingMethod.js';
+import { useProjectRenderer } from '../hooks/useProjectRenderer.js';
 import { useOptionalHierarchy } from './HierarchyContext.js';
 import { isFirstLoadHeld } from '../firstLoad/firstLoadGate.js';
 import { useTreeOrder, type TreeOrder } from './TreeOrderContext.js';
@@ -266,7 +268,7 @@ export function ViewportPassOrchestrator(): null {
       players.cancelWakeup();
     };
   }, [players, visible, frameloop, invalidate, isLoaded, canvas]);
-  const clock = useSceneGateClock(sceneGraph);
+  const clock = useGateClock(sceneGraph, useProjectRenderer());
   const gated = useMemo(() => gatedPassesOf(passes), [passes]);
   useEffect(() => clock.prune((id) => passes.has(id)), [clock, passes]);
 
@@ -306,13 +308,13 @@ export function ViewportPassOrchestrator(): null {
   return null;
 }
 
-/**
- * The clock of the scene `sceneGraph` holds. A new parse makes new viewports, which start the count
- * over, and the first frame of a new scene counts as unloaded.
- */
-function useSceneGateClock(sceneGraph: unknown): GateClock {
-  const [mountedGraph] = useState(sceneGraph);
-  return useMemo(() => new GateClock(sceneGraph !== mountedGraph), [sceneGraph, mountedGraph]);
+/** A new parse and another renderer load the scene anew, so the count starts over on an unloaded frame. */
+function useGateClock(sceneGraph: unknown, renderer: Renderer): GateClock {
+  const [mounted] = useState({ sceneGraph, renderer });
+  return useMemo(
+    () => new GateClock(sceneGraph !== mounted.sceneGraph || renderer !== mounted.renderer),
+    [sceneGraph, renderer, mounted]
+  );
 }
 
 function gatedPassesOf(passes: ReadonlyMap<string, ViewportPass>): GatedPass[] {

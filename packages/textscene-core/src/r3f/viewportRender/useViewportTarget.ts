@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type * as THREE from 'three';
-import { useRenderingMethod } from '../hooks/useRenderingMethod.js';
+import { useProjectRenderer } from '../hooks/useProjectRenderer.js';
 import { useDisposeOnRelease } from '../useDisposeOnRelease.js';
 
 /**
@@ -9,8 +9,8 @@ import { useDisposeOnRelease } from '../useDisposeOnRelease.js';
  * @canonical The render target of a viewport pass
  */
 export function useViewportTarget(create: () => THREE.WebGLRenderTarget): THREE.WebGLRenderTarget {
-  const renderingMethod = useRenderingMethod();
-  const { target } = useMemo(() => ({ renderingMethod, target: create() }), [renderingMethod, create]);
+  const renderer = useProjectRenderer();
+  const { target } = useMemo(() => ({ renderer, target: create() }), [renderer, create]);
   useDisposeOnRelease(target);
   return target;
 }
