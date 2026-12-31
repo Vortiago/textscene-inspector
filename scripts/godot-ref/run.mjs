@@ -1012,6 +1012,7 @@ ${restoreNodes}	if PREVIEWS:
 	# A refusal must not reach _place_camera: rendering nothing is the whole point.
 	if not _build_csg(target):
 		return
+	_keep_soft_body_boxes(target)
 	_place_camera(target)
 ${restoreCamera}${beforeWait}	for size in RESIZES:
 		await _converge(get_viewport())
@@ -1688,12 +1689,18 @@ func _scene_bounds(node: Node, box_of: Callable) -> AABB:
 		return any
 	return AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
 
-# A SoftBody3D resets its transform as it first draws its points in world space (soft_body_3d.cpp:444-445).
+# A SoftBody3D resets its transform, and so moves its children, in its first flush (soft_body_3d.cpp:284-297).
 var _soft_body_boxes := {}
 
+func _keep_soft_body_boxes(node: Node, is_in_soft_body := false) -> void:
+	is_in_soft_body = is_in_soft_body or node is SoftBody3D
+	if is_in_soft_body and node is VisualInstance3D:
+		_soft_body_boxes[node] = _drawn_box(node)
+	for child in node.get_children():
+		_keep_soft_body_boxes(child, is_in_soft_body)
+
 func _drawn_box(visual: VisualInstance3D) -> AABB:
-	var box := visual.global_transform * visual.get_aabb()
-	return _soft_body_boxes.get_or_add(visual, box) if visual is SoftBody3D else box
+	return _soft_body_boxes.get(visual, visual.global_transform * visual.get_aabb())
 
 # frameSceneBounds.ts frames a Label3D as a point too.
 func _framed_box(visual: VisualInstance3D) -> AABB:

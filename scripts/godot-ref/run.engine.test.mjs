@@ -302,6 +302,41 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9)
     expect(Math.min(...centre.rgb)).toBeGreaterThan(150);
   });
 
+  it('frames a mesh below a SoftBody3D at its authored place', async () => {
+    const scene = await writeScene(`[gd_scene format=3]
+
+[sub_resource type="BoxMesh" id="Box"]
+
+[node name="Root" type="Node3D"]
+
+[node name="Cloth" type="SoftBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, 0)
+mesh = SubResource("Box")
+
+[node name="Child" type="MeshInstance3D" parent="Cloth"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+mesh = SubResource("Box")
+`);
+    const { delta } = await renderFramedPair(scene, {
+      bounds: { position: [9.5, -0.5, -0.5], size: [3, 1, 1] },
+    });
+    expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
+  });
+
+  it('reports the bounds of a SoftBody3D at its authored place', async () => {
+    const dir = await scratchDir();
+    const boundsOut = join(dir, 'shot.bounds.json');
+    await renderReference({
+      scene: join(REPO_ROOT, 'scenes/fixtures/unit-softbody3d.tscn'),
+      out: join(dir, 'shot.png'),
+      boundsOut,
+      width: 160,
+      height: 120,
+    });
+    const bounds = JSON.parse(await readFile(boundsOut, 'utf8'));
+    expect(bounds.position[1]).toBeCloseTo(2, 3);
+  });
+
   /** A box face of a KEEP_ACTIVE SoftBody3D keeps one flat shade: the reason is in `_freeze_game_logic`. */
   it('keeps a KEEP_ACTIVE SoftBody3D on its authored flat normals, as the editor draws it', async () => {
     const out = join(await scratchDir(), 'shot.png');
