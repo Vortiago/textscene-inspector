@@ -1011,6 +1011,8 @@ func _apply_host_calls(target: Node) -> void:
 			var modes := {}
 			if PREVIEWS:
 				_freeze_game_logic(target, modes)
+			else:
+				_keep_soft_body_boxes(target)
 			await _converge(target.get_viewport())
 			# The next edit can change an ancestor's mode. Restore inheritance before applying it.
 			for changed in modes:
@@ -1600,7 +1602,7 @@ func _write_mode(kind: String) -> void:
 func _write_bounds(target: Node) -> void:
 	if BOUNDS_OUT == "":
 		return
-	var b := _scene_bounds(target, _reported_box)
+	var b := _scene_bounds(target)
 	var file := FileAccess.open(BOUNDS_OUT, FileAccess.WRITE)
 	if file == null:
 		return
@@ -1633,20 +1635,32 @@ func _build_csg(node: Node) -> bool:
 
 ${PREVIEW_LIGHTING_GD}
 
-# The first fit is at once, so a caller reads a placed camera.
-func _fit_while_converging(cam: Camera3D, target: Node) -> void:
-	var last := _scene_bounds(target, _framed_box)
-	_fit_bounds(cam, last)
-	for frame in CONVERGENCE_FRAMES:
-		# frame_pre_draw follows the last transform flush of its frame (scene_tree.cpp:721).
-		await RenderingServer.frame_pre_draw
-		var bounds := _scene_bounds(target, _framed_box)
-		# A chain of relays can settle in a later frame. A cycle has no settled bounds to fit.
-		if frame == 0 or bounds == last:
-			_fit_bounds(cam, bounds)
-			# The next flush is a frame away, and this frame draws now.
-			cam.force_update_transform()
-		last = bounds
+var _framed_camera: Camera3D
+var _framed_target: Node
+var _framed_bounds: AABB
+# Null until the first frame.
+var _last_bounds: Variant = null
+
+func _frame_target(cam: Camera3D, target: Node) -> void:
+	_framed_camera = cam
+	_framed_target = target
+	_fit_framed_camera(_scene_bounds(target))
+	# frame_pre_draw follows the last transform flush of its frame (scene_tree.cpp:721).
+	RenderingServer.frame_pre_draw.connect(_follow_framed_target)
+
+func _follow_framed_target() -> void:
+	var bounds := _scene_bounds(_framed_target)
+	# A chain of relays can settle in a later frame. A cycle has no settled bounds to fit.
+	var is_settled: bool = _last_bounds == null or bounds == _last_bounds
+	_last_bounds = bounds
+	if is_settled and bounds != _framed_bounds:
+		_fit_framed_camera(bounds)
+
+func _fit_framed_camera(bounds: AABB) -> void:
+	_framed_bounds = bounds
+	_fit_bounds(_framed_camera, bounds)
+	# The next flush is a frame away, and this frame draws now.
+	_framed_camera.force_update_transform()
 
 func _place_camera(target: Node) -> void:
 ${
@@ -1684,7 +1698,7 @@ ${
 	cam.fov = FOV
 ${
   frame
-    ? '\t_fit_while_converging(cam, target)'
+    ? '\t_frame_target(cam, target)'
     : `\t_look_from_editor_side(cam, Vector3.ZERO, ${EDITOR_CAMERA_DISTANCE})`
 }
 	cam.make_current()`
@@ -1735,35 +1749,37 @@ func _find_camera(node: Node) -> Camera3D:
 # VisualInstance3D too, so unioning every visual pulls the centre towards a
 # light the previewer never framed on. A sun 5 units up moved the derived
 # look-at by 3 units.
-func _scene_bounds(node: Node, box_of: Callable) -> AABB:
-	var geometry: Variant = _union(_visuals(node, true), box_of)
+func _scene_bounds(node: Node) -> AABB:
+	var geometry: Variant = _union(_visuals(node, true))
 	if geometry != null:
 		return geometry
-	var any: Variant = _union(_visuals(node, false), box_of)
+	var any: Variant = _union(_visuals(node, false))
 	if any != null:
 		return any
 	return AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
 
-# The running game resets the transform of each SoftBody3D in its first flush (soft_body_3d.cpp:284-297).
+# The running game resets the transform of each SoftBody3D in its first flush (soft_body_3d.cpp:285-297).
 var _authored_soft_body_boxes := {}
 
 func _keep_soft_body_boxes(target: Node) -> void:
 	for visual in _visuals(target, true):
-		if visual is SoftBody3D:
-			_authored_soft_body_boxes[visual] = _reported_box(visual)
+		if visual is SoftBody3D and not _is_reset(visual):
+			_authored_soft_body_boxes[visual] = visual.global_transform * visual.get_aabb()
 
-func _reported_box(visual: VisualInstance3D) -> AABB:
-	return _authored_soft_body_boxes.get(visual, visual.global_transform * visual.get_aabb())
+func _is_reset(body: SoftBody3D) -> bool:
+	return body.top_level and body.transform == Transform3D.IDENTITY
 
 # frameSceneBounds.ts frames a Label3D as a point too.
 func _framed_box(visual: VisualInstance3D) -> AABB:
-	return AABB(visual.global_position, Vector3.ZERO) if visual is Label3D else _reported_box(visual)
+	if visual is Label3D:
+		return AABB(visual.global_position, Vector3.ZERO)
+	return _authored_soft_body_boxes.get(visual, visual.global_transform * visual.get_aabb())
 
-func _union(visuals: Array, box_of: Callable) -> Variant:
+func _union(visuals: Array) -> Variant:
 	var bounds := AABB()
 	var seeded := false
 	for visual: VisualInstance3D in visuals:
-		var world: AABB = box_of.call(visual)
+		var world := _framed_box(visual)
 		if seeded:
 			bounds = bounds.merge(world)
 		else:

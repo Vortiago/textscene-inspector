@@ -354,6 +354,7 @@ surface_material_override/0 = SubResource("Green")
   it.each([
     ['after a settle', { hostCalls: [{ settle: true }] }],
     ['in a running game', { previews: false }],
+    ['in a running game after a settle', { previews: false, hostCalls: [{ settle: true }] }],
   ])('reports the authored bounds of a SoftBody3D %s', async (_, options) => {
     const dir = await scratchDir();
     const boundsOut = join(dir, 'shot.bounds.json');
@@ -446,6 +447,15 @@ surface_material_override/0 = SubResource("Green")
     // Only the last relay stands off the origin, so the first frame draws the box where it was.
     ['four', [1, 2, 4, 3], (hop) => (hop === 4 ? 12 : 0)],
     ['twelve', [5, 10, 2, 7, 12, 4, 9, 1, 6, 11, 3, 8], (hop) => hop],
+    // One hop moves in each flush, so the box stands still for nine frames before it moves.
+    [
+      'thirty',
+      [
+        9, 19, 23, 6, 17, 22, 16, 1, 7, 2, 3, 20, 10, 8, 21, 12, 14, 24, 28, 30, 11, 25, 27, 13, 18, 4, 15,
+        29, 5, 26,
+      ],
+      (hop) => (hop === 30 ? 12 : 0),
+    ],
   ])('frames the target of %s chained relays, listed out of order', async (_, hops, placeOf) => {
     const relays = hops.map(
       (hop) => `[node name="Hop${hop}" type="RemoteTransform3D" parent="."]
@@ -534,10 +544,11 @@ mesh = SubResource("BoxMesh_green")
     ['after its text shapes', [{ settle: true }]],
   ])('frames a Label3D as a point %s', async (_, hostCalls) => {
     const scene = join(REPO_ROOT, 'scenes/fixtures/unit-torus-mesh.tscn');
-    const { framed, delta } = await renderFramedPair(scene, {
+    const { framed, delta, settledBounds } = await renderFramedPair(scene, {
       hostCalls,
       bounds: { position: [-1.5, -2, -1.5], size: [3, 4, 3] },
     });
+    expect(settledBounds).toEqual({ position: [-1.5, -2, -1.5], size: [3, 4, 3] });
     await expectContent(framed, isOrange);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });

@@ -307,7 +307,7 @@ async function withSettledScene(
 ) {
   // The editor orbit on both sides (ADR-0025), so a probe at (x, y) hits one point. `--frame` fits both.
   const context = await createCaptureContext(browser, {
-    frameOnOpen: frame,
+    frameOnOpen: frame && !framesWrites,
     viewport: windowForCanvas(canvas),
     canvas2D,
     canvas2DFrame,
@@ -346,7 +346,7 @@ export function framesWritesOf({ frame = false, canvas2D = false, hostCalls = []
   return frame && !canvas2D && hostCalls.some((call) => !call.settle);
 }
 
-/** The opening fit can come before the writes. */
+/** With no opening fit, a scene that the writes leave as one point is seen from the editor's distance. */
 async function frameWrittenScene(page, target) {
   await settledFrame(page, target);
   await target.hover();
