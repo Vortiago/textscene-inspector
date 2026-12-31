@@ -3,6 +3,7 @@ import { drawDepthCopy } from '../effects/imageCopy.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
 import { blit, framebufferOf } from '../pipeline/frameBlit.js';
 import { bufferDepthFormat, bufferDepthPixelFormat, bufferDepthType } from '../pipeline/frameDepthFormat.js';
+import { depthRampMesh } from '../template/compute/passMesh.js';
 
 // A short ramp near the far plane distinguishes a single depth step even after conversion to float32.
 const LEFT_Z = 0.905;
@@ -76,13 +77,7 @@ function resolvedDepthRows(renderer: THREE.WebGLRenderer, frame: THREE.WebGLRend
     minFilter: THREE.NearestFilter,
     magFilter: THREE.NearestFilter,
   });
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute(
-    'position',
-    new THREE.Float32BufferAttribute([-1, -1, LEFT_Z, 3, -1, RIGHT_Z, -1, 3, LEFT_Z], 3)
-  );
-  const material = new THREE.MeshBasicMaterial({ depthFunc: THREE.AlwaysDepth });
-  const mesh = new THREE.Mesh(geometry, material);
+  const mesh = depthRampMesh(LEFT_Z, RIGHT_Z);
   const clear = new THREE.Vector4(0, PARTIAL_ROW, WIDTH, 2);
   const row = [new THREE.Box2(new THREE.Vector2(0, PARTIAL_ROW), new THREE.Vector2(WIDTH, PARTIAL_ROW + 1))];
   const pixels = new Float32Array(STRIDE * ROWS);
@@ -111,8 +106,8 @@ function resolvedDepthRows(renderer: THREE.WebGLRenderer, frame: THREE.WebGLRend
     });
     return pixels;
   } finally {
-    material.dispose();
-    geometry.dispose();
+    mesh.material.dispose();
+    mesh.geometry.dispose();
     values.dispose();
     copy.dispose();
     source.dispose();

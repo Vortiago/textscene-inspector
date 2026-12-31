@@ -65,7 +65,10 @@ export function framebufferOf(
 const isLevelled = (framebuffers: Framebuffers): framebuffers is readonly WebGLFramebuffer[] =>
   Array.isArray(framebuffers);
 
-/** Copies `mask` of `source` into `target`, resolving its samples. Returns `target`'s framebuffer. */
+/**
+ * Copies `mask` of `source` into `target`, resolving its samples. Returns `target`'s framebuffer.
+ * @perFrame
+ */
 export function blit(
   renderer: THREE.WebGLRenderer,
   source: WebGLFramebuffer | null,
@@ -76,7 +79,10 @@ export function blit(
   return blitRows(renderer, source, target, mask, 0, target.height, regions);
 }
 
-/** Copies `mask` of the single-sampled `source` into `target`, its first row last. */
+/**
+ * Copies `mask` of the single-sampled `source` into `target`, its first row last.
+ * @perFrame
+ */
 export function blitFlipped(
   renderer: THREE.WebGLRenderer,
   source: WebGLFramebuffer | null,
