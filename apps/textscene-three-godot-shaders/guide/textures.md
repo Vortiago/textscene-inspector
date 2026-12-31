@@ -572,7 +572,7 @@ Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untest
 
 ## Instance uniforms
 
-An `instance uniform` of a spatial or canvas_item shader reads the drawn node's value, its `instance_shader_parameters/<name>`, or the uniform's default where the node sets none. Godot keeps every node's values in one global buffer of `vec4` slots, 16 slots a node, and a draw reads slot `instance_index` past its node's first (`material_storage.cpp:1844-1919`). `InstanceUniforms` holds one node's values over the materials it draws, and `setInstanceUniforms(object, uniforms)` gives each draw of a three object its node's slots. A value writes the lanes of its own Variant type, not of the uniform's, and a colour goes to linear.
+An `instance uniform` of a spatial or canvas_item shader reads the drawn node's value, its `instance_shader_parameters/<name>`, or the uniform's default where the node sets none. Godot keeps every node's values in one global buffer of `vec4` slots, 16 slots a node, and a draw reads slot `instance_index` past its node's first (`material_storage.cpp:1844-1919`). `InstanceUniforms` holds one node's values over the materials it draws, and `setInstanceUniforms(object, uniforms)` gives each draw of a three object its node's slots. A value writes the lanes of its own Variant type, not of the uniform's, and a colour goes to linear. GLES3 keeps the colour raw, so set `defaultGlobalShaderUniforms().linearisesInstanceColours` to `false` in a gl_compatibility project, before you set the values.
 
 The transpiler emits a texel fetch of the global buffer texture at the instance data's `instance_uniforms_ofs`. Rows: `instance`, `instance_index`. Godot source: `servers/rendering/shader_language.cpp:346`.
 

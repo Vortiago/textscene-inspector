@@ -31,7 +31,7 @@ export class GlobalShaderUniforms {
   /** The named globals of the buffer, which a `global uniform` reads. */
   readonly parameters = new GlobalParameters(this);
 
-  /** Written only by `globalShaderUniformsFor`. */
+  /** Written by `globalShaderUniformsFor`, and on the default buffer by a package user. */
   linearisesInstanceColours = true;
 
   constructor(readonly bufferSize = DEFAULT_GLOBAL_SHADER_BUFFER_SIZE) {

@@ -62,14 +62,17 @@ describe('projectGlobalShaderBuffer globals', () => {
     expect(projectShaderGlobals(null)).toEqual([]);
   });
 
-  it('linearises instance colours except in gl_compatibility', () => {
-    const compatibility = parseProjectSettings(
-      '[rendering]\n\nrenderer/rendering_method="gl_compatibility"\n'
-    );
-    const forwardPlus = parseProjectSettings('[rendering]\n\nrenderer/rendering_method="forward_plus"\n');
+  it.each([
+    ['gl_compatibility', false],
+    ['mobile', true],
+    ['forward_plus', true],
+  ])('has %s linearise instance colours: %s', (method, linearises) => {
+    const settings = parseProjectSettings(`[rendering]\n\nrenderer/rendering_method="${method}"\n`);
 
-    expect(projectGlobalShaderBuffer(compatibility).linearisesInstanceColours).toBe(false);
-    expect(projectGlobalShaderBuffer(forwardPlus).linearisesInstanceColours).toBe(true);
+    expect(projectGlobalShaderBuffer(settings).linearisesInstanceColours).toBe(linearises);
+  });
+
+  it('linearises instance colours with no project', () => {
     expect(projectGlobalShaderBuffer(null).linearisesInstanceColours).toBe(true);
   });
 });

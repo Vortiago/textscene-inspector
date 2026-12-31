@@ -71,7 +71,6 @@ export interface GlobalShaderParameter {
   readonly value: Variant;
 }
 
-/** What a project's global shader buffer is made from. */
 export interface GlobalBufferSettings {
   readonly bufferSize: number;
   // material_storage.cpp:1756
