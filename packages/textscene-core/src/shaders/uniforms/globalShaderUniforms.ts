@@ -31,6 +31,9 @@ export class GlobalShaderUniforms {
   /** The named globals of the buffer, which a `global uniform` reads. */
   readonly parameters = new GlobalParameters(this);
 
+  /** Written by `globalShaderUniformsFor`, and on the default buffer by a package user. */
+  linearisesInstanceColours = true;
+
   constructor(readonly bufferSize = DEFAULT_GLOBAL_SHADER_BUFFER_SIZE) {
     // Whole rows: a size such as gl_compatibility's 16 slots fills part of the last row only.
     const rows = Math.ceil(bufferSize / ROW_TEXELS);
@@ -231,6 +234,7 @@ export function globalShaderUniformsFor(
     applyGlobals(held.storage.parameters, held.settings.globals, settings.globals);
     held.settings = settings;
   }
+  held.storage.linearisesInstanceColours = settings.linearisesInstanceColours;
   releasedStorages.add(held.storage);
   return held.storage;
 }

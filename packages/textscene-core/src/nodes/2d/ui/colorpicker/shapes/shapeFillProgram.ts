@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import type { ProgramInjection } from '../../../../../r3f/materialProgramInputs';
 import { afterInclude, editedProgram } from '../../../../../r3f/programEdit/chunkPatch';
+import type { CanvasColorSpace } from '../../../../../r3f/canvasColorSpace';
 import { canvasProgramKey } from '../../../../../r3f/lighting2d/canvasItemLighting';
 import { SHAPE_COLOR_FUNCTION, shapeFragmentGlsl, type ShapeFragment } from './shapeFragment';
 
@@ -38,11 +39,11 @@ diffuseColor = vec4( shapeColor.rgb * uShapeCanvasModulate, diffuseColor.a * sha
 export function shapeFillInjection(
   fragment: ShapeFragment,
   uniforms: ShapeFillUniforms,
-  isLinearCanvas: boolean
+  space: CanvasColorSpace
 ): ProgramInjection {
   const declarations = shapeFragmentGlsl(fragment);
   return {
-    cacheKey: canvasProgramKey(`color-picker-shape-${fragment.name}`, isLinearCanvas),
+    cacheKey: canvasProgramKey(`color-picker-shape-${fragment.name}`, space),
     onBeforeCompile(shader) {
       Object.assign(shader.uniforms, uniforms.shape);
       shader.uniforms.uShapeCanvasModulate = uniforms.canvasModulate;
@@ -61,7 +62,7 @@ export function shapeFillInjection(
               three: 'void main() {',
               godot: `varying vec2 vShapeUv;\nuniform vec3 uShapeCanvasModulate;\n${declarations}\nvoid main() {`,
             },
-            afterInclude('#include <color_fragment>', isLinearCanvas ? LINEAR_COLOR : SRGB_COLOR),
+            afterInclude('#include <color_fragment>', space.isLinear ? LINEAR_COLOR : SRGB_COLOR),
           ],
         },
         `ColorPicker ${fragment.name} fill`

@@ -6,6 +6,7 @@
 
 import type * as THREE from 'three';
 import type { Rgba } from '../../godot/math/math.js';
+import type { CanvasColorSpace } from '../canvasColorSpace.js';
 import { editedProgram } from '../programEdit/chunkPatch.js';
 import {
   ITEM_ALBEDO_GLSL,
@@ -67,7 +68,7 @@ const VERTEX_INJECTION = `#include <project_vertex>
 vCanvasPosition = (modelMatrix * vec4(transformed, 1.0)).xy;
 vItemAxes = vec4(normalize(modelMatrix[0].xy), normalize(modelMatrix[1].xy));`;
 
-const fragmentPreamble = (isLinearCanvas: boolean) => `uniform highp sampler2DArray uLightLayers;
+const fragmentPreamble = (space: CanvasColorSpace) => `uniform highp sampler2DArray uLightLayers;
 uniform highp sampler2DArray uShadowTintLayers;
 uniform int uLightCount;
 uniform vec3 uLightPlaces[APART_LIGHT_CAPACITY];
@@ -76,7 +77,7 @@ uniform sampler2D uNormalMap;
 uniform sampler2D uSpecularMap;
 uniform vec4 uSpecular;
 uniform float uUsesSpecular;
-${itemLightingGlsl(isLinearCanvas)}
+${itemLightingGlsl(space)}
 varying vec2 vCanvasPosition;
 varying vec4 vItemAxes;
 
@@ -157,12 +158,12 @@ export function apartLightCapacity(count: number): number {
 export function normalMappedLightingProps(
   uniforms: NormalMappedLightingUniforms,
   capacity: number,
-  isLinearCanvas: boolean
+  space: CanvasColorSpace
 ): CanvasItemLightingProps {
   return {
     transparent: true,
     injection: {
-      cacheKey: canvasProgramKey(`godot-canvas-normal-light-${capacity}`, isLinearCanvas),
+      cacheKey: canvasProgramKey(`godot-canvas-normal-light-${capacity}`, space),
       onBeforeCompile: (shader) => {
         shader.uniforms.uLightLayers = uniforms.lightLayers;
         shader.uniforms.uShadowTintLayers = uniforms.shadowTintLayers;
@@ -187,7 +188,7 @@ export function normalMappedLightingProps(
             fragment: [
               {
                 three: 'void main() {',
-                godot: `#define APART_LIGHT_CAPACITY ${capacity}\n${fragmentPreamble(isLinearCanvas)}`,
+                godot: `#define APART_LIGHT_CAPACITY ${capacity}\n${fragmentPreamble(space)}`,
               },
               { three: '#include <colorspace_fragment>', godot: FRAGMENT_INJECTION },
             ],

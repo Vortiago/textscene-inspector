@@ -277,8 +277,7 @@ export function useLitItem({ material, lightMask = 1, zFinal }: LitItemOptions):
   // mounted item, and three would keep the program it first compiled.
   bound.lightMode.value = lightMode;
 
-  const { isLinear: isLinearCanvas } = canvasSpace;
-  const plainProps = useMemo(() => canvasItemLightingProps(bound, isLinearCanvas), [bound, isLinearCanvas]);
+  const plainProps = useMemo(() => canvasItemLightingProps(bound, canvasSpace), [bound, canvasSpace]);
   return useMemo(
     () => ({
       placement,
@@ -327,7 +326,7 @@ export function useSurfaceLighting(
 ): CanvasItemLightingProps {
   const { reads, lightMode, plain, plainProps } = item;
   const { lists } = useCanvasLighting2D();
-  const { isLinear: isLinearCanvas } = useCanvasColorSpace();
+  const canvasSpace = useCanvasColorSpace();
   const readsNormals =
     (surface !== null || hasShaderNormal) && lightMode !== CanvasItemMaterialLightMode.UNSHADED;
   const lightOnly = lightMode === CanvasItemMaterialLightMode.LIGHT_ONLY;
@@ -343,7 +342,7 @@ export function useSurfaceLighting(
 
   // The props change only with the capacity, whose key remounts the material.
   return useMemo(
-    () => (shaded && capacity > 0 ? normalMappedLightingProps(shaded, capacity, isLinearCanvas) : plainProps),
-    [plainProps, shaded, capacity, isLinearCanvas]
+    () => (shaded && capacity > 0 ? normalMappedLightingProps(shaded, capacity, canvasSpace) : plainProps),
+    [plainProps, shaded, capacity, canvasSpace]
   );
 }

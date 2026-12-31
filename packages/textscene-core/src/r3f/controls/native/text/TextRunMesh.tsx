@@ -457,13 +457,10 @@ export function TextRunMesh({
   const originX = readsOrigin ? itemOrigin.x : 0;
   const phaseY = readsOrigin ? originPhase(itemOrigin).y : 0;
   const linearTint = useItemLinearColor(tint);
-  const isLinearCanvas = useCanvasColorSpace().isLinear;
-  // Godot's glyph is a white coverage mask that the rect modulate tints (`text_server_adv.cpp`
-  // `rasterize_bitmap`). A linear canvas converts that modulate unclamped, so a white raster takes
-  // the tint on its material, and a tint change repaints nothing.
-  // A colour glyph takes its own colour, so a raster that holds one has every colour baked in.
+  const { storesHalfFloats } = useCanvasColorSpace();
+  // The raster is 8-bit, so the material carries a tint above 1. A colour glyph bakes its colours in.
   const rasterColor =
-    isCanvasFontMetrics(fontMetrics) && isLinearCanvas && !drawsColourGlyphs(fontMetrics.outlines)
+    isCanvasFontMetrics(fontMetrics) && storesHalfFloats && !drawsColourGlyphs(fontMetrics.outlines)
       ? linearTint
       : null;
   const ownTint = colourGlyphTintOf(glyphDrawer, fontMetrics, tint, useOwnModulate());

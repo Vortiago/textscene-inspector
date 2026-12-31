@@ -36,7 +36,7 @@ function fixture(type: string) {
   const bind = vi.fn(nodeInstanceUniformsOf);
   const module = { nodeInstanceUniformsOf: bind };
   const invalidate = vi.fn();
-  const values = new NodeInstanceValues({ bufferSize: 8192, globals: [] });
+  const values = new NodeInstanceValues({ bufferSize: 8192, globals: [], linearisesInstanceColours: true });
   function Draw({ params, path }: { params: ReturnType<typeof parameters>; path: string | null }) {
     useInstanceMaterial(module, values, path, params, gl, invalidate);
     return null;

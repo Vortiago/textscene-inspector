@@ -12,6 +12,7 @@ const newContext = () => ({}) as WebGL2RenderingContext;
 const sized = (bufferSize: number, globals: GlobalBufferSettings['globals'] = []): GlobalBufferSettings => ({
   bufferSize,
   globals,
+  linearisesInstanceColours: true,
 });
 
 const AMOUNT = { name: 'amount', type: 'float', value: variant('FLOAT', 0.25) } as const;
@@ -46,6 +47,16 @@ describe('globalShaderUniformsFor', () => {
     const buffer = globalShaderUniformsFor(context, sized(4096, [AMOUNT]));
 
     expect(globalShaderUniformsFor(context, sized(4096, [TINT]))).toBe(buffer);
+  });
+
+  it('gives a kept buffer the instance colour rule of the new renderer', () => {
+    const context = newContext();
+    const buffer = globalShaderUniformsFor(context, sized(4096));
+    expect(buffer.linearisesInstanceColours).toBe(true);
+
+    globalShaderUniformsFor(context, { ...sized(4096), linearisesInstanceColours: false });
+
+    expect(buffer.linearisesInstanceColours).toBe(false);
   });
 
   it('keeps a global at its slot when the project adds another before it, as the editor adds it', () => {

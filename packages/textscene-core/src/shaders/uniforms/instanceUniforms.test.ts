@@ -82,13 +82,23 @@ describe('InstanceUniforms', () => {
     expect(slotFloats(storage, instance.location)[0]).toBe(-3);
   });
 
-  it('writes a source colour in linear, as instances always do (material_storage.cpp:1918)', () => {
+  it('writes a source colour in linear by default (material_storage.cpp:1920)', () => {
     const storage = new GlobalShaderUniforms();
     const instance = finished(storage, 'instance uniform vec4 tint : source_color;', {
       tint: variant('COLOR', { r: 1, g: 0.5, b: 0, a: 0.25 }) as never,
     });
 
     expect(slotFloats(storage, instance.location)).toEqual([1, Math.fround(0.21404114), 0, 0.25]);
+  });
+
+  it('writes a source colour as raw sRGB when the storage keeps it', () => {
+    const storage = new GlobalShaderUniforms();
+    storage.linearisesInstanceColours = false;
+    const instance = finished(storage, 'instance uniform vec4 tint : source_color;', {
+      tint: variant('COLOR', { r: 0.2, g: 0.4, b: 0.6, a: 1 }) as never,
+    });
+
+    expect(slotFloats(storage, instance.location)).toEqual([0.2, 0.4, 0.6, 1].map(Math.fround));
   });
 
   it('writes an opaque black for a source colour with no default (instance_uniforms.cpp:170)', () => {

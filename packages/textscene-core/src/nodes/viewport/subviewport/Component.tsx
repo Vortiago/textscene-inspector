@@ -39,7 +39,7 @@ import { isEmbeddedWindow } from '../../../r3f/viewportRender/viewportBoundary';
 import { useStableVector2 } from '../../../r3f/hooks/useStableVector2';
 import { useInCanvasOverWorld } from '../../../r3f/viewportRender/canvasOverWorldScope';
 import { ViewportCanvasScope } from '../../../r3f/viewportCanvasScope';
-import { viewportCanvasColorSpace } from '../../../r3f/viewportRender/viewportTargetOptions';
+import { useSubViewportCanvasColorSpace } from '../../../r3f/viewportRender/viewportCanvasColorSpace';
 import { useSubViewportDescription } from '../../../r3f/viewportRender/useSubViewportDescription';
 import type { ViewportDescription } from '../../../r3f/viewportRender/viewportDescription';
 
@@ -127,7 +127,7 @@ export function ViewportMount({
   const layoutSize = useStableVector2(sizes.layout);
   const viewSize = useStableVector2(sizes.view);
   const canvasModulate = useCanvasModulateColor(node.children);
-  const canvasSpace = viewportCanvasColorSpace(properties);
+  const canvasSpace = useSubViewportCanvasColorSpace(properties);
   const { sdf_oversize: sdfOversize, sdf_scale: sdfScale } = properties;
   const sdfSettings = useMemo(() => ({ oversize: sdfOversize, scale: sdfScale }), [sdfOversize, sdfScale]);
   // A canvas holds the 2D items and Controls of a viewport, in one tree-order draw. A 2D pass draws

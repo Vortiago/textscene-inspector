@@ -1,7 +1,7 @@
 import { renderHook } from '@testing-library/react';
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { canvasColorSpaceOf } from '../canvasColorSpace';
+import { canvasColorSpaceOf, SRGB_HALF_FLOAT_CANVAS } from '../canvasColorSpace';
 import { useBackdropTarget } from './useBackdropTarget';
 
 describe('useBackdropTarget', () => {
@@ -33,6 +33,13 @@ describe('useBackdropTarget', () => {
     const linear = result.current(true)!;
     expect(linear).not.toBe(srgb);
     expect(linear.texture.internalFormat).toBe('RGBA16F');
+  });
+
+  it('stores linear half floats for an sRGB half-float canvas, as the world reads linear', () => {
+    const { result } = renderHook(() => useBackdropTarget(8, 8, 'view', SRGB_HALF_FLOAT_CANVAS));
+    const { texture } = result.current(true)!;
+    expect(texture.internalFormat).toBe('RGBA16F');
+    expect(texture.colorSpace).toBe(THREE.LinearSRGBColorSpace);
   });
 
   it('frees the target when the backdrop stops being wanted', () => {

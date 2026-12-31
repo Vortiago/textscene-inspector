@@ -1,11 +1,3 @@
-/**
- * The **canvas colour space**: whether a canvas multiplies sRGB numbers into an 8-bit target, or
- * linear values into a half-float one. Godot draws linear only into a render target that uses HDR
- * (`renderer_canvas_render_rd.cpp:671`), which a SubViewport's `use_hdr_2d` sets. A painter reads
- * the space of its canvas here, so the target, its texture views, its material defines and its
- * tint all follow one switch.
- */
-
 import { createContext, useContext } from 'react';
 import * as THREE from 'three';
 import { CANVAS_LINEAR_DEFINES, CANVAS_SRGB_DEFINES } from './canvasSrgbMultiply';
@@ -15,6 +7,8 @@ import type { ViewportTextureView } from '../resources/textures/viewporttexture/
 export interface CanvasColorSpace {
   /** Godot's `use_linear_colors`: every canvas colour converts from sRGB to linear. */
   isLinear: boolean;
+  /** Whether the target stores half floats, which keep a value above 1 for the next blend. */
+  storesHalfFloats: boolean;
   /**
    * The `defines` of a material that samples a map in this space or carries vertex colours. In
    * sRGB, the material multiplies sRGB numbers (`canvas.glsl:181`). In linear, it decodes the
@@ -33,22 +27,27 @@ export interface CanvasColorSpace {
 /** The default canvas: sRGB numbers in an 8-bit target (`rendering_server.cpp:3771`). */
 const SRGB_CANVAS: CanvasColorSpace = {
   isLinear: false,
+  storesHalfFloats: false,
   defines: CANVAS_SRGB_DEFINES,
   textureColorSpace: THREE.NoColorSpace,
   viewportTextureView: 'plain',
 };
 
-/** The canvas of an HDR render target: linear values in a half-float target. */
+// drivers/gles3/storage/texture_storage.cpp:2278
+export const SRGB_HALF_FLOAT_CANVAS: CanvasColorSpace = { ...SRGB_CANVAS, storesHalfFloats: true };
+
+/** The canvas of an HDR render target of a RenderingDevice renderer: linear values in a half-float target. */
 const LINEAR_CANVAS: CanvasColorSpace = {
   isLinear: true,
+  storesHalfFloats: true,
   defines: CANVAS_LINEAR_DEFINES,
   textureColorSpace: THREE.SRGBColorSpace,
   viewportTextureView: 'decoding',
 };
 
-/** The space of a canvas whose render target uses HDR when `usesHdr`. */
-export function canvasColorSpaceOf(usesHdr: boolean): CanvasColorSpace {
-  return usesHdr ? LINEAR_CANVAS : SRGB_CANVAS;
+/** The space of a canvas that draws linear values when `isLinear`, else sRGB numbers in 8 bits. */
+export function canvasColorSpaceOf(isLinear: boolean): CanvasColorSpace {
+  return isLinear ? LINEAR_CANVAS : SRGB_CANVAS;
 }
 
 /**

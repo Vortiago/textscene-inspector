@@ -214,6 +214,7 @@ describe('useSettledParticles', () => {
     const state = new ShaderGlobalsState({
       bufferSize: 4096,
       globals: [{ name: 'volume', type: 'sampler3D', value: variant('STRING', '') }],
+      linearisesInstanceColours: true,
     });
     const scope = vi.spyOn(globalScope, 'useShaderGlobals').mockReturnValue(state);
     const settle = vi.fn<typeof particlesShader.settleShaderParticles>().mockResolvedValue(null);
