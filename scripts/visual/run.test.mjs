@@ -60,7 +60,7 @@ describe('captureScene scene options', () => {
     expect(settleCanvas).toHaveBeenCalledWith(pageState.page, expect.anything(), expect.anything());
   });
 
-  it('opens a timed golden with its clock already pinned for the first draw', async () => {
+  it('passes the shader time of a golden to openScene', async () => {
     stubHappyCapture();
     const scene = { file: 'unit-tile-map-layer-animation.tscn', mode: '2d', shaderTime: 2 };
     await captureScene(pageState, 'http://localhost:1', scene);

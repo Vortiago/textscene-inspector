@@ -381,11 +381,9 @@ describe('writeRectRun', () => {
 
   const first = rectCommand({ x: 0, y: 0, w: 8, h: 4 });
 
-  it('excludes a fully clipped animation from both initial and rewritten bounds', () => {
+  it('bounds an animation by all its slices in both initial and rewritten bounds', () => {
     const object = new THREE.Mesh(new THREE.BufferGeometry());
-    const clipped = { ...rectCommand({ x: 99, y: 90, w: 0, h: 0 }), sliceBounds: null };
-    const visible = { ...first, sliceBounds: { x: 2, y: 3, w: 12, h: 8 } };
-    const commands = [visible, clipped];
+    const commands = [{ ...first, sliceBounds: { x: 2, y: 3, w: 12, h: 8 } }];
     boundByItem(object, commands);
     const box = object.geometry.boundingBox!.clone();
     expect(box.min.toArray()).toEqual([2, -11, 0]);

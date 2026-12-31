@@ -41,9 +41,9 @@ describe('live and fresh views', () => {
 
   it('closes the context when the clock cannot be pinned', async () => {
     const { close } = nextContext();
-    openScene.mockResolvedValueOnce({ reason: 'clock unavailable' });
+    openScene.mockRejectedValueOnce(new Error('clock unavailable'));
     await expect(openLiveView(null, SITE, { ...scene, shaderTime: 2 }, START)).rejects.toThrow(
-      'open clock.tscn: clock unavailable'
+      'clock unavailable'
     );
     expect(close).toHaveBeenCalledOnce();
   });

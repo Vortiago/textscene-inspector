@@ -586,11 +586,13 @@ describe('useRuntimeAtlasTexture', () => {
     }
   });
 
-  it('uses the placeholder without a worker job when the AnimatedTexture has no image', () => {
+  it('uses the placeholder without a worker job when the AnimatedTexture has no image', async () => {
     const { player } = animatedTexture();
     const slot = { texture: player.proxy, animated: player, getImage: () => null };
     const jobs = vi.spyOn(inThreadJobRunner, 'run');
     const { result } = renderHook(() => useRuntimeAtlasTexture(slot, SOURCE, player.size));
+    // A copy starts its job one task after the effect.
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve)));
     expect(result.current.texture).toBe(texture2DPlaceholder());
     expect(jobs).not.toHaveBeenCalled();
   });

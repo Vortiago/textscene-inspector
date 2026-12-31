@@ -118,6 +118,10 @@ describe('atlasTextureLayout', () => {
       source: { x: 0, y: 0, width: 7, height: 4 },
       dest: { x: 1, y: 2 },
     });
+  });
+
+  it('has no image layout before the sheet is known, even with both region axes set', () => {
+    const cell = tex('Rect2(0, 0, 4, 4)', 'Rect2(0, 0, 0, 0)');
     expect(atlasTextureLayout(cell, null, 'image')).toBeNull();
   });
 

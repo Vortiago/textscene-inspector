@@ -252,4 +252,16 @@ describe('a saved Forward+ view', () => {
       expect(() => validateManifest(bad), field).toThrow(/Invalid Forward\+ capture/);
     }
   });
+
+  it.for([1, 'settle'])(
+    'refuses a pinned shader time beside particles at %s',
+    async (particles, { onTestFinished }) => {
+      const { read } = await saved(onTestFinished);
+      const { manifest } = await read();
+      Object.assign(manifest.settings, { shaderTime: 2, particles: 0 });
+      expect(() => validateManifest(manifest)).not.toThrow();
+      manifest.settings.particles = particles;
+      expect(() => validateManifest(manifest)).toThrow('settings.shaderTime');
+    }
+  );
 });

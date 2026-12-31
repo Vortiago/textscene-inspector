@@ -270,17 +270,17 @@ export function fileEnumArgument(raw: string): number | undefined {
   return bits === undefined ? undefined : toUint32(bits);
 }
 
+// variant.h:360-377
+/** @canonical An int32 argument cast from the first Variant, whatever text follows it */
+export function firstVariantInt32Argument(raw: string): number | undefined {
+  const parsed = readVariant(raw, SECTION_READING);
+  if ('error' in parsed) return undefined;
+  const { value } = parsed;
+  return value.type === VARIANT_TYPE.FLOAT ? narrowFloatToInt32(value.value) : integerBits(value);
+}
+
 /** @canonical The int32 argument a file's Variant passes to a setter (variant.h:360-377). */
-export function fileInt32Argument(
-  raw: string,
-  mode: 'strictNumeric' | 'firstVariant' = 'strictNumeric'
-): number | undefined {
-  if (mode === 'firstVariant') {
-    const parsed = readVariant(raw, SECTION_READING);
-    if ('error' in parsed) return undefined;
-    const { value } = parsed;
-    return value.type === VARIANT_TYPE.FLOAT ? narrowFloatToInt32(value.value) : integerBits(value);
-  }
+export function fileInt32Argument(raw: string): number | undefined {
   const asFloat = scalarSlotValue(raw);
   if (asFloat !== null) return slotInt(raw) ?? narrowFloatToInt32(asFloat);
   const parsed = readVariant(raw, SECTION_READING);

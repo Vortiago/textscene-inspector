@@ -103,7 +103,7 @@ export const BUDGET_SCENES = [
     staticBoxes: 1,
     inGameFrame: { width: 320, height: 180 },
   },
-  // Random start times make the quadrant rewrite its 1024 records on most frames.
+  // 1024 random start times change a frame on most draws. The budget guards draw calls and React commits.
   {
     name: 'tile-map-layer-animation',
     file: 'perf-tile-map-layer-animation.tscn',

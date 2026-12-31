@@ -193,6 +193,7 @@ The empty draw counts towards the fog jitter sequence. It does not increment `En
 The time scale stays at zero across `--settle` and resizes.
 The previewer pins the same instant for the view and its SubViewports.
 Use `--particles` separately to advance emitters.
+With `--time`, a CPU emitter with `fixed_fps = 0` gets no 1 ms first step (`cpu_particles_2d.cpp:759-760`).
 `--gpu-time` and `--no-previews` need a running clock, so neither accepts `--time`.
 
 Without `--time` or `--gpu-time`, a reference picture holds shader `TIME` at zero from the first draw. A paused tree alone
@@ -206,7 +207,8 @@ fog jitter frame count keep their values.
 `ref:ours` holds the scene request until `textscene.pinShaderTime(seconds)` has set the clock in the view and its render worker.
 This gives a SubViewport with `UPDATE_ONCE` the requested time on its only draw.
 It also keeps a live particle step from changing the opening pose In-game.
-Effect stages, animated captures and visual golden tests keep their own clock settings.
+Effect stages pin the clock only with `--time`. A visual golden pins it at its `shaderTime`.
+Animated captures keep their own clock settings.
 
 The render wait sets `Engine.time_scale` to zero to hold movers. A 2D particle request holds it
 from before the first draw so a CPU emitter sees a zero delta. A Godot `--gpu-time` run keeps the

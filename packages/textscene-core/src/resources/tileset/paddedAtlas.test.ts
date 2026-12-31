@@ -35,7 +35,7 @@ describe('atlasFrameCount', () => {
     expect(atlasFrameCount({ ...tile, animation, frameReservation: 'unchecked' }, start, grid)).toBe(6);
   });
 
-  it('keeps the frames that fit when the setter ran', () => {
+  it('keeps an accepted reservation that no longer fits the grid', () => {
     expect(atlasFrameCount({ ...tile, animation: { ...layout, count: 7 } }, start, grid)).toBe(7);
   });
 
@@ -244,6 +244,13 @@ describe('paddedAtlasPixels', () => {
   it('sizes the image to the grid of padded cells', () => {
     const padded = paddedCopy(twoByOne, atlasOf([['0:0', { x: 1, y: 1 }]], 2));
     expect([padded.width, padded.height]).toEqual([8, 4]);
+  });
+
+  it('writes no right edge past a tile that ends at the edge of the grid', () => {
+    const atlas = atlasOf([['1:0', { x: 3, y: 1 }]], 3);
+    const map = redImage(12, Array(12 * 3).fill(9));
+    const rows = redRows(paddedAtlasPixels(map, paddedAtlasLayout(atlas, { width: 9, height: 3 })));
+    expect(rows).toEqual(Array(5).fill([...Array(5).fill(0), ...Array(10).fill(9)]));
   });
 
   it('places the second tile in its own cell', () => {

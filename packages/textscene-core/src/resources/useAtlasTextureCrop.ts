@@ -18,10 +18,7 @@ interface CropOptions {
   sampling?: AtlasTextureRead;
 }
 
-/**
- * Null while the sheet is loading or the region has no area. Keyed on the decoded atlas, which a
- * changed resource replaces, and on whether the sheet is live, which picks the crop.
- */
+/** Null while the sheet is loading or the region has no area. */
 export function useAtlasTextureCrop(
   atlas: AtlasTextureData | null,
   sheet: THREE.Texture | null,

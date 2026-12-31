@@ -101,8 +101,8 @@ export type CanvasShaderCommand =
       readonly kind: 'rect';
       readonly region: CanvasRectRegion;
       readonly modulate: Rgba;
-      /** The union of all animation slices, or null if the atlas clips every slice. */
-      readonly sliceBounds?: Rect2 | null;
+      /** The union of all animation slices. */
+      readonly sliceBounds?: Rect2;
     }
   | ({ readonly kind: 'mesh' } & CanvasMeshCommand)
   | ({ readonly kind: 'multimesh'; readonly instances: CanvasInstances } & CanvasMeshCommand);
@@ -160,7 +160,7 @@ export function writeRectRun(
       );
     const { region, modulate } = command;
     const written = textureRectRegionInto(regions[i]!, region.rect, region.source, modulate, region);
-    if (command.sliceBounds !== null) growByRect(box, command.sliceBounds ?? written.rect);
+    growByRect(box, command.sliceBounds ?? written.rect);
   }
   box.getBoundingSphere(geometry.boundingSphere!);
 }
@@ -186,12 +186,8 @@ const instanceFloats = perObject(
  */
 function growItemBox(box: THREE.Box3, command: CanvasShaderCommand): void {
   if (command.kind === 'rect') {
-    if (command.sliceBounds !== undefined) {
-      if (command.sliceBounds) growByRect(box, command.sliceBounds);
-      return;
-    }
-    const { rect, source } = command.region;
-    growByRect(box, textureRectRegion(rect, source, command.modulate, command.region).rect);
+    const { region, modulate, sliceBounds } = command;
+    growByRect(box, sliceBounds ?? textureRectRegion(region.rect, region.source, modulate, region).rect);
     return;
   }
   const { transform = TRANSFORM2D_IDENTITY } = command;

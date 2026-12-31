@@ -29,23 +29,43 @@ describe('runTileAnimationScenario', () => {
     return PNG.sync.write(png);
   }
 
+  const red = solid(204, 51, 51);
+  const green = solid(51, 178, 76);
+  const blue = solid(51, 102, 204);
+
+  function stubPlayback(onTestFinished) {
+    const button = () => ({ click: vi.fn() });
+    const page = { getByTestId: button, getByRole: button };
+    onTestFinished(() => vi.restoreAllMocks());
+    vi.spyOn(fixture, 'openFixture').mockResolvedValue({
+      page,
+      context: { close: vi.fn() },
+      diagnostics: CLEAN_LOAD,
+    });
+    vi.spyOn(capture, 'settledFrame').mockResolvedValue(red);
+    vi.spyOn(capture, 'viewStillOpening').mockResolvedValue(null);
+    return vi.spyOn(fixture, 'playbackShots');
+  }
+
+  it('fails a pause that keeps moving without a second play', async ({ onTestFinished }) => {
+    const shots = stubPlayback(onTestFinished);
+    for (const pair of [
+      [red, green],
+      [green, blue],
+      [blue, blue],
+      [green, red],
+    ])
+      shots.mockResolvedValueOnce(pair);
+    const result = await runTileAnimationScenario(null, '');
+    expect(shots).toHaveBeenCalledTimes(4);
+    expect(failures(result)).toEqual([expect.stringContaining('hold a later frame')]);
+  });
+
   it.for(['green', 'red'])(
     'retries a red pause once and checks the second pause on %s',
     async (colour, { onTestFinished }) => {
-      const red = solid(204, 51, 51);
-      const green = solid(51, 178, 76);
       const paused = colour === 'red' ? red : green;
-      const button = () => ({ click: vi.fn() });
-      const page = { getByTestId: button, getByRole: button };
-      onTestFinished(() => vi.restoreAllMocks());
-      vi.spyOn(fixture, 'openFixture').mockResolvedValue({
-        page,
-        context: { close: vi.fn() },
-        diagnostics: CLEAN_LOAD,
-      });
-      vi.spyOn(capture, 'settledFrame').mockResolvedValue(red);
-      vi.spyOn(capture, 'viewStillOpening').mockResolvedValue(null);
-      const shots = vi.spyOn(fixture, 'playbackShots');
+      const shots = stubPlayback(onTestFinished);
       for (const held of [red, paused]) {
         shots.mockResolvedValueOnce([red, green]);
         shots.mockResolvedValueOnce([held, held]).mockResolvedValueOnce([held, held]);

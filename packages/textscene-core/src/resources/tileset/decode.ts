@@ -18,6 +18,7 @@ import {
   fileFloatArgument,
   fileInt32Argument,
   fileVector2iArgument,
+  firstVariantInt32Argument,
 } from '../../godot/variant/variantParser.js';
 import { stringToInt } from '../../godot/string/string.js';
 import { intOr, vec2iOr } from '../../parser/valueParsers';
@@ -389,7 +390,7 @@ function writtenFrames(
     }
     case 'animation_columns': {
       // tile_set.cpp:5044
-      const columns = fileInt32Argument(value, 'firstVariant');
+      const columns = firstVariantInt32Argument(value);
       if (frames.count && columns !== undefined && columns >= 0 && columns !== frames.columns)
         return { ...frames, columns };
       break;
@@ -402,7 +403,7 @@ function writtenFrames(
     }
     case 'animation_frames_count': {
       // tile_set.cpp:5118
-      const count = fileInt32Argument(value, 'firstVariant');
+      const count = firstVariantInt32Argument(value);
       if (count !== undefined && count > 0 && count !== frames.count) return { ...frames, count };
       break;
     }

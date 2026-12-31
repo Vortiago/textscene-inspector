@@ -38,7 +38,8 @@ export function drawableCells(
   return drawable;
 }
 
-/** The cells inside the grid of the source's texture, which alone draw (`tile_map_layer.cpp:2680-2683`). */
+// tile_map_layer.cpp:2680-2683
+/** The cells that draw at the loaded texture size, each with the tile and frames resolved at that size. */
 export function cellsInAtlasGrid(
   cells: readonly DrawableCell[],
   source: AtlasSourceModel,

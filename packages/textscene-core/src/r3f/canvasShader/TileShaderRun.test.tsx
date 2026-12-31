@@ -290,13 +290,15 @@ describe('TileShaderRun at shader TIME', () => {
     expect(first.region.rect.h).toBeLessThan(0);
     expect(first.region.rect.x).toBeCloseTo(-4);
     expect(first.region.rect.y).toBeCloseTo(-3);
+    // The writer reuses the first command for the third frame.
+    const opening = structuredClone(first.region);
     expect(at(1)[0]).toMatchObject({
       modulate: cell.tileData.modulate,
-      region: { ...first.region, source: { x: 19, y: 1, w: 16, h: 16 } },
+      region: { ...opening, source: { x: 19, y: 1, w: 16, h: 16 } },
     });
     expect(at(3)[0]).toMatchObject({
       modulate: cell.tileData.modulate,
-      region: { ...first.region, source: { x: 1, y: 19, w: 16, h: 16 } },
+      region: { ...opening, source: { x: 1, y: 19, w: 16, h: 16 } },
     });
     await renderer.unmount();
   });
@@ -321,6 +323,21 @@ describe('TileShaderRun at shader TIME', () => {
     expect(slotCommands.setCommands).toHaveBeenCalledTimes(2);
     expect(at(1)).toBe(commands);
     expect(commands[0]).toMatchObject({ region: { source: { x: 24, y: 4, w: 12, h: 16 } } });
+    await renderer.unmount();
+  });
+
+  it('drops an animated cell whose AtlasTexture crop hides every frame', async () => {
+    sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 32 * 4), 32, 32);
+    sampled.atlasCell = {
+      sheet: new THREE.DataTexture(new Uint8Array(64 * 64 * 4), 64, 64),
+      sheetSize: { width: 64, height: 64 },
+      cell: { x: 0, y: 0, w: 32, h: 32 },
+      region: { x: 40, y: 40, w: 8, h: 8 },
+      filterClip: true,
+    };
+    const { at, renderer, steps } = await timedRun([animatedCell(1)]);
+    expect(at(0)).toEqual([]);
+    expect(steps.recordWriters.size).toBe(0);
     await renderer.unmount();
   });
 

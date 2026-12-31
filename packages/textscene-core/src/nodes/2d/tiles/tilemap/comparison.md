@@ -61,8 +61,7 @@ passes through as the raw reference string, so a dangling reference draws no til
 ## Known limitations
 
 - **Approximated** With Play shaders off, the previewer holds the frame while Godot's editor keeps playing.
-- **Approximated** Random starts can differ from Godot because Godot seeds each cell
-  with the layer's ObjectID, which depends on creation order.
+- **Approximated** Tiles with random start times can show other frames than in Godot.
 - **Resource gap** Legacy formats 0 and 1 draw nothing.
 - **Approximated** The collision shapes of the tiles draw as on TileMapLayer, but only with the Collisions
   toggle: Force Show and Force Hide have no effect.

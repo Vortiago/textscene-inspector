@@ -6,10 +6,12 @@ import { TscnParser } from '../../parser/TscnParser';
 import type { TscnScene } from '../../parser/types';
 import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
 import { drawableCells } from '../../resources/tileset/drawableCell';
+import type { AtlasPixels } from '../../resources/tileset/paddedAtlas';
 import { tileSetInScene } from '../../resources/tileset/testing/readTileSet';
 import { tileAnimationOffset } from '../../godot/scene/tileAnimation';
 import { variant } from '../../godot/variant/value/variant';
 import { variantHash } from '../../godot/variant/variantHash';
+import { WorkerJobRunner } from '../../workers/WorkerJobRunner';
 import { NodeDispatcher } from '../NodeDispatcher';
 import { ClipMaskProvider } from '../canvasGroup/ClipMaskContext';
 import { createClipMasking } from '../canvasGroup/clipMask';
@@ -59,10 +61,17 @@ tile_set = SubResource("tiles")`);
   return mountDraw(scene, <NodeDispatcher nodes={scene.nodes} />, mask);
 }
 
+/** Red holds the 16 px column plus one, so a texel tells which frame it came from. */
+function columnTintedSheet() {
+  const pixels = new Uint8Array(64 * 64 * 4);
+  for (let texel = 0; texel < 64 * 64; texel++) pixels[texel * 4] = Math.floor((texel % 64) / 16) + 1;
+  return pixels;
+}
+
 async function mountDraw(scene: TscnScene, draw: ReactNode, mask?: boolean) {
   const fake = createFakeResourceLoader();
   seedAtlasTexture(fake);
-  fake.textures.seed('res://tiles.png', new THREE.DataTexture(new Uint8Array(64 * 64 * 4), 64, 64));
+  fake.textures.seed('res://tiles.png', new THREE.DataTexture(columnTintedSheet(), 64, 64));
   const { Playback, writeAt } = tilePlayback();
   await loadCanvasShaderDraw();
   const clip = mask ? createClipMasking().maskOf('clipAndDraw', new THREE.Texture()) : null;
@@ -86,6 +95,13 @@ async function mountDraw(scene: TscnScene, draw: ReactNode, mask?: boolean) {
     });
     return batches;
   };
+}
+
+function destinationsOf(geometry: THREE.InstancedBufferGeometry) {
+  const { array, offset, data } = geometry.getAttribute('attrib_E') as THREE.InterleavedBufferAttribute;
+  return Array.from({ length: geometry.instanceCount }, (_, i) =>
+    Array.from(array.slice(i * data.stride + offset, i * data.stride + offset + 4))
+  );
 }
 
 function sourceOf(geometry: THREE.InstancedBufferGeometry, index = 0) {
@@ -115,6 +131,8 @@ tile_set = SubResource("tiles")`);
     const cells = drawableCells(model, [
       { coords: origin, atlasCoords: { x: 1, y: 0 }, sourceId: 0, alternativeId: 0 },
     ]);
+    const jobs = vi.spyOn(WorkerJobRunner.prototype, 'run');
+    onTestFinished(() => jobs.mockRestore());
     const at = await mountDraw(
       scene,
       <TileShaderRun
@@ -131,6 +149,10 @@ tile_set = SubResource("tiles")`);
     expect(sourceOf(at(0)[0]!)[0]).toBeCloseTo(19 / 72);
     expect(sourceOf(at(1)[0]!)[0]).toBeCloseTo(37 / 72);
     expect(sourceOf(at(3)[0]!)[0]).toBeCloseTo(19 / 72);
+    expect(jobs).toHaveBeenCalledOnce();
+    const padded = (await jobs.mock.results[0]!.value) as AtlasPixels;
+    const redAt = (x: number) => padded.data[(padded.width + x) * 4];
+    expect([redAt(19), redAt(34), redAt(37), redAt(52)]).toEqual([2, 2, 3, 3]);
   });
 
   it('changes only the source in the same two instances and uploads only at boundaries', async () => {
@@ -142,17 +164,21 @@ tile_set = SubResource("tiles")`);
     const buffer = (batch.getAttribute('attrib_F') as THREE.InterleavedBufferAttribute).data;
     const version = buffer.version;
     expect(sourceOf(batch)).toEqual([0, 0]);
+    const destinations = destinationsOf(batch);
+    expect(destinations[0]).not.toEqual(destinations[1]);
     expect(at(0.75)[0]).toBe(batch);
     expect(buffer.version).toBe(version);
     expect(at(1)[0]).toBe(batch);
     expect(buffer.version).toBe(version + 1);
     expect(sourceOf(batch)).toEqual([0.25, 0]);
     expect(sourceOf(batch, 1)).toEqual([0.25, 0]);
+    expect(destinationsOf(batch)).toEqual(destinations);
     expect(at(2)[0]).toBe(batch);
     expect(buffer.version).toBe(version + 1);
     expect(at(3.2)[0]).toBe(batch);
     expect(sourceOf(batch)).toEqual([0, 0.25]);
     expect(batch.instanceCount).toBe(2);
+    expect(destinationsOf(batch)).toEqual(destinations);
     expect((batch.getAttribute('attrib_F') as THREE.InterleavedBufferAttribute).data).toBe(buffer);
   });
 
@@ -165,9 +191,11 @@ tile_set = SubResource("tiles")`);
     expect([source.getZ(0), source.getW(0)]).toEqual([0, 0]);
     expect(destination.getZ(0)).toBe(0);
     expect(at(2)[0]).toBe(batch);
+    expect(batch.instanceCount).toBe(2);
     expect(sourceOf(batch)).toEqual([0.5, 0]);
     expect(destination.getZ(0)).toBeCloseTo(16);
     expect(at(3.2)[0]).toBe(batch);
+    expect(batch.instanceCount).toBe(2);
     expect(destination.getZ(0)).toBe(0);
     expect([source.getZ(0), source.getW(0)]).toEqual([0, 0]);
   });

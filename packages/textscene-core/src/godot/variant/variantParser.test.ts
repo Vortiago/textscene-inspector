@@ -20,6 +20,7 @@ import {
   fileFloat32ArrayArgument,
   fileFloatArgument,
   fileInt32Argument,
+  firstVariantInt32Argument,
   isNilLiteral,
   nodePathLiteral,
   packedArrayCallAnywhere,
@@ -101,16 +102,25 @@ describe('fileEnumArgument', () => {
   });
 });
 
-describe('fileInt32Argument', () => {
-  it('reads a numeric prefix only when the setter takes the first Variant', () => {
-    expect(fileInt32Argument('2oops')).toBeUndefined();
-    expect(fileInt32Argument('2oops', 'firstVariant')).toBe(2);
-    expect(fileInt32Argument('9007199254740993oops', 'firstVariant')).toBe(1);
-    expect(fileInt32Argument('false', 'firstVariant')).toBe(0);
+describe('firstVariantInt32Argument', () => {
+  it('reads the first Variant and keeps wide integer precision', () => {
+    expect(firstVariantInt32Argument('2oops')).toBe(2);
+    expect(firstVariantInt32Argument('9007199254740993oops')).toBe(1);
+    expect(firstVariantInt32Argument('false')).toBe(0);
   });
 
-  it('casts a float with trailing text directly to int32', () => {
-    expect(fileInt32Argument('4294967297.0oops', 'firstVariant')).toBe(-(2 ** 31));
+  it('casts a float directly to int32', () => {
+    expect(firstVariantInt32Argument('4294967297.0oops')).toBe(-(2 ** 31));
+  });
+
+  it('refuses an invalid first Variant', () => {
+    expect(firstVariantInt32Argument('unknown')).toBeUndefined();
+  });
+});
+
+describe('fileInt32Argument', () => {
+  it('refuses text after the number', () => {
+    expect(fileInt32Argument('2oops')).toBeUndefined();
   });
 
   // Godot 4.6.3 stores each of these in the int property `settings/0/root_bone` of a CCDIK3D.

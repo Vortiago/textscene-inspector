@@ -1,13 +1,12 @@
 import { useMemo, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 import { perObject } from '@textscene/utils/perObject';
+import { stringHash } from '../../godot/math/hashFuncs';
 import type { Rgba } from '../../godot/math/math';
 import { rect2MergeInto, rect2SetInto, ZERO_RECT, type Rect2 } from '../../godot/math/rect2';
 import type { Vector2 } from '../../godot/math/vector';
 import { tileAnimationEnds, tileAnimationOffset, tileFrameAt } from '../../godot/scene/tileAnimation';
 import { TileAnimationMode } from '../../godot/scene/tileSet';
-import { variant } from '../../godot/variant/value/variant';
-import { variantHash } from '../../godot/variant/variantHash';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import { atlasAtSize } from '../../resources/tileset/decode';
 import { cellsInAtlasGrid, type DrawableCell } from '../../resources/tileset/drawableCell';
@@ -165,6 +164,9 @@ function tileRun(
       if (region) commands[count++] = atlasCell ? { ...first, region } : first;
       continue;
     }
+    const frames = tileFrameRegions(cell, first.region, atlasCell);
+    const bounds = boundsOf(frames);
+    if (!bounds) continue;
     const ends = endsOf(animation);
     let group = synchronised.get(ends);
     if (!group) {
@@ -172,13 +174,13 @@ function tileRun(
       if (animation.mode === TileAnimationMode.TILE_ANIMATION_MODE_DEFAULT) synchronised.set(ends, group);
       else {
         // The layer path stays stable across reloads. Godot's ObjectID depends on creation order.
-        layerId ??= BigInt(variantHash(variant('STRING', layerPath)));
+        layerId ??= BigInt(stringHash(layerPath));
         const local = mapToLocalPx(tileSet, cell.coords);
         group.offset = tileAnimationOffset(local, layerId, ends[ends.length - 1]!);
       }
       animated.push(group);
     }
-    const placed = animatedCell(count++, cell, first, atlasCell);
+    const placed = animatedCell(count++, frames, bounds, first, atlasCell);
     group.cells.push(placed);
     setFrame(commands, placed, 0);
   }
@@ -200,12 +202,16 @@ const boundsOf = perObject((frames: AnimatedCell['frames']) => {
   return bounds;
 });
 
-function animatedCell(index: number, cell: DrawableCell, command: TileRect, atlas?: AtlasCell): AnimatedCell {
+function animatedCell(
+  index: number,
+  frames: AnimatedCell['frames'],
+  bounds: Rect2,
+  command: TileRect,
+  atlas?: AtlasCell
+): AnimatedCell {
   const { region } = command;
   const { x, y } = region.rect;
-  const frames = tileFrameRegions(cell, region, atlas);
-  const bounds = boundsOf(frames);
-  const sliceBounds = bounds && { ...bounds, x: x + bounds.x, y: y + bounds.y };
+  const sliceBounds = { ...bounds, x: x + bounds.x, y: y + bounds.y };
   const placed = { ...command, sliceBounds };
   return {
     index,

@@ -70,7 +70,7 @@ const webviewOptions = {
   bundle: true,
   outdir: 'dist/webview',
   entryNames: '[name]',
-  // The extension ships the notices beside the script so each preview loads only the code.
+  // The extension ships the script's own notices beside it. The inlined workers keep theirs.
   legalComments: production ? 'linked' : 'eof',
   external: ['vscode'],
   alias: WORKSPACE_RENDERER_ALIAS,
