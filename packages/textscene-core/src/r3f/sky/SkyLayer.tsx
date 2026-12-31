@@ -117,11 +117,10 @@ interface SkyLayerProps {
 /** Scratch for one render's camera origin. */
 const cameraOrigin = new THREE.Vector3();
 
-/** The last frame that dirtied each sky, by any world that shares it, and whether the one before did. */
-const dirtiedFramesOf = perObject((_update: SkyRadianceUpdate) => ({
-  last: Number.NEGATIVE_INFINITY,
-  isEachFrame: false,
-}));
+/** The last frame of a renderer in which any world dirtied each sky, and whether the one before did. */
+const dirtiedFramesOf = perObject((_gl: THREE.WebGLRenderer) =>
+  perObject((_update: SkyRadianceUpdate) => ({ last: Number.NEGATIVE_INFINITY, isEachFrame: false }))
+);
 
 export function SkyLayer({
   sky: authoredSky,
@@ -247,7 +246,7 @@ export function SkyLayer({
     const isDrawnEachBake = isFrameRead || changingTextures.length > 0;
     const shaderTime = canvasShaderTime(gl);
     let seenJumps = shaderTime.jumps;
-    const dirtied = dirtiedFramesOf(update);
+    const dirtied = dirtiedFramesOf(gl)(update);
     const stepRadiance = (render: SkyRender, cullMask: number, camera?: THREE.Camera) => {
       const sceneRead = lightsRead.current!;
       const read = sceneRead.seenBy(cullMask);

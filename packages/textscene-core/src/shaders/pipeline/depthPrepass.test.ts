@@ -389,6 +389,17 @@ describe('createDepthPrepass in a debug mode', () => {
     expect(drawn).toEqual([replacementDepth]);
   });
 
+  it('leaves out a surface that its own material keeps out (render_forward_clustered.cpp:1132)', () => {
+    const own = new THREE.MeshBasicMaterial();
+    const replacement = new THREE.MeshBasicMaterial();
+    setPrepassDraw(own, null);
+    setPrepassDraw(replacement, { material: new THREE.MeshDepthMaterial() });
+    setDebugReplacements(own, () => ({ material: replacement, dispose: () => {} }));
+    const { prepass, draws, reach } = prepassScene(COMPATIBILITY, meshOf(own));
+    drawWithDebugSurfaces('lighting', reach, prepass.first);
+    expect(draws).toEqual([]);
+  });
+
   it('draws no surface in Overdraw, whose surfaces are all in the alpha pass', () => {
     const { replacement, drawn } = debugPrepass('overdraw', FORWARD_PLUS, true);
     expect(drawn).toEqual([]);

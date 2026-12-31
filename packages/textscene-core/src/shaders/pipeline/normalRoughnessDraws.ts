@@ -13,8 +13,8 @@ export function setNormalRoughnessDraw(material: THREE.Material, draw: PrepassDr
 }
 
 /**
- * The draw its maker set, or its debug replacement's, null for a material no maker set one for.
+ * The draw its maker set, or its debug replacement's, null for a surface the prepass leaves out.
  * @perFrame
  */
 export const normalRoughnessDrawOf = (material: THREE.Material): PrepassDraw | null =>
-  normalRoughnessDraws.get(drawnMaterialOf(material)) ?? null;
+  (normalRoughnessDraws.has(material) && normalRoughnessDraws.get(drawnMaterialOf(material))) || null;

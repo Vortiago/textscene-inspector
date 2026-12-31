@@ -141,6 +141,8 @@ export interface SpatialOptions extends ShaderOptions, VertexDeforms {
   readonly instanceFade?: (object: THREE.Object3D) => number;
   /** The variant a faded instance draws in the alpha pass, whatever the shader's own pass. */
   readonly isFaded?: boolean;
+  /** Whether a debug mode draws the material in place of a surface's own, which decides its passes. */
+  readonly isReplacement?: boolean;
   /** The rows of the MultiMesh each draw is an instance buffer of, none for a plain instance. */
   readonly multiMesh?: MultiMeshFormat;
   /** The `transforms` buffer of `object`'s MultiMesh in Godot's row layout, null when it has not changed. */
@@ -259,6 +261,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     shader: { ...shader, specialisations: depthConstants },
     uniforms: resources.uniforms.byName,
     threshold: template.prepassThreshold,
+    isReplacement: options.isReplacement === true,
   };
   setPrepassDraw(material, spatialPrepassDraw(material, pipeline, renderer, program));
   setNormalRoughnessDraw(material, spatialNormalRoughnessDraw(material, pipeline, renderer, program));

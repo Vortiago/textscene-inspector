@@ -42,13 +42,19 @@ describe('installDebugReplacementDraw', () => {
     expect(materials).toEqual([sky]);
   });
 
-  it('runs the replacement’s own hook once before its draw, however often it is installed', () => {
-    const { renderer, materials, draw } = recordingRenderer();
-    installDebugReplacementDraw(renderer);
+  it('runs the replacement’s own hook once, before its draw', () => {
+    const { materials, draw } = recordingRenderer();
     const replacement = new THREE.MeshBasicMaterial();
     const drawsAtHook: number[] = [];
     replacement.onBeforeRender = () => void drawsAtHook.push(materials.length);
     drawWithDebugSurfaces('shadow-splits', draw, surfaceReplacedBy(replacement));
     expect(drawsAtHook).toEqual([0]);
+  });
+
+  it('wraps a renderer once, however often it is installed', () => {
+    const { renderer } = recordingRenderer();
+    const installed = renderer.renderBufferDirect;
+    installDebugReplacementDraw(renderer);
+    expect(renderer.renderBufferDirect).toBe(installed);
   });
 });

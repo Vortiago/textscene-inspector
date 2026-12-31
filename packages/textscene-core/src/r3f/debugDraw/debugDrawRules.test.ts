@@ -11,12 +11,11 @@ const FORWARD_PLUS: ReadonlyMap<number, Partial<DebugDrawRules>> = new Map([
     { drawsEffects: false, surfaces: 'overdraw', sceneLists: 'unlit', drawsBackground: false },
   ],
   [DebugDraw.WIREFRAME, { drawsEffects: false, surfaces: 'lines' }],
-  [DebugDraw.VOXEL_GI_ALBEDO, { drawsEffects: false }],
   [DebugDraw.PSSM_SPLITS, { surfaces: 'shadow-splits', sceneLists: 'undecaled' }],
   [DebugDraw.DISABLE_LOD, { drawsMeshLods: false }],
 ]);
 
-/** `rasterizer_scene_gles3.cpp` reads the mode in no post effect, and has no splits or line mode. */
+/** Wireframe fills until a script turns on `RenderingServer.set_debug_generate_wireframes`. */
 const COMPATIBILITY: ReadonlyMap<number, Partial<DebugDrawRules>> = new Map([
   [DebugDraw.UNSHADED, { sceneLists: 'unlit' }],
   [DebugDraw.LIGHTING, { surfaces: 'lighting' }],

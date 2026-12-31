@@ -15,6 +15,7 @@ import {
   drawWithDebugSurfaces,
   type DebugReplacement,
 } from '../../shaders/pipeline/debugSurfaces';
+import { normalRoughnessDrawOf } from '../../shaders/pipeline/normalRoughnessDraws';
 import { DEFAULT_MATERIAL_SHADER } from '../../godot/rendering/materials/defaultMaterial';
 import { projectLightProjectorFilter, projectRoughnessLimiter } from '../../parser/projectSettingsParser';
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
@@ -182,6 +183,13 @@ describe('the debug replacements of a surface', () => {
   it('draw a surface of the alpha pass in the alpha pass', () => {
     const { material } = spatialOf('shader_type spatial;\nvoid fragment() { ALPHA = 0.5; }');
     expect(replacementOf(material, 'lighting').transparent).toBe(true);
+  });
+
+  it('keep the prepass of a surface with a depth pre-pass (render_forward_clustered.cpp:1132)', () => {
+    const { material } = spatialOf(
+      'shader_type spatial;\nrender_mode depth_prepass_alpha;\nvoid fragment() { ALPHA = 0.5; }'
+    );
+    expect(drawWithDebugSurfaces('lighting', normalRoughnessDrawOf, material)).not.toBeNull();
   });
 
   it('draw no point (edge case)', () => {

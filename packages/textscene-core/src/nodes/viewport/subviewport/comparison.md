@@ -108,7 +108,7 @@ A red veil of alpha 0.25 covers the left half of each target. ALWAYS clears ever
 - Wireframe draws the edges of each triangle.
 - Disable Mesh LOD draws each surface whole, and nothing else changes.
 
-Unshaded, Overdraw and Wireframe turn off glow, colour adjustments, auto exposure and depth of field. A mode holds for its own viewport alone, also where viewports share a world. A reflection probe capture never takes one. The Compatibility renderer draws Unshaded, Lighting, Overdraw and Disable Mesh LOD, and draws the others as Disabled.
+In Forward+ and Mobile, Unshaded, Overdraw and Wireframe turn off glow, colour adjustments, auto exposure and depth of field. A mode holds for its own viewport alone, also where viewports share a world. A reflection probe capture never takes one. The Compatibility renderer draws Unshaded, Lighting, Overdraw and Disable Mesh LOD, and draws the others as Disabled.
 
 ## ViewportTexture outside the local scene
 

@@ -7,6 +7,7 @@ const installedRenderers = new WeakSet<THREE.WebGLRenderer>();
 
 /**
  * Draws each surface with the replacement of the debug mode under way.
+ * @canonical Draw a renderer's surfaces with their debug replacements
  * @notPerFrame a renderer installs it once
  */
 export function installDebugReplacementDraw(renderer: THREE.WebGLRenderer): void {

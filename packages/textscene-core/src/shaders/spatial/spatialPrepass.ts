@@ -55,7 +55,16 @@ export interface PrepassProgram {
   readonly uniforms: ReadonlyMap<string, TemplateUniform>;
   /** The uniform the depth variant cuts alpha at. */
   readonly threshold: string;
+  /** Whether the surface it replaces decides if the prepass draws it. */
+  readonly isReplacement: boolean;
 }
+
+const drawsDepth = (
+  { transparent }: BoundNodeMaterial,
+  pipeline: SpatialPipeline,
+  { drawsAlphaSurface }: PrepassRule,
+  { isReplacement }: PrepassProgram
+): boolean => !transparent || isReplacement || drawsAlphaSurface(pipeline);
 
 /** What `renderer`'s depth prepass draws of a transpiled surface: null keeps it out. */
 export function spatialPrepassDraw(
@@ -65,7 +74,7 @@ export function spatialPrepassDraw(
   program: PrepassProgram
 ): PrepassDraw | null {
   const rule = PREPASS_RULES[renderer];
-  if (!rule || (material.transparent && !rule.drawsAlphaSurface(pipeline))) return null;
+  if (!rule || !drawsDepth(material, pipeline, rule, program)) return null;
   const drawsOwnDepth = rule.drawsOwnDepth(pipeline);
   return builtAtFirstDraw(() =>
     drawsOwnDepth ? ownDepthMaterial(material, program) : defaultDepthMaterial(material, program)
@@ -81,7 +90,7 @@ export function spatialNormalRoughnessDraw(
 ): PrepassDraw | null {
   const rule = PREPASS_RULES[renderer];
   const stages = program.normalRoughnessStages;
-  if (!stages || !rule || (material.transparent && !rule.drawsAlphaSurface(pipeline))) return null;
+  if (!stages || !rule || !drawsDepth(material, pipeline, rule, program)) return null;
   return builtAtFirstDraw(() => normalRoughnessMaterial(material, program, stages));
 }
 

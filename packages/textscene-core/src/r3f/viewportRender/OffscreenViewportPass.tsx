@@ -313,15 +313,16 @@ export function OffscreenViewportPass({
   const drawPass = useCallback(() => {
     const toneMap = kind === '3d' ? toneMapStage.current : null;
     const clear = renderState.beginRender(clearMode, clearColor);
-    const { drawsBackground } = viewport.debugDraw;
     const camera = toneMap ? cameraAtPath(passScene, toneMap.cameraPath) : orthoCamera;
     const exposure = toneMap?.exposure ?? null;
     // Under BG_CANVAS the layers below `behindTo` draw first, and the world shows them as its background.
-    const background = drawsBackground ? toneMap?.environment?.background : undefined;
+    const background = camera ? toneMap?.environment?.background : undefined;
     const behindTo = canvasScene ? canvasBackdropBound(background, canvasLayers) : null;
-    const backdrop = backdropTarget(behindTo !== null);
+    const drawsBackground = !toneMap || !camera || viewport.debugDraw.drawsBackground;
+    const backdrop = backdropTarget(behindTo !== null && drawsBackground);
     if (backdrop) renderCanvas(backdrop, isBehindWorld(behindTo!));
-    const keepsColor = background?.mode === BackgroundMode.BG_KEEP;
+    const keepsColor = drawsBackground && background?.mode === BackgroundMode.BG_KEEP;
+    const clearsToOwnColor = drawsBackground && showsOwnColor(background, behindTo !== null);
 
     // Godot's rendered size, not the 2D override (`renderer_viewport.cpp:318`). The canvas gets its own back.
     const aspect = viewportAspect(renderSize);
@@ -331,7 +332,7 @@ export function OffscreenViewportPass({
     try {
       renderToOffscreenTarget(gl, {
         target: toneMap ? toneMap.worldBuffer : target,
-        clearColor: clearsToOwnColor(drawsBackground, background) ? clear.color : BLACK,
+        clearColor: clearsToOwnColor ? clear.color : BLACK,
         transparentBg,
         keepsColor,
         // No camera is not an error: Godot renders the clear colour and nothing else.
@@ -505,11 +506,12 @@ export function OffscreenViewportPass({
  * `render_forward_clustered.cpp:1981-2036`
  * @perFrame
  */
-function clearsToOwnColor(
-  drawsBackground: boolean,
-  background: EnvironmentSettings['background'] | undefined
+function showsOwnColor(
+  background: EnvironmentSettings['background'] | undefined,
+  hasLayersBehind: boolean
 ): boolean {
-  return drawsBackground && (!background || background.mode === BackgroundMode.BG_CLEAR_COLOR);
+  if (!background || background.mode === BackgroundMode.BG_CLEAR_COLOR) return true;
+  return background.mode === BackgroundMode.BG_CANVAS && !hasLayersBehind;
 }
 
 /** What one frame draws of a pass's canvas. Written only by the pass's canvas draw, and read inside it. */

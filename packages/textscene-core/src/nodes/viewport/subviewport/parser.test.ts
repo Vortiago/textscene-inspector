@@ -72,7 +72,8 @@ describe('parseSubViewport', () => {
     });
 
     it('reads each mode of 4.6.3', () => {
-      expect([debugDraw('4'), debugDraw('26')]).toEqual([DebugDraw.WIREFRAME, DebugDraw.INTERNAL_BUFFER]);
+      const modes = Array.from({ length: 27 }, (_, mode) => mode);
+      expect(modes.map((mode) => debugDraw(String(mode)))).toEqual(modes);
     });
 
     it('warns and keeps Disabled for a mode of 4.7 (error path)', () => {

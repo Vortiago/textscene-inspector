@@ -185,6 +185,14 @@ describe('renderDrawsBackground', () => {
   it('is true outside any render (edge case)', () => {
     expect(renderDrawsBackground()).toBe(true);
   });
+
+  it('is true again after an Overdraw draw that throws (error case)', () => {
+    const fail = () => {
+      throw new Error('a draw that fails');
+    };
+    expect(() => drawInDebugMode(DebugDraw.OVERDRAW, fail)).toThrow('a draw that fails');
+    expect(renderDrawsBackground()).toBe(true);
+  });
 });
 
 describe('drawWorld and the debug surfaces', () => {

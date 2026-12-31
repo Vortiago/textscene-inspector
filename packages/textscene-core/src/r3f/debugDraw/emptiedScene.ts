@@ -6,7 +6,7 @@ const NO_SUNS: DrawnScene['directionalLights'] = [];
 const WHITE = new THREE.Color(1, 1, 1);
 
 /**
- * Leaves what the scene holds, such as `holdsDecals`, so a view draws with the programs of the Disabled one.
+ * Leaves `holdsDecals` and its kin, so a view without decals or probes needs no program of its own.
  * @perFrame
  */
 export function emptyScene(scene: DrawnScene, lists: DebugDrawRules['sceneLists']): void {

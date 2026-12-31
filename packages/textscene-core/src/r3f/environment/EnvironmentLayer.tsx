@@ -219,9 +219,17 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
       // A sky we cannot resolve, such as a ShaderMaterial sky. A mid-blue solid reads as
       // "sky here" rather than as a black void.
       const placeholder = clearColorTexture(UNRESOLVED_SKY_COLOR);
-      const stopRegistering = registerEnvironmentPart(scene, environment, () =>
-        showBackground(scene, placeholder, 1)
-      );
+      const stopRegistering = registerEnvironmentPart(scene, environment, () => {
+        const restoreBackground = showBackground(scene, placeholder, 1);
+        const stopFollowing = followSceneExposure(scene, () => {
+          if (renderedDebugDraw().drawsBackground) setBackground(scene, placeholder, 1);
+          else scene.background = null;
+        });
+        return () => {
+          stopFollowing();
+          restoreBackground();
+        };
+      });
       return () => {
         stopRegistering();
         placeholder.dispose();

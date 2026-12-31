@@ -48,7 +48,7 @@ const pending = {
 };
 
 /**
- * Sets the polygon mode around each draw of a line material, its colour draw and its prepass draw alike.
+ * Sets the polygon mode around each draw of a line material and of a surface in the Wireframe mode.
  * @notPerFrame a renderer installs its polygon mode once
  */
 export function installGodotPolygonMode(renderer: THREE.WebGLRenderer): void {
@@ -83,7 +83,7 @@ function fillsInside(state: PolygonModeDraw): DrawScope {
 }
 
 /**
- * Draws a triangle mesh of a line material as lines, and any other draw as three does.
+ * Draws a triangle mesh as lines where its material or the Wireframe mode asks for them.
  * @perFrame
  */
 function drawInPolygonMode(

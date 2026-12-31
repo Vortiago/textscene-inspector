@@ -65,14 +65,26 @@ export function drawWithDebugSurfaces<A, T>(surfaces: DebugSurfaces, draw: (arg:
   }
 }
 
+/** @perFrame */
+function replacementUnderWay(): DebugReplacement | null {
+  return surfacesUnderWay === 'own' || surfacesUnderWay === 'lines' ? null : surfacesUnderWay;
+}
+
+/**
+ * Whether the world draw under way replaces its surfaces' materials.
+ * @perFrame
+ */
+export const drawsReplacements = (): boolean => replacementUnderWay() !== null;
+
 /**
  * The material that draws `material`'s surfaces in the world draw under way: itself, or its replacement.
+ * @canonical The material a debug mode draws a surface with
  * @perFrame
  */
 export function drawnMaterialOf(material: THREE.Material): THREE.Material {
-  if (surfacesUnderWay === 'own' || surfacesUnderWay === 'lines') return material;
-  const replacements = replacementsOf.get(material);
-  return replacements ? builtReplacement(material, replacements, surfacesUnderWay) : material;
+  const replacement = replacementUnderWay();
+  const replacements = replacement && replacementsOf.get(material);
+  return replacements ? builtReplacement(material, replacements, replacement!) : material;
 }
 
 /** @perFrame */
@@ -105,6 +117,7 @@ export function drawsDebugLines(material: THREE.Material): boolean {
 
 /**
  * `render_forward_clustered.cpp:1123`
+ * @canonical Whether the debug mode under way draws every surface in the alpha pass
  * @perFrame
  */
 export const debugModeForcesAlphaPass = (): boolean => surfacesUnderWay === 'overdraw';

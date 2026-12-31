@@ -10,6 +10,8 @@ const THRESHOLD = 'scene_data_block.data.opaque_prepass_threshold';
 const spatialOf = (body: string, ...modes: string[]) =>
   transpileSpatial(`shader_type spatial;\nrender_mode ${['unshaded', ...modes].join(', ')};\n${body}`);
 
+const ALPHA_SHADER = 'shader_type spatial;\nvoid fragment() { ALPHA = 0.5; }';
+
 /** A material the prepass drew, with its state at the draw. */
 interface PrepassDrawn {
   readonly material: THREE.Material;
@@ -153,5 +155,15 @@ describe("the depth variant's program key", () => {
     expect(prepassDrawOf(first).material.customProgramCacheKey()).toBe(
       prepassDrawOf(second).material.customProgramCacheKey()
     );
+  });
+});
+
+describe('the prepass of a debug replacement in the alpha pass', () => {
+  it.each([
+    ['draws one that replaces a surface', true, 1],
+    ['draws no other faded material', false, 0],
+  ])('%s', (_name, isReplacement, count) => {
+    const { material } = transpileSpatial(ALPHA_SHADER, { isFaded: true, isReplacement });
+    expect(prepassFramesOf(material)[0]).toHaveLength(count);
   });
 });

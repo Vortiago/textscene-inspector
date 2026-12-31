@@ -147,6 +147,7 @@ export function driveVisible(registry: AnimatedValueRegistry, path: string, isVi
 
 /** What a test does to the scene between frames. */
 export interface FrameControls {
+  readonly gl: THREE.WebGLRenderer;
   animated: AnimatedValueRegistry;
   /** Hands the viewport at `path` the rect its stretching container forces, as the container's layout does. */
   publishViewportRect(path: string, rect: ViewportRect): void;
@@ -224,6 +225,9 @@ export async function framesOf(
   const renderer = await ReactThreeTestRenderer.create(treeOf(tscn));
   let isFailing: ((draw: PassDraw) => boolean) | null = null;
   const controls: FrameControls = {
+    get gl() {
+      return captured.current!;
+    },
     get animated() {
       return animated.current!;
     },

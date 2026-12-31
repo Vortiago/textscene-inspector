@@ -6,6 +6,7 @@ import {
   SSAO_ENVIRONMENT_DEFAULTS,
   SSAO_PROJECT_DEFAULTS,
 } from '../../godot/rendering/environment/screenSpaceAmbientOcclusion';
+import { SSS_PROJECT_DEFAULTS } from '../../godot/rendering/environment/subsurfaceScattering';
 import { SceneScreenSpaceEffects, type ScreenSpaceSettings } from './sceneScreenSpaceEffects';
 import { SCREEN_SPACE_STATE, screenSpaceState } from './screenSpaceState';
 import { occlusionFold } from '../screenSpaceAmbientOcclusion/ssaoUniforms';
@@ -125,7 +126,7 @@ describe('SceneScreenSpaceEffects', () => {
     });
 
     it('are not written for scattering alone (render_forward_clustered.cpp:1893-1909)', () => {
-      begunRender({ ...SETTINGS, reflection: null });
+      begunRender({ ...SETTINGS, reflection: null, scattering: SSS_PROJECT_DEFAULTS });
       expect(writesNormals()).toBe(0);
     });
 
@@ -138,7 +139,14 @@ describe('SceneScreenSpaceEffects', () => {
   });
 
   it('draws none in a debug mode that draws every surface in the alpha pass', () => {
-    drawWithDebugSurfaces('overdraw', () => begunRender(SETTINGS), undefined);
-    expect(screenSpaceState[SCREEN_SPACE_STATE.writesNormals]).toBe(0);
+    drawWithDebugSurfaces(
+      'overdraw',
+      () => {
+        const { renderer, effects, camera } = begunRender(SETTINGS);
+        reach(effects.firstSentinel, renderer, camera);
+      },
+      undefined
+    );
+    expect([...screenSpaceState]).toEqual([...screenSpaceState].fill(0));
   });
 });

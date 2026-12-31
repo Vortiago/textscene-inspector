@@ -5,7 +5,7 @@ import type { DebugDrawRules } from './debugDrawRules';
 import { emptyScene } from './emptiedScene';
 
 /** A scene whose every list and texture is `LISTED`, so an emptied one shows by its absence. */
-const LISTED = {} as never;
+const LISTED = { isListed: true } as never;
 
 const LISTS = {
   directionalLights: [LISTED],
@@ -22,13 +22,16 @@ const LISTS = {
   screenSpaceEffects: LISTED,
 };
 
-function emptied(lists: DebugDrawRules['sceneLists']): DrawnScene {
-  const scene = {
+const drawnScene = (): DrawnScene =>
+  ({
     ...LISTS,
     hasEnvironment: false,
     ambientLight: new THREE.Color(0.1, 0.2, 0.3),
     volumetricFog: LISTED,
-  } as unknown as DrawnScene;
+  }) as unknown as DrawnScene;
+
+function emptied(lists: DebugDrawRules['sceneLists']): DrawnScene {
+  const scene = drawnScene();
   emptyScene(scene, lists);
   return scene;
 }
@@ -42,11 +45,11 @@ const heldLists = (scene: DrawnScene): string[] =>
 
 describe('emptyScene', () => {
   it('leaves a whole scene as it is', () => {
-    expect(heldLists(emptied('whole'))).toEqual(Object.keys(LISTS));
+    expect(emptied('whole')).toEqual(drawnScene());
   });
 
   it('empties the decals alone of an undecaled scene (renderer_scene_render_rd.cpp:1457-1462)', () => {
-    expect(heldLists(emptied('undecaled'))).toEqual(Object.keys(LISTS).filter((name) => name !== 'decals'));
+    expect(emptied('undecaled')).toEqual({ ...drawnScene(), decals: undefined });
   });
 
   it('empties every list of an unlit scene (renderer_scene_render_rd.cpp:1450-1455)', () => {

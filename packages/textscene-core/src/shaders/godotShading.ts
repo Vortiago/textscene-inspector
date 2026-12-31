@@ -31,7 +31,7 @@ export interface GodotShading {
   sky(source: string, options?: OwnOptions<SkyOptions>): TranspiledSky;
 }
 
-/** Gives `renderer` Godot's draw hooks: nodes, order, repeats, polygon mode, faces, ranges and shadows. */
+/** Gives `renderer` Godot's draw hooks: nodes, order, repeats, polygon and debug modes, faces and shadows. */
 export function installGodotShading(
   renderer: THREE.WebGLRenderer,
   { output, renderingMethod = 'forward_plus' }: GodotShadingOptions = {}

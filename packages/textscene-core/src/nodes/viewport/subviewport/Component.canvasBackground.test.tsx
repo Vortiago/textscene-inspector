@@ -4,11 +4,11 @@
  * Under BG_CANVAS a viewport draws the canvas layers up to `background_canvas_max_layer` as the
  * background of its 3D render, and the layers above over it (`renderer_viewport.cpp:339-380`, `:650-715`).
  */
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { BackgroundMode } from '../../../godot/scene/environment';
 import { DebugDraw } from '../../../godot/scene/viewport';
-import { drawsOf, type PassDraw } from './viewportPasses.testkit';
+import { drawsOf, framesOf, type PassDraw } from './viewportPasses.testkit';
 
 import '../../../r3f/nodes/index';
 import '../../../r3f/controls/index';
@@ -165,23 +165,59 @@ describe('a 3D SubViewport under the Keep background mode', () => {
   });
 });
 
-describe('the clear of a 3D SubViewport', () => {
-  /** The clear of the world under background mode `mode`, and the canvas behind it. */
-  async function clearOf(mode: BackgroundMode, debugDraw = DebugDraw.DISABLED) {
-    const scene = viewportWith(mode).replace('size =', `debug_draw = ${debugDraw}\nsize =`);
-    const world = (await drawsOf(scene)).find((draw) => draw.scene.name === WORLD_SCENE)!;
-    return { color: world.clearColor, clears: world.clearsColor, background: world.background };
-  }
-  const BLACK_CLEAR = { color: '000000', clears: true };
+describe('the clear of a SubViewport', () => {
+  const CAMERA = '[node name="Camera3D" type="Camera3D" parent="View"]\n';
+  const BLACK = '000000';
+  const PROJECT_DEFAULT = '4d4d4d';
+
+  const inDebugMode = (scene: string, mode: number) =>
+    scene.replace('size =', `debug_draw = ${mode}\nsize =`);
+  const worldOf = (draws: PassDraw[]) => draws.find((draw) => draw.scene.name === WORLD_SCENE)!;
 
   it('is black under a sky (render_forward_clustered.cpp:2017)', async () => {
-    expect(await clearOf(BackgroundMode.BG_SKY)).toMatchObject(BLACK_CLEAR);
+    const world = worldOf(await drawsOf(viewportWith(BackgroundMode.BG_SKY)));
+    expect(world.clearColor).toBe(BLACK);
+  });
+
+  it('is its own under Canvas with no layer behind the world (:2022)', async () => {
+    const world = worldOf(await drawsOf(viewportWith(BackgroundMode.BG_CANVAS, -3)));
+    expect(world.clearColor).toBe(PROJECT_DEFAULT);
   });
 
   it.each([BackgroundMode.BG_CANVAS, BackgroundMode.BG_KEEP])(
     'is black with no canvas behind it in the Overdraw debug mode under background_mode %i (:1984)',
     async (mode) => {
-      expect(await clearOf(mode, DebugDraw.OVERDRAW)).toEqual({ ...BLACK_CLEAR, background: null });
+      const world = worldOf(await drawsOf(inDebugMode(viewportWith(mode), DebugDraw.OVERDRAW)));
+      expect([world.clearColor, world.clearsColor, world.background]).toEqual([BLACK, true, null]);
     }
   );
+
+  it('hides the layers behind the world in the Overdraw debug mode, and draws the rest over it', async () => {
+    const draws = await drawsOf(inDebugMode(viewportWith(3, 0), DebugDraw.OVERDRAW));
+    expect(drawing(draws, 'Behind')).toBe(-1);
+    expect(drawing(draws, 'Front')).toBeGreaterThan(-1);
+  });
+
+  it.each([BackgroundMode.BG_SKY, BackgroundMode.BG_CANVAS, BackgroundMode.BG_KEEP])(
+    'is its own with no camera under background_mode %i, and every layer draws over it',
+    async (mode) => {
+      const clears: unknown[] = [];
+      const scene = inDebugMode(viewportWith(mode).replace(CAMERA, ''), DebugDraw.OVERDRAW);
+      const [draws] = await framesOf(scene, 1, (_frame, { gl }) => {
+        vi.spyOn(gl, 'clear').mockImplementation(
+          (color) => void clears.push([color, gl.getClearColor(new THREE.Color()).getHexString()])
+        );
+      });
+      expect(clears).toEqual([[true, PROJECT_DEFAULT]]);
+      expect(drawing(draws!, 'Behind')).toBeGreaterThan(-1);
+    }
+  );
+
+  it('is its own in 2D, whatever the debug mode', async () => {
+    const flat = viewportWith(1)
+      .replace(CAMERA, '')
+      .replace(/\[node name="Box".*\n/, '');
+    const draws = await drawsOf(inDebugMode(flat, DebugDraw.OVERDRAW));
+    expect(draws.find((draw) => draw.reached.includes('Behind'))!.clearColor).toBe(PROJECT_DEFAULT);
+  });
 });

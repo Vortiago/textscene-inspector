@@ -6,6 +6,7 @@ import {
   type DepthPrepass,
   type DepthPrepassOptions,
 } from '../../shaders/pipeline/depthPrepass';
+import { buffersRead, readScratch } from '../../shaders/spatial/buffersRead';
 
 /** The project renderer's prepass of a scene, timed as the frame profile's "Depth prepass" step. */
 export function createSceneDepthPrepass(
@@ -14,9 +15,16 @@ export function createSceneDepthPrepass(
   return createDepthPrepass({ ...options, drawsNormalRoughness, timed });
 }
 
-/** @perFrame */
-function drawsNormalRoughness(): boolean {
-  return screenSpaceState[SCREEN_SPACE_STATE.writesNormals] === 1;
+/** Written only by `drawsNormalRoughness`, in each prepass of a mode that replaces the surfaces. */
+const read = readScratch();
+
+/**
+ * `render_forward_clustered.cpp:1893-1907`
+ * @perFrame
+ */
+function drawsNormalRoughness(scene: THREE.Scene, camera: THREE.Camera): boolean {
+  if (screenSpaceState[SCREEN_SPACE_STATE.writesNormals] === 1) return true;
+  return buffersRead(scene, camera, read).hints.has('hint_normal_roughness_texture');
 }
 
 /** @perFrame */

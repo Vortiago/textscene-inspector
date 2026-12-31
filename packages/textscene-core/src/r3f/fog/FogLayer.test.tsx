@@ -7,6 +7,7 @@ import { DEFAULT_CLEAR_COLOR } from '../../godot/rendering/rendering';
 import { createEnvironmentSettings } from '../../resources/environment/build';
 import { decodeEnvironment } from '../../resources/environment/decode';
 import { fireSceneRender } from '../testing/fireSceneRender';
+import type { EnumValue } from '../../godot/classdb/enumNames';
 import { DebugDraw } from '../../godot/scene/viewport';
 import { drawInDebugMode } from '../debugDraw/debugDraw.testkit';
 import { FogLayer } from './FogLayer';
@@ -77,7 +78,7 @@ describe('FogLayer', () => {
     const { prepare, gl, scene, camera } = await mountedFog();
     const light = new THREE.PointLight();
     scene.add(light);
-    const lightsOf = (mode: DebugDraw) => {
+    const lightsOf = (mode: EnumValue<typeof DebugDraw>) => {
       drawInDebugMode(mode, () => gl.shadowMap.render([], scene, camera));
       return prepare.mock.lastCall![3].lights;
     };

@@ -40,7 +40,6 @@ const RENDERING_DEVICE_RULES: RulesByMode = {
   [DebugDraw.LIGHTING]: { ...LIGHTING, sceneLists: 'undecaled' },
   [DebugDraw.OVERDRAW]: { ...OVERDRAW, drawsEffects: false },
   [DebugDraw.WIREFRAME]: { ...NO_DEBUG_DRAW, surfaces: 'lines', drawsEffects: false },
-  [DebugDraw.VOXEL_GI_ALBEDO]: { ...NO_DEBUG_DRAW, drawsEffects: false },
   [DebugDraw.PSSM_SPLITS]: { ...NO_DEBUG_DRAW, surfaces: 'shadow-splits', sceneLists: 'undecaled' },
   [DebugDraw.DISABLE_LOD]: DISABLE_LOD,
 };

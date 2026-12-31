@@ -151,7 +151,11 @@ export function spatialSurfaceOf(
   if ('spatial' in surface && !surface.spatial.pointDraw) {
     const { material } = surface.spatial;
     setDebugReplacements(material, (replacement) =>
-      debugReplacementOf(gl, replacement, { ...options, isFaded: options.isFaded || material.transparent })
+      debugReplacementOf(gl, replacement, {
+        ...options,
+        isFaded: options.isFaded || material.transparent,
+        isReplacement: true,
+      })
     );
   }
   return surface;

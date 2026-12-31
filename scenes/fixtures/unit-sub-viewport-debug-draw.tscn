@@ -299,6 +299,7 @@ environment = SubResource("EnvironmentLit")
 [node name="Sun" type="DirectionalLight3D" parent="Splits/View"]
 transform = Transform3D(0.866025, 0.353553, -0.353553, 0, 0.707107, 0.707107, 0.5, -0.612372, 0.612372, 0, 5, 0)
 shadow_enabled = true
+directional_shadow_max_distance = 15.0
 
 [node name="Lamp" type="OmniLight3D" parent="Splits/View"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 1.2)
