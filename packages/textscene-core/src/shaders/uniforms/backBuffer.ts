@@ -1,4 +1,6 @@
+import { perObject } from '@textscene/utils/perObject';
 import { DataTexture, FloatType, RedFormat, Vector4, type Texture } from 'three';
+import { bindTexture, type BindTexture } from './passTextures.js';
 import { defaultTexture } from './defaultTextures.js';
 import { isRenderTargetStandIn } from './renderTargetStandIns.js';
 import {
@@ -30,6 +32,7 @@ import {
 import { TextureNode, type Node, type NodeBuilder, type UniformNode } from 'three/webgpu';
 import type { BackBufferHint, UniformNode as ShaderUniform } from '../language/shaderTree.js';
 import { SizeNode } from '../language/textureSize.js';
+import type { DrawHooks } from '../template/templateUniforms.js';
 import { storedRow, type TargetRows } from '../template/vulkanStage.js';
 import type { Vec2, Vec4 } from '../tslTypes.js';
 import { samplerSettings, type SamplerSettings } from './samplerTextures.js';
@@ -356,8 +359,9 @@ export class BackBufferBinding implements TranspiledUniform {
   private readonly unboundNode: ScreenTextureNode;
 
   private readonly unbound: Texture;
-  /** Written only by the two binds: what each render reads, none for a texture bound once. */
+  /** What each render reads, or null for a texture bound once. */
   private live: LiveTexture | null = null;
+  private interrupted?: (LiveTexture | null)[];
 
   /** The binding owns the buffer's unbound texture. */
   constructor(
@@ -374,7 +378,6 @@ export class BackBufferBinding implements TranspiledUniform {
       !this.sampling.repeats;
     this.node = this.screenNode(store);
     this.unboundNode = this.screenNode(store);
-    if (this.clampsStoredSampler) this.readsEachRender();
   }
 
   private screenNode(store: BufferStore): ScreenTextureNode {
@@ -411,32 +414,49 @@ export class BackBufferBinding implements TranspiledUniform {
   }
 
   /** Binds `texture`, or the unbound default for null. */
-  bindTexture(texture: Texture | null): void {
+  bindTexture(texture: Texture | null, bind: BindTexture = bindTexture): void {
     this.live = null;
-    this.node.value = texture ?? this.unbound;
+    bind(this.node, texture ?? this.unbound);
   }
 
   /** Binds the texture `live` holds at each render, or the unbound default while it holds none. */
-  bindEachRender(live: LiveTexture): void {
+  bindEachRender(live: LiveTexture, bind: BindTexture = bindTexture): void {
     this.live = live;
-    this.readLive();
+    bind(this.node, this.unbound, live);
   }
 
-  /** Its own uniform, which the read's twin can rebind after the build, and the update that rebinds it. */
-  private readsEachRender(): void {
-    // The node handler runs only the updates a program was built with (`WebGLNodesHandler.js:390`).
-    this.node.onRenderUpdate(() => this.readLive());
+  /** Save the live source for the outer draw. `SavedInputs` saves the texture on the node. */
+  leaveDraw(): void {
+    (this.interrupted ??= []).push(this.live);
   }
 
-  /** @perFrame */
-  private readLive(): void {
-    if (this.live) this.node.value = this.live.texture ?? this.unbound;
+  returnToDraw(): void {
+    this.live = this.interrupted!.pop()!;
+  }
+
+  /** A live source can render the same material during three's node update, outside the hook. */
+  readEachRender(hooks: DrawHooks): void {
+    if (!this.clampsStoredSampler) return;
+    const read = () => {
+      if (this.live) bindTexture(this.node, this.unbound, this.live);
+    };
+    // three r187 WebGLNodesHandler.js:390
+    this.node.onRenderUpdate((frame) => {
+      if (!this.live) return;
+      if (hooks.currentFrame()) read();
+      else hooks.withFrame(frame, read);
+    });
   }
 
   dispose(): void {
     this.unbound.dispose();
   }
 }
+
+/** @notPerFrame the back buffer hints of one shader */
+export const backBufferHintsOf = perObject((parameters: ReadonlyMap<string, TranspiledUniform>) =>
+  Array.from(parameters.values()).filter((parameter) => parameter instanceof BackBufferBinding)
+);
 
 /** Places each back buffer in the whole target: the screen copy in Godot's rows, depth in the frame's. */
 export function placeInWholeTarget(parameters: ReadonlyMap<string, TranspiledUniform>): void {

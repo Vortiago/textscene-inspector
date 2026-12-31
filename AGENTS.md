@@ -169,7 +169,7 @@ See [the render wait](scripts/godot-ref/render-wait.md) for how this differs fro
   `SHEET-STANDARD.md` names it. `--particles settle` draws each emitter at the instant the previewer
   draws it.
 - `--debug-collisions` runs the game with collision debugging, as the editor's "Visible Collision Shapes"
-  does. A 2D joint then draws its marker and a collision shape its outline. Without it a game draws neither.
+  does. A 2D joint then draws its marker and a collision shape its outline and its fill. Without it a game draws neither.
   `pnpm ref:diff <scenes> --collisions` and `pnpm ref:ours <scene> --collisions` show them on both sides.
 - `--mode 2d-root` measures a root-only setting. Add a new one to
   `ROOT_ONLY_VIEWPORT_PROPERTIES` in `scripts/godot-ref/run.mjs`.

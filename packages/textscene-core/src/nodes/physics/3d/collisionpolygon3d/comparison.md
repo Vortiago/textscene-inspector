@@ -1,16 +1,20 @@
 ---
 type: CollisionPolygon3D
 category: 3D
-status: linter-only
+status: done
 fixture: unit-collision-polygon-3d.tscn
 # image: unit-collision-polygon-3d
 visual: false
-renders_as: nothing (a transform-only group)
+renders_as: a toggle-gated collision outline and fill
 ---
 
 # CollisionPolygon3D
 
-Gives a CollisionObject3D parent a prism collision shape extruded from a 2D polygon. That shape is editor and debug visualisation only, so the previewer renders it as a transform-only group (ADR-0008).
+Gives a CollisionObject3D parent a collision shape extruded from a 2D polygon. It has no visible form at runtime. Its outline and fill draw only under "Visible Collision Shapes" (ADR-0005, ADR-0006), so a plain capture draws nothing.
+
+The polygon is cut into convex pieces, and each piece is a prism that reaches half of `depth` to each side of the polygon (`collision_polygon_3d.cpp:40-77`). Each prism draws its own outline and fill, so the cuts between the pieces show. A polygon of fewer than three points draws nothing. The scene `unit-collision-visibility.tscn` draws an L of two prisms and an unfilled star of three.
+
+`debug_color` and `debug_fill` work as on a CollisionShape3D, but each CollisionPolygon3D keeps its own. `margin` changes no line. The nodes that draw are those that draw for a CollisionShape3D.
 
 ## Linting
 
@@ -36,4 +40,4 @@ Strict parsing format-checks these `CollisionPolygon3D` properties, plus 17 inhe
 |  | `collisionpolygon3d-non-uniform-scale` | warning |
 <!-- lint:end -->
 
-`polygon`, `depth`, `margin`, `disabled`, `debug_color` and `debug_fill` are never read by the lenient parser, which reuses `parseNode3D` wholesale. A malformed value lints only through the strict validators.
+The lenient parser never reads `margin`. A malformed `polygon` draws nothing, with a warning. The other properties fall back to their defaults.

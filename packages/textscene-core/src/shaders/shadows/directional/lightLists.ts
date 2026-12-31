@@ -6,13 +6,17 @@ import {
 } from '../../../godot/rendering/lights/directionalShadow.js';
 import { readDirectionalShadowDeclaration, type DirectionalShadowDeclaration } from './declaration.js';
 import { isLight } from '../isLight.js';
+import { shadowPassHooks } from '../shadowPassHooks.js';
+import { declaredLightOf } from './splitSun.js';
 import { truncate } from '@textscene/utils/truncate';
 import { perObject } from '@textscene/utils/perObject';
 
-/** A light in the scene, and whether three's render reaches it: it and every ancestor are visible. */
 export interface SceneLight {
   light: THREE.Light;
+  /** Whether the render draws it: visible in the tree, on a layer its camera draws. */
   isVisible: boolean;
+  /** Whether it and every ancestor are visible, whatever camera draws them. */
+  isVisibleInTree: boolean;
 }
 
 /** A light of one kind that made one kind of declaration. */
@@ -28,13 +32,30 @@ const lightsOf = perObject((_scene: THREE.Object3D): SceneLight[] => []);
 const directionalOf = perObject((_lights: readonly SceneLight[]): DeclaredDirectionalLight[] => []);
 
 /**
- * Every light in the scene in the pre-order of three's `projectObject` (r187 `WebGLRenderer.js:1873-1897`).
+ * Every light of the scene, in the pre-order of three's `projectObject` (r187 `WebGLRenderer.js:1873-1897`).
  * @perFrame
  */
-export function sceneLights(scene: THREE.Object3D): SceneLight[] {
+export function sceneLights(scene: THREE.Object3D, camera?: THREE.Camera): SceneLight[] {
   const lights = lightsOf(scene);
   truncate(lights, collectLights(scene, true, lights, 0));
+  if (camera) hideUnseenLights(lights, camera);
   return lights;
+}
+
+/**
+ * renderer_scene_cull.cpp:2845, :3257
+ * @perFrame
+ */
+function hideUnseenLights(lights: readonly SceneLight[], camera: THREE.Camera): void {
+  const { cameraMask, layers } = shadowPassHooks();
+  if (!cameraMask || !layers) return;
+  const mask = cameraMask(camera);
+  for (let index = 0; index < lights.length; index++) {
+    const entry = lights[index]!;
+    // A split sun carries no layers of its own.
+    const owner = declaredLightOf(entry.light) ?? entry.light;
+    entry.isVisible &&= (layers(owner) & mask) !== 0;
+  }
 }
 
 /** @perFrame */
@@ -44,17 +65,17 @@ function collectLights(
   lights: SceneLight[],
   count: number
 ): number {
-  const isVisible = isParentVisible && object.visible;
+  const isVisibleInTree = isParentVisible && object.visible;
   if (isLight(object)) {
     const entry = lights[count];
     if (entry) {
       entry.light = object;
-      entry.isVisible = isVisible;
-    } else lights[count] = { light: object, isVisible };
+      entry.isVisible = entry.isVisibleInTree = isVisibleInTree;
+    } else lights[count] = { light: object, isVisible: isVisibleInTree, isVisibleInTree };
     count++;
   }
   for (let index = 0; index < object.children.length; index++) {
-    count = collectLights(object.children[index]!, isVisible, lights, count);
+    count = collectLights(object.children[index]!, isVisibleInTree, lights, count);
   }
   return count;
 }
@@ -71,7 +92,7 @@ export function declaredLights<Light extends THREE.Light, Declaration>(
 ): DeclaredLight<Light, Declaration>[] {
   let count = 0;
   for (let index = 0; index < lights.length; index++) {
-    const { light, isVisible } = lights[index]!;
+    const { light, isVisible, isVisibleInTree } = lights[index]!;
     if (!isKind(light)) continue;
     const declaration = read(light);
     if (!declaration) continue;
@@ -80,7 +101,8 @@ export function declaredLights<Light extends THREE.Light, Declaration>(
       entry.light = light;
       entry.declaration = declaration;
       entry.isVisible = isVisible;
-    } else declared[count] = { light, declaration, isVisible };
+      entry.isVisibleInTree = isVisibleInTree;
+    } else declared[count] = { light, declaration, isVisible, isVisibleInTree };
     count++;
   }
   truncate(declared, count);

@@ -111,7 +111,7 @@ export const SCENE_COMPOSITION_SCENES = [
     file: 'unit-collision-shapes.tscn',
     collisions: true,
   },
-  // The one variable against `collision-shapes`: WorldBoundaryShape3D, drawn as Godot's square
+  // The one variable against `collision-shapes`: WorldBoundaryShape3D, drawn as Godot's filled square
   // and normal ray in four planes, one with a non-unit normal. Thin lines, AA-sensitive.
   {
     name: 'collision-world-boundary',
@@ -119,8 +119,8 @@ export const SCENE_COMPOSITION_SCENES = [
     collisions: true,
     camera: 'WorldBoundaryRoot/Camera',
   },
-  // The one variable against `collision-shapes`: HeightMapShape3D, drawn as Godot's grid edges
-  // and cell diagonals in three grids, negative heights included. Thin lines, AA-sensitive.
+  // The one variable against `collision-shapes`: HeightMapShape3D, drawn as Godot's grid edges,
+  // cell diagonals and filled cells in three grids, negative heights included. Thin lines, AA-sensitive.
   {
     name: 'collision-height-map',
     file: 'unit-collision-height-map.tscn',
@@ -136,12 +136,26 @@ export const SCENE_COMPOSITION_SCENES = [
     camera: 'SeparationRayRoot/Camera',
   },
   // The other variable against `collision-shapes`: ConvexPolygonShape3D and ConcavePolygonShape3D,
-  // drawn as Godot's hull edges and soup edges, a prism, a cube and a shared-edge soup.
+  // drawn as Godot's edges and filled faces, a prism, a cube and a shared-edge soup.
   {
     name: 'collision-polygon-shapes',
     file: 'unit-collision-polygon-shapes.tscn',
     collisions: true,
     camera: 'PolygonRoot/Camera',
+  },
+  // The variables: the fill of every Shape3D class, `debug_fill` off, and a shape two nodes colour.
+  {
+    name: 'collision-fill',
+    file: 'unit-collision-fill.tscn',
+    collisions: true,
+    camera: 'CollisionFill/Camera',
+  },
+  // The variables: a hidden node and a disabled one, and the prisms of two CollisionPolygon3D nodes.
+  {
+    name: 'collision-visibility',
+    file: 'unit-collision-visibility.tscn',
+    collisions: true,
+    camera: 'CollisionVisibility/Camera',
   },
   // Decal projects a local SVG checkerboard onto the floor its box intersects
   // (mixed per fragment), one plain and one tinted. The box gizmo

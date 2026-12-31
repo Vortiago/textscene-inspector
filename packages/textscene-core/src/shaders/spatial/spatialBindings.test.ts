@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { installMaskHost, withMask } from '../shadows/shadowPassHooks.testkit.js';
 import { GODOT_SHADER_QUALITY, type ShaderQuality } from './packedSpecialisation.js';
 import { SHADOW_QUALITIES } from '../../godot/rendering/lights/softShadowKernel.js';
 import type { NodeFrame, TextureNode, UniformNode } from 'three/webgpu';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, onTestFinished } from 'vitest';
 import type { EnvironmentFog } from '../pipeline/environmentFog.js';
 import {
   SCENE_BINDINGS,
@@ -11,7 +12,7 @@ import {
   specialiseSpatial,
   writeSpatialBindings,
 } from './spatialBindings.js';
-import { EVERY_SCREEN_SPACE_EFFECT, SUN } from './sceneFeatures.testkit.js';
+import { EVERY_SCREEN_SPACE_EFFECT, SHADOW, SUN } from './sceneFeatures.testkit.js';
 import { textureUnitDropOf } from './textureUnitFit.js';
 import { spatialFrameOf } from './spatialFrame.js';
 import { compatibilityFrame } from './compatibility/compatibilityFrame.js';
@@ -22,7 +23,6 @@ import { rowTextureHolding } from '../template/rowStore.js';
 import {
   hasDirectionalSoftShadowAngle,
   type DirectionalLight,
-  type DirectionalShadow,
   type DirectionalShadowAtlasTextures,
 } from './directionalLights.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
@@ -136,6 +136,14 @@ describe('a draw of a live camera', () => {
         expect(frame.camera).toBe(base.camera);
       }
     }
+  });
+
+  it('lets hosts use a scene binding as the reader of a list of frames', () => {
+    const times = SCENE_BINDINGS.find(({ uniform }) => uniform === 'scene_data_block.data.time')!;
+    const frames = [0, 1.5].map((time) =>
+      spatialFrameOf({ ...sceneOf(new THREE.PerspectiveCamera()), time }, false)
+    );
+    expect(frames.map(times.value)).toEqual([0, 1.5]);
   });
 
   it('keeps scene vectors and projection lists through other draws and rereads live values', () => {
@@ -663,6 +671,16 @@ describe('beforeEachDraw', () => {
     expect((value('viewport_size') as THREE.Vector2).toArray()).toEqual([32, 16]);
   });
 
+  it('writes the layers each camera shows', () => {
+    installMaskHost(onTestFinished);
+    const { draw, value } = eachDraw();
+    const layers = [2, 3].map((cullMask) => {
+      draw(withMask(new THREE.PerspectiveCamera(), cullMask));
+      return value('camera_visible_layers');
+    });
+    expect(layers).toEqual([2, 3]);
+  });
+
   it("writes the next draw's camera over the last one's", () => {
     const { draw, value } = eachDraw();
     draw(new THREE.PerspectiveCamera(60, 2, 0.5, 90));
@@ -729,25 +747,6 @@ describe('the instance buffer of a transpiled spatial shader', () => {
   });
 });
 
-/** Split `split`'s world-to-atlas matrix: a scale and an offset that tell the splits apart. */
-const splitMatrix = (split: number) =>
-  new THREE.Matrix4().makeScale(0.5, 0.25, 0.125).setPosition(split * 0.25, 0.5, 0.5);
-
-const SHADOW: DirectionalShadow = {
-  opacity: 0.75,
-  softShadowScale: 3,
-  softShadowAngle: 0.2,
-  blendSplits: true,
-  fade: { from: 80, to: 100 },
-  splitEnds: [10, 25, 60, 100],
-  depthBiases: [0.1, 0.2, 0.3, 0.4],
-  normalBiases: [0.01, 0.02, 0.03, 0.04],
-  transmittanceBiases: [0.5, 0.6, 0.7, 0.8],
-  rangeBegins: [12, 14, 16, 18],
-  zRanges: [30, 40, 50, 60],
-  splitMatrix,
-};
-
 const SHADOWED_SUN: DirectionalLight = { ...SUN, shadow: SHADOW };
 
 describe('the directional shadow bindings', () => {
@@ -791,7 +790,7 @@ describe('the directional shadow bindings', () => {
         .map((lane) => +lane.toFixed(6));
     });
     const expected = [0, 1, 2, 3].map((split) => {
-      const stored = world.clone().applyMatrix4(splitMatrix(split));
+      const stored = world.clone().applyMatrix4(SHADOW.splitMatrix(split));
       stored.z = 1 - stored.z;
       return stored.toArray().map((lane) => +lane.toFixed(6));
     });

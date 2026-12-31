@@ -44,6 +44,8 @@ export interface ToneMapPassOptions {
   usesDebanding: boolean;
   /** The viewport's `screen_space_aa` at FXAA. */
   usesFxaa: boolean;
+  /** `renderer_scene_render_rd.cpp:978-1025` */
+  drawsEffects: boolean;
   /** The name the buffer's texture carries. */
   name: string;
 }
@@ -53,25 +55,26 @@ export interface ToneMapPassOptions {
  */
 export function useToneMapPass(options: ToneMapPassOptions): ToneMapPass {
   const { target, msaaMode, width, height, transparentBackground, usesDebanding, usesFxaa, name } = options;
+  const { drawsEffects } = options;
   const passToneMap = usePassToneMap();
   const { settings } = passToneMap;
   const quality = useViewQuality();
-  const dofBlur = quality.dof && !transparentBackground ? passToneMap.dofBlur : null;
+  const dofBlur = drawsEffects && quality.dof && !transparentBackground ? passToneMap.dofBlur : null;
   const glow = useMemo(
-    () => (quality.glow && settings ? glowParamsFor(settings) : null),
-    [quality.glow, settings]
+    () => (drawsEffects && quality.glow && settings ? glowParamsFor(settings) : null),
+    [drawsEffects, quality.glow, settings]
   );
   const toneMapper = useGodotToneMapper({
     glow,
-    adjustments: settings?.adjustments ?? null,
+    adjustments: (drawsEffects && settings?.adjustments) || null,
     toneMapping: settings?.toneMapping ?? NO_ENVIRONMENT_TONE_MAPPING,
-    autoExposure: quality.autoExposure ? passToneMap.autoExposure : null,
+    autoExposure: drawsEffects && quality.autoExposure ? passToneMap.autoExposure : null,
     dofBlur,
     transparentBackground,
     usesDebanding,
     usesFxaa,
     glowMap: glow ? passToneMap.glowMap : null,
-    colorCorrection: passToneMap.colorCorrection,
+    colorCorrection: drawsEffects ? passToneMap.colorCorrection : null,
   });
   const worldBuffer = useWorldBuffer(msaaMode, width, height, name, dofBlur !== null);
   const gl = useThree((state) => state.gl);
@@ -132,6 +135,10 @@ function worldBufferOf(name: string, readsDepth: boolean): THREE.WebGLRenderTarg
   const buffer = createPassTarget(`${name}::world`, { type: SCENE_BUFFER_TYPE });
   buffer.depthBuffer = true;
   buffer.stencilBuffer = true;
+  // Alpha reads the earlier opaque copy. Only depth of field samples depth after the world draw.
+  buffer.resolveDepthBuffer = readsDepth;
+  // Resolving packed depth without its stencil changes the blur on ANGLE with lavapipe.
+  buffer.resolveStencilBuffer = readsDepth;
   if (readsDepth) buffer.depthTexture = depthTextureOf(true);
   return buffer;
 }

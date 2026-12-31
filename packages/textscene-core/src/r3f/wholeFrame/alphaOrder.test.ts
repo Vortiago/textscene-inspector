@@ -58,7 +58,7 @@ const alphaDrawsOf = (nodes: string): Promise<string[]> => alphaDrawsIn(MATERIAL
 
 /** The alpha draws of a frame of `source`, whose files come from `loader`. */
 async function alphaDrawsIn(source: string, loader?: ResourceLoader): Promise<string[]> {
-  const frame = await mountWholeFrame(source, loader);
+  const frame = await mountWholeFrame(source, { loader });
   const camera = cameraOnScene();
   frame.renderer.render(frame.scene, camera);
   const draws = frame.recorder.drawsOf(() => frame.renderer.render(frame.scene, camera));

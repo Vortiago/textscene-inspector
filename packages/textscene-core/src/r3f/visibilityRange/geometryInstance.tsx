@@ -22,7 +22,7 @@ import type { GeometryInstance3DProperties } from '../../nodes/3d/geometryinstan
 import { useNodePath } from '../contexts/NodePathContext';
 import { useTreeOrder } from '../contexts/TreeOrderContext';
 import type { NodeComponent, NodeComponentProps } from '../NodeComponentRegistry';
-import { useParentType } from '../parentSpaceScope';
+import { useOwnParentType } from '../parentSpaceScope';
 import { rangedShadowCastingEffects, type ShadowCastingEffects } from '../shadowCasting';
 import { FadedSurfacesContext } from '../materials/swappedMaterials';
 import { nodeMaterial } from '../materials/materialReference';
@@ -84,7 +84,7 @@ export function withGeometryInstance(Drawer: NodeComponent): NodeComponent {
     const path = useNodePath();
     const parentPath = useVisibilityParent();
     const order = useTreeOrder();
-    const parentType = useParentType();
+    const parentType = useOwnParentType();
     const properties = node.properties as GeometryInstance3DProperties;
     const instance = useMemo(() => new CulledInstance(), []);
 

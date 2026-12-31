@@ -126,10 +126,13 @@ function linesOf(renderer: Awaited<ReturnType<typeof ReactThreeTestRenderer.crea
   return renderer.scene.findAllByType('LineSegments').map((line) => line.instance as THREE.LineSegments);
 }
 
+/** The world positions of the line of `vertexCount` vertices. */
 function lineOf(lines: THREE.LineSegments[], vertexCount: number): number[] {
   const line = lines.find((l) => l.geometry.getAttribute('position').count === vertexCount);
   expect(line).toBeDefined();
-  return Array.from(line!.geometry.getAttribute('position').array);
+  line!.updateWorldMatrix(true, false);
+  const placed = line!.geometry.clone().applyMatrix4(line!.matrixWorld);
+  return Array.from(placed.getAttribute('position').array);
 }
 
 /** A segment's ends as text, so a test can pin a set of segments in any draw order. */

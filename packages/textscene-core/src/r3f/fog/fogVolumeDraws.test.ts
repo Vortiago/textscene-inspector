@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { FogVolumeShape } from '../../godot/rendering/environment/fogVolume';
 import type { TranspiledFog } from '../../shaders/fog/transpileFog';
 import { FogVolumeObject } from './fogVolumeObject';
+import { setCameraCullMask, setVisualLayers } from '../visualLayers';
 import { FogVolumeDraws } from './fogVolumeDraws';
 import type { FogVolumeView } from '../../shaders/fog/volumetric/fogVolumeDispatch';
 import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum';
@@ -50,6 +51,20 @@ const drawsOf = (volumes: FogVolumeObject[]) => {
 };
 
 describe('FogVolumeDraws.pack', () => {
+  it.each([
+    [1, [[0, 1, -5]]],
+    [2, [[1, 1, -5]]],
+    [0, []],
+  ])('dispatches the volumes on a camera mask of %i', (cullMask, positions) => {
+    const other = volume([1, 1, -5]);
+    setVisualLayers(other, 2);
+    const view = camera();
+    setCameraCullMask(view, cullMask);
+    const draws = new FogVolumeDraws();
+    draws.pack([volume([0, 1, -5]), other], view, FRAME);
+    expect(draws.draws.map(({ dispatch }) => dispatch.push.position.toArray())).toEqual(positions);
+  });
+
   it("pushes the volume's position, size, shape and world-to-local transform", () => {
     const [draw] = drawsOf([volume([0, 1, -5])]);
     const { push } = draw!.dispatch;

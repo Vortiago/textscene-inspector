@@ -30,16 +30,19 @@ import {
 import { CAMERA_GESTURES, startCameraGesture, zoomStageIn } from './cameraGestures.mjs';
 import { commitsPerFrame, countReactCommits, readReactCommits } from './reactCommits.mjs';
 import { BUDGET_SCENES, scenesOfShard } from './scenes.mjs';
-import { profiledViews } from './recordFrameProfile.mjs';
+import { profiledViews, slowestPanelMs } from './recordFrameProfile.mjs';
 import { renderThreadOption } from './renderThread.mjs';
 import { STEADY_FRAMES, SteadyWork } from './steadyWork.mjs';
 import {
   compareToBudget,
   nodeBuildMismatch,
   atlasMismatch,
+  blitMismatch,
+  blitWork,
   parseWorkCounts,
   particleWorkMismatch,
   positionalShadowMismatch,
+  spatialPassMismatch,
   staticSceneMismatch,
   renderCountsOf,
 } from './workCounts.mjs';
@@ -48,8 +51,8 @@ const BUDGETS_PATH = resolve(import.meta.dirname, 'budgets.json');
 
 /** Shorter than the overlay's 500 ms window, so no window goes unread. */
 const READ_INTERVAL_MS = 250;
-/** The counts span the whole load. Record a frame and its successor to include the next draw. */
-const BUILD_CHECK_FRAMES = 2;
+/** A frame and its successor cover repeated work without a long run of per-draw GPU queries. */
+const DRAW_CHECK_FRAMES = 2;
 /** A large demo under software GL loads in tens of seconds and draws a few frames a second. */
 const MAX_STEADY_WAIT_MS = 180000;
 /** Two of the overlay's windows: long enough for a gesture's sweep, out and back. */
@@ -184,13 +187,20 @@ async function measureScene({ page, diagnostics }, baseUrl, scene, renderThread)
     return { work: null, reason: `console error(s): ${errorReport(diagnostics)}` };
   }
   if (!work) return { work, reason: unsteady };
-  if (scene.buildOnce || scene.atlases) {
-    const frames = scene.atlases ? STEADY_FRAMES : BUILD_CHECK_FRAMES;
-    const views = await profiledViews(page, frames);
+  const record = async (frames, options) =>
+    profiledViews(page, frames, { ...options, frameMs: await slowestPanelMs(page) });
+  if (scene.buildOnce || scene.atlases || scene.spatialPasses) {
+    const frames = scene.atlases || scene.spatialPasses ? STEADY_FRAMES : DRAW_CHECK_FRAMES;
+    const views = await record(frames);
     if (scene.buildOnce) {
       const mismatch = nodeBuildMismatch(views, frames, scene.buildOnce);
       if (mismatch) return { work: null, reason: mismatch };
       console.log(`[perf]   One ${scene.buildOnce} node build per material`);
+    }
+    if (scene.spatialPasses) {
+      const mismatch = spatialPassMismatch(views, frames, scene.spatialPasses);
+      if (mismatch) return { work: null, reason: mismatch };
+      console.log(`[perf]   Shader scene reads and blocks packed over ${frames} frames`, scene.spatialPasses);
     }
     if (scene.atlases) {
       const mismatch = atlasMismatch(views, frames, scene.atlases);
@@ -198,21 +208,30 @@ async function measureScene({ page, diagnostics }, baseUrl, scene, renderThread)
       console.log(`[perf]   Shadow atlas passes over ${frames} frames`, scene.atlases);
     }
   }
+  if (scene.blits) {
+    const views = await record(DRAW_CHECK_FRAMES, { draws: 'only' });
+    const mismatch = blitMismatch(views, DRAW_CHECK_FRAMES, scene.blits);
+    if (mismatch) return { work: null, reason: mismatch };
+    console.log(
+      '[perf]   Blits per frame',
+      views.map(({ draws }) => blitWork(draws))
+    );
+  }
   if (scene.staticBoxes) {
-    const views = await profiledViews(page, STEADY_FRAMES);
+    const views = await record(STEADY_FRAMES);
     const mismatch = staticSceneMismatch(views, STEADY_FRAMES, scene.staticBoxes);
     if (mismatch) return { work: null, reason: mismatch };
     const noun = scene.staticBoxes === 1 ? 'box' : 'boxes';
     console.log(`[perf]   Tested ${scene.staticBoxes} ${noun} without rewrites for ${STEADY_FRAMES} frames`);
   }
   if (scene.retainedShadows) {
-    const views = await profiledViews(page, STEADY_FRAMES);
+    const views = await record(STEADY_FRAMES);
     const mismatch = positionalShadowMismatch(views, STEADY_FRAMES, scene.retainedShadows);
     if (mismatch) return { work: null, reason: mismatch };
     console.log(`[perf]   Reused ${scene.retainedShadows} positional shadows for ${STEADY_FRAMES} frames`);
   }
   if (scene.particleWork) {
-    const views = await profiledViews(page, STEADY_FRAMES);
+    const views = await record(STEADY_FRAMES);
     const mismatch = particleWorkMismatch(views, STEADY_FRAMES, scene.particleWork);
     if (mismatch) return { work: null, reason: mismatch };
     console.log(`[perf]   GPU particles ${scene.particleWork} over ${STEADY_FRAMES} frames`);
@@ -265,7 +284,8 @@ async function steadyWork(page, budgeted, pointSteps) {
     const snapshot = await readOverlay(page);
     const window = JSON.stringify(snapshot);
     if (snapshot.rows.length === 0 || window === lastWindow) continue;
-    const frames = (Date.now() - lastWindowAt) / Number.parseFloat(snapshot.frameMs);
+    const frameMs = Number.parseFloat(snapshot.frameMs);
+    const frames = (Date.now() - lastWindowAt) / frameMs;
     lastWindow = window;
     lastWindowAt = Date.now();
     const work = steady.observe(budgeted(parseWorkCounts(snapshot, pointSteps)), frames);

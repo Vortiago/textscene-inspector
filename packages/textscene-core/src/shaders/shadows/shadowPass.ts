@@ -57,7 +57,7 @@ export function installShadowPass(
   if (reads === 'external') readers.external = true;
 }
 
-/** Calls `read` after each shadow pass of `renderer` that renders `scene`, until the disposer runs. */
+/** Calls `read` after each shadow pass of `scene` until the disposer runs, but after no unlit override. */
 export function readShadowMaps(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Object3D,
@@ -211,7 +211,8 @@ class WrappedShadowPass {
   readonly render: THREE.WebGLShadowMap['render'] = (lights, scene, camera) => {
     // A package app can supply different light sizes in its rows and read raw depth in a fog pass.
     const lit = this.colour.select(lights, scene, this.lists.get(scene), this.readers.external);
-    if (!lit && !this.isReading && !this.readers.has(scene)) return;
+    // renderer_scene_render_rd.cpp:1479
+    if (!lit && !this.isReading && (scene.overrideMaterial || !this.readers.has(scene))) return;
     const draws = passDraws(this.shadowMap);
     // Three's pass draws no map with none to draw (r187 `WebGLShadowMap.js:94-97`).
     const isTimed = draws && lights.length > 0 && !this.isReading;

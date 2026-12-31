@@ -1,0 +1,88 @@
+[gd_scene format=3]
+
+; The one variable: the bone gizmo of a Skeleton3D, over a posed skeleton that branches.
+; boneGizmoLines.test.ts checks the shape of each bone and Component.gizmo.test.tsx the pose.
+; No other golden: the physical bone scenes draw one bone, and the ribbons open with the gizmos off.
+
+[sub_resource type="Environment" id="Clear"]
+background_mode = 1
+background_color = Color(0.3, 0.3, 0.3, 1)
+
+[sub_resource type="StandardMaterial3D" id="Flat"]
+shading_mode = 0
+albedo_color = Color(0.45, 0.5, 0.6, 1)
+
+[sub_resource type="BoxMesh" id="Box"]
+material = SubResource("Flat")
+size = Vector3(0.4, 0.4, 0.4)
+
+[node name="Root" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Clear")
+
+[node name="Skeleton3D" type="Skeleton3D" parent="."]
+bones/0/name = "Pelvis"
+bones/0/parent = -1
+bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0)
+bones/0/enabled = true
+bones/0/position = Vector3(0, -1, 0)
+bones/0/rotation = Quaternion(0, 0, 0, 1)
+bones/0/scale = Vector3(1, 1, 1)
+bones/1/name = "Chest"
+bones/1/parent = 0
+bones/1/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+bones/1/enabled = true
+bones/1/position = Vector3(0, 0.9, 0)
+bones/1/rotation = Quaternion(0, 0, 0.0749297, 0.997189)
+bones/1/scale = Vector3(1, 1, 1)
+bones/2/name = "Head"
+bones/2/parent = 1
+bones/2/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+bones/2/enabled = true
+bones/2/position = Vector3(0, 0.8, 0)
+bones/2/rotation = Quaternion(0, 0, 0, 1)
+bones/2/scale = Vector3(1, 1, 1)
+bones/3/name = "ArmL"
+bones/3/parent = 1
+bones/3/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 0.5, 0)
+bones/3/enabled = true
+bones/3/position = Vector3(0.7, 0.5, 0)
+bones/3/rotation = Quaternion(-0, -0.283057, -0.0849171, 0.955336)
+bones/3/scale = Vector3(1, 1, 1)
+bones/4/name = "HandL"
+bones/4/parent = 3
+bones/4/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, -0.3, 0.4)
+bones/4/enabled = true
+bones/4/position = Vector3(0.7, -0.3, 0.4)
+bones/4/rotation = Quaternion(0, 0, 0, 1)
+bones/4/scale = Vector3(1, 1, 1)
+bones/5/name = "ArmR"
+bones/5/parent = 1
+bones/5/rest = Transform3D(0.825336, -0.564642, 0, 0.564642, 0.825336, 0, 0, 0, 1, -0.7, 0.5, 0)
+bones/5/enabled = true
+bones/5/position = Vector3(-0.7, 0.5, 0)
+bones/5/rotation = Quaternion(0.389418, 0, 0, 0.921061)
+bones/5/scale = Vector3(1, 1, 1)
+bones/6/name = "HandR"
+bones/6/parent = 5
+bones/6/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 0.1, 0)
+bones/6/enabled = true
+bones/6/position = Vector3(-0.7, 0.1, 0)
+bones/6/rotation = Quaternion(0, 0, 0, 1)
+bones/6/scale = Vector3(1, 1, 1)
+bones/7/name = "FingerR"
+bones/7/parent = 6
+bones/7/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.25, -0.05, 0.1)
+bones/7/enabled = true
+bones/7/position = Vector3(-0.25, -0.05, 0.1)
+bones/7/rotation = Quaternion(0, 0, 0, 1)
+bones/7/scale = Vector3(1, 1, 1)
+
+[node name="Box" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+mesh = SubResource("Box")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(0.8778956, -0.161853, 0.4506695, 0, 0.9411454, 0.3380021, -0.4788521, -0.2967305, 0.8262273, 1.2, 0.9, 2.2)
+fov = 70.0

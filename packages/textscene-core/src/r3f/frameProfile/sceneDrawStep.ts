@@ -1,6 +1,7 @@
 /** Times the canvas's own draw of its scene as the Scene draw step. */
 
 import type * as THREE from 'three';
+import { wrapSceneRender } from '../../shaders/pipeline/drawScope.js';
 import { innermostStep, withFrameStep } from './frameProfile.js';
 import { countViewDraw } from './viewDraw.js';
 import { WRAPS_CANVAS_DRAW } from './frameStats.js';
@@ -17,18 +18,15 @@ export function timeSceneDraws(
   canvasCamera: () => THREE.Camera,
   countsSurfaces: boolean
 ): () => void {
-  const render = renderer.render;
-  renderer.render = function (drawn, camera) {
-    if (drawn !== scene || camera !== canvasCamera()) return render.call(this, drawn, camera);
+  // In a render worker the profiler can mount before the canvas installs its draw scopes.
+  return wrapSceneRender(renderer, (render) => (drawn, camera) => {
+    if (drawn !== scene || camera !== canvasCamera()) return render.call(renderer, drawn, camera);
     const outer = innermostStep(renderer);
-    if (outer !== null && !WRAPS_CANVAS_DRAW.has(outer)) return render.call(this, drawn, camera);
-    const draw = () => render.call(this, drawn, camera);
+    if (outer !== null && !WRAPS_CANVAS_DRAW.has(outer)) return render.call(renderer, drawn, camera);
+    const draw = () => render.call(renderer, drawn, camera);
     withFrameStep(renderer, 'Scene draw', () => {
       if (countsSurfaces) countViewDraw(renderer, scene, draw);
       else draw();
     });
-  };
-  return () => {
-    renderer.render = render;
-  };
+  });
 }

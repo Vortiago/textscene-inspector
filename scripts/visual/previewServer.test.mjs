@@ -261,9 +261,91 @@ describe('openingAfterTimeout', () => {
     }
   );
 
+  it('extends the wait after the first settled frame only while the worker alone remains busy', () => {
+    const drawing = [WORKER_DRAWING_SELECTOR];
+    const capture = (attached, hasSettled) =>
+      openingAfterTimeout(SCENE_LOAD_WAIT_MS, { attached, hasSettled, idleMs: 15_000 });
+    expect(capture(drawing, true)).toEqual({ timeout: SCENE_LOAD_WAIT_MS - 15_000, reason: null });
+    expect(capture(drawing, false).timeout).toBe(0);
+    expect(
+      openingAfterTimeout(SCENE_LOAD_WAIT_MS, {
+        attached: drawing,
+        idleMs: SCENE_LOAD_WAIT_MS,
+        hasSettled: true,
+      }).timeout
+    ).toBe(0);
+    expect(capture([screen], true).timeout).toBe(0);
+    expect(capture([...drawing, byTestId(TEXTURE_WORK_STATUS_TESTID)], true).timeout).toBe(0);
+    const stalled = openingAfterTimeout(2 * SCENE_LOAD_WAIT_MS, {
+      attached: drawing,
+      idleMs: 1,
+      hasSettled: true,
+    });
+    expect(stalled.timeout).toBe(0);
+    expect(stalled.reason).toContain(WORKER_DRAWING_SELECTOR);
+  });
+
   it('bounds a scene that builds new programs forever', () => {
     expect(stillOpening(359_900, 10).timeout).toBe(100);
     expect(stillOpening(360_000, 0).timeout).toBe(0);
+  });
+
+  it('bounds a slow opening by the last drop in the number of frames left', () => {
+    const scene = { attached: [screen], idleMs: 50, frameIdleMs: 10_000 };
+    expect(openingAfterTimeout(360_000, scene)).toEqual({ timeout: 170_000, reason: null });
+    expect(openingAfterTimeout(400_000, { ...scene, frameIdleMs: 179_999 }).timeout).toBe(1);
+    expect(openingAfterTimeout(400_000, { ...scene, frameIdleMs: 180_000 }).timeout).toBe(0);
+    expect(openingAfterTimeout(539_999, scene).timeout).toBe(1);
+    expect(openingAfterTimeout(540_000, scene).timeout).toBe(0);
+    expect(openingAfterTimeout(360_000, { ...scene, idleMs: 180_000 }).timeout).toBe(0);
+    expect(openingAfterTimeout(360_000, { ...scene, attached: [WORKER_DRAWING_SELECTOR] }).timeout).toBe(0);
+  });
+
+  it('lets the last frame finish within one interval from the drop to one', () => {
+    const scene = { attached: [screen], idleMs: 0, fewestFrames: 1 };
+    const remaining = (elapsed, lastDrop, state = scene) =>
+      openingAfterTimeout(elapsed, { ...state, frameIdleMs: elapsed - lastDrop }).timeout;
+    // A probe capture reached its last frame before the limit, with no new programs left to draw.
+    expect(remaining(540_000, 470_000)).toBe(110_000);
+    expect(remaining(649_999, 470_000)).toBe(1);
+    expect(remaining(650_000, 470_000)).toBe(0);
+    expect(remaining(540_000, 470_000, { ...scene, fewestFrames: 2 })).toBe(0);
+    expect(remaining(539_999, 539_999)).toBe(180_000);
+    expect(remaining(719_998, 539_999)).toBe(1);
+    expect(remaining(540_000, 540_000)).toBe(0);
+    expect(remaining(540_001, 540_001)).toBe(0);
+    expect(remaining(719_999, 539_999)).toBe(0);
+
+    const settling = { ...scene, attached: [WORKER_DRAWING_SELECTOR], hasSettled: true };
+    expect(remaining(640_000, 470_000, settling)).toBe(10_000);
+    expect(remaining(650_000, 470_000, settling)).toBe(0);
+    expect(remaining(540_000, 470_000, { ...scene, attached: [WORKER_DRAWING_SELECTOR] })).toBe(0);
+    expect(remaining(540_000, 470_000, { ...scene, idleMs: 180_000 })).toBe(0);
+  });
+
+  it.each([null, undefined, -1, NaN, Infinity])(
+    'ignores an invalid age of the last frame step, %s',
+    (frameIdleMs) => {
+      const result = openingAfterTimeout(360_000, { attached: [screen], idleMs: 0, frameIdleMs });
+      expect(result.timeout).toBe(0);
+      expect(result.reason).toContain(screen);
+    }
+  );
+
+  it('lets a fixed sequence of captures finish after the program count stops changing', async () => {
+    const reports = [
+      { elapsed: 180_000, idleMs: 60_000, frameIdleMs: null },
+      { elapsed: 300_000, idleMs: 20_000, frameIdleMs: 20_000 },
+      { elapsed: 460_000, idleMs: 30_000, frameIdleMs: 40_000 },
+    ];
+    const waits = [];
+    const reason = await waitForOpening((timeout) => {
+      waits.push(timeout);
+      const state = reports.shift();
+      return state && { ...state, attached: [screen], programs: 31 };
+    });
+    expect(reason).toBeNull();
+    expect(waits).toEqual([180_000, 120_000, 160_000, 80_000]);
   });
 
   it('keeps waiting after genuine progress and reports the stall if the worker then stops', async () => {

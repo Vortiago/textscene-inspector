@@ -8,6 +8,8 @@ import {
   lightmapWords,
   NO_GI,
   prepareLightmapTextures,
+  visitLightmapTextures,
+  bindLightmapTextures,
   type LightmapSource,
 } from './lightmaps.js';
 
@@ -90,6 +92,39 @@ describe("an instance's lightmap words (render_forward_clustered.cpp:985-1003)",
 });
 
 describe('the lightmap texture nodes', () => {
+  it('visits each drawn texture once across all the slots for an instance', () => {
+    const textures = new Map<string, TextureNode>();
+    const light = new THREE.DataArrayTexture();
+    const mask = new THREE.DataArrayTexture();
+    prepareLightmapTextures(textures);
+    bindLightmapTextures(textures, light, mask);
+    const actual: THREE.Texture[] = [];
+    visitLightmapTextures(textures, (node) => actual.push(node.value));
+    expect(actual).toHaveLength(2);
+    expect(actual).toContain(light);
+    expect(actual).toContain(mask);
+  });
+
+  it('skips textures when the template has no lightmaps', () => {
+    const actual: TextureNode[] = [];
+    visitLightmapTextures(new Map(), (node) => actual.push(node));
+    expect(actual).toEqual([]);
+  });
+
+  it('propagates the read error and visits both textures on the next call', () => {
+    const textures = new Map<string, TextureNode>();
+    prepareLightmapTextures(textures);
+    const failure = new Error('The host stopped the read');
+    expect(() =>
+      visitLightmapTextures(textures, () => {
+        throw failure;
+      })
+    ).toThrow(failure);
+    const read = new Set<TextureNode>();
+    visitLightmapTextures(textures, (node) => read.add(node));
+    expect(read.size).toBe(2);
+  });
+
   it('read at the UV the shader gives, with no matrix three updates each draw', () => {
     const textures = new Map<string, TextureNode>();
     prepareLightmapTextures(textures);

@@ -5,6 +5,7 @@ import { specialiseSpatial } from '../spatialBindings.js';
 import { transpileSpatial, type TranspiledSpatial } from '../transpileSpatial.js';
 import { drawRange, restoreDrawnRange } from '../../pipeline/drawnRange.js';
 import { drawSurface, visibleSurfaces } from '../../pipeline/opaqueSurfaces.js';
+import { drawWithDebugSurfaces, setDebugReplacements } from '../../pipeline/debugSurfaces.js';
 import { followWithAddedPasses } from './addedPassDraw.js';
 
 type DrawArgs = Parameters<THREE.WebGLRenderer['renderBufferDirect']>;
@@ -53,6 +54,17 @@ describe('followWithAddedPasses', () => {
       first.addedPassMaterial,
       second.addedPassMaterial,
     ]);
+  });
+
+  it('draws no added pass where a debug replacement with none drew the surface', () => {
+    const surface = mulUnderTwoSuns();
+    const replacement = new THREE.MeshBasicMaterial();
+    setDebugReplacements(surface.material, () => ({ material: replacement, dispose: () => {} }));
+    const mesh = new THREE.Mesh();
+    followWithAddedPasses(mesh, surface);
+
+    const draw = () => addedDrawsAfter(mesh, [surface.material]);
+    expect(drawWithDebugSurfaces('lighting', draw, undefined)).toEqual([]);
   });
 
   it('draws the added pass of a recompiled shader on the same mesh', () => {

@@ -248,7 +248,7 @@ describe('AnimationPlayer playback (E)', () => {
     // the player ever being active, so the orientation-preserving reorder lives in `bind`.
     const renderer = await mountScene({}, ROT_INTERNAL, { select: null });
     const target = renderer.scene.findByProps({ name: 'Target' }).instance as THREE.Object3D;
-    driver!.bind();
+    driver!.bind('');
     expect(target.rotation.order).toBe('YXZ');
     await renderer.unmount();
   });

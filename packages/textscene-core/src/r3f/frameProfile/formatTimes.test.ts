@@ -21,6 +21,8 @@ describe('formatShadowPasses', () => {
 
 describe('formatSceneWork', () => {
   const idle = {
+    spatialSceneReadsPerFrame: 0,
+    spatialBlockPacksPerFrame: 0,
     worldTransformsPerFrame: 0,
     boundsUpdatesPerFrame: 0,
     boundsTestedPerFrame: 0,
@@ -29,6 +31,12 @@ describe('formatSceneWork', () => {
 
   it('omits a view without 3D work', () => {
     expect(formatSceneWork(idle)).toBeNull();
+  });
+
+  it('reports scene reads for a shader with no camera tests', () => {
+    expect(formatSceneWork({ ...idle, spatialSceneReadsPerFrame: 1 / 60 })).toContain(
+      '<0.05 shader scene reads'
+    );
   });
 
   it('reports transforms even in a frame without a camera test', () => {

@@ -6,6 +6,7 @@
 /* global window */
 // `window` exists only in the frames the init script is serialised into.
 
+import { SCENE_LOAD_WAIT_MS } from '../visual/preview/appContract.mjs';
 import { sleep } from './canvasReadback.mjs';
 
 /**
@@ -74,6 +75,7 @@ export function installCaptureStateProbe(stateOfMessage) {
             // `hasOwn`, not a bare lookup: a type such as `constructor` names an inherited member.
             if (Object.hasOwn(stateOfMessage, message?.type ?? '')) {
               const state = stateOfMessage[message.type];
+              if (state !== window.__previewCaptureState) window.__recordPreviewCapture?.(state);
               window.__previewCaptureState = state;
               if (edit && edit.received !== null) {
                 if (state === 'ready') edit.ready ??= performance.now();
@@ -138,11 +140,20 @@ export async function readEditTiming(frame, roundTripMs, writeMs, includeMark = 
 /** `unavailable` means the viewport crashed, so waiting longer for `ready` only spends the timeout. */
 const SETTLED_STATES = new Set(['ready', 'unavailable']);
 
-/** Waits until the preview reports `ready` or `unavailable`, and returns the last state it posted. */
-export async function waitForCaptureSettled(frame, { timeoutMs, intervalMs }, lastWriteMs) {
-  const deadline = Date.now() + timeoutMs;
+// A cold shader can take longer to draw than the wait for two equal readbacks.
+export function remainingCaptureMs(state, poll, elapsedMs) {
+  if (SETTLED_STATES.has(state)) return 0;
+  const pending = poll.opening && state === 'pending';
+  const limit = pending ? Math.max(SCENE_LOAD_WAIT_MS, poll.timeoutMs) : poll.timeoutMs;
+  return Math.max(0, limit - elapsedMs);
+}
+
+/** Waits for a settled capture and returns the last state the preview posted. */
+export async function waitForCaptureSettled(frame, poll, lastWriteMs) {
+  const started = performance.now();
   let state = null;
-  while (Date.now() < deadline) {
+  const remaining = () => remainingCaptureMs(state, poll, performance.now() - started);
+  while (remaining() > 0) {
     state = await frame
       .evaluate((lastWrite) => {
         const current = window.__previewCaptureState ?? null;
@@ -152,8 +163,8 @@ export async function waitForCaptureSettled(frame, { timeoutMs, intervalMs }, la
         return edit?.ready != null && edit.ready - edit.start >= lastWrite ? current : 'pending';
       }, lastWriteMs)
       .catch(() => state);
-    if (SETTLED_STATES.has(state)) return state;
-    await sleep(intervalMs);
+    const wait = Math.min(remaining(), poll.intervalMs);
+    if (wait > 0) await sleep(wait);
   }
   return state;
 }

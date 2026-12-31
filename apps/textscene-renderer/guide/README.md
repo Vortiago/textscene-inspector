@@ -286,6 +286,11 @@ Each read of `settled` gives a new promise, which rejects once the view unmounts
   `show.performance` is on, `timings` holds the GPU time and the time of each render step too.
   A GPU time costs a timer query per step, so without `show.performance` there is no `timings`.
   The performance panel shows the same numbers.
+- `loading` holds the project's `splash` until the first settled frame, then becomes `null`.
+  When a pass can estimate the frames left for a still scene, read `loading.framesToConverge`.
+  For example, the count falls as reflection probes capture. An edit clears the count.
+  A frame that draws the edit with an empty queue can report a new count.
+  Use `settled` to check whether the scene is ready.
 - `loadMs`: the time from the view's mount to its first settled frame, or `null` until then.
 - `undrawn`: each node the view holds and does not draw as authored, sorted by path. An entry has
   the node's absolute `path`, as a node handle gives it, its `meshTypes` that no part of the view

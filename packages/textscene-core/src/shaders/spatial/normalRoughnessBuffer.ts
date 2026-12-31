@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clearToZero } from '../pipeline/clearToZero.js';
 import { filledBestFitNormals } from './bestFitNormals.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
+import { nextScenePass } from '../pipeline/scenePass.js';
 import { drawPrepass, type PrepassDraw, type PrepassDrawOf } from '../pipeline/depthPrepass.js';
 import { normalRoughnessDrawOf } from '../pipeline/normalRoughnessDraws.js';
 import { visibleSurfaces } from '../pipeline/opaqueSurfaces.js';
@@ -53,6 +54,7 @@ export class NormalRoughnessBuffer {
     drawOffscreen(renderer, () => {
       renderer.setRenderTarget(this.target);
       clearToZero(renderer);
+      nextScenePass(renderer);
       for (const surface of surfaces)
         drawPrepass(renderer, scene, camera, surface, this.drawOf(surface.material)!);
       this.clamped.copy(renderer);

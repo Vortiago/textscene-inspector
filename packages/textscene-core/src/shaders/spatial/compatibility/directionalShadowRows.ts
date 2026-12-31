@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
-import type { Binding } from '../../uniforms/bindingTable.js';
+import type { Binding, WriterBinding } from '../../uniforms/bindingTable.js';
+import { copyUniformValue } from '../../template/readerCopy.js';
 import { directionalAtlasSideOf, godotShadowMatrix, type DirectionalShadow } from '../directionalLights.js';
-import type { CompatibilityFrame } from './compatibilityFrame.js';
+import { sunAt, type CompatibilityFrame } from './compatibilityFrame.js';
 import { addedPassUniform, sunSlotOf } from './directionalPasses.js';
 
 const SHADOWS = 'DirectionalShadows.directional_shadows';
@@ -98,16 +100,20 @@ const ROW: readonly ShadowMember<unknown>[] = [
 ];
 
 /** The member in every slot of the block's array. */
-function rowBinding<T>(row: ShadowMember<T>): Binding<CompatibilityFrame> {
-  const read = row.reader(MAX_DIRECTIONAL_LIGHTS);
-  const slots = new Array<T>(MAX_DIRECTIONAL_LIGHTS);
+function rowBinding<T>(row: ShadowMember<T>): WriterBinding<CompatibilityFrame> {
+  const readerOf = perObject((_writer: object) => row.reader(MAX_DIRECTIONAL_LIGHTS));
+  const blank = new Array<T>(MAX_DIRECTIONAL_LIGHTS).fill(row.empty);
+  const slotsOf = perObject((_writer: object) => new Array<T>(MAX_DIRECTIONAL_LIGHTS));
   return {
     uniform: `${SHADOWS}.${row.member}`,
     godot: row.godot,
     /** @perFrame */
-    value: (frame) => {
+    value: (frame, writer) => {
+      if (frame.shadowedSunCount === 0) return blank;
+      const slots = slotsOf(writer);
+      const read = readerOf(writer);
       for (let slot = 0; slot < MAX_DIRECTIONAL_LIGHTS; slot++) {
-        const shadow = frame.sunSlots[slot]?.shadow;
+        const shadow = sunAt(frame, slot)?.shadow;
         slots[slot] = shadow ? read(shadow, slot, frame) : row.empty;
       }
       return slots;
@@ -116,32 +122,45 @@ function rowBinding<T>(row: ShadowMember<T>): Binding<CompatibilityFrame> {
 }
 
 /** The member of the sun a later pass adds, in that pass's own uniform. */
-function addedPassBinding<T>(row: ShadowMember<T>, pass: number): Binding<CompatibilityFrame> {
+function addedPassBinding<T>(row: ShadowMember<T>, pass: number): WriterBinding<CompatibilityFrame> {
   const read = row.reader(1);
   const slot = sunSlotOf(pass);
+  const copyFor = perObject((_writer: object) => ({ value: undefined as unknown }));
+  let revision = -1;
+  let value = row.empty;
   return {
     uniform: addedPassUniform(pass, row.member),
     godot: row.godot,
     /** @perFrame */
-    value: (frame) => {
-      const shadow = frame.sunSlots[slot]?.shadow;
-      return shadow ? read(shadow, slot, frame) : row.empty;
+    value: (frame, writer) => {
+      if (frame.revision !== revision) {
+        const shadow = sunAt(frame, slot)?.shadow;
+        value = shadow ? read(shadow, slot, frame) : row.empty;
+        revision = frame.revision;
+      }
+      const copy = copyFor(writer);
+      return (copy.value = copyUniformValue(value, copy.value));
     },
   };
 }
 
 const ADDED_PASS_ROW: readonly ShadowMember<unknown>[] = [DIRECTION, NORMAL_BIAS, ...SPLIT_MATRICES];
 
-/** Each shadowed sun's row, and the members each later pass reads in a uniform of its own. */
-export const SHADOW_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
+/** Each shadowed sun's row in DirectionalShadows. */
+export const SHADOW_BINDINGS: readonly WriterBinding<CompatibilityFrame>[] = ROW.map(rowBinding);
+
+export const SHADOW_INDEX: readonly Binding<undefined>[] = [
   {
     uniform: 'directional_shadow_index',
     godot: 'rasterizer_scene_gles3.cpp:3586-3587',
     /** @perFrame */
     value: () => sunSlotOf(0),
   },
-  ...ROW.map(rowBinding),
-  ...Array.from({ length: MAX_DIRECTIONAL_LIGHTS - 1 }, (_, index) =>
-    ADDED_PASS_ROW.map((row) => addedPassBinding(row, index + 1))
-  ).flat(),
 ];
+
+/** Each later pass keeps its matrices while a nested view draws into another target. */
+export const addedShadowBindingsOf = perObject((_directions: readonly THREE.Vector3[]) =>
+  Array.from({ length: MAX_DIRECTIONAL_LIGHTS - 1 }, (_, index) =>
+    ADDED_PASS_ROW.map((row) => addedPassBinding(row, index + 1))
+  ).flat()
+);

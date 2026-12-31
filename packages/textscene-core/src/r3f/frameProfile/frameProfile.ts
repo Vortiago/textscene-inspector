@@ -23,6 +23,7 @@ import {
 } from './frameStats.js';
 import { add, statsOf, WindowSums } from './windowSums.js';
 import { recordedDevice, type RecordedDevice } from './recordedDevice.js';
+import { spatialBlockPacks } from '../../shaders/pipeline/scenePass.js';
 import { glRendererName } from '../../shaders/pipeline/glRendererName.js';
 import { countTextureUploads } from './textureUploads.js';
 import type { JobView } from './jobRecorder.js';
@@ -33,6 +34,7 @@ import {
   DrawSources,
   Recording,
   RecordingStalledError,
+  timeEachBlit,
   timeEachDraw,
   type DrawnPart,
   type RecordOptions,
@@ -116,6 +118,11 @@ export function jobUploadsOf(renderer: THREE.WebGLRenderer): JobView['uploads'] 
 /** Counts one render of the scene tree on `renderer`, a React commit that runs outside every frame. */
 export function countSceneRender(renderer: THREE.WebGLRenderer): void {
   profiles.get(renderer)?.countEvent('sceneRenders');
+}
+
+/** @perFrame */
+export function countSpatialSceneRead(renderer: THREE.WebGLRenderer): void {
+  profiles.get(renderer)?.countEvent('spatialSceneReads');
 }
 
 type CullEvent = 'worldTransforms' | 'boundsUpdates' | 'boundsTested' | 'boundsInView';
@@ -314,7 +321,7 @@ export async function recordFramesThenDraws<T>(
     };
   let drawn: FrameRecording[];
   try {
-    drawn = await recordViews(timed, { frames, draws: true, waitForGpu: true, keepFramesOnStall: true });
+    drawn = await recordViews(timed, { frames, draws: 'only', waitForGpu: true, keepFramesOnStall: true });
   } catch (error) {
     if (!(error instanceof RecordingStalledError)) throw error;
     const { recordedFrames, expectedFrames, reason } = error.stall;
@@ -323,11 +330,11 @@ export async function recordFramesThenDraws<T>(
   }
   return {
     views: views.map((view, index) => {
-      const { draws, timings, device, stall } = drawn[index]!;
+      const { draws, blitsRecorded, timings, device, stall } = drawn[index]!;
       if (!sameData(view.device.quality, device.quality)) throw new Error('Preview quality changed');
       const { hasGpuTimer, gpuSamples, gpuPending, gpuDropped } = timings;
       const drawCoverage = { hasGpuTimer, gpuSamples, gpuPending, gpuDropped, ...(stall && { stall }) };
-      return { ...view, draws, drawCoverage };
+      return { ...view, draws, blitsRecorded, drawCoverage };
     }),
     overFrames: overFramesResult,
   };
@@ -364,6 +371,10 @@ function activeCount(recordings: readonly Recording[], warming = false): number 
   return 0;
 }
 
+function onlyDraws(recording: Recording): boolean {
+  return recording.drawsOnly;
+}
+
 function timesDraws(recording: Recording): boolean {
   return recording.timesDraws && !recording.isSettled;
 }
@@ -374,6 +385,7 @@ class Profile implements FrameProfile {
   private drawingExtraFrame = false;
   private sums = new WindowSums();
   private windowDisplayIntervals = 0;
+  private displayIntervalMs = 0;
   private automaticCount: number | null = null;
   /** Starts at a display tick, after the warm-up for a saturated recording. */
   private readonly starting: Recording[] = [];
@@ -381,11 +393,13 @@ class Profile implements FrameProfile {
   private recordings: Recording[] = [];
   /** GPU samples can arrive after the last measured frame, when the view draws at display speed. */
   private readonly gpuRecordings: Recording[] = [];
-  private readonly drawSources = new DrawSources();
+  private drawSources?: DrawSources;
+  private stopBlits?: () => void;
   // Job sampling and per-draw timing share one bracket around each draw.
   private unhookDraws: (() => void) | null = null;
   /** Whether a recording in this frame times draws: the hook does nothing while none does. */
   private isTimingDraws = false;
+  private drawsOnly = false;
   /** The `beginFrame` timestamp the window opened at, null before the first frame. */
   private windowStart: number | null = null;
   private lastTimestamp: number | null = null;
@@ -410,6 +424,7 @@ class Profile implements FrameProfile {
   private readonly gpuFrameDrawNs = new Map<DrawSource, number>();
   /** Written only by `startTimings` and `stopTimings`: `recordFrames` reads it. */
   isTimed = false;
+  private packsAtStart = 0;
   private readonly wasAutoReset: boolean;
   /** Read before a recording, as the read waits for every queued frame. Null while the context is lost. */
   private gpuName: string | null;
@@ -490,8 +505,14 @@ class Profile implements FrameProfile {
     this.renderer.info.reset();
     this.current = 'Other';
     this.segmentStart = this.frameStart;
-    if (this.isTimed) this.startDrawCount();
+    if (this.isTimed) {
+      this.startDrawCount();
+      this.packsAtStart = spatialBlockPacks(this.renderer);
+    }
+    // Keep a query even for an empty frame so its recording can count it.
     this.gpu?.switchTo(STEP_SEGMENTS.get('Other')!);
+    this.drawsOnly = this.isTimingDraws && this.recordings.length > 0 && this.recordings.every(onlyDraws);
+    if (this.drawsOnly) this.gpu?.pause();
   }
 
   /** @perFrame */
@@ -504,6 +525,7 @@ class Profile implements FrameProfile {
     this.isFrameOpen = false;
     const cpuMs = this.now() - this.frameStart;
     const drawCalls = this.renderer.info.render.calls;
+    const packs = this.isTimed ? Math.max(0, spatialBlockPacks(this.renderer) - this.packsAtStart) : 0;
     for (let i = 0; i <= this.recordings.length; i++) {
       const sums = this.sumsAt(i);
       if (i)
@@ -516,6 +538,7 @@ class Profile implements FrameProfile {
       sums.frames += 1;
       sums.cpuMs += cpuMs;
       sums.drawCalls += drawCalls;
+      sums.spatialBlockPacks += packs;
     }
     if (!this.drawingExtraFrame && this.lastTimestamp! - this.windowStart! >= STATS_WINDOW_MS)
       this.publishWindow();
@@ -584,7 +607,10 @@ class Profile implements FrameProfile {
     for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i).objects += drawCalls;
   }
 
-  countEvent(event: ParticleEvent | ShadowEvent | CullEvent | 'sceneRenders', count = 1): void {
+  countEvent(
+    event: ParticleEvent | ShadowEvent | CullEvent | 'sceneRenders' | 'spatialSceneReads',
+    count = 1
+  ): void {
     if (!this.isTimed) return;
     for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i)[event] += count;
   }
@@ -622,6 +648,7 @@ class Profile implements FrameProfile {
   startTimings(): void {
     if (this.isTimed) return;
     this.isTimed = true;
+    this.packsAtStart = spatialBlockPacks(this.renderer);
     this.resources = new RenderResources(this.renderer, this.now);
     this.segmentStart = this.now();
     this.startDrawCount();
@@ -694,11 +721,26 @@ class Profile implements FrameProfile {
 
   /** Starts a recording at the next frame. Its frames count in the published windows too. */
   record(options: RecordOptions, count: number): Recording {
-    const recording = new Recording(options, this.endEarly, count);
+    const recording = new Recording(options, this.endEarly, count, this.displayIntervalMs);
     recording.jobView = this.jobs?.id;
     this.starting.push(recording);
-    if (recording.timesDraws) this.watchDraws();
+    if (recording.timesDraws) this.watchDrawTimings();
     return recording;
+  }
+
+  private watchDrawTimings(): void {
+    if (this.drawSources) return;
+    this.watchDraws();
+    this.drawSources = new DrawSources();
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    this.stopBlits = timeEachBlit(
+      gl,
+      (mask, width, height) => {
+        const sources = this.timedSources();
+        if (sources) this.beginSource(sources.ofBlit(this.current, gl, mask, width, height));
+      },
+      this.endSource
+    );
   }
 
   private watchDraws(): void {
@@ -710,23 +752,27 @@ class Profile implements FrameProfile {
   }
 
   private releaseDraws(): void {
+    this.stopBlits?.();
+    this.stopBlits = undefined;
+    this.drawSources = undefined;
+    if (this.jobs) return;
     this.unhookDraws?.();
     this.unhookDraws = null;
   }
 
   private readonly beginDraw = (object: THREE.Object3D, material: THREE.Material): void => {
     this.jobs?.uploads.begin(this.renderer.info.render.calls, object, material);
-    if (!this.timesThisDraw()) return;
-    this.beginSource(this.drawSources.of(this.current, object, material));
+    const sources = this.timedSources();
+    if (sources) this.beginSource(sources.of(this.current, object, material));
   };
 
   private readonly beginClear = (colour: boolean): void => {
-    if (!this.timesThisDraw()) return;
-    this.beginSource(this.drawSources.ofClear(this.current, this.renderer.getRenderTarget(), colour));
+    const sources = this.timedSources();
+    if (sources) this.beginSource(sources.ofClear(this.current, this.renderer.getRenderTarget(), colour));
   };
 
-  private timesThisDraw(): boolean {
-    return this.isTimingDraws && this.isFrameOpen;
+  private timedSources(): DrawSources | undefined {
+    return this.isTimingDraws && this.isFrameOpen ? this.drawSources : undefined;
   }
 
   private beginSource(draw: DrawSource): void {
@@ -736,7 +782,13 @@ class Profile implements FrameProfile {
 
   private readonly endDraw = (replayed = false): void => {
     this.jobs?.uploads.end(this.renderer.info.render.calls, replayed);
-    if (this.timesThisDraw()) this.gpu?.switchTo(STEP_SEGMENTS.get(this.current)!);
+    this.endSource();
+  };
+
+  private readonly endSource = (): void => {
+    if (!this.timedSources()) return;
+    if (this.drawsOnly) this.gpu?.pause();
+    else this.gpu?.switchTo(STEP_SEGMENTS.get(this.current)!);
   };
 
   /** Slot zero is the published window. Each active recording adds one more slot. */
@@ -757,10 +809,9 @@ class Profile implements FrameProfile {
       } else this.starting[pending++] = recording;
     }
     truncate(this.starting, pending);
-    const wasTimingDraws = this.isTimingDraws;
     this.isTimingDraws = this.recordings.some(timesDraws) || this.starting.some(timesDraws);
-    // A stall rejects its recording without `finish`, so the draw hooks go once its view draws again.
-    if (wasTimingDraws && !this.isTimingDraws && !this.jobs) this.releaseDraws();
+    // A stall can reject a recording before its first frame, without calling `finish`.
+    if (!this.isTimingDraws) this.releaseDraws();
   }
 
   /** @notPerFrame only a cancellation or a stall between frames leaves a settled recording here */
@@ -803,7 +854,7 @@ class Profile implements FrameProfile {
       } else recording.finish(gpu !== null, device, programs, resources, pending);
     }
     this.isTimingDraws = this.recordings.some(timesDraws) || this.starting.some(timesDraws);
-    if (!this.isTimingDraws && !this.jobs) this.releaseDraws();
+    if (!this.isTimingDraws) this.releaseDraws();
   }
 
   /** @perFrame */
@@ -828,7 +879,7 @@ class Profile implements FrameProfile {
       if (!recording.isSettled) recording.fail(reason);
     }
     this.isTimingDraws = false;
-    if (!this.jobs) this.releaseDraws();
+    this.releaseDraws();
   }
 
   /** Ends the running step's segment and starts `next`'s. */
@@ -836,7 +887,7 @@ class Profile implements FrameProfile {
     if (next === this.current) return;
     this.endSegment();
     this.current = next;
-    this.gpu?.switchTo(STEP_SEGMENTS.get(next)!);
+    if (!this.drawsOnly) this.gpu?.switchTo(STEP_SEGMENTS.get(next)!);
   }
 
   /** @perFrame */
@@ -869,15 +920,24 @@ class Profile implements FrameProfile {
     this.startDrawCount();
   }
 
-  private readonly addGpuTime = ({ step, draw }: Segment, ns: number, frame: number): void => {
+  private addStepTime(step: StepKey, ns: number, frame: number): void {
     for (let i = 0; i <= this.gpuRecordings.length; i++) {
       const recording = i ? this.gpuRecordings[i - 1] : null;
-      if (recording && !recording.includesFrame(frame)) continue;
+      if (recording && (recording.drawsOnly || !recording.includesFrame(frame))) continue;
       const sums = recording ? recording.sums : this.sums;
       sums.gpuNs += ns;
       add(sums.stepGpuNs, step, ns);
     }
     this.gpuFrameNs += ns;
+  }
+
+  private readonly addGpuTime = (
+    { step, draw }: Segment,
+    ns: number,
+    frame: number,
+    isWhole: boolean
+  ): void => {
+    if (isWhole) this.addStepTime(step, ns, frame);
     if (!draw) return;
     addDrawGpuTime(this.gpuRecordings, draw, ns, frame);
     add(this.gpuFrameDrawNs, draw, ns);
@@ -900,10 +960,8 @@ class Profile implements FrameProfile {
   private publishWindow(): void {
     const timings = this.isTimed ? { hasGpuTimer: this.gpu !== null } : null;
     const stats = statsOf(this.sums, this.programs(), timings);
-    this.automaticCount = framesForGpuTime(
-      this.sums.intervalMs / this.windowDisplayIntervals,
-      stats.timings?.gpuMs
-    );
+    this.displayIntervalMs = this.sums.intervalMs / this.windowDisplayIntervals;
+    this.automaticCount = framesForGpuTime(this.displayIntervalMs, stats.timings?.gpuMs);
     this.windowDisplayIntervals = 0;
     if (this.resources) stats.resources = this.resources.snapshot();
     const jobs = this.jobs;

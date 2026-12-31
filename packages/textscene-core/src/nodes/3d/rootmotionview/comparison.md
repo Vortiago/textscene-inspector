@@ -1,16 +1,22 @@
 ---
 type: RootMotionView
 category: 3D
-status: linter-only
+status: limitation
 fixture: unit-root-motion-view.tscn
 # image: unit-root-motion-view
 visual: false
-renders_as: nothing (a transform-only group)
+renders_as: a toggle-gated grid of fading lines
 ---
 
 # RootMotionView
 
-An editor-only helper that draws a fading grid under an AnimationMixer to visualise root motion. Godot hides it in the running project, so the previewer renders it as a transform-only group (ADR-0008) and its children still show.
+An editor helper that draws a fading grid under an AnimationMixer to show its root motion. A running game draws nothing. The previewer draws the grid at rest, as Godot's editor draws it before an animation plays.
+
+## Editor grid
+
+The grid is a square of cells of `cell_size` in the node's XZ plane, one cell past `radius` (`root_motion_view.cpp:132-164`). Its lines have the colour `color`, and their alpha falls from that of `color` at the origin to zero at `radius`. The material is unshaded and alpha blended. It tests the depth and writes none, so a nearer surface hides the grid, and it takes the fog and the tonemapper of the scene.
+
+A node with no `animation_path` draws the grid too. `zero_y` and `animation_path` change nothing at rest. A `radius` or a `cell_size` that is not positive draws nothing, unless both are negative. The selection does not change the grid, and the selection box is the `get_aabb` of the node (`root_motion_view.cpp:169-171`). The scene `unit-root-motion-view-grid.tscn` draws two grids.
 
 ## Linting
 
@@ -31,8 +37,9 @@ Strict parsing format-checks these `RootMotionView` properties, plus 1 inherited
 | `valid-node3d-visibility` (type-family match) | `valid-node3d-visibility` | error |
 <!-- lint:end -->
 
-`index.ts` registers `parseNode3D`, which reads only `transform` and `visible`. A malformed `cell_size = "banana"` or an unquoted `animation_path` parses with no error and no substitution, and only strict reports it.
+The lenient parser reads `cell_size`, `radius` and `color`, and a malformed value falls back to the default. It does not read `zero_y` or `animation_path`, so only strict reports a malformed one.
 
 ## Known limitations
 
-- **Editor only** The root-motion grid appears only in Godot's editor, but here it is absent.
+- **Editor only** The grid draws only while the Gizmos toggle is on, which a capture keeps off.
+- **Approximated** The grid stays at rest while an AnimationPlayer or an AnimationTree plays root motion, where the Godot editor moves it.

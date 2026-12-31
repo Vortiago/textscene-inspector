@@ -3,6 +3,7 @@ import { vec4 } from 'three/tsl';
 import type { Node, UniformNode } from 'three/webgpu';
 import { DEPTH_PREPASS_OPAQUE_THRESHOLD } from '../../godot/rendering/opaquePrepass.js';
 import { colourDepthOf } from '../pipeline/colourDepth.js';
+import { copyWireframe } from '../pipeline/debugSurfaces.js';
 import type { PrepassDraw } from '../pipeline/depthPrepass.js';
 import { copyPolygonMode } from '../pipeline/polygonMode.js';
 import type { Renderer } from '../preprocessor/renderingMethod.js';
@@ -54,7 +55,16 @@ export interface PrepassProgram {
   readonly uniforms: ReadonlyMap<string, TemplateUniform>;
   /** The uniform the depth variant cuts alpha at. */
   readonly threshold: string;
+  /** Whether the surface it replaces decides if the prepass draws it. */
+  readonly isReplacement: boolean;
 }
+
+const drawsDepth = (
+  { transparent }: BoundNodeMaterial,
+  pipeline: SpatialPipeline,
+  { drawsAlphaSurface }: PrepassRule,
+  { isReplacement }: PrepassProgram
+): boolean => !transparent || isReplacement || drawsAlphaSurface(pipeline);
 
 /** What `renderer`'s depth prepass draws of a transpiled surface: null keeps it out. */
 export function spatialPrepassDraw(
@@ -64,7 +74,7 @@ export function spatialPrepassDraw(
   program: PrepassProgram
 ): PrepassDraw | null {
   const rule = PREPASS_RULES[renderer];
-  if (!rule || (material.transparent && !rule.drawsAlphaSurface(pipeline))) return null;
+  if (!rule || !drawsDepth(material, pipeline, rule, program)) return null;
   const drawsOwnDepth = rule.drawsOwnDepth(pipeline);
   return builtAtFirstDraw(() =>
     drawsOwnDepth ? ownDepthMaterial(material, program) : defaultDepthMaterial(material, program)
@@ -80,7 +90,7 @@ export function spatialNormalRoughnessDraw(
 ): PrepassDraw | null {
   const rule = PREPASS_RULES[renderer];
   const stages = program.normalRoughnessStages;
-  if (!stages || !rule || (material.transparent && !rule.drawsAlphaSurface(pipeline))) return null;
+  if (!stages || !rule || !drawsDepth(material, pipeline, rule, program)) return null;
   return builtAtFirstDraw(() => normalRoughnessMaterial(material, program, stages));
 }
 
@@ -164,6 +174,7 @@ export function prepassMaterial(
   });
   depth.onTranslatorFault = (fault) => material.reportFault(fault);
   copyPolygonMode(material, depth);
+  copyWireframe(material, depth);
   material.addEventListener('dispose', () => depth.dispose());
   return depth;
 }

@@ -2,8 +2,8 @@
 
 ; The one variable against `unit-collision-shapes`: SeparationRayShape3D, which Godot draws as a
 ; single segment from the origin to (0, 0, length) (separation_ray_shape_3d.cpp:36-44), not as a
-; wireframe mesh. The three rays differ by length; `unit-collision-shapes` shows no
-; ray, so a regression in this draw moves only this scene. The camera frames all three.
+; wireframe mesh. The three rays differ by length. `unit-collision-shapes` shows no
+; ray, and `unit-collision-fill` shows one length. The camera frames all three.
 
 [sub_resource type="SeparationRayShape3D" id="Default"]
 

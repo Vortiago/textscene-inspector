@@ -13,7 +13,7 @@ import { basisOfTransform3D, transform3DOf } from '../../../godot/math/transform
 import { vector3Add } from '../../../godot/math/vector.js';
 import { PathFollow3DRotationMode as Mode } from '../../../godot/scene/pathFollow3d.js';
 import type { BakedCurve3D } from '../../../resources/curves/curve3d/bake';
-import { lookingAt, tangentOf, twistBasis } from '../../../resources/curves/curve3d/posture';
+import { lookingAt, tangentOf, tiltedFrame } from '../../../resources/curves/curve3d/posture';
 import type { FollowPose, PathFollow3DProperties } from './types';
 
 function correctPosture(basis: BasisComponents, mode: number): BasisComponents {
@@ -40,7 +40,7 @@ export function computeFollowTransform(
   if (pose) {
     frame = correctPosture(pose.basis, props.rotation_mode);
     if (props.use_model_front) frame = basisMultiply(frame, basisDiagonal(-1, 1, -1));
-    if (props.tilt_enabled) frame = basisMultiply(twistBasis(tangentOf(pose.basis), pose.tilt), frame);
+    if (props.tilt_enabled) frame = tiltedFrame(frame, pose.basis, pose.tilt);
   }
   const offset = basisXform(frame, { x: props.h_offset, y: props.v_offset, z: 0 });
   const scale = props.transform ? basisGetScale(basisOfTransform3D(props.transform)) : ([1, 1, 1] as const);

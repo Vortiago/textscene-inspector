@@ -1,8 +1,19 @@
 /** Each Environment part writes its scene only while its Environment is on it. */
 import { describe, expect, it } from 'vitest';
+import { useState } from 'react';
 import * as THREE from 'three';
+import { decodeSky } from '../../resources/sky/decode';
+import { skyMaterialText } from '../../resources/sky/skyMaterialText';
+import type { AuthoredSky } from '../../resources/sky/types';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { drawWith, registerEnvironmentPart, ShownEnvironment } from './sceneEnvironment';
+import {
+  drawWith,
+  isOwnSky,
+  ownEnvironmentChanges,
+  registerEnvironmentPart,
+  ShownEnvironment,
+  useOwnEnvironment,
+} from './sceneEnvironment';
 
 /** A part that names the scene after `name` while it is on, and puts the old name back. */
 function namePart(scene: THREE.Scene, name: string) {
@@ -22,6 +33,65 @@ async function showing(world: object) {
   );
   return { scene: renderer.scene.instance as THREE.Scene, unmount: () => renderer.unmount() };
 }
+
+describe('isOwnSky', () => {
+  const skyOf = (material: string) => decodeSky({}, skyMaterialText(material, {}, {})!)!;
+
+  function World({ sky }: { sky: AuthoredSky | null }) {
+    const [environment] = useState(() => ({}));
+    useOwnEnvironment(environment, sky);
+    return null;
+  }
+
+  async function worldOf(sky: AuthoredSky | null) {
+    const renderer = await ReactThreeTestRenderer.create(<World sky={sky} />);
+    return { scene: renderer.scene.instance as THREE.Scene, unmount: () => renderer.unmount() };
+  }
+
+  it("holds for the sky of the world's own Environment alone", async () => {
+    const sky = skyOf('ProceduralSkyMaterial');
+    const { scene } = await worldOf(sky);
+    expect([isOwnSky(scene, sky), isOwnSky(scene, skyOf('ProceduralSkyMaterial'))]).toEqual([true, false]);
+  });
+
+  it('holds for none in a world that names no sky', async () => {
+    const { scene } = await worldOf(null);
+    expect(isOwnSky(scene, skyOf('ProceduralSkyMaterial'))).toBe(false);
+  });
+
+  it('holds for none once the world leaves (edge case)', async () => {
+    const sky = skyOf('ProceduralSkyMaterial');
+    const { scene, unmount } = await worldOf(sky);
+    await unmount();
+    expect(isOwnSky(scene, sky)).toBe(false);
+  });
+});
+
+describe('useOwnEnvironment', () => {
+  function World({ environment, sky }: { environment: object; sky: AuthoredSky | null }) {
+    useOwnEnvironment(environment, sky);
+    return null;
+  }
+
+  async function changesFrom(before: object, after: object) {
+    const sky = decodeSky({}, skyMaterialText('ProceduralSkyMaterial', {}, {})!)!;
+    const renderer = await ReactThreeTestRenderer.create(<World environment={before} sky={null} />);
+    const scene = renderer.scene.instance as THREE.Scene;
+    const changes = ownEnvironmentChanges(scene);
+    await renderer.update(<World environment={after} sky={sky} />);
+    expect(isOwnSky(scene, sky)).toBe(true);
+    return ownEnvironmentChanges(scene) - changes;
+  }
+
+  it('asks no probe to capture again for a sky that only a step reads', async () => {
+    const environment = {};
+    expect(await changesFrom(environment, environment)).toBe(0);
+  });
+
+  it('asks the probes to capture again for another Environment', async () => {
+    expect(await changesFrom({}, {})).toBeGreaterThan(0);
+  });
+});
 
 describe('sceneEnvironment', () => {
   it('puts the part of the shown Environment on the scene', async () => {

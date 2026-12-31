@@ -10,8 +10,9 @@ import { fireSceneRender, fireSceneRenderEnd } from '../testing/fireSceneRender'
 import { drawWorld } from '../viewportRender/worldRender';
 import { rootViewportDescription } from '../viewportRender/viewportDescription';
 import { markEditorHelper } from '../editorHelpers';
+import { repeatInstanceOf, setRepeatInstance } from '../../shaders/pipeline/repeats/repeatSources';
 import { instanceLayers } from '../instanceLayers/instanceLayersChunk';
-import { visualLayersOf } from '../visualLayers';
+import { setCameraCullMask, setVisualLayers, visualLayersOf } from '../visualLayers';
 import { GODOT_DEFAULT_VISUAL_LAYERS, GODOT_EDITOR_GIZMO_LAYERS } from '../../godot/scene/visualLayers';
 import { DecalObject } from './decalObject';
 import { DecalRows } from './decalRows';
@@ -93,6 +94,21 @@ describe('SceneDecals', () => {
     render();
 
     expect(shownDecals[SHOWN_COUNT]).toBe(0);
+  });
+
+  it.each([
+    [1, 2],
+    [2, 1],
+    [4, 0],
+  ])('shows the decals on a camera mask of %i: %i', async (cullMask, count) => {
+    const other = decalObject({}, [2]);
+    setVisualLayers(other, 2);
+    const { camera, render } = await sceneWith(decalObject(), decalObject({}, [1]), other);
+    setCameraCullMask(camera, cullMask);
+
+    render();
+
+    expect(shownDecals[SHOWN_COUNT]).toBe(count);
   });
 
   it('shows no decal whose texture has not loaded', async () => {
@@ -292,6 +308,19 @@ describe('SceneDecals editor chrome', () => {
     drawn(mesh, renderer, scene, new THREE.PerspectiveCamera());
 
     expect(earlier).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the instance the chrome sorts by', async () => {
+    const mesh = chromeMesh();
+    mesh.onBeforeRender = () => {};
+    const instance = { isDrawn: () => true, lodIndex: () => 0, worldBox: () => {} };
+    setRepeatInstance(mesh.onBeforeRender, instance);
+    const { scene, render } = await sceneWith(decalObject());
+    scene.add(mesh.parent!);
+
+    render();
+
+    expect(repeatInstanceOf(mesh)).toBe(instance);
   });
 
   it('leaves a surface on the layers its node gave it', async () => {

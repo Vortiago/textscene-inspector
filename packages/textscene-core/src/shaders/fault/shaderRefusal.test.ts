@@ -36,6 +36,12 @@ describe('generatedUnDrawnMessage', () => {
     );
   });
 
+  it("names a surface's own material as the fallback of a debug mode", () => {
+    expect(generatedUnDrawnMessage({ refusal: { message: 'X' } }, 'Lighting debug mode')).toBe(
+      "The previewer wrote the shader Godot generates for this Lighting debug mode wrongly, and draws the surface's own material: X"
+    );
+  });
+
   it('names a refusal with no owner as a fault of the generated text', () => {
     expect(generatedUnDrawnMessage({ refusal: { message: 'Unknown identifier' } }, 'ORMMaterial3D')).toBe(
       "The previewer wrote the shader Godot generates for this ORMMaterial3D wrongly, and draws Godot's default 3D surface: Unknown identifier"

@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { bakeImportedScene, frameGroupPath, godotBoneRest } from './godotNodes';
+import { nameInClips } from './nameInClips';
 import type { RootScale } from './types';
 
 /** Applies an **Import sidecar**'s root scale to a loaded template, once for all its clones (ADR-0028). */
@@ -42,11 +43,8 @@ export function scaleValues(track: THREE.KeyframeTrack, factor: number): void {
 // resource_importer_scene.cpp:561-568
 function bakeClips(root: THREE.Object3D, children: readonly THREE.Object3D[], scale: number): void {
   if (!root.animations.length) return;
-  // GLTFLoader names a track by the name of its object, or by the uuid of an object with none.
-  const baked = new Set(
-    children.flatMap(({ name, uuid }) => [`${name || uuid}.position`, `${name || uuid}.scale`])
-  );
-  baked.add(`${root.name || root.uuid}.position`);
+  const baked = new Set(children.map(nameInClips).flatMap((name) => [`${name}.position`, `${name}.scale`]));
+  baked.add(`${nameInClips(root)}.position`);
   for (const { tracks } of root.animations)
     for (const track of tracks) if (baked.has(track.name)) scaleValues(track, scale);
 }

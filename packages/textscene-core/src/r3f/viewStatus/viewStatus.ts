@@ -39,6 +39,8 @@ export interface ViewStatus {
 }
 
 export interface ViewLoading {
+  /** The frames that a still scene has left to draw, when a pass has an estimate. */
+  framesToConverge?: number;
   /** The project's boot splash, or null while the project file loads. */
   splash: BootSplash | null;
 }
@@ -220,23 +222,35 @@ export function createViewStatusStore(): ViewStatusStore {
     announcements.set(announcements.get() + 1);
   };
 
+  /** A view reuses the frame object. Keep the estimate in the loading snapshot. @perFrame */
+  function updateLoadingFrames(): boolean {
+    const canEstimate = live !== loadedScene && showsDrawnState() && !hasPendingWork(lastFrame!.work);
+    const frames = canEstimate ? lastFrame!.framesToConverge : 0;
+    if (frames === (loading.framesToConverge ?? 0)) return false;
+    const { splash } = loading;
+    loading = frames ? { splash, framesToConverge: frames } : { splash };
+    return true;
+  }
+
   function announce(now = settled()): void {
     announced = now;
     isAnnouncedConverging = isConverging();
     if (now && loadMs === null) loadMs = performance.now() - attachedAt;
     if (now) loadedScene = live;
+    updateLoadingFrames();
     notify();
   }
 
-  function publish(): void {
+  function publish(hasWorkChange = false): void {
     const now = settled();
     if (now !== announced || isConverging() !== isAnnouncedConverging) announce(now);
+    else if ((!now && updateLoadingFrames()) || hasWorkChange) notify();
   }
 
   function status(): ViewStatus {
     const now = settled();
-    // A scene edit makes `settled` pending before any notice clears the snapshot, so it is read fresh.
-    if (shown?.settled !== now) shown = null;
+    // An edit can change both the settled state and the frame estimate before the first notice.
+    if ((!now && updateLoadingFrames()) || shown?.settled !== now) shown = null;
     shown ??= {
       settled: now,
       pending: { ...pending },
@@ -250,10 +264,10 @@ export function createViewStatusStore(): ViewStatusStore {
     return shown;
   }
 
-  function workChanged(work: PendingSceneWork): void {
-    if (isSamePendingWork(work, pending)) return;
+  function updatePending(work: PendingSceneWork): boolean {
+    if (isSamePendingWork(work, pending)) return false;
     Object.assign(pending, work);
-    notify();
+    return true;
   }
 
   function pendingReason(): string {
@@ -360,18 +374,20 @@ export function createViewStatusStore(): ViewStatusStore {
   function frameDrawn(drawn: DrawnFrame): void {
     lastFrame = drawn;
     followConvergence(drawn);
-    workChanged(drawn.work);
-    publish();
+    // A host must never hear a drained queue with the estimate from a previous frame.
+    publish(updatePending(drawn.work));
     queueRead();
   }
 
   return {
     status,
-    workChanged,
+    workChanged(work) {
+      if (updatePending(work)) notify();
+    },
     reportUndrawn: undrawn.report,
     splashChanged(splash) {
       if (splash === loading.splash) return;
-      loading = { splash };
+      loading = { ...loading, splash };
       notify();
     },
     softwareRenderingFound() {

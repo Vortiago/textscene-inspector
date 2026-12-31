@@ -1,0 +1,90 @@
+[gd_scene format=3]
+
+; The slanted wall cuts through the fade on the three quads.
+; Show Remote to sample depth at the centre of the view.
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.01, 0.025, 0.045, 1)
+
+[sub_resource type="StandardMaterial3D" id="WallMaterial"]
+shading_mode = 0
+albedo_color = Color(0.18, 0.25, 0.42, 1)
+
+[sub_resource type="BoxMesh" id="Wall"]
+material = SubResource("WallMaterial")
+size = Vector3(5, 2.5, 0.25)
+
+[sub_resource type="StandardMaterial3D" id="Fade"]
+transparency = 1
+shading_mode = 0
+cull_mode = 2
+proximity_fade_enabled = true
+proximity_fade_distance = 0.9
+albedo_color = Color(1, 0.25, 0.1, 1)
+
+[sub_resource type="StandardMaterial3D" id="Face"]
+transparency = 1
+shading_mode = 0
+billboard_mode = 1
+proximity_fade_enabled = true
+proximity_fade_distance = 0.9
+albedo_color = Color(0.1, 1, 0.4, 1)
+
+[sub_resource type="ORMMaterial3D" id="Scaled"]
+transparency = 1
+shading_mode = 0
+billboard_mode = 1
+billboard_keep_scale = true
+proximity_fade_enabled = true
+proximity_fade_distance = 0.9
+albedo_color = Color(1, 0.75, 0.05, 1)
+
+[sub_resource type="Shader" id="Offset"]
+code = "shader_type spatial;
+render_mode unshaded, cull_disabled;
+
+uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
+
+void fragment() {
+    float wall = textureLod(scene_depth, vec2(0.5), 0.0).r;
+    ALBEDO = vec3(0.4, clamp(wall * 80.0, 0.0, 1.0), 0.95);
+    ALPHA = 0.9;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="RemoteMaterial"]
+shader = SubResource("Offset")
+
+[sub_resource type="QuadMesh" id="Quad"]
+size = Vector2(0.8, 0.8)
+
+[node name="Root" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Wall" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.866025, -0.5, 0, 0.5, 0.866025, 0, 0, -0.35)
+mesh = SubResource("Wall")
+
+[node name="Flat" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.45, -0.25, 0)
+material_override = SubResource("Fade")
+mesh = SubResource("Quad")
+
+[node name="Facing" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.25, 0, 0, 0, 0.75, 0, 0, 0, 1, 0, 0.72, 0.5)
+material_override = SubResource("Face")
+mesh = SubResource("Quad")
+
+[node name="Wide" type="MeshInstance3D" parent="."]
+transform = Transform3D(1.65, 0, 0, 0, 0.6, 0, 0, 0, 1, 1.4, -0.22, 0.25)
+material_override = SubResource("Scaled")
+mesh = SubResource("Quad")
+
+[node name="Remote" type="MeshInstance3D" parent="."]
+visible = false
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0.1)
+material_override = SubResource("RemoteMaterial")
+mesh = SubResource("Quad")

@@ -1,3 +1,5 @@
+import { FLOATS_PER_TRIANGLE } from '../../math/vector.js';
+
 const LEAF_SIZE = 4;
 
 /** Past this depth, or below this many triangles, a split at the median is cheaper to find. */
@@ -5,7 +7,6 @@ const SAH_DEPTH = 64;
 const SAH_MIN_TRIANGLES = 16;
 const STACK_SIZE = 256;
 
-const TRIANGLE_FLOATS = 9;
 const BOX_FLOATS = 6;
 const BINS = 12;
 
@@ -36,7 +37,7 @@ export function buildOccluderBvh(
   transform: ArrayLike<number>
 ): OccluderBvhArrays {
   const count = Math.floor(indices.length / 3);
-  const corners = new Float32Array(count * TRIANGLE_FLOATS);
+  const corners = new Float32Array(count * FLOATS_PER_TRIANGLE);
   const t = transform;
   for (let corner = 0; corner < count * 3; corner++) {
     const from = indices[corner]! * 3;
@@ -53,11 +54,11 @@ export function buildOccluderBvh(
   const bounds = new Float32Array(nodeCapacity * BOX_FLOATS);
   const links = new Uint32Array(nodeCapacity * 2);
   new Builder(corners, order, bounds, links).build(count);
-  const sorted = new Float32Array(count * TRIANGLE_FLOATS);
+  const sorted = new Float32Array(count * FLOATS_PER_TRIANGLE);
   for (let i = 0; i < count; i++)
     sorted.set(
-      corners.subarray(order[i]! * TRIANGLE_FLOATS, (order[i]! + 1) * TRIANGLE_FLOATS),
-      i * TRIANGLE_FLOATS
+      corners.subarray(order[i]! * FLOATS_PER_TRIANGLE, (order[i]! + 1) * FLOATS_PER_TRIANGLE),
+      i * FLOATS_PER_TRIANGLE
     );
   return { corners: sorted, bounds, links };
 }
@@ -97,7 +98,7 @@ export class OccluderBvh {
       if (count > 0) {
         const first = links[node * 2]!;
         for (let t = first; t < first + count; t++) {
-          const hit = triangleHit(this.corners, t * TRIANGLE_FLOATS);
+          const hit = triangleHit(this.corners, t * FLOATS_PER_TRIANGLE);
           if (hit >= near && hit < best) best = hit;
         }
         continue;
@@ -207,7 +208,7 @@ class Builder {
     this.centres = new Float32Array(count * 3);
     for (let t = 0; t < count; t++) {
       for (let axis = 0; axis < 3; axis++) {
-        const at = t * TRIANGLE_FLOATS + axis;
+        const at = t * FLOATS_PER_TRIANGLE + axis;
         const a = corners[at]!;
         const b = corners[at + 3]!;
         const c = corners[at + 6]!;

@@ -47,9 +47,13 @@ function unstartedRenderer(): WebGPURenderer {
 }
 
 /** The program three builds for `material` on `renderer`'s backend, with no GL context. */
-export function builtProgram(material: THREE.Material, renderer = unstartedRenderer()): ProgramBuilder {
+export function builtProgram(
+  material: THREE.Material,
+  renderer = unstartedRenderer(),
+  geometry: THREE.BufferGeometry = new THREE.PlaneGeometry()
+): ProgramBuilder {
   const backend = renderer.backend as unknown as UnstartedBackend;
-  const builder = backend.createNodeBuilder(new THREE.Mesh(new THREE.PlaneGeometry(), material), renderer);
+  const builder = backend.createNodeBuilder(new THREE.Mesh(geometry, material), renderer);
   builder.scene = new THREE.Scene();
   builder.material = material;
   builder.camera = new THREE.PerspectiveCamera();
@@ -88,9 +92,10 @@ export function disposalsOnRebind(fragment: Node, sampler: TextureNode, replacem
 export function sampledTextures(
   material: THREE.Material,
   stage: 'vertex' | 'fragment',
-  operation: 'texture' | 'texelFetch' = 'texture'
+  operation: 'texture' | 'texelFetch' = 'texture',
+  geometry?: THREE.BufferGeometry
 ): TextureNode[] {
-  const builder = builtProgram(material);
+  const builder = builtProgram(material, undefined, geometry);
   const glsl = builder[`${stage}Shader`] ?? '';
   const pattern =
     operation === 'texelFetch' ? /\btexelFetch\s*\(\s*(\w+)\s*,/g : /\btexture(?:Lod)?\s*\(\s*(\w+)\s*,/g;

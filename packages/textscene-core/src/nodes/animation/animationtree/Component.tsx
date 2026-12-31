@@ -16,6 +16,7 @@ import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { useAnimationDriver } from '../../../r3f/contexts/AnimationDriverContext';
 import { leadClip } from '../../../r3f/animation/clipPlayback/blendProgram';
 import { useClipPlayback } from '../../../r3f/animation/clipPlayback/useClipPlayback';
+import { useClipRig } from '../../../r3f/animation/clipPlayback/useClipRig';
 import { usePlayerRegistration } from '../../../r3f/animation/usePlayerRegistration';
 import { useUniqueNamePaths } from '../../../r3f/useUniqueNames';
 import { heldResource } from '../../../godot/scene/resourceLiteral';
@@ -105,7 +106,7 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
   );
 
   // An empty program poses nothing, so a rig for it would announce a pose on each frame.
-  const rig = program.length > 0 ? driver : null;
+  const rig = useClipRig(program.length > 0 ? driver : null, properties.root_motion_track);
   useClipPlayback('AnimationTree', rig, {
     transport: isDriven ? transport : null,
     program,

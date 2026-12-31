@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { nextScenePass } from '../../shaders/pipeline/scenePass.js';
 import { drawPrepass } from '../../shaders/pipeline/depthPrepass.js';
 import { clearColourToZero } from '../../shaders/pipeline/clearToZero.js';
 import { visibleSurfaces, type Surface } from '../../shaders/pipeline/opaqueSurfaces';
@@ -24,6 +25,7 @@ export function drawSpecularPass(
 ): void {
   renderer.setRenderTarget(target);
   clearColourToZero(renderer);
+  nextScenePass(renderer);
   for (let index = 0; index < surfaces.length; index++) {
     const surface = surfaces[index]!;
     drawPrepass(renderer, scene, camera, surface, separateSpecularDrawOf(surface.material)!);

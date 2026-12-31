@@ -45,6 +45,8 @@ describe('compareReports', () => {
         ...v,
         timings: {
           ...v.timings,
+          spatialSceneReadsPerFrame: 2 + updates,
+          spatialBlockPacksPerFrame: 6 + updates,
           worldTransformsPerFrame: updates,
           boundsUpdatesPerFrame: updates,
           boundsTestedPerFrame: 10,
@@ -53,6 +55,13 @@ describe('compareReports', () => {
       })),
     });
     const work = compareReports([withCulling(1 / 60), withCulling(0)]).results;
+    expect(work.find((row) => row.metric === 'spatialSceneReadsPerFrame')?.after).toBe(2);
+    expect(work.find((row) => row.metric === 'spatialBlockPacksPerFrame')?.after).toBe(6);
+    const partial = withCulling(0);
+    delete partial.views[1].timings.spatialBlockPacksPerFrame;
+    const paired = compareReports([withCulling(1), partial]).results;
+    expect(paired.filter((row) => row.metric === 'spatialBlockPacksPerFrame')).toHaveLength(1);
+    expect(paired.filter((row) => row.metric === 'spatialSceneReadsPerFrame')).toHaveLength(2);
     expect(work.find((row) => row.metric === 'worldTransformsPerFrame')?.percent).toBe(-100);
     expect(work.filter((row) => row.metric === 'boundsInViewPerFrame').map((row) => row.after)).toEqual([
       4, 4,

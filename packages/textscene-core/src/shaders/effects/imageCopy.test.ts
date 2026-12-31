@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { builtProgram, generatedMaterialProgram } from '../generatedShader.testkit.js';
+import { isPassMesh } from '../pipeline/passReplay.js';
 import { drawCompute } from '../template/compute/drawCompute.js';
 import { drawDepthCopy, drawMipmap, drawWholeFrame } from './imageCopy.js';
 import { copyLastFrame } from './lastFrame/copyLastFrame.js';
@@ -9,6 +11,38 @@ vi.mock('../template/compute/drawCompute.js', () => ({ drawCompute: vi.fn() }));
 
 beforeEach(() => {
   vi.mocked(drawCompute).mockClear();
+});
+
+it('uses one depth program across full and partial frames and returns to a replayable triangle', () => {
+  const renderer = {} as THREE.WebGLRenderer;
+  const depth = new THREE.DepthTexture(16, 16);
+  const target = new THREE.WebGLRenderTarget(16, 16);
+  const region = new THREE.Box2(new THREE.Vector2(4, 2), new THREE.Vector2(12, 8));
+  const calls = vi.mocked(drawCompute).mock.calls;
+  drawDepthCopy(renderer, depth, target);
+  const mesh = calls[0]![1].mesh;
+  const material = mesh.material;
+  const { uniforms } = builtProgram(material);
+  const version = material.version;
+  expect(isPassMesh(mesh)).toBe(true);
+  drawDepthCopy(renderer, depth, target, [region]);
+  expect(calls[1]![1].mesh.material).toBe(material);
+  expect(material.version).toBe(version);
+  expect(isPassMesh(calls[1]![1].mesh)).toBe(false);
+  expect(calls[1]![1].mesh.geometry.drawRange.count).toBe(6);
+  const clip = new THREE.Vector4(-0.5, -0.75, 0.5, 0);
+  const regionUniform = uniforms.vertex.find(
+    ({ node }) => 'value' in node && node.value instanceof THREE.Vector4 && node.value.equals(clip)
+  );
+  expect(regionUniform).toBeDefined();
+  drawDepthCopy(renderer, depth, target);
+  expect(calls).toHaveLength(3);
+  expect(calls[2]![1].mesh.material).toBe(material);
+  expect(material.version).toBe(version);
+  expect(isPassMesh(calls[2]![1].mesh)).toBe(true);
+  expect(regionUniform?.node).not.toMatchObject({ value: clip });
+  target.dispose();
+  depth.dispose();
 });
 
 it.each([
@@ -25,6 +59,8 @@ it.each([
     const calls = vi.mocked(drawCompute).mock.calls;
     expect(calls).toHaveLength(1);
     const [, draw, values] = calls[0]!;
+    const { vertex } = generatedMaterialProgram(draw.mesh.material);
+    expect(vertex).not.toMatch(/\bin\s+(?:(?:highp|mediump|lowp)\s+)?\w+\s+\w+\s*;/);
     expect(draw).toMatchObject({ target: { kind: 'image' } });
     expect(draw.mesh.geometry.getAttribute('position').count).toBe(3);
     expect(draw.mesh.name).toBe('effects/copy.glsl');

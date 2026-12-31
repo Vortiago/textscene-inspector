@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { NodeFrame, UniformNode } from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
-import { GLES3_LIGHT_DATA_WORDS } from '../../../godot/rendering/lightData.js';
+import { GLES3_LIGHT_DATA_ROW, GLES3_LIGHT_DATA_WORDS } from '../../../godot/rendering/lightData.js';
 import { generatedMaterialProgram } from '../../generatedShader.testkit.js';
 import { TemplateUniforms } from '../../template/templateUniforms.js';
 import { uniformBlocksOf } from '../../template/programLimits.testkit.js';
@@ -68,6 +68,193 @@ describe('bindPositionalLights', () => {
     bindPositionalLights(surface, sceneOf([left, lightAt(2, 0, 0, { isSpot: true })]));
 
     expect([drawnLights(surface, 'omni'), drawnLights(surface, 'spot')]).toEqual([[-3], [2]]);
+  });
+
+  it("keeps the outer material's rows when a light getter binds another with the same camera", () => {
+    const outer = surfaceOf();
+    const inner = surfaceOf();
+    const camera = CAMERA.clone();
+    const nested = sceneOf([lightAt(4, 0, 0)], { camera });
+    const first = lightAt(1, 0, 0);
+    const scene = sceneOf(
+      [
+        {
+          ...first,
+          get color() {
+            bindPositionalLights(inner, nested);
+            return first.color;
+          },
+        },
+        lightAt(2, 0, 0),
+      ],
+      { camera }
+    );
+    for (let draw = 0; draw < 2; draw++) {
+      bindPositionalLights(outer, scene);
+      expect(drawnLights(inner, 'omni')).toEqual([4]);
+      expect(drawnLights(outer, 'omni')).toEqual([2, 1]);
+    }
+  });
+
+  it('reuses the camera light rows across direct writes for different materials', () => {
+    const camera = CAMERA.clone();
+    const light = lightAt(1, 0, 0);
+    let transforms = 0;
+    const scene = sceneOf(
+      [
+        {
+          ...light,
+          get transform() {
+            transforms++;
+            return light.transform;
+          },
+        },
+      ],
+      { camera }
+    );
+    const first = surfaceOf();
+    const second = surfaceOf();
+    bindPositionalLights(first, scene);
+    transforms = 0;
+    bindPositionalLights(second, scene);
+    bindPositionalLights(first, scene);
+    // At most one comparison per draw. A fresh box, position and direction would each read the transform.
+    expect(transforms).toBeLessThanOrEqual(2);
+    expect(drawnLights(first, 'omni')).toEqual([1]);
+    expect(drawnLights(second, 'omni')).toEqual([1]);
+  });
+
+  it('keeps an uploaded light block when another camera supplies identical words', () => {
+    const surface = surfaceOf();
+    const scene = sceneOf([lightAt(2, 0, 0)], { camera: CAMERA.clone() });
+    const other = { ...scene, camera: scene.camera.clone() };
+    const read = () => surface.blocks.get('OmniLightData')!.node.wordsOf({} as NodeFrame)!;
+    bindPositionalLights(surface, scene);
+    const uploaded = read();
+    const { version } = uploaded;
+    bindPositionalLights(surface, other);
+    expect(read()).toBe(uploaded);
+    expect(read().version).toBe(version);
+    other.camera.position.x = 1;
+    other.camera.updateMatrixWorld();
+    bindPositionalLights(surface, other);
+    expect(read().version).toBeGreaterThan(version);
+    expect(drawnLights(surface, 'omni')).toEqual([1]);
+    bindPositionalLights(surface, scene);
+    expect(drawnLights(surface, 'omni')).toEqual([2]);
+  });
+
+  it('keeps the last direct write of each material while a host edits lights in place', () => {
+    const first = surfaceOf();
+    const second = surfaceOf();
+    const camera = CAMERA.clone();
+    const light = { ...lightAt(1, 0, 0), lightEnergy: 1 };
+    const scene = sceneOf([light], { camera });
+    bindPositionalLights(first, scene);
+    light.transform.setPosition(2, 0, 0);
+    bindPositionalLights(second, scene);
+    expect(drawnLights(first, 'omni')).toEqual([1]);
+    expect(drawnLights(second, 'omni')).toEqual([2]);
+
+    light.energy = 0;
+    bindPositionalLights(first, scene);
+    expect(drawnLights(first, 'omni')).toEqual([]);
+    light.lightEnergy = 0;
+    light.isSpot = true;
+    bindPositionalLights(first, scene);
+    expect(drawnLights(first, 'omni')).toEqual([]);
+    expect(drawnLights(first, 'spot')).toEqual([2]);
+
+    light.cullMask = 2;
+    bindPositionalLights(first, scene);
+    expect(drawnLights(first, 'spot')).toEqual([]);
+    light.cullMask = 1;
+    camera.position.x = 1;
+    camera.updateMatrixWorld();
+    bindPositionalLights(first, scene);
+    expect(drawnLights(first, 'spot')).toEqual([1]);
+    expect(drawnLights(second, 'omni')).toEqual([2]);
+  });
+
+  it('writes a new colour on the same light and keeps other materials on the old colour', () => {
+    const first = surfaceOf();
+    const second = surfaceOf();
+    const light = lightAt(0, 0, 0);
+    const scene = sceneOf([light], { camera: CAMERA.clone() });
+    const words = (surface: typeof first) =>
+      surface.blocks.get('OmniLightData')!.node.wordsOf({} as NodeFrame)!.words;
+    bindPositionalLights(first, scene);
+    const initial = words(first).slice();
+    light.color.setRGB(0.1, 0.5, 0.9);
+    bindPositionalLights(second, scene);
+    expect(words(second)).not.toEqual(initial);
+    expect(words(first)).toEqual(initial);
+    // Only the second material has the new colour. The next changed range covers only the new position.
+    light.transform.setPosition(2, 0, 0);
+    bindPositionalLights(second, scene);
+    bindPositionalLights(first, scene);
+    expect(words(first)).toEqual(words(second));
+  });
+
+  it('reads all the lights after a host getter interrupted a change', () => {
+    const surface = surfaceOf();
+    const first = lightAt(1, 0, 0);
+    const other = lightAt(2, 0, 0);
+    let fail = false;
+    const scene = sceneOf(
+      [
+        first,
+        {
+          ...other,
+          get transform() {
+            if (fail) throw new Error('light unavailable');
+            return other.transform;
+          },
+        },
+      ],
+      { camera: CAMERA.clone() }
+    );
+    bindPositionalLights(surface, scene);
+    first.transform.setPosition(3, 0, 0);
+    fail = true;
+    expect(() => bindPositionalLights(surface, scene)).toThrow('light unavailable');
+    fail = false;
+    bindPositionalLights(surface, scene);
+    expect(drawnLights(surface, 'omni')).toEqual([2, 3]);
+  });
+
+  it('keeps the sign of zero when a host changes the spot attenuation', () => {
+    const surface = surfaceOf();
+    const light = { ...lightAt(0, 0, 0, { isSpot: true }), spotAttenuation: 0 };
+    const scene = sceneOf([light], { camera: CAMERA.clone() });
+    const attenuation = () => {
+      bindPositionalLights(surface, scene);
+      const rows = surface.blocks.get('SpotLightData')!.node.wordsOf({} as NodeFrame)!;
+      return rows.floats[GLES3_LIGHT_DATA_ROW.coneAttenuation];
+    };
+    expect(attenuation()).toBe(Infinity);
+    light.spotAttenuation = -0;
+    expect(attenuation()).toBe(-Infinity);
+  });
+
+  it('pairs by the new ranks and projection when a host updates the same scene', () => {
+    const surface = surfaceOf();
+    const camera = CAMERA.clone();
+    const lights = Array.from({ length: 9 }, (_, index) => ({
+      ...lightAt(index, 0, 0, { range: 20 }),
+      pairingRank: index,
+    }));
+    const scene = sceneOf(lights, { camera, pairedObject: objectAt(4) });
+    const selected = () => {
+      bindPositionalLights(surface, scene);
+      return drawnLights(surface, 'omni');
+    };
+    expect(selected()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    lights[8]!.pairingRank = -1;
+    expect(selected().sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    camera.near = 40;
+    camera.updateProjectionMatrix();
+    expect(selected()).toEqual([]);
   });
 
   it('pairs by the layers of the object', () => {

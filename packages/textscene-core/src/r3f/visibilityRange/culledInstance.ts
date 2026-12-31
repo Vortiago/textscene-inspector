@@ -9,6 +9,7 @@ import { InstanceBounds } from '../sceneCull/instanceBounds.js';
 import { geometryFade } from '../../godot/rendering/fadeAlpha';
 import { hasSurface, type Aabb } from '../../godot/math/aabb';
 import { DEFAULT_SORTING } from '../../godot/scene/geometryInstance';
+import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../godot/scene/visualLayers';
 import type { InstanceSorting } from '../../godot/rendering/sortDepth';
 import {
   hasVisibilityRange,
@@ -34,6 +35,7 @@ type CulledProperties = Pick<
   | 'lodBias'
   | 'ignoresOcclusionCulling'
   | 'sorting'
+  | 'layers'
 >;
 
 /** `isPlaced` and `hasIndexableBounds` share scratch space as the cull measures one instance at a time. */
@@ -53,6 +55,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   ignoresOcclusionCulling = false;
   links: VisibilityLinks = { path: null, parentPath: null, order: [], hasRange: false };
   range: VisibilityRange = NO_VISIBILITY_RANGE;
+  layers = GODOT_DEFAULT_VISUAL_LAYERS;
   /** The geometry base from the node properties and class rules, geometryBase.ts. */
   hasBase = false;
   /** The base a drawing component resolves from a resource. */
@@ -81,6 +84,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
     this.lod.bias = properties.lodBias;
     this.ignoresOcclusionCulling = properties.ignoresOcclusionCulling;
     this.sorting = properties.sorting;
+    this.layers = properties.layers;
   }
 
   /**

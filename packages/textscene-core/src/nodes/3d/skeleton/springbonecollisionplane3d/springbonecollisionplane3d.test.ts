@@ -1,29 +1,23 @@
-/**
- * SpringBoneCollisionPlane3D registration: it is parsed, and its feeding of its plane to the
- * SpringBoneSimulator3D colliders is a gap (ADR-0045), not a nil effect. It registers `pending`
- * on the Node3D component, so children keep their transform space while the badge reads a gap.
- */
-
 import { describe, expect, it } from 'vitest';
 import { nodeRegistry } from '../../../../core/NodeRegistry';
 import { nodeComponentRegistry } from '../../../../r3f/NodeComponentRegistry';
-import { parseNode3D } from '../../../base/node3d/parser';
-import { Node3D } from '../../../base/node3d/Component';
+import { parseSpringBoneCollision3D } from '../springbonecollision3d/parser';
 import './index';
 import './index.r3f';
 
 describe('SpringBoneCollisionPlane3D registration', () => {
-  it('registers the parseNode3D parse it reuses', () => {
-    const registration = nodeRegistry.getRegistration('SpringBoneCollisionPlane3D');
-    expect(registration).not.toBeNull();
-    expect(registration!.parser).toBe(parseNode3D);
+  it('registers the parser that reads the bone of the base', () => {
+    expect(nodeRegistry.getRegistration('SpringBoneCollisionPlane3D')?.parser).toBe(
+      parseSpringBoneCollision3D
+    );
   });
 
-  it('reuses the Node3D component so children keep their transform space', () => {
-    expect(nodeComponentRegistry.get('SpringBoneCollisionPlane3D')).toBe(Node3D);
-  });
-
-  it('registers a base component as a declared gap, so it still reads as not implemented', () => {
+  // ADR-0045
+  it('stays a declared gap while no spring bone meets it', () => {
     expect(nodeComponentRegistry.renderIntentOf('SpringBoneCollisionPlane3D')).toBe('pending');
+  });
+
+  it('names the pass that seats it on its bone', () => {
+    expect(nodeComponentRegistry.scenePassTypeNames().has('SpringBoneCollisionPlane3D')).toBe(true);
   });
 });

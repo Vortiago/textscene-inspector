@@ -31,6 +31,8 @@ export interface DirectionalShadowDeclaration {
   blendSplits: boolean;
   /** `shadow_enabled` on and `sky_mode` not Sky Only (`sharesDirectionalShadowAtlas`). */
   sharesAtlas: boolean;
+  /** `shadow_caster_mask`, every layer when absent. */
+  casterMask?: number;
 }
 
 const declaration = userDataDeclaration<DirectionalShadowDeclaration>(

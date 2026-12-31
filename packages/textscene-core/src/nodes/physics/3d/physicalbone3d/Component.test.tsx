@@ -16,6 +16,9 @@ import { createGLBMesh } from '../../../../resources/formats/glb/glbProcessing';
 import { nodesGlb } from '../../../../resources/formats/glb/testing/nodesGlb';
 import { NO_SIDECAR } from '../../../../resources/formats/glb/testing/noSidecar';
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
+import type { TestRenderer } from '../../../../r3f/testing/GizmoScene';
+import { instanceAs } from '../../../3d/testing/reactThreeTestInstance';
+import { drawSkeleton } from '../../../../shaders/pipeline/drawable';
 import './index';
 import '../../../3d/skeleton3d/index';
 import '../../../3d/skeleton/physicalbonesimulator3d/index';
@@ -28,27 +31,39 @@ const nodePath = 'Root/Skeleton/Simulator/lower';
 const lower = 'bone_name = "lower"';
 const joint = 'joint_type = 2';
 
+/** `renderer` without the bone gizmo of the skeleton, whose lines are no part of a joint. */
+function withoutBones(renderer: TestRenderer): TestRenderer {
+  const { scene } = renderer;
+  const findAllByType: typeof scene.findAllByType = (type) =>
+    scene.findAllByType(type).filter((node) => drawSkeleton(instanceAs<LineSegments>(node)) === null);
+  return { ...renderer, scene: Object.assign(Object.create(scene) as typeof scene, { findAllByType }) };
+}
+
 const gizmo: GizmoNodeCase = {
   nodePath,
   drawnFor: 'every-node',
-  mount: ({ selectedPath, showGizmos, instantiated }) =>
-    instantiated
-      ? mountJointScene({
-          header:
-            '[gd_scene format=3]\n[ext_resource type="PackedScene" path="res://rig.tscn" id="1"]\n[node name="Host" type="Node3D"]\n',
-          nodes: ['[node name="Root" parent="." instance=ExtResource("1")]\n'],
-          files: { 'res://rig.tscn': fixture },
-          selectedPath: selectedPath && 'Host/' + selectedPath,
-          showGizmos,
-        })
-      : mountJointScene({ header: fixture, nodes: [], selectedPath, showGizmos }),
+  mount: async ({ selectedPath, showGizmos, instantiated }) =>
+    withoutBones(
+      await mountJointScene(
+        instantiated
+          ? {
+              header:
+                '[gd_scene format=3]\n[ext_resource type="PackedScene" path="res://rig.tscn" id="1"]\n[node name="Host" type="Node3D"]\n',
+              nodes: ['[node name="Root" parent="." instance=ExtResource("1")]\n'],
+              files: { 'res://rig.tscn': fixture },
+              selectedPath: selectedPath && 'Host/' + selectedPath,
+              showGizmos,
+            }
+          : { header: fixture, nodes: [], selectedPath, showGizmos }
+      )
+    ),
 };
 
 describeGizmoToggle('<PhysicalBone3D>', gizmo);
 describeInstantiatedGizmo('<PhysicalBone3D>', gizmo);
 
 async function lines(header: string) {
-  return drawnLines(await mountJointScene({ header, nodes: [], selectedPath: nodePath }));
+  return drawnLines(withoutBones(await mountJointScene({ header, nodes: [], selectedPath: nodePath })));
 }
 
 async function points(text: string) {

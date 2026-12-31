@@ -613,6 +613,20 @@ describe('the shadow pass of a render that reads no light', () => {
     expect(threePass).toHaveBeenCalledOnce();
   });
 
+  it('draws no map and calls no reader for an unlit override material, as a height field draws with', () => {
+    const fogged = new THREE.Scene();
+    fogged.overrideMaterial = new THREE.MeshBasicMaterial();
+    const { renderer, threePass } = fakeRenderer();
+    (renderer as { renderLists: unknown }).renderLists = {
+      get: () => listOf(new THREE.MeshStandardMaterial()),
+    };
+    const read = vi.fn();
+    readShadowMaps(renderer, fogged, read);
+    renderer.renderLists.get(fogged, 0);
+    runPass(renderer, [new THREE.DirectionalLight()], fogged);
+    expect([threePass, read].map((call) => call.mock.calls.length)).toEqual([0, 0]);
+  });
+
   it('draws the maps of a pass whose render list it never saw taken (edge case)', () => {
     const { renderer, threePass } = fakeRenderer();
     installPreviewerShadowPass(renderer);

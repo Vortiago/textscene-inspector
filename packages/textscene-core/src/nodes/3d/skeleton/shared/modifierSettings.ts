@@ -6,6 +6,7 @@ import { propertyWrites } from '../../../../parser/overridePropertyWrites.js';
 import { castVariant } from '../../../../godot/variant/variantCast.js';
 import { VARIANT_TYPE } from '../../../../godot/variant/variantType.js';
 import { storedReal } from '../../../../godot/math/real.js';
+import type { Quaternion } from '../../../../godot/math/quaternion.js';
 import type { Vector3 } from '../../../../godot/math/vector.js';
 import { fileBoolArgument, fileFloatArgument } from '../../../../godot/variant/variantParser.js';
 import { floatOr, intOr } from '../../../../parser/valueParsers.js';
@@ -32,6 +33,17 @@ export function vector3Leaf(raw: string | undefined, fallback: Vector3): Vector3
   if (vector.type !== VARIANT_TYPE.VECTOR3) return fallback;
   const [x, y, z] = vector.value;
   return { x: x!, y: y!, z: z! };
+}
+
+/** @canonical Read a modifier Quaternion through the file Variant cast */
+export function quaternionLeaf(raw: string | undefined, fallback: Quaternion): Quaternion {
+  if (raw === undefined) return fallback;
+  const parsed = readVariant(raw, SECTION_READING);
+  if ('error' in parsed) return fallback;
+  const quaternion = castVariant(parsed.value, VARIANT_TYPE.QUATERNION);
+  if (quaternion.type !== VARIANT_TYPE.QUATERNION) return fallback;
+  const [x, y, z, w] = quaternion.value;
+  return { x: x!, y: y!, z: z!, w: w! };
 }
 
 /** @canonical Read a bone name through the file Variant string conversion */

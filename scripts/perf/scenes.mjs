@@ -5,7 +5,9 @@ const DUNGEON_ZOOM_NOTCHES = 12;
  * @type {Array<{ name: string, file: string, inGameFrame?: { width: number, height: number },
  *   writesEachFrame?: { parent: string, count: number, dimension?: 2 | 3 }, zoomNotches?: number,
  *   particleWork?: 'idle' | 'active', retainedShadows?: number, staticBoxes?: number, buildOnce?: string,
- *   atlases?: { depth: number, colour: number },
+ *   spatialPasses?: { reads: number, packs: number }, atlases?: { depth: number, colour: number },
+ *   blits?: Array<{ step: string, colour: boolean, depth: boolean, stencil: boolean,
+ *     regions?: { maxCalls: number, maxFraction: number } }>,
  *   pointSteps?: string[], gesture?: keyof typeof import('./cameraGestures.mjs').CAMERA_GESTURES }>}
  */
 export const BUDGET_SCENES = [
@@ -16,10 +18,12 @@ export const BUDGET_SCENES = [
     name: 'sun-soft-shadow-hard-twin',
     file: 'sun-soft-shadow/unit-spatial-shader-lit-sun-hard-shadow-twin.tscn',
     atlases: { depth: 0, colour: 1 },
+    spatialPasses: { reads: 2, packs: 6 },
   },
   {
     name: 'compatibility-sun-shadows',
     file: 'compatibility-lit/unit-compatibility-lit-sun-shadows.tscn',
+    spatialPasses: { reads: 2, packs: 8 },
   },
   { name: 'compatibility-sky', file: 'compatibility-lit/unit-compatibility-lit-sky.tscn' },
   { name: 'compatibility-lamps', file: 'compatibility-lit/unit-compatibility-lamp-limit.tscn' },
@@ -48,6 +52,16 @@ export const BUDGET_SCENES = [
     pointSteps: ['Back buffer copy'],
     buildOnce: 'colour',
     atlases: { depth: 1, colour: 0 },
+    blits: [
+      {
+        step: 'Back buffer copy',
+        colour: false,
+        depth: true,
+        stencil: false,
+        regions: { maxCalls: 16, maxFraction: 0.1 },
+      },
+      { step: 'Scene draw', colour: true, depth: false, stencil: false },
+    ],
   },
   {
     name: 'demo-3d-platformer-write-each-frame',
@@ -112,6 +126,14 @@ export const BUDGET_SCENES = [
     file: 'in-game/perf-gpu-particles-cull.tscn',
     particleWork: 'idle',
     inGameFrame: { width: 320, height: 180 },
+  },
+  {
+    name: 'msaa-depth',
+    file: 'msaa-3d/perf-msaa-depth.tscn',
+    blits: [
+      { step: 'Back buffer copy', colour: false, depth: true, stencil: false },
+      { step: 'Scene draw', colour: true, depth: true, stencil: true },
+    ],
   },
 ];
 

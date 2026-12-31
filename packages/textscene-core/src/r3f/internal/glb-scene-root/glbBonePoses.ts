@@ -24,6 +24,7 @@ import {
   isUnderGodotSkeleton,
   localParts,
 } from '../../../resources/formats/glb/godotNodes';
+import { nameInClips } from '../../../resources/formats/glb/nameInClips';
 import { bakedChildren } from '../../../resources/formats/glb/rootScale';
 import { placedMeshFrame } from '../../../resources/formats/glb/skinnedMeshSpace';
 import { applyNodeTransform } from '../../nodeTransform';
@@ -104,7 +105,7 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
     const joint = godotJoint(object);
     if (!joint) {
       // Godot skips transform tracks on a skinned mesh outside the bone table (gltf_document.cpp:5523).
-      if (animated && isUnderGodotSkeleton(object)) animated.set(object.name || object.uuid, 'skip');
+      if (animated && isUnderGodotSkeleton(object)) animated.set(nameInClips(object), 'skip');
       continue;
     }
     const target = jointTarget(object);
@@ -118,7 +119,7 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
       publishDeclaredPose(target, imported);
     };
     if (animated) {
-      animated.set(object.name || object.uuid, target);
+      animated.set(nameInClips(object), target);
       reset();
     }
     const joints = bySkeleton.get(joint.skeleton);
@@ -215,7 +216,7 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
     if (!animated?.size || !root) return tracks;
     const names = tracked(root.animations);
     for (const [path, { object }] of indexGlbPaths(entries).nodes) {
-      const key = object.name || object.uuid;
+      const key = nameInClips(object);
       if (names.has(key) && !animated.has(key)) tracks.set(pathUnder(rootPath, path), object);
     }
     return tracks;
@@ -281,8 +282,11 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
       },
     };
   }
+  /** The joints that draw the skeleton at `path`: the ones an override bound, else the imported ones. */
+  const jointsOf = (path: string): readonly Joint[] | undefined => bound.get(path) ?? bySkeleton.get(path);
   return {
     bySkeleton,
+    jointsOf,
     bindClips,
     bound,
     bakedTargets,
@@ -300,7 +304,7 @@ function clipNodes(clips: THREE.AnimationClip[], entries: readonly GlbObjectEntr
   const nodes = new Map<string, THREE.Object3D>();
   const names = new Set(trackTargetPaths(clips, isJointProperty));
   for (const { object } of names.size ? entries : []) {
-    const name = object.name || object.uuid;
+    const name = nameInClips(object);
     if (!names.has(name) || godotJoint(object)) continue;
     declareRestingPose(object);
     nodes.set(name, object);

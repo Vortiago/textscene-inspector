@@ -72,17 +72,26 @@ export function formatPositionalShadows(
 export function formatSceneWork(
   timings: Pick<
     FrameTimings,
-    'worldTransformsPerFrame' | 'boundsUpdatesPerFrame' | 'boundsTestedPerFrame' | 'boundsInViewPerFrame'
+    | 'spatialSceneReadsPerFrame'
+    | 'spatialBlockPacksPerFrame'
+    | 'worldTransformsPerFrame'
+    | 'boundsUpdatesPerFrame'
+    | 'boundsTestedPerFrame'
+    | 'boundsInViewPerFrame'
   >
 ): string | null {
   const {
+    spatialSceneReadsPerFrame: reads,
+    spatialBlockPacksPerFrame: packs,
     worldTransformsPerFrame: transforms,
     boundsUpdatesPerFrame: updates,
     boundsTestedPerFrame: tested,
     boundsInViewPerFrame: inside,
   } = timings;
-  if (!transforms && !updates && !tested) return null;
-  return `3D · ${workCount(transforms)} transforms, ${workCount(updates)} bounds updated, ${workCount(inside)}/${workCount(tested)} in frustum`;
+  if (!transforms && !updates && !tested && !reads && !packs) return null;
+  const shaders = reads ? `, ${workCount(reads)} shader scene reads` : '';
+  const blocks = packs ? `, ${workCount(packs)} blocks packed` : '';
+  return `3D · ${workCount(transforms)} transforms, ${workCount(updates)} bounds updated, ${workCount(inside)}/${workCount(tested)} in frustum${shaders}${blocks}`;
 }
 
 function workCount(value: number): string {

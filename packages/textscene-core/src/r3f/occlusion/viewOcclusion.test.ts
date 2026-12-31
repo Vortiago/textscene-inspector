@@ -41,6 +41,7 @@ function cubeAt(
 ): VisibilityInstance {
   return {
     links: { path: null, parentPath: null, order: [], hasRange: false },
+    layers: 1,
     range: NO_VISIBILITY_RANGE,
     isPlaced: true,
     isIndexed: true,
