@@ -25,8 +25,8 @@ export function useGatedViewport(path: string, properties: SubViewportProperties
 /** The scope of a viewport that no parsed scene holds, as in a test that mounts one alone. */
 const NO_SCENE = {};
 
-/** The renders of each viewport pass, by parsed scene, then by the target they fill. */
-const renderStatesOf = perObject((_scene: object) => perObject((_target: object) => new TargetRenderState()));
+/** The renders of each viewport pass, by parsed scene, then by the mounted pass's token for its renderer. */
+const renderStatesOf = perObject((_scene: object) => perObject((_token: object) => new TargetRenderState()));
 
 function useSetterRevision(host: Scene | undefined, path: string, property: string): number {
   return useSceneSnapshot(host, (scene) => propertyWriteRevision(scene.written(), path, property), 0);
@@ -41,8 +41,8 @@ export function useViewportRenderState(path: string, updateMode: number): Target
   const clear = useSetterRevision(host, path, 'render_target_clear_mode');
   const renderer = useProjectRenderer();
   // `useViewportTarget` makes a new target for each renderer.
-  const target = useMemo(() => ({ renderer }), [renderer]);
-  const state = renderStatesOf(scene)(target);
+  const token = useMemo(() => ({ renderer }), [renderer]);
+  const state = renderStatesOf(scene)(token);
   // viewport.cpp:5475-5478
   useLayoutEffect(() => state.rearm(), [state, updateMode, update]);
   useLayoutEffect(() => state.rearmClear(), [state, clear]);

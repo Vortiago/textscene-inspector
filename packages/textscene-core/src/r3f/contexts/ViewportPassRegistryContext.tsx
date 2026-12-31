@@ -310,11 +310,11 @@ export function ViewportPassOrchestrator(): null {
 
 /** A new parse and another renderer load the scene anew, so the count starts over on an unloaded frame. */
 function useGateClock(sceneGraph: unknown, renderer: Renderer): GateClock {
-  const [mounted] = useState({ sceneGraph, renderer });
-  return useMemo(
-    () => new GateClock(sceneGraph !== mounted.sceneGraph || renderer !== mounted.renderer),
-    [sceneGraph, renderer, mounted]
-  );
+  const [current, setCurrent] = useState(() => ({ sceneGraph, renderer, clock: new GateClock() }));
+  if (current.sceneGraph === sceneGraph && current.renderer === renderer) return current.clock;
+  const next = { sceneGraph, renderer, clock: new GateClock(true) };
+  setCurrent(next);
+  return next.clock;
 }
 
 function gatedPassesOf(passes: ReadonlyMap<string, ViewportPass>): GatedPass[] {
