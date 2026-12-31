@@ -239,10 +239,10 @@ export function OffscreenViewportPass({
   );
   // `inWindow` null draws every layer, which no BG_CANVAS split asks for.
   const renderCanvas = useCallback(
-    (into: THREE.WebGLRenderTarget, inWindow: ((key: number) => boolean) | null) =>
+    (into: THREE.WebGLRenderTarget, color: THREE.Color, inWindow: ((key: number) => boolean) | null) =>
       renderToOffscreenTarget(gl, {
         target: into,
-        clearColor,
+        clearColor: color,
         transparentBg,
         /** @perFrame */
         draw: () => {
@@ -252,7 +252,7 @@ export function OffscreenViewportPass({
           else renderCanvasFrame(canvasFramePass);
         },
       }),
-    [gl, clearColor, transparentBg, canvasScene, canvasFrameTransfer, canvasFramePass]
+    [gl, transparentBg, canvasScene, canvasFrameTransfer, canvasFramePass]
   );
   const worldPass = useMemo(
     (): WorldPass => ({
@@ -318,13 +318,14 @@ export function OffscreenViewportPass({
     // `renderer_viewport.cpp:650-658`
     const isEmptyWorld = !worldCamera && worldBackground?.mode === BackgroundMode.BG_CANVAS;
     const camera = !toneMap || isEmptyWorld ? orthoCamera : worldCamera;
+    const rendersWorld = toneMap !== null && camera !== null;
     const exposure = toneMap?.exposure ?? null;
     // Under BG_CANVAS the layers below `behindTo` draw first, and the world shows them as its background.
     const background = camera ? worldBackground : undefined;
-    const drawsBackground = !toneMap || !camera || viewport.debugDraw.drawsBackground;
+    const drawsBackground = !rendersWorld || viewport.debugDraw.drawsBackground;
     const behindTo = canvasScene ? canvasBackdropBound(background, canvasLayers) : null;
     const backdrop = backdropTarget(behindTo !== null && drawsBackground);
-    if (backdrop) renderCanvas(backdrop, isBehindWorld(behindTo!));
+    if (backdrop) renderCanvas(backdrop, clear.color, isBehindWorld(behindTo!));
     const keepsColor = drawsBackground && background?.mode === BackgroundMode.BG_KEEP;
     const clearsToOwnColor = drawsBackground && showsOwnColor(background, behindTo !== null);
 
@@ -335,7 +336,7 @@ export function OffscreenViewportPass({
 
     try {
       renderToOffscreenTarget(gl, {
-        target: toneMap ? toneMap.worldBuffer : target,
+        target: rendersWorld ? toneMap.worldBuffer : target,
         clearColor: clearsToOwnColor ? clear.color : BLACK,
         transparentBg,
         keepsColor,
@@ -358,14 +359,14 @@ export function OffscreenViewportPass({
             worldPass.environment = toneMap!.environment;
             worldPass.exposure = exposure;
             worldPass.backdrop = backdrop ? backdrop.texture : null;
-            drawWorld(worldRender, drawWithEnvironment, worldPass);
+            drawWorld(worldRender, isEmptyWorld ? drawOverBackdrop : drawWithEnvironment, worldPass);
           } finally {
             if (hiddenChrome) showObjects(hiddenChrome);
           }
         },
       });
-      toneMap?.toneMap(worldCamera);
-      if (canvasScene) renderCanvas(target, behindTo === null ? null : isOverWorld(behindTo));
+      if (rendersWorld) toneMap.toneMap(worldCamera);
+      if (canvasScene) renderCanvas(target, clear.color, behindTo === null ? null : isOverWorld(behindTo));
     } finally {
       if (camera && restoreAspect !== null && restoreAspect !== aspect) fitToAspect(camera, restoreAspect);
     }
@@ -534,7 +535,7 @@ function renderCanvasFrame({ frame, gl, scene, camera, colour, isTransparent }: 
   frame.render(gl, scene, camera, viewportTransfer(colour, isTransparent));
 }
 
-/** What a viewport under Canvas with no camera draws over its layers. */
+/** What a viewport under Canvas with no camera draws over the layers behind its world. */
 const EMPTY_WORLD = new THREE.Scene();
 
 /** What one frame draws of a pass's world. Written only by the pass's draw, and read inside it. */

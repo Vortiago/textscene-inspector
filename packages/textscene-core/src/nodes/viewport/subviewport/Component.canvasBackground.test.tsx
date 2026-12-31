@@ -199,17 +199,19 @@ describe('the clear of a SubViewport', () => {
   });
 
   it.each([BackgroundMode.BG_SKY, BackgroundMode.BG_KEEP])(
-    'is its own with no camera under background_mode %i, and every layer draws over it',
+    'is its own in the target itself with no camera under background_mode %i, below every layer (renderer_viewport.cpp:380)',
     async (mode) => {
       const clears: unknown[] = [];
       const scene = inDebugMode(viewportWith(mode).replace(CAMERA, ''), DebugDraw.OVERDRAW);
-      const [draws] = await framesOf(scene, 1, (_frame, { gl }) => {
-        vi.spyOn(gl, 'clear').mockImplementation(
-          (color) => void clears.push([color, gl.getClearColor(new THREE.Color()).getHexString()])
-        );
+      const [draws] = await framesOf(scene, 1, (_frame, { gl, draws }) => {
+        vi.spyOn(gl, 'clear').mockImplementation((color) => {
+          const cleared = gl.getClearColor(new THREE.Color()).getHexString();
+          clears.push([gl.getRenderTarget()?.texture.name, color, cleared, draws.length]);
+        });
       });
-      expect(clears).toEqual([[true, PROJECT_DEFAULT]]);
-      expect(drawing(draws!, 'Behind')).toBeGreaterThan(-1);
+      expect(clears).toEqual([['View::target', true, PROJECT_DEFAULT, 0]]);
+      expect(draws!.map((draw) => draw.bound?.texture.name)).toEqual(['Canvas2D::frame', 'View::target']);
+      expect(draws![0]!.reached).toEqual(expect.arrayContaining(['Behind', 'Front']));
     }
   );
 
@@ -235,7 +237,15 @@ describe('a 3D SubViewport under the Canvas background mode with no camera (rend
     const world = draws.findIndex((draw) => backdropOf(draw) === 'View::canvas::target');
     expect(draws[world]!.reached).toEqual([]);
     expect(drawing(draws, 'Behind')).toBeLessThan(world);
-    expect(drawing(draws, 'Front')).toBeGreaterThan(world);
+    const front = drawing(draws, 'Front');
+    expect(front).toBeGreaterThan(world);
+    expect(draws[front]!.reached).not.toContain('Behind');
+  });
+
+  it('clears the canvas behind the world as the viewport does', async () => {
+    const never = viewportWith(3, 0).replace('size =', 'render_target_clear_mode = 1\nsize =');
+    const draws = await drawsOf(never);
+    expect(draws[drawing(draws, 'Behind')]!.clearColor).toBe('000000');
   });
 
   it('draws the layers over the world alone in the Overdraw debug mode', async () => {

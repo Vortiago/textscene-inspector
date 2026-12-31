@@ -671,7 +671,21 @@ describe('the attributes of a viewport pass', () => {
     expect(readPass(renderer).factor).toBe(2);
   });
 
-  it('ignore a camera of a nested viewport', async () => {
+  it("are none without a camera, though the world's hold an auto exposure (renderer_scene_cull.cpp:3645)", async () => {
+    const renderer = await ReactThreeTestRenderer.create(
+      inRoot(
+        <>
+          <WorldEnvironmentAt order={[0]} cameraAttributes={withAutoExposure(AUTO_EXPOSURE)} />
+          <ViewportPassAttributes path="Root/View">
+            <Reader name="PassReader" />
+          </ViewportPassAttributes>
+        </>
+      )
+    );
+    expect(readPass(renderer)).toEqual({ factor: 1, autoExposure: null });
+  });
+
+  it('are none for a camera of a nested viewport', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       passIn(
         <CameraAt
@@ -682,10 +696,10 @@ describe('the attributes of a viewport pass', () => {
         />
       )
     );
-    expect(readPass(renderer).factor).toBe(2);
+    expect(readPass(renderer).factor).toBe(1);
   });
 
-  it('ignore a camera of another viewport', async () => {
+  it('are none for a camera of another viewport', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       passIn(
         <CameraAt
@@ -696,7 +710,7 @@ describe('the attributes of a viewport pass', () => {
         />
       )
     );
-    expect(readPass(renderer).factor).toBe(2);
+    expect(readPass(renderer).factor).toBe(1);
   });
 });
 
