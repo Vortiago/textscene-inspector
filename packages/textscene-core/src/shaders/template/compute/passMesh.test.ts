@@ -26,16 +26,30 @@ describe('passMesh', () => {
   });
 });
 
-it('lets the rasteriser write depth at each sample on every draw of the ramp', () => {
-  const mesh = depthRampMesh(0.7, 0.9);
-  const { vertex, fragment } = generatedMaterialProgram(mesh.material);
-  expect(mesh.frustumCulled).toBe(false);
-  expect(mesh.material.depthTest).toBe(true);
-  expect(mesh.material.depthWrite).toBe(true);
-  expect(mesh.material.depthFunc).toBe(THREE.AlwaysDepth);
-  expect(vertex).toMatch(/\bgl_VertexID\b/);
-  // A fragment depth would replace the slope with one value for every sample of the pixel.
-  expect(fragment).not.toMatch(/\bgl_FragDepth\s*=/);
+describe('depthRampMesh', () => {
+  it('lets the rasteriser interpolate the triangle depth at each sample', () => {
+    const mesh = depthRampMesh(0.7, 0.9);
+    const { vertex, fragment } = generatedMaterialProgram(mesh.material);
+    expect(mesh.frustumCulled).toBe(false);
+    expect(vertex).toMatch(/\bgl_VertexID\b/);
+    // A fragment depth would replace the slope with one value for every sample of the pixel.
+    expect(fragment).not.toMatch(/\bgl_FragDepth\s*=/);
+  });
+
+  it('overwrites the first draw even if the target contains nearer depth', () => {
+    const { material } = depthRampMesh(0.8, 0.95);
+    expect(material.depthTest).toBe(true);
+    expect(material.depthWrite).toBe(true);
+    expect(material.depthFunc).toBe(THREE.AlwaysDepth);
+  });
+
+  it('keeps both vertex depths when they differ by one float step', () => {
+    const left = 0.875;
+    const right = left + 2 ** -24;
+    const { vertex } = generatedMaterialProgram(depthRampMesh(left, right).material);
+    const numbers = vertex.match(/-?\d*\.\d+(?:e[+-]?\d+)?/gi) ?? [];
+    expect(numbers.map((token) => Math.fround(Number(token)))).toEqual(expect.arrayContaining([left, right]));
+  });
 });
 
 describe('passPoints', () => {
