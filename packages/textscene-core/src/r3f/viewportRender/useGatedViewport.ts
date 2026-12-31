@@ -2,7 +2,8 @@
  * What a sub-viewport's pass renders by: its update gate, its clear mode, and the renders of its
  * target, which live as long as the pass and the parsed scene.
  */
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useMemo } from 'react';
+import { useRenderingMethod } from '../hooks/useRenderingMethod.js';
 import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
 import type { Scene } from '../../scene/openScene.js';
 import { propertyWriteRevision } from '../../scene/writeRevisions.js';
@@ -50,7 +51,9 @@ export function useViewportRenderState(path: string, updateMode: number): Target
   const host = hierarchy?.scene;
   const update = useSetterRevision(host, path, 'render_target_update_mode');
   const clear = useSetterRevision(host, path, 'render_target_clear_mode');
-  const [pass] = useState(() => ({}));
+  const renderingMethod = useRenderingMethod();
+  // A pass makes a new target under another renderer, so it takes new renders with it.
+  const pass = useMemo(() => ({ renderingMethod }), [renderingMethod]);
   const state = renderStatesOf(scene)(pass);
   useLayoutEffect(() => state.rearm(), [state, updateMode, update]);
   useLayoutEffect(() => state.rearmClear(), [state, clear]);

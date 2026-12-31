@@ -17,6 +17,7 @@ import { CanvasSpaceProvider } from '../canvasRootScope';
 import { WorldRootProvider } from '../parentSpaceScope';
 import * as THREE from 'three';
 
+import { useViewportTarget } from './useViewportTarget';
 import type { NodeComponentProps } from '../NodeComponentRegistry';
 import { ViewportDescriptionProvider } from './viewportDescriptionContext';
 import { CanvasOverWorldScopeProvider } from './canvasOverWorldScope';
@@ -70,7 +71,6 @@ import type { ViewportDescription } from './viewportDescription';
 import { renderScene3D } from '../sceneCull/renderScene3D';
 import { frameOnScreen } from '../canvasShader/sceneScreen';
 import { drawWorld, type WorldRender } from './worldRender';
-import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { hideEditorHelpers, showObjects } from '../editorHelpers';
 import { snappedView } from './canvasSnap';
 import { viewAnchorMatrix } from '../viewportLayerAnchor';
@@ -149,14 +149,14 @@ export function OffscreenViewportPass({
 
   const canvasSpace = useSubViewportCanvasColorSpace(properties);
   // One sample: a 3D pass multisamples its world buffer, and a 2D pass its canvas frame.
-  const target = useMemo(
+  const createTarget = useCallback(
     () =>
       kind === '3d'
         ? createSceneTarget(width, height, node.name, canvasSpace)
         : createCanvasTarget(width, height, node.name, canvasSpace),
     [kind, width, height, node.name, canvasSpace]
   );
-  useDisposeOnRelease(target);
+  const target = useViewportTarget(createTarget);
   const { gate, clearMode, renderState } = useGatedViewport(path, properties);
   const drawsCanvasOverWorld = canvasOverWorld !== null;
   const msaaMode = kind === '3d' ? viewport.msaa3D : viewport.msaa2D;

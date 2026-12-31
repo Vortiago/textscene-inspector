@@ -23,15 +23,20 @@ render_target_clear_mode = 1
 [node name="Content" type="${content}" parent="View"]
 `;
 
-/** The targets each of three frames of a ONCE viewport draws into, under `method` from the third. */
-async function targetsByFrame(content: string, method: string) {
+const isOfView = (name: string) => name.startsWith('View::');
+
+/** What each of three frames of a ONCE viewport draws, and into which target. The third is under `method`. */
+async function drawsByFrame(content: string, method: string) {
   const tscn = onceNeverCleared(content);
   const frames = await framesOf(tscn, 3, async (frame, { replaceScene }) => {
     if (frame !== 2) return;
     project.settings = { 'rendering/renderer/rendering_method': method };
     await replaceScene(tscn);
   });
-  return frames.map((draws) => draws.flatMap(({ bound }) => bound ?? []));
+  return frames.map((draws) => ({
+    targets: draws.flatMap(({ bound }) => (bound && isOfView(bound.texture.name) ? [bound] : [])),
+    scenes: draws.map(({ scene }) => scene).filter(({ name }) => isOfView(name)),
+  }));
 }
 
 afterEach(() => {
@@ -40,15 +45,21 @@ afterEach(() => {
 
 describe.each(['Polygon2D', 'ColorRect'])('a spent ONCE viewport of a %s that never clears', (content) => {
   it('draws into a new target under another renderer', async () => {
-    const [first, second, third] = await targetsByFrame(content, 'gl_compatibility');
-    expect(first).not.toEqual([]);
-    expect(second).toEqual([]);
-    expect(third).not.toEqual([]);
-    expect(third!.filter((target) => first!.includes(target))).toEqual([]);
+    const [first, second, third] = await drawsByFrame(content, 'gl_compatibility');
+    expect(first!.targets).not.toEqual([]);
+    expect(second!.targets).toEqual([]);
+    expect(third!.targets).not.toEqual([]);
+    expect(third!.targets.filter((target) => first!.targets.includes(target))).toEqual([]);
+  });
+
+  it('keeps its content mounted under another renderer', async () => {
+    const [first, , third] = await drawsByFrame(content, 'gl_compatibility');
+    expect(first!.scenes).toHaveLength(1);
+    expect(third!.scenes[0]).toBe(first!.scenes[0]);
   });
 
   it('stays spent under the same renderer (edge case)', async () => {
-    const [, , third] = await targetsByFrame(content, 'forward_plus');
-    expect(third).toEqual([]);
+    const [, , third] = await drawsByFrame(content, 'forward_plus');
+    expect(third!.targets).toEqual([]);
   });
 });

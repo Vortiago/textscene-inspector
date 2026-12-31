@@ -5,12 +5,10 @@
  * framing the target rect, and publishes a texture consumers sample directly. A viewport
  * with no Control publishes the clear alone.
  */
-import { Fragment, useCallback, useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { createPortal, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
-import { projectRenderingMethod } from '../../../parser/projectSettingsParser.js';
-import { useProjectSettings } from '../../../r3f/contexts/ProjectSettingsContext.js';
 import { useViewportSize } from '../../../r3f/contexts/ViewportSizeContext.js';
 import type { Vector2 } from '../../../godot/math/vector.js';
 import { useViewportRect } from '../../../r3f/contexts/ViewportRectContext.js';
@@ -25,7 +23,7 @@ import { useSubViewportCanvasColorSpace } from '../../../r3f/viewportRender/view
 import { useSubViewportDescription } from '../../../r3f/viewportRender/useSubViewportDescription.js';
 import { frameOnScreen } from '../../../r3f/canvasShader/sceneScreen.js';
 import { drawWorld, type WorldRender } from '../../../r3f/viewportRender/worldRender.js';
-import { useMultisampledTarget } from '../../../r3f/offscreen/multisampledTarget.js';
+import { useViewportTarget } from '../../../r3f/viewportRender/useViewportTarget.js';
 import { useCanvasPass } from '../../../r3f/viewportRender/useCanvasPass.js';
 import { useResolvedGate } from '../../../r3f/viewportRender/useViewportGate.js';
 import { usePublishViewportPass } from '../../../r3f/viewportRender/usePublishViewportPass.js';
@@ -46,14 +44,12 @@ export interface ControlRasterPassesProps {
 
 /** One native offscreen pass per sub-viewport with no world content in the scene. */
 export function ControlRasterPasses({ viewports }: ControlRasterPassesProps) {
-  // The key as in `ViewportMount`: another renderer takes new targets.
-  const renderingMethod = projectRenderingMethod(useProjectSettings().settings);
   return (
-    <Fragment key={renderingMethod}>
+    <>
       {viewports.map((viewport) => (
         <ControlRasterPass key={viewport.path} viewport={viewport} />
       ))}
-    </Fragment>
+    </>
   );
 }
 
@@ -101,7 +97,7 @@ function ControlRasterPass({ viewport }: { viewport: ControlRasterViewport }) {
     [width, height, node.name, canvasSpace]
   );
   // The frame takes the 2D buffer's multisampling, so the target it copies into never multisamples.
-  const target = useMultisampledTarget(0, createTarget);
+  const target = useViewportTarget(createTarget);
   const { camera, frame } = useCanvasPass(viewSize.x, viewSize.y, canvasRender.viewport.msaa2D, canvasSpace);
 
   const canvasModulate = useCanvasModulateColor(node.children);
