@@ -12,6 +12,8 @@ import { useThree } from '@react-three/fiber';
 import { flatAmbientIntensity } from '../ambientLight';
 import { BackgroundMode } from '../../godot/scene/environment';
 import { FOG_SUN_SCATTER_MIN } from '../../godot/rendering/environment/depthFog';
+import { projectRenderingMethod } from '../../parser/projectSettingsParser';
+import { drawsVolumetricFog, rendererOf } from '../../shaders/preprocessor/renderingMethod';
 import type { EnvironmentSettings } from '../../resources/environment/types';
 import type { AuthoredSky } from '../../resources/sky/types';
 import { godotColorToLinear } from '../godotColor';
@@ -20,6 +22,7 @@ import { useViewQuality, useViewShow } from '../viewShow/ViewShowContext';
 import { SkyLayer } from '../sky/SkyLayer';
 import { drawnSkyOf, showsBackgroundColor } from './drawnSky';
 import { NodePathProvider } from '../contexts/NodePathContext';
+import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 import { FogLayer } from '../fog/FogLayer';
 import { ScreenSpaceEffectsLayer } from '../screenSpaceEffects/ScreenSpaceEffectsLayer';
 import { useScatters } from '../screenSpaceEffects/WorldScatteringLayer';
@@ -78,13 +81,16 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
   const skyAmbient = settings.skyAmbient;
   const drawnSky = drawnSkyOf({ settings, sky });
   const draws3D = useDraws3D();
+  const { settings: projectSettings } = useProjectSettings();
+  const renderer = rendererOf(projectRenderingMethod(projectSettings));
+  const volumetric = drawsVolumetricFog(renderer) ? settings.volumetricFog : null;
   const quality = useViewQuality();
   const showFog = useViewShow().fog && quality.fog;
   const ssao = quality.ssao ? settings.ssao : null;
   const ssil = quality.ssil ? settings.ssil : null;
   const ssr = quality.ssr ? settings.ssr : null;
   // One value decides the fog programs, the fogged colour background and the fog passes.
-  const hasFog = draws3D && showFog && (!!settings.fog || !!settings.volumetricFog);
+  const hasFog = draws3D && showFog && (!!settings.fog || !!volumetric);
   const scatters = useScatters();
   const fogScattersSun = hasFog && (settings.fog?.sunScatter ?? 0) > FOG_SUN_SCATTER_MIN;
   const environment = useEnvironmentKey();
@@ -93,7 +99,7 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
 
   return (
     <>
-      {hasFog && <FogLayer depth={settings.fog} volumetric={settings.volumetricFog} />}
+      {hasFog && <FogLayer depth={settings.fog} volumetric={volumetric} />}
       {hasFog && showsBackgroundColor(settings.background.mode) && (
         <FogOnlySky
           color={settings.background.color}

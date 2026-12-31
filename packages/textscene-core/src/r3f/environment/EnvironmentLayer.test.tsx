@@ -1,12 +1,15 @@
 /** The background, the fog and the screen-space effects one Environment draws into its world's scene. */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { EnvironmentLayer } from './EnvironmentLayer';
+import { CaptureRenderer } from '../testing/CaptureRenderer';
+import { VolumetricFogPass } from '../fog/volumetricFogPass';
 import { DebugDraw } from '../../godot/scene/viewport';
 import { drawInDebugMode } from '../debugDraw/debugDraw.testkit';
 import { drawAsProbeCapture } from '../testing/worldRenders';
-import { fireSceneRender } from '../testing/fireSceneRender';
+import { fireSceneRender, fireSceneRenderEnd } from '../testing/fireSceneRender';
+import { renderedEnvironmentFog } from '../fog/fogFrame';
 import { environmentSettingsOf } from '../../resources/environment/testing/environmentSettings';
 import type { ViewQuality } from '@textscene/utils/viewShow';
 import * as lazy from '../../resources/useLazyModule';
@@ -51,9 +54,19 @@ function layer(properties: Record<string, string>, { showFog = true, quality = {
 }
 
 async function mountLayer(properties: Record<string, string>, options: MountOptions = {}) {
-  const renderer = await ReactThreeTestRenderer.create(layer(properties, options));
+  const captured = { current: null as THREE.WebGLRenderer | null };
+  const renderer = await ReactThreeTestRenderer.create(
+    <>
+      <CaptureRenderer captured={captured} />
+      {layer(properties, options)}
+    </>
+  );
   const scene = renderer.scene.instance as THREE.Scene;
-  return { scene, unmount: () => renderer.unmount() };
+  return {
+    scene,
+    gl: captured.current!,
+    unmount: () => renderer.unmount(),
+  };
 }
 
 describe('<EnvironmentLayer> background', () => {
@@ -96,10 +109,53 @@ describe('<EnvironmentLayer> background', () => {
 });
 
 describe('<EnvironmentLayer> fog', () => {
+  afterEach(() => {
+    project.settings = null;
+    vi.restoreAllMocks();
+  });
+
   it('draws the fog of an Environment that enables it', async () => {
     const { scene } = await mountLayer({ volumetric_fog_enabled: 'true' });
     expect(scene.fog).not.toBeNull();
   });
+
+  it.each([
+    { method: 'forward_plus', depthFog: 'false', passes: 1, showsFog: true },
+    { method: 'forward_plus', depthFog: 'true', passes: 1, showsFog: true },
+    { method: 'mobile', depthFog: 'false', passes: 0, showsFog: false },
+    { method: 'gl_compatibility', depthFog: 'false', passes: 0, showsFog: false },
+    { method: 'mobile', depthFog: 'true', passes: 0, showsFog: true },
+    { method: 'gl_compatibility', depthFog: 'true', passes: 0, showsFog: true },
+  ])(
+    'draws $passes volumetric passes in a $method project with fog_enabled $depthFog',
+    async ({ method, depthFog, passes, showsFog }) => {
+      project.settings = { 'rendering/renderer/rendering_method': method };
+      const prepare = vi.spyOn(VolumetricFogPass.prototype, 'prepare').mockReturnValue(0);
+      const { scene, gl } = await mountLayer({ fog_enabled: depthFog, volumetric_fog_enabled: 'true' });
+      gl.shadowMap.render([], scene, new THREE.PerspectiveCamera());
+      expect(prepare).toHaveBeenCalledTimes(passes);
+      expect(scene.fog !== null).toBe(showsFog);
+    }
+  );
+
+  it.each(['forward_plus', 'mobile', 'gl_compatibility'])(
+    'draws the depth fog of an Environment that also enables volumetric fog in a %s project',
+    async (method) => {
+      project.settings = { 'rendering/renderer/rendering_method': method };
+      vi.spyOn(VolumetricFogPass.prototype, 'prepare').mockReturnValue(0);
+      const { scene, gl } = await mountLayer({
+        fog_enabled: 'true',
+        fog_density: '0.25',
+        volumetric_fog_enabled: 'true',
+      });
+      const camera = new THREE.PerspectiveCamera();
+      gl.shadowMap.render([], scene, camera);
+      const drawnDensity = renderedEnvironmentFog()?.density;
+      fireSceneRenderEnd(scene, camera);
+      expect(drawnDensity).toBe(0.25);
+      expect(renderedEnvironmentFog()).toBeUndefined();
+    }
+  );
 
   it('draws no fog while the viewport hides it', async () => {
     const { scene } = await mountLayer(
@@ -184,6 +240,9 @@ describe('<EnvironmentLayer> screen-space effects', () => {
 });
 
 describe('<EnvironmentLayer> sky shader errors', () => {
+  // The first import of the sky translator alone can outlast the wait below.
+  beforeAll(() => import('../../resources/sky/shaderSky'));
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
