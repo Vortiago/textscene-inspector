@@ -377,12 +377,13 @@ it('prepares a SubViewport with its own depth and stencil before its first draw 
   });
   try {
     const sub = stage.current!.prepareWorldBuffer();
+    const firstDepth = sub.depthTexture;
     const main = (await nextFrame())[0]!.bound!;
     expect(sub.depthTexture).toMatchObject({ type: THREE.FloatType, format: THREE.DepthStencilFormat });
     expect(sub.stencilBuffer).toBe(true);
     expect(main.depthTexture).toMatchObject({ type: THREE.FloatType, format: THREE.DepthFormat });
     expect(sub.depthTexture).not.toBe(main.depthTexture);
-    expect(stage.current!.prepareWorldBuffer().depthTexture).toBe(sub.depthTexture);
+    expect(stage.current!.prepareWorldBuffer().depthTexture).toBe(firstDepth);
   } finally {
     await renderer.unmount();
     target.dispose();

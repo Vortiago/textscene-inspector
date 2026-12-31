@@ -143,14 +143,19 @@ class FrameCopies {
 
   /** Refits the copies to `shape`, freeing their GPU storage when it changes. */
   fit(shape: CopyShape): void {
-    if (this.shape && isSameShape(this.shape, shape)) return;
+    if (!this.shape || !isSameShape(this.shape, shape)) this.fitStorage(shape);
+    // A frame with no reader releases the twins but keeps the fitted copies.
+    this.clampedScreen.fit(shape.screenSampler);
+    this.clampedDepth.fit(shape.filtersFloats ? shape.depthSampler : PLAIN_SAMPLER);
+  }
+
+  private fitStorage(shape: CopyShape): void {
     this.shape = shape;
     const { width, height, colorType, colorSpace, screenSampler, depthSampler } = shape;
     const levels = backBufferLevelCount(width, height);
     this.screen.dispose();
     Object.assign(this.screen.texture, { type: colorType, colorSpace, ...storedSamplerState(screenSampler) });
     withMipLevels(this.screen, levels).setSize(width, height);
-    this.clampedScreen.fit(screenSampler);
     this.resolved.dispose();
     Object.assign(this.resolved.texture, { type: colorType, colorSpace });
     this.resolved.setSize(width, height);
@@ -172,7 +177,6 @@ class FrameCopies {
     const filters = shape.filtersFloats ? ANISOTROPIC_SAMPLER : STORED_NEAREST;
     Object.assign(this.depthValues.texture, filters, storedSamplerState(depthSampler));
     this.depthValues.setSize(width, height);
-    this.clampedDepth.fit(shape.filtersFloats ? depthSampler : PLAIN_SAMPLER);
   }
 
   /** The screen in Godot's rows, then each level from the last (renderer_scene_render_rd.cpp:374-396). */

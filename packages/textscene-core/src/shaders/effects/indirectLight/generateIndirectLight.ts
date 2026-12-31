@@ -25,6 +25,7 @@ import type { AdaptiveBuffers } from '../deinterleavedBuffers.js';
 import { arrayLayer, GATHER_ROTATION_MATRICES, paramsValues, sliceValues } from '../deinterleavedGather.js';
 import { groupsOf, imageOf } from '../dispatchShapes.js';
 import { effectDispatch } from '../effectDispatch.js';
+import { effectStageReader } from '../effectStageReader.js';
 import { readDepthFromLevel } from '../screenSpaceDepth/downsampleDepth.js';
 import type { ScreenSpaceDepthBuffers } from '../screenSpaceDepth/screenSpaceDepthBuffers.js';
 import type { IndirectLightBuffers } from './indirectLightBuffers.js';
@@ -82,6 +83,7 @@ export function generateIndirectLight(
   );
   blur(gl, buffers, inputs);
   interleave(gl, buffers, inputs);
+  effectStageReader()?.(gl, 'ssil', buffers.light);
 }
 
 /** Each slice's gather, adaptive at Ultra after a base gather (`ss_effects.cpp:765-931`). */

@@ -369,6 +369,7 @@ export const SCENARIOS = [
     ['context restore', FIXTURE_3D],
     ['shadow context restore', 'unit-spatial-shader-omni-spot.tscn'],
     ['prepass context restore', 'unit-environment-ssao-normals.tscn'],
+    ['indirect light context restore', 'unit-environment-ssil.tscn'],
   ].map(([name, fixture]) => ({
     name,
     title: `context restore: ${fixture} drawn by the page and by the render worker`,

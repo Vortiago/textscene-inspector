@@ -24,7 +24,7 @@ const SETTINGS: ScreenSpaceSettings = {
   occlusion: null,
   indirectLight: null,
   depth: null,
-  lastFrame: { isSsrHalfSize: true, draw: {} as LastFrameDraw },
+  lastFrame: { isSsrHalfSize: true, draw: {} as LastFrameDraw, revision: 0, hasWork: false },
   drawsDepthPrepass: true,
   scattering: null,
 };

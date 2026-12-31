@@ -647,11 +647,21 @@ The targets come from TextScene. `normal-roughness` holds the packed RGBA8 texel
 SSAO, SSIL, SSR and shaders with `hint_normal_roughness_texture`. With MSAA this captures
 the resolved texels before any sampler copies. SSAO and SSIL expose `screen-space depth`
 in Godot's depth range before downsampling. `ssao` holds the final occlusion before lighting.
+`ssil` holds the indirect light after the gather, blur and interleave passes. Compare it
+with level 5 of `last frame`, the colour the next gather reads (`ssil.glsl:211`).
 A spatial shader reading the screen or depth exposes
 `screen copy` or `depth copy`. Screen captures read the stored mip levels. Reflections
 and indirect lighting expose `last frame`, the colour saved for the next frame.
 Reflections also expose the depth pyramid, trace, mip selection and any resolve.
 Level numbers start at zero. Use `pnpm ref:diff` to compare the final image to Godot.
+
+For a still SSIL view, the preview requests up to four more frames after the camera,
+scene, storage or loading state changes. Each gather reads light from the preceding
+frame. In `unit-environment-ssil` the first still image differed by up to 5/255 from
+the same camera after two more frames. The bound allows additional bounces while
+keeping a static view idle. Use `pnpm ref:diff unit-environment-ssil.tscn --views`
+to compare camera and size changes with fresh opens. The web test for indirect
+light also loses and restores the WebGL context in the page and the render worker.
 
 For each entry in `stages.json`, compare the SHA-256 of the raw `.bin` file.
 The file holds tightly packed top-first texels in the host byte order, with one

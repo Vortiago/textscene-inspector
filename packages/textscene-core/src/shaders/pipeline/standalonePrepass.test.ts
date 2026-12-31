@@ -8,7 +8,7 @@ import { createLastOpaqueSentinel } from './opaqueSentinel.js';
 import { prepassView } from './prepassView.js';
 import { StandalonePrepass } from './standalonePrepass.js';
 
-async function host(fallback = false) {
+async function host(fallback = false, samples = 0) {
   const { renderer } = await testRenderer();
   installGodotShading(renderer);
   const camera = new THREE.PerspectiveCamera();
@@ -17,8 +17,11 @@ async function host(fallback = false) {
   const surface = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
   const registered = new THREE.MeshNormalMaterial();
   const custom = new THREE.MeshNormalMaterial();
-  const prepass = new StandalonePrepass(fallback ? () => ({ material: custom }) : undefined);
-  const world = new THREE.WebGLRenderTarget(32, 16);
+  const prepass = new StandalonePrepass(
+    fallback ? (material) => (material.visible ? { material: custom } : null) : undefined
+  );
+  const world = new THREE.WebGLRenderTarget(32, 16, { samples });
+  if (samples) Object.assign(renderer.properties.get(world) as object, { __useRenderToTexture: false });
   world.depthTexture = new THREE.DepthTexture(32, 16, THREE.FloatType);
   const drawn: THREE.Material[] = [];
   const reads: THREE.Texture[] = [];
@@ -66,5 +69,18 @@ describe('normal-roughness for a host with only the back buffers', () => {
     setNormalRoughnessDraw(surface.material, null);
     render();
     expect(drawn).toEqual([surface.material, registered, surface.material, custom]);
+  });
+
+  it('keeps the selected draw for every sample and picks up a visibility change on the next render', async () => {
+    const { surface, custom, drawn, render } = await host(true, 4);
+    custom.onBeforeRender = () => {
+      drawn.push(custom);
+      surface.material.visible = false;
+    };
+    render();
+    expect(drawn).toEqual([surface.material, custom, custom, custom, custom]);
+    drawn.length = 0;
+    render();
+    expect(drawn).toHaveLength(0);
   });
 });

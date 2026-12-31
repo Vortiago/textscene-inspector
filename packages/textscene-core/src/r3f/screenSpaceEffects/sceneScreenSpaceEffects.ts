@@ -7,6 +7,7 @@ import {
   type OpaqueSentinel,
 } from '../../shaders/pipeline/opaqueSentinel';
 import { renderUnderWay } from '../viewportRender/worldRender.js';
+import { noteFramesToConverge } from '../viewStatus/awaitedWork.js';
 import { WorldReflection, type ReflectionSettings } from '../screenSpaceReflection/worldReflection.js';
 import { hideReflection, showReflection } from '../screenSpaceReflection/ssrUniforms.js';
 import { WorldOcclusion, type OcclusionSettings } from '../screenSpaceAmbientOcclusion/worldOcclusion.js';
@@ -224,11 +225,10 @@ export class SceneScreenSpaceEffects {
     world.releaseUnused(this.renderer, render);
     const { reflection, occlusion, indirectLight, depth, lastFrame, drawsOcclusion } = render;
     if (!prepass || (!drawsOcclusion && !reflection && !indirectLight)) return;
-    const { width, height } = prepass.shape;
     const { renderer } = this;
     drawOffscreen(renderer, () => {
       const lastFrameBuffers =
-        lastFrame && world.lastFrame.fit(renderer, { width, height }, !!indirectLight, lastFrame);
+        lastFrame && world.lastFrame.fit(renderer, prepass.shape, indirectLight ? camera : null, lastFrame);
       const linearDepth = depth && world.depth.downsample(renderer, prepass, camera, depth);
       if (drawsOcclusion) world.occlusion.generate(renderer, prepass, linearDepth!, camera, occlusion!);
       if (indirectLight) {
@@ -274,13 +274,14 @@ export class SceneScreenSpaceEffects {
       showOcclusion(this.renderer, drawsOcclusion ? world!.occlusion.occlusion : null, occlusion.ssao);
   }
 
-  /** Copies the finished frame, and asks for the frame that first reads it. */
+  /** Copies the finished frame and tells the view how long its history still needs. */
   private finish(render: SceneRender): void {
-    let asksFrame = false;
-    drawOffscreen(this.renderer, () => {
-      asksFrame = render.world!.lastFrame.finish(this.renderer, render.target!.texture);
-    });
-    if (asksFrame) this.askFrame();
+    const frames = drawOffscreen(this.renderer, () =>
+      render.world!.lastFrame.finish(this.renderer, render.target!.texture)
+    );
+    if (!frames) return;
+    noteFramesToConverge(this.renderer, frames);
+    this.askFrame();
   }
 }
 

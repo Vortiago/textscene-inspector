@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PNG } from 'pngjs';
-import { captureOursIn, timedCapture, timeOursIn } from '../godot-ref/capture-ours.mjs';
+import { captureOursIn, timedCapture, timedReportIn } from '../godot-ref/capture-ours.mjs';
 import { compareImageData } from '../visual/imageDelta.mjs';
 import { settledFrame, viewStillOpening } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
@@ -73,12 +76,26 @@ async function particleCaptures(browser, baseUrl) {
   const settled = await captureOursIn(browser, baseUrl, { ...game, hostCalls: [{ settle: true }] });
   const editor = { fixture, sceneCamera: true, canvas: { width: 480, height: 270 } };
   const opening = await captureOursIn(browser, baseUrl, timedCapture(editor));
-  const recording = await timeOursIn(browser, baseUrl, editor, 24);
-  return {
-    gameRepeats: first.equals(settled),
-    openingMatches: recording.openingSha256 === createHash('sha256').update(opening).digest('hex'),
-    steps: recording.timings.particleStepsPerFrame,
-  };
+  const directory = await mkdtemp(join(tmpdir(), 'particles-play-'));
+  try {
+    const file = join(directory, 'timing', 'opening.png');
+    const { recording, capture } = await timedReportIn(browser, baseUrl, {
+      ...editor,
+      gpuTimeFrames: 24,
+      opening: file,
+    });
+    const saved = await readFile(file);
+    if ('opening' in capture) throw new Error('The opening path changed the recorded view');
+    if (recording.openingSha256 !== createHash('sha256').update(saved).digest('hex'))
+      throw new Error('The opening PNG differs from the timed recording');
+    return {
+      gameRepeats: first.equals(settled),
+      openingMatches: saved.equals(opening),
+      steps: recording.timings.particleStepsPerFrame,
+    };
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 }
 
 /** The first shot pair where both emitters moved, or the last pair taken. */

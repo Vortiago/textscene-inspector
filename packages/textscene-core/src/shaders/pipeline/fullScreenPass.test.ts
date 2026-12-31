@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
   drawFullScreen,
@@ -45,12 +45,15 @@ describe('drawFullScreen', () => {
     const { renderer } = await testRenderer();
     const pass = fullScreenPass('Copy', FRAGMENT, {});
     const target = new THREE.WebGLRenderTarget(4, 4);
-    const rendered = vi.spyOn(renderer, 'render');
+    const targets: (THREE.WebGLRenderTarget | null)[] = [];
+    pass.onBeforeRender = (gl) => {
+      targets.push(gl.getRenderTarget());
+    };
 
     drawFullScreen(renderer, pass, target);
 
-    const [quad] = rendered.mock.calls[0]!;
-    expect([renderer.getRenderTarget(), (quad as THREE.Mesh).material]).toEqual([target, pass]);
+    expect(targets).toHaveLength(1);
+    expect(targets[0]).toBe(target);
   });
 
   it('draws into the layer and the mip it names', async () => {
@@ -58,9 +61,15 @@ describe('drawFullScreen', () => {
     const target = new THREE.WebGLCubeRenderTarget(4);
     target.texture.mipmaps = [{}, {}, {}] as unknown as THREE.Texture['mipmaps'];
 
-    drawFullScreen(renderer, fullScreenPass('Copy', FRAGMENT, {}), target, 3, 1);
+    const pass = fullScreenPass('Copy', FRAGMENT, {});
+    const places: number[][] = [];
+    pass.onBeforeRender = (gl) => {
+      places.push([gl.getActiveCubeFace(), gl.getActiveMipmapLevel()]);
+    };
 
-    expect([renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel()]).toEqual([3, 1]);
+    drawFullScreen(renderer, pass, target, 3, 1);
+
+    expect(places).toEqual([[3, 1]]);
   });
 
   it('draws each pass with its own material when passes alternate (edge case)', async () => {
@@ -69,9 +78,11 @@ describe('drawFullScreen', () => {
     const second = fullScreenPass('Second', FRAGMENT, {});
     const target = new THREE.WebGLRenderTarget(4, 4);
     const drawn: THREE.Material[] = [];
-    vi.spyOn(renderer, 'render').mockImplementation((quad) => {
-      drawn.push((quad as THREE.Mesh).material as THREE.Material);
-    });
+    for (const pass of [first, second]) {
+      pass.onBeforeRender = () => {
+        drawn.push(pass);
+      };
+    }
 
     drawFullScreen(renderer, first, target);
     drawFullScreen(renderer, second, target);
@@ -94,9 +105,14 @@ describe('drawFullScreen', () => {
  */
 async function quadDrawnBy(): Promise<THREE.Mesh> {
   const { renderer } = await testRenderer();
-  const rendered = vi.spyOn(renderer, 'render');
-  drawFullScreen(renderer, fullScreenPass('Copy', FRAGMENT, {}), null);
-  return rendered.mock.calls[0]![0] as THREE.Mesh;
+  const pass = fullScreenPass('Copy', FRAGMENT, {});
+  const draws: THREE.Mesh[] = [];
+  pass.onBeforeRender = (_renderer, _scene, _camera, _geometry, mesh) => {
+    draws.push(mesh as THREE.Mesh);
+  };
+  drawFullScreen(renderer, pass, null);
+  expect(draws).toHaveLength(1);
+  return draws[0]!;
 }
 
 describe('namedUniformPass', () => {
@@ -109,19 +125,19 @@ describe('namedUniformPass', () => {
 });
 
 describe('drawPass', () => {
-  /** The uniform values `pass` held while `renderer` drew it. */
-  function valuesAtDraw(renderer: THREE.WebGLRenderer, pass: THREE.ShaderMaterial): Record<string, unknown> {
+  /** The uniform values `pass` held at its draw. */
+  function valuesAtDraw(pass: THREE.ShaderMaterial): Record<string, unknown> {
     const values: Record<string, unknown> = {};
-    vi.spyOn(renderer, 'render').mockImplementation(() => {
+    pass.onBeforeRender = () => {
       for (const [name, uniform] of Object.entries(pass.uniforms)) values[name] = uniform.value;
-    });
+    };
     return values;
   }
 
   it('draws with each named uniform set', async () => {
     const { renderer } = await testRenderer();
     const pass = namedUniformPass('Pass', FRAGMENT, ['size', 'borderSize']);
-    const atDraw = valuesAtDraw(renderer, pass);
+    const atDraw = valuesAtDraw(pass);
 
     drawPass(renderer, pass, { size: 640, borderSize: 0.8 }, new THREE.WebGLRenderTarget(4, 4));
 

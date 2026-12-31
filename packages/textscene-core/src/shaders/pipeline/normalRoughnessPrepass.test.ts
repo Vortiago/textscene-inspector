@@ -44,6 +44,31 @@ describe('normal-roughness prepass', () => {
     expect(prepassView().buffers!.frameDepth).toBe(world.depthTexture);
   });
 
+  it('writes shared depth inside the world viewport and scissor as they move between frames', async () => {
+    const { renderer, camera, prepass } = await setup();
+    const world = new THREE.WebGLRenderTarget(64, 32);
+    world.depthTexture = new THREE.DepthTexture(64, 32, THREE.FloatType);
+    onTestFinished(() => world.dispose());
+    const seen = new THREE.Vector4();
+    for (const x of [0, 32]) {
+      world.viewport.set(x, 0, 32, 32);
+      world.scissor.set(x + 3, 4, 20, 16);
+      world.scissorTest = x === 0;
+      renderer.setRenderTarget(world);
+      const draw = () => {
+        const target = renderer.getRenderTarget()!;
+        expect(target).not.toBe(world);
+        expect(target.depthTexture).toBe(world.depthTexture);
+        expect(renderer.getCurrentViewport(seen)).toEqual(world.viewport);
+        expect(target.scissorTest).toBe(world.scissorTest);
+        expect(target.scissor).toEqual(world.scissor);
+      };
+      expect(prepass.draw(renderer, camera, draw, run)).toBe(true);
+      expect(renderer.getRenderTarget()).toBe(world);
+      expect(renderer.getCurrentViewport(seen)).toEqual(world.viewport);
+    }
+  });
+
   it('restores the target after a failed draw and can draw the next frame', async () => {
     const { renderer, camera, prepass } = await setup();
     const target = new THREE.WebGLRenderTarget(32, 16);
@@ -76,6 +101,7 @@ describe('normal-roughness prepass', () => {
     expect(prepassView().buffers).toBe(buffers);
     expect(freed).toBe(0);
     prepass.releaseUnused(renderer);
+    expect(freed).toBe(1);
     prepass.dispose();
     expect(freed).toBe(1);
   });

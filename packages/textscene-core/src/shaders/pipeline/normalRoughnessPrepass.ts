@@ -40,6 +40,7 @@ export class NormalRoughnessPrepass {
   ): boolean {
     const world = renderer.getRenderTarget();
     const buffers = this.fit(renderer, world, sharesDepth);
+    matchView(renderer, world, buffers);
     const sample = this.draws.now();
     sample.renderer = renderer;
     sample.camera = camera;
@@ -111,6 +112,33 @@ export class NormalRoughnessPrepass {
   }
 }
 
+/**
+ * A host can move its viewport or scissor between draws without resizing the shared depth.
+ * @perFrame
+ */
+function matchView(
+  renderer: THREE.WebGLRenderer,
+  world: THREE.WebGLRenderTarget | null,
+  buffers: PrepassBuffers
+): void {
+  const targets = buffers.samplePrepasses;
+  const first = targets[0]!;
+  renderer.getCurrentViewport(first.viewport);
+  if (world) {
+    first.scissor.copy(world.scissor);
+    first.scissorTest = world.scissorTest;
+  } else {
+    renderer.getScissor(first.scissor).multiplyScalar(renderer.getPixelRatio()).floor();
+    first.scissorTest = renderer.getScissorTest();
+  }
+  for (let index = 1; index < targets.length; index++) {
+    const target = targets[index]!;
+    target.viewport.copy(first.viewport);
+    target.scissor.copy(first.scissor);
+    target.scissorTest = first.scissorTest;
+  }
+}
+
 /** @perFrame */
 function drawSamples(
   renderer: THREE.WebGLRenderer,
@@ -130,7 +158,9 @@ function drawSamples(
     else {
       const { x, y } = buffers.offsets[index]!;
       const { sampleOffset } = prepassView();
-      sampleOffset.set(x, drawsGodotRows(camera) ? y : -y);
+      const scaleX = target.width / Math.max(1, target.viewport.z);
+      const scaleY = target.height / Math.max(1, target.viewport.w);
+      sampleOffset.set(x * scaleX, (drawsGodotRows(camera) ? y : -y) * scaleY);
       try {
         draw(jitteredCamera(camera, sampleOffset, index));
       } finally {

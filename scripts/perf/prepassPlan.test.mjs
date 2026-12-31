@@ -8,6 +8,7 @@ import {
   resolveSubResourceRef,
 } from '../../packages/textscene-core/src/resources/SubResourceResolver.ts';
 import { parsedShader } from '../../packages/textscene-core/src/shaders/language/parseShader.ts';
+import { spatialPipeline } from '../../packages/textscene-core/src/shaders/spatial/spatialPipeline.ts';
 import { withEditPlan } from './editPlan.mjs';
 import { writePrepassPlan } from './prepassPlan.mjs';
 
@@ -31,7 +32,7 @@ function readers(scene, workspace) {
   const path = resolveExtResourcePath(material.shader, externalResources);
   expect(path).toBe('res://reader.gdshader');
   const { tree } = parsedShader(readFileSync(join(workspace, path.slice('res://'.length)), 'utf8'));
-  const shader = tree.uniforms.some(({ hint }) => hint === 'hint_normal_roughness_texture');
+  const shader = spatialPipeline(tree).buffersRead.has('hint_normal_roughness_texture');
   const roughness = Number(resource(resource(node('Floor').mesh).material).roughness);
   return { ssao, shader, roughness };
 }

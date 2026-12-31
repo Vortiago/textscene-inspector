@@ -172,6 +172,15 @@ export function captureOursIn(browser, baseUrl, capture) {
   return withSettledScene(browser, baseUrl, capture, (_page, buffer) => buffer, { pinTime: true });
 }
 
+/** The timed recording and its inputs. Output paths do not identify the view being compared. */
+export async function timedReportIn(browser, baseUrl, { opening, ...capture }) {
+  return {
+    browser: browser.version(),
+    capture,
+    recording: await timeOursIn(browser, baseUrl, capture, capture.gpuTimeFrames, opening),
+  };
+}
+
 /** A `textscene.profile()` recording of `frames` frames after the capture settles, with the GPU timed. */
 export function timeOursIn(browser, baseUrl, capture, frames, openingPath) {
   if (capture.inGameFrame) throw new Error('--gpu-time cannot take an In-game view');
@@ -400,19 +409,15 @@ async function main() {
       '       [--gpu-time [frames] [--lavapipe] [--saturate [count]] [--draws] [--cpu] [--report file.json] [--opening start.png]]'
     );
     console.error(
-      '       [--effect-stages <dir>]   prepass, screen, depth, SSAO, previous frame and reflection targets as raw bytes and PNGs'
+      '       [--effect-stages <dir>]   prepass, screen, depth, SSAO, SSIL, previous frame and reflection targets as raw bytes and PNGs'
     );
     process.exit(2);
   }
 
   if (args.gpuTimeFrames > 0) {
-    const { report, opening, ...capture } = args;
+    const { report, ...measurement } = args;
     const withSession = args.lavapipe ? withParitySession : withHostGpuSession;
-    const result = await withSession(async (browser, baseUrl) => ({
-      browser: browser.version(),
-      capture,
-      recording: await timeOursIn(browser, baseUrl, capture, capture.gpuTimeFrames, opening),
-    }));
+    const result = await withSession((browser, baseUrl) => timedReportIn(browser, baseUrl, measurement));
     // Keep the CPU and upload counts even when the driver never answers the timer query.
     if (report) {
       const path = resolve(report);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { testRenderer } from '../../testing/recordingWebGL.js';
+import { takeFramesToConverge } from '../viewStatus/awaitedWork.js';
 import {
   SSAO_ENVIRONMENT_DEFAULTS,
   SSAO_PROJECT_DEFAULTS,
@@ -59,7 +60,7 @@ async function settingsFor(effect: Effect, drawsDepthPrepass: boolean): Promise<
           }
         : null,
     depth: { project: SSAO_PROJECT_DEFAULTS, draw: await loadDepthDraw() },
-    lastFrame: { isSsrHalfSize: true, draw: await loadLastFrameDraw() },
+    lastFrame: { isSsrHalfSize: true, draw: await loadLastFrameDraw(), revision: 0, hasWork: false },
     drawsDepthPrepass,
     scattering: null,
   };
@@ -77,9 +78,16 @@ interface View {
   effect?: Effect;
   shader?: boolean;
   stencil?: boolean;
+  requestFrame?: () => void;
 }
 
-async function view({ options = {}, effect, shader = true, stencil = false }: View = {}) {
+async function view({
+  options = {},
+  effect,
+  shader = true,
+  stencil = false,
+  requestFrame = () => {},
+}: View = {}) {
   const { renderer } = await testRenderer();
   installGodotShading(renderer, { renderingMethod: options.renderingMethod });
   const camera = new THREE.PerspectiveCamera();
@@ -87,11 +95,7 @@ async function view({ options = {}, effect, shader = true, stencil = false }: Vi
   const scene = new THREE.Scene();
   if (effect) {
     const settings = await settingsFor(effect, options.isEnabled ?? true);
-    const effects = new SceneScreenSpaceEffects(
-      renderer,
-      () => settings,
-      () => {}
-    );
+    const effects = new SceneScreenSpaceEffects(renderer, () => settings, requestFrame);
     scene.add(effects.lastSentinel, effects.firstSentinel);
     scene.onBeforeRender = (gl) => effects.begin(gl.getRenderTarget());
     scene.onAfterRender = effects.end;
@@ -178,6 +182,9 @@ describe.each([0, 4])('opaque surface at WebGL samples=%i', (samples) => {
     if (inputs.effect === 'ssao') {
       expect(readbacks).toEqual(pass === 'normal' ? ['normal-roughness', 'screen-space depth', 'ssao'] : []);
     }
+    if (inputs.effect === 'ssil') {
+      expect(readbacks).toEqual(['normal-roughness', 'screen-space depth', 'ssil', 'last frame']);
+    }
     if (inputs.shader !== false) expect(back.textures.normalRoughness).toBe(stages[0] ?? null);
     if (pass !== 'normal' || inputs.shader === false) {
       expect(back.textures.normalRoughness).toBeNull();
@@ -191,6 +198,55 @@ describe.each([0, 4])('opaque surface at WebGL samples=%i', (samples) => {
 });
 
 describe('prepass targets', () => {
+  it('reports and draws the remaining indirect light bounces after a change and stops at rest', async () => {
+    let requests = 0;
+    const { draw, renderer, camera } = await view({
+      effect: 'ssil',
+      requestFrame: () => requests++,
+    });
+    const world = worldBuffer();
+    function frame() {
+      requests = 0;
+      draw(world);
+      const left = takeFramesToConverge(renderer);
+      expect(requests).toBe(left > 0 ? 1 : 0);
+      return left;
+    }
+    const initial = frame();
+    expect(initial).toBeGreaterThan(1);
+    expect(frame()).toBe(initial - 1);
+    camera.position.x += 0.5;
+    expect(frame()).toBe(initial);
+    for (let left = initial - 1; left >= 0; left--) expect(frame()).toBe(left);
+    expect(frame()).toBe(0);
+    world.setSize(48, 48);
+    expect(frame()).toBe(initial);
+  });
+
+  it('brings back the clamped screen sampler when a shader returns after a frame without reads', async () => {
+    const { reader, draw, back } = await view();
+    const world = worldBuffer();
+    reader.material.dispose();
+    reader.material = new THREE.MeshBasicMaterial({ transparent: true });
+    setBuffersRead(reader.material, {
+      hints: new Set(['hint_screen_texture']),
+      samplers: {
+        ...PLAIN_SAMPLERS,
+        hint_screen_texture: { anisotropy: 4, repeats: true, clamps: true },
+      },
+    });
+    const check = () => {
+      draw(world);
+      expect(back.textures.color?.wrapS).toBe(THREE.RepeatWrapping);
+      expect(back.textures.clamped!.color.texture?.wrapS).toBe(THREE.ClampToEdgeWrapping);
+    };
+    check();
+    reader.visible = false;
+    draw(world);
+    reader.visible = true;
+    check();
+  });
+
   it('shares a depth attachment only within one view, even for cameras on one scene', async () => {
     const { draw, normalTargets } = await view();
     const root = worldBuffer();
@@ -239,13 +295,15 @@ describe('prepass targets', () => {
     const { scene, draw } = await view();
     const world = worldBuffer();
     const classic = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
-    const writes: boolean[] = [];
+    const writes: { colorWrite: boolean; depthWrite: boolean; depthTest: boolean }[] = [];
     classic.material.onBeforeRender = (gl) => {
-      if (gl.getRenderTarget() !== world) writes.push(classic.material.colorWrite);
+      if (gl.getRenderTarget() === world) return;
+      const { colorWrite, depthWrite, depthTest } = classic.material;
+      writes.push({ colorWrite, depthWrite, depthTest });
     };
     scene.add(classic);
     draw(world);
-    expect(writes).toEqual([false]);
+    expect(writes).toEqual([{ colorWrite: false, depthWrite: true, depthTest: true }]);
     expect(classic.material.colorWrite).toBe(true);
     classic.geometry.dispose();
     classic.material.dispose();

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { testRenderer } from '../../testing/recordingWebGL.js';
 import { PrepassBuffers } from './prepassBuffers.js';
 
 const shape = { width: 64, height: 32, samples: 0 };
@@ -24,7 +25,8 @@ describe('the buffers of one prepass', () => {
     buffers.dispose();
   });
 
-  it.each([2, 4, 8])('resolves %i independent sample pairs into one pair of textures', (samples) => {
+  it.each([2, 4, 8])('resolves %i independent sample pairs into one pair of textures', async (samples) => {
+    const { renderer } = await testRenderer();
     const buffers = new PrepassBuffers({ ...shape, samples }, null);
     const targets = buffers.samplePrepasses;
     expect(new Set(targets.map((target) => target.depthTexture)).size).toBe(samples);
@@ -35,6 +37,11 @@ describe('the buffers of one prepass', () => {
       format: THREE.RGBAFormat,
     });
     expect(buffers.resolved?.textures).toEqual([buffers.frameNormalRoughness, buffers.frameDepth]);
+    renderer.info.autoReset = false;
+    renderer.info.reset();
+    buffers.resolve(renderer);
+    expect(renderer.info.render.calls).toBe(1);
+    expect(renderer.getRenderTarget()).toBe(buffers.resolved);
     const freed: THREE.WebGLRenderTarget[] = [];
     for (const target of [...targets, buffers.resolved!])
       target.addEventListener('dispose', () => freed.push(target));
