@@ -330,11 +330,11 @@ export async function recordFramesThenDraws<T>(
   }
   return {
     views: views.map((view, index) => {
-      const { draws, timings, device, stall } = drawn[index]!;
+      const { draws, blitsRecorded, timings, device, stall } = drawn[index]!;
       if (!sameData(view.device.quality, device.quality)) throw new Error('Preview quality changed');
       const { hasGpuTimer, gpuSamples, gpuPending, gpuDropped } = timings;
       const drawCoverage = { hasGpuTimer, gpuSamples, gpuPending, gpuDropped, ...(stall && { stall }) };
-      return { ...view, draws, drawCoverage };
+      return { ...view, draws, blitsRecorded, drawCoverage };
     }),
     overFrames: overFramesResult,
   };
