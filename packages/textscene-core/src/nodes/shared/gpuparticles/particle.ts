@@ -13,7 +13,7 @@ export interface GpuParticle {
   /** `TRANSFORM[3].xyz`. */
   origin: Float3;
   velocity: Float3;
-  /** `COLOR`, in linear light. */
+  /** `COLOR`, in linear light outside gl_compatibility and as authored in it. */
   color: [number, number, number, number];
   /** `CUSTOM`: the angle, the age, the animation frame and the share of the lifetime it lives. */
   custom: [number, number, number, number];

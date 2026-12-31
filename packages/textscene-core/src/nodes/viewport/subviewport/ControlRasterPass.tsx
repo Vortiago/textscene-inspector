@@ -5,10 +5,12 @@
  * framing the target rect, and publishes a texture consumers sample directly. A viewport
  * with no Control publishes the clear alone.
  */
-import { useCallback, useMemo } from 'react';
+import { Fragment, useCallback, useMemo } from 'react';
 import { createPortal, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
+import { projectRenderingMethod } from '../../../parser/projectSettingsParser.js';
+import { useProjectSettings } from '../../../r3f/contexts/ProjectSettingsContext.js';
 import { useViewportSize } from '../../../r3f/contexts/ViewportSizeContext.js';
 import type { Vector2 } from '../../../godot/math/vector.js';
 import { useViewportRect } from '../../../r3f/contexts/ViewportRectContext.js';
@@ -44,12 +46,14 @@ export interface ControlRasterPassesProps {
 
 /** One native offscreen pass per sub-viewport with no world content in the scene. */
 export function ControlRasterPasses({ viewports }: ControlRasterPassesProps) {
+  // The key as in `ViewportMount`: another renderer takes new targets.
+  const renderingMethod = projectRenderingMethod(useProjectSettings().settings);
   return (
-    <>
+    <Fragment key={renderingMethod}>
       {viewports.map((viewport) => (
         <ControlRasterPass key={viewport.path} viewport={viewport} />
       ))}
-    </>
+    </Fragment>
   );
 }
 

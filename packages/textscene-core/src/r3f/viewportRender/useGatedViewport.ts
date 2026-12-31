@@ -3,8 +3,6 @@
  * target, which live as long as the pass and the parsed scene.
  */
 import { useLayoutEffect, useState } from 'react';
-import { projectRenderingMethod } from '../../parser/projectSettingsParser.js';
-import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
 import type { Scene } from '../../scene/openScene.js';
 import { propertyWriteRevision } from '../../scene/writeRevisions.js';
@@ -54,9 +52,7 @@ export function useViewportRenderState(path: string, updateMode: number): Target
   const clear = useSetterRevision(host, path, 'render_target_clear_mode');
   const [pass] = useState(() => ({}));
   const state = renderStatesOf(scene)(pass);
-  // Another renderer takes a new target, where a restart of Godot draws each viewport anew.
-  const renderingMethod = projectRenderingMethod(useProjectSettings().settings);
-  useLayoutEffect(() => state.rearm(), [state, updateMode, update, renderingMethod]);
-  useLayoutEffect(() => state.rearmClear(), [state, clear, renderingMethod]);
+  useLayoutEffect(() => state.rearm(), [state, updateMode, update]);
+  useLayoutEffect(() => state.rearmClear(), [state, clear]);
   return state;
 }

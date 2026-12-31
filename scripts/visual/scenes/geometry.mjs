@@ -55,7 +55,7 @@ export const GEOMETRY_SCENES = [
   // The variables: a sub-emitter fed at a constant rate, and one fed as each parent particle ends.
   { name: 'gpuparticles3d-sub-emitter', file: 'unit-gpuparticles3d-sub-emitter.tscn' },
   // The variables: the colour of a ParticleProcessMaterial and of a process shader in gl_compatibility.
-  // Godot 4.6.3: the boxes read (162, 96, 228) and (138, 208, 107), at most 1/255 from ours.
+  // Godot 4.6.3: the boxes read as authored, (128, 76, 204) and (102, 179, 77), at most 1/255 from ours.
   {
     name: 'gpuparticles3d-compatibility-color',
     file: 'compatibility-lit/unit-compatibility-particle-colors.tscn',

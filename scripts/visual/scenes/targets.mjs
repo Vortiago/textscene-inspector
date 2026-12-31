@@ -266,8 +266,8 @@ export const TILE_AND_TARGET_SCENES = [
   { name: 'msaa-3d', file: 'msaa-3d/unit-msaa-3d.tscn' },
   { name: 'msaa-2d', file: 'msaa-2d/unit-msaa-2d.tscn', mode: '2d' },
   // The root viewport's hdr_2d, from a Fixture project's project.godot: the root canvas draws linear
-  // half floats and the copy to the screen converts them to sRGB. Only the
-  // sub-viewport-hdr-2d-compatibility golden sets it too.
+  // half floats and the copy to the screen converts them to sRGB. The hdr-2d-lights and
+  // sub-viewport-hdr-2d-compatibility goldens set it too.
   { name: 'hdr-2d', file: 'hdr-2d/unit-hdr-2d.tscn', mode: '2d' },
   // Lighting in that root: the linear albedo plus an unclamped light, with the authored light colour.
   { name: 'hdr-2d-lights', file: 'hdr-2d/unit-hdr-2d-lights.tscn', mode: '2d' },

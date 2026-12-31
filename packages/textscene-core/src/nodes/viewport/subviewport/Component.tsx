@@ -12,6 +12,8 @@ import {
 } from '../../../r3f/viewportRender/OffscreenViewportPass';
 import { ViewportDescriptionProvider } from '../../../r3f/viewportRender/viewportDescriptionContext';
 
+import { projectRenderingMethod } from '../../../parser/projectSettingsParser';
+import { useProjectSettings } from '../../../r3f/contexts/ProjectSettingsContext';
 import type { TscnNode } from '../../../parser/types';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
@@ -128,6 +130,7 @@ export function ViewportMount({
   const viewSize = useStableVector2(sizes.view);
   const canvasModulate = useCanvasModulateColor(node.children);
   const canvasSpace = useSubViewportCanvasColorSpace(properties);
+  const renderingMethod = projectRenderingMethod(useProjectSettings().settings);
   const { sdf_oversize: sdfOversize, sdf_scale: sdfScale } = properties;
   const sdfSettings = useMemo(() => ({ oversize: sdfOversize, scale: sdfScale }), [sdfOversize, sdfScale]);
   // A canvas holds the 2D items and Controls of a viewport, in one tree-order draw. A 2D pass draws
@@ -178,6 +181,8 @@ export function ViewportMount({
           {/* The pass first: of two mounts at one path the last wins, so the world's must be last. */}
           {rasterizes ? (
             <OffscreenViewportPass
+              // Another renderer means a restart of Godot, so the pass takes a new target and draws again.
+              key={renderingMethod}
               node={node}
               path={path}
               size={size}

@@ -20,14 +20,7 @@ export function reversedTexelRows(height: number): TexelPlacement {
   return { offsetX: 0, offsetY: height - 1, rowStep: -1, bounds: null };
 }
 
-/**
- * What a copy does to each texel. `decode` fills an SRGB8_ALPHA8 storage from bytes, which it
- * encodes back to the same byte. `encode` fills an RGBA8 storage from linear texels, those of an
- * SRGB8_ALPHA8 storage or a half float, and clamps them to what 8 bits hold, as the screen blit
- * does (`blit.glsl:136`). `none` copies the texel as it is. The `-opaque` transfers write alpha 1,
- * as Godot samples a viewport without `transparent_bg` with `swizzle_a = ONE`
- * (`texture_storage.cpp:3641-3642`): a SUB or MUL item that lowers the alpha never shows through.
- */
+/** Each decodes to linear, encodes to sRGB or keeps a texel's colour. `opaque` writes alpha 1. */
 export type TexelTransfer = 'none' | 'decode' | 'encode' | 'opaque' | 'decode-opaque' | 'encode-opaque';
 
 const OPAQUE_TRANSFER: Record<'none' | 'decode' | 'encode', TexelTransfer> = {
@@ -51,7 +44,9 @@ const TRANSFERS: Record<TexelTransfer, string> = {
   none: 'texel',
   // A half float below 0 is NaN in the EOTF's pow.
   decode: 'vec4( sRGBTransferEOTF( max( texel, 0.0 ) ).rgb, texel.a )',
+  // blit.glsl:136
   encode: 'vec4( sRGBTransferOETF( clamp( texel, 0.0, 1.0 ) ).rgb, texel.a )',
+  // texture_storage.cpp:3641-3642
   opaque: 'vec4( texel.rgb, 1.0 )',
   'decode-opaque': 'vec4( sRGBTransferEOTF( max( texel, 0.0 ) ).rgb, 1.0 )',
   'encode-opaque': 'vec4( sRGBTransferOETF( clamp( texel, 0.0, 1.0 ) ).rgb, 1.0 )',

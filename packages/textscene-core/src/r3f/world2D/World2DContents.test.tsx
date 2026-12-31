@@ -1,6 +1,5 @@
 /** What the 2D-world canvas mounts, rendered through @react-three/test-renderer. */
 import { describe, expect, it, vi } from 'vitest';
-import { waitFor } from '@testing-library/react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SelectionProvider } from '../contexts/SelectionContext';
 
@@ -42,8 +41,7 @@ vi.mock('../canvasShader/loadCanvasShaderDraw.js', () => ({
 
 import { World2DContents } from './World2DContents';
 import { createExternalStore } from '@textscene/utils/externalStore';
-import { useProjectSettings } from '../contexts/ProjectSettingsContext';
-import { withProject } from '../testing/ProjectFixture';
+import { withSettledProject } from '../testing/ProjectFixture';
 import { TiledUploadQueue } from '../tiledUpload/TiledUploadQueue';
 import { r3fStateProbe } from '../testing/R3FStateProbe';
 import { hasShadowPass } from '../testing/shadowPassMark';
@@ -131,28 +129,20 @@ describe('World2DContents canvas frame', () => {
 
 describe('World2DContents canvas colour space', () => {
   const canvasIsLinearUnder = async (project: string | null) => {
-    const ProjectFixture = withProject(project);
-    let isSettled = false;
-    const SettledProbe = () => {
-      isSettled = useProjectSettings().isSettled;
-      return null;
-    };
+    const { ProjectFixture, untilSettled } = withSettledProject(project);
     const rendered = await ReactThreeTestRenderer.create(
       <ProjectFixture>
-        <SettledProbe />
         <SelectionProvider>
           <World2DContents {...baseProps} />
         </SelectionProvider>
       </ProjectFixture>
     );
-    await waitFor(() => expect(isSettled).toBe(true));
+    await untilSettled();
     return rendered.scene.findAllByProps({ name: 'canvas-linear:true' }).length === 1;
   };
 
   it('draws its items linear when the project turns hdr_2d on', async () => {
-    await waitFor(async () =>
-      expect(await canvasIsLinearUnder('[rendering]\nviewport/hdr_2d=true\n')).toBe(true)
-    );
+    expect(await canvasIsLinearUnder('[rendering]\nviewport/hdr_2d=true\n')).toBe(true);
   });
 
   it('draws its items in sRGB by default', async () => {
