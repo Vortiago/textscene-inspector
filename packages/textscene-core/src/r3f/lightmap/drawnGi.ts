@@ -6,7 +6,7 @@ import {
   type LightmapTextures,
 } from '../../shaders/spatial/lightmaps';
 import { replacedMaterialOf } from '../../shaders/pipeline/debugSurfaces';
-import { renderedDebugDraw } from '../debugDraw/renderedDebugDraw';
+import { rendersUnlit } from '../debugDraw/renderedDebugDraw';
 import type { CaptureSubject } from './lightmapCaptures';
 import { boundLightmap } from './lightmapProgram';
 import { lightmapsOf } from './sceneLightmaps';
@@ -96,7 +96,7 @@ function shownIndexOf(
   lightmaps: ReturnType<typeof lightmapsOf>,
   { lightmap }: NonNullable<ReturnType<typeof boundLightmap>>
 ): number {
-  if (!lightmap.atlas || renderedDebugDraw().sceneLists === 'unlit') return -1;
+  if (!lightmap.atlas || rendersUnlit()) return -1;
   return lightmaps.shown.indexOf(lightmap);
 }
 

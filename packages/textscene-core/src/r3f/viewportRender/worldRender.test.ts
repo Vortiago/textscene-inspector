@@ -6,7 +6,7 @@ import { fakeCanvasRenderer } from '../testing/fakeCanvasRenderer';
 import { useViewportAnisotropy } from '../viewportAnisotropy';
 import { rootViewportDescription } from './viewportDescription';
 import { DebugDraw } from '../../godot/scene/viewport';
-import { forcesAlphaPass } from '../../shaders/pipeline/debugSurfaces';
+import { debugModeForcesAlphaPass } from '../../shaders/pipeline/debugSurfaces';
 import { drawInDebugMode } from '../debugDraw/debugDraw.testkit';
 import {
   drawWorld,
@@ -190,8 +190,8 @@ describe('renderDrawsBackground', () => {
 describe('drawWorld and the debug surfaces', () => {
   it("draws each world with its own viewport's, beside a world in a debug mode", () => {
     const seen = drawInDebugMode(DebugDraw.OVERDRAW, () => [
-      drawInDebugMode(DebugDraw.DISABLED, forcesAlphaPass),
-      forcesAlphaPass(),
+      drawInDebugMode(DebugDraw.DISABLED, debugModeForcesAlphaPass),
+      debugModeForcesAlphaPass(),
     ]);
     expect(seen).toEqual([false, true]);
   });

@@ -4,7 +4,7 @@ import { MAX_SKY_LIGHTS } from '../../godot/rendering/environment/skyShader';
 import type { SkyLight } from '../../resources/sky/build';
 import { sceneLights } from '../../shaders/shadows/directional/lightLists';
 import type { Writable } from '../../utils/writable';
-import { renderedDebugDraw } from '../debugDraw/renderedDebugDraw';
+import { rendersUnlit } from '../debugDraw/renderedDebugDraw';
 import { cameraCullMask, visualLayersOf } from '../visualLayers';
 import type { SkyLightsRead } from './skyBake';
 import { skyLightEnergy, skyLightSize } from './skyLight';
@@ -120,5 +120,5 @@ export class ExposedSkyLights {
  * @perFrame
  */
 export function skyLightsMask(camera: THREE.Camera): number {
-  return renderedDebugDraw().sceneLists === 'unlit' ? 0 : cameraCullMask(camera);
+  return rendersUnlit() ? 0 : cameraCullMask(camera);
 }

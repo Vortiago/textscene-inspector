@@ -6,7 +6,7 @@ import {
   type OpaqueSentinel,
 } from './opaqueSentinel.js';
 import { colourDepthNow, colourDepthOf, restoreColourDepth, testAgainstPrepass } from './colourDepth.js';
-import { drawnMaterialOf, forcesAlphaPass } from './debugSurfaces.js';
+import { drawnMaterialOf, debugModeForcesAlphaPass } from './debugSurfaces.js';
 import type { DrawScope } from './drawScope.js';
 import { drawSurface, visibleSurfaces, type Surface } from './opaqueSurfaces.js';
 import {
@@ -299,7 +299,7 @@ function drawPrepassOf(
   camera: THREE.Camera
 ): void {
   const { colourDepthFunc } = state;
-  if (colourDepthFunc === null || forcesAlphaPass()) return;
+  if (colourDepthFunc === null || debugModeForcesAlphaPass()) return;
   state.draws.clear();
   const isDrawn = projectDrawsPrepass(state.renderer, webgl, state);
   if (!isDrawn && visibleSurfaces(scene, camera, forcesPrepass, state).length === 0) return;

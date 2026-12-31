@@ -17,7 +17,7 @@ import { readShadowMaps } from '../../shaders/shadows/shadowPass.js';
 import { TrackedObjects } from '../trackedObjects.js';
 import { isMesh } from '../../shaders/pipeline/drawable.js';
 import { isLight } from '../../shaders/shadows/isLight.js';
-import { renderedDebugDraw } from '../debugDraw/renderedDebugDraw.js';
+import { rendersUnlit } from '../debugDraw/renderedDebugDraw.js';
 import { renderUnderWay } from '../viewportRender/worldRender.js';
 import { captureFog, finishFog, prepareFog, type FogSettings } from './fogFrame.js';
 import { acquireVolumetricFogPass } from './sharedVolumetricFogPass.js';
@@ -73,7 +73,7 @@ export function FogLayer({ depth, volumetric }: FogLayerProps) {
       const fog = capture ? captureFog(settings.current, capture.isInterior) : settings.current;
       const isVolumetric = fog.volumetric !== null;
       const objects = {
-        lights: renderedDebugDraw().sceneLists === 'unlit' ? NO_LIGHTS : lights.current(),
+        lights: rendersUnlit() ? NO_LIGHTS : lights.current(),
         casters: isVolumetric ? casters.current() : NO_CASTERS,
         volumes: isVolumetric ? volumes.current() : NO_VOLUMES,
         exposure,

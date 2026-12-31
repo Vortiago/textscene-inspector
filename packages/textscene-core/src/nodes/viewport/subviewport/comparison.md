@@ -153,7 +153,7 @@ surface whole.
 
 ## Known limitations
 
-- **Unimplemented** The `debug_draw` modes that show a buffer, an atlas, the clusters, a GI or the motion vectors. They draw as Disabled, and VoxelGI Albedo draws without the camera effects.
+- **Unimplemented** The `debug_draw` modes that show a buffer, an atlas, the clusters, a GI or the motion vectors, which draw as Disabled.
 - **Approximated** A line of a Wireframe view can cover other pixels than Godot's, as WebGL and Vulkan draw a line by different rules.
 - **Approximated** A Label3D is one quad under Lighting, Overdraw, Wireframe and Directional Shadow Splits, where Godot draws one for each glyph and outline.
 - **Approximated** A surface of points keeps its own material under Lighting, Overdraw and Directional Shadow Splits, where Godot draws each point one pixel wide.

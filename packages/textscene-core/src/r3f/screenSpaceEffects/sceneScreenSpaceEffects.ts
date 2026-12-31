@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
-import { forcesAlphaPass } from '../../shaders/pipeline/debugSurfaces.js';
+import { debugModeForcesAlphaPass } from '../../shaders/pipeline/debugSurfaces.js';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import {
   createFirstOpaqueSentinel,
@@ -187,7 +187,7 @@ export class SceneScreenSpaceEffects {
 
   /** `render_forward_clustered.cpp:750`, `:1123`, `:2086` */
   private worldOf(target: THREE.WebGLRenderTarget | null): WorldEffects | null {
-    if (!target || renderUnderWay()?.probeCapture || forcesAlphaPass()) return null;
+    if (!target || renderUnderWay()?.probeCapture || debugModeForcesAlphaPass()) return null;
     let world = this.worlds.get(target);
     if (!world) {
       world = new WorldEffects();

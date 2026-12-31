@@ -8,3 +8,9 @@ import { NO_DEBUG_DRAW, type DebugDrawRules } from './debugDrawRules.js';
 export function renderedDebugDraw(): DebugDrawRules {
   return renderUnderWay()?.viewport.debugDraw ?? NO_DEBUG_DRAW;
 }
+
+/**
+ * `renderer_scene_render_rd.cpp:1450-1455`
+ * @perFrame
+ */
+export const rendersUnlit = (): boolean => renderedDebugDraw().sceneLists === 'unlit';

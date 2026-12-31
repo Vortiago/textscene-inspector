@@ -107,4 +107,4 @@ export function drawsDebugLines(material: THREE.Material): boolean {
  * `render_forward_clustered.cpp:1123`
  * @perFrame
  */
-export const forcesAlphaPass = (): boolean => surfacesUnderWay === 'overdraw';
+export const debugModeForcesAlphaPass = (): boolean => surfacesUnderWay === 'overdraw';
