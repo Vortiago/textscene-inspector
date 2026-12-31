@@ -40,7 +40,7 @@ export class NormalRoughnessPrepass {
   ): boolean {
     const world = renderer.getRenderTarget();
     const buffers = this.fit(renderer, world, sharesDepth);
-    matchView(renderer, world, buffers);
+    matchView(renderer, buffers);
     const sample = this.draws.now();
     sample.renderer = renderer;
     sample.camera = camera;
@@ -116,14 +116,10 @@ export class NormalRoughnessPrepass {
  * A host can move its viewport or scissor between draws without resizing the shared depth.
  * @perFrame
  */
-function matchView(
-  renderer: THREE.WebGLRenderer,
-  world: THREE.WebGLRenderTarget | null,
-  buffers: PrepassBuffers
-): void {
+function matchView(renderer: THREE.WebGLRenderer, buffers: PrepassBuffers): void {
   const targets = buffers.samplePrepasses;
   const first = targets[0]!;
-  copyDrawRegion(renderer, world, first);
+  copyDrawRegion(renderer, first);
   for (let index = 1; index < targets.length; index++) {
     const target = targets[index]!;
     target.viewport.copy(first.viewport);

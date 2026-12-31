@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { testRenderer } from '../../testing/recordingWebGL.js';
-import { installScissorTracking } from './drawOffscreen.js';
+import { installDrawRegions } from './drawOffscreen.js';
 import { NormalRoughnessPrepass } from './normalRoughnessPrepass.js';
 import { PREPASS_SCOPE, prepassView, type PrepassTimer } from './prepassView.js';
 
@@ -9,7 +9,7 @@ const run: PrepassTimer = (_renderer, draw) => draw();
 
 async function setup() {
   const { renderer } = await testRenderer();
-  installScissorTracking(renderer);
+  installDrawRegions(renderer);
   const camera = new THREE.PerspectiveCamera();
   const prepass = new NormalRoughnessPrepass();
   PREPASS_SCOPE.leaveDraw();
@@ -102,6 +102,32 @@ describe('normal-roughness prepass', () => {
     prepass.draw(renderer, camera, check, run);
     renderer.setRenderTarget(world);
     expect(renderer.getCurrentViewport(seen)).toEqual(full);
+  });
+
+  it('discards a target crop when three resets the canvas state', async () => {
+    const { renderer, camera, prepass } = await setup();
+    renderer.setSize(64, 32, false);
+    const world = new THREE.WebGLRenderTarget(32, 32);
+    onTestFinished(() => world.dispose());
+    world.scissor.set(0, 0, 16, 32);
+    world.scissorTest = true;
+    renderer.setRenderTarget(world);
+    renderer.resetState();
+    const regions: THREE.Vector4[] = [];
+    prepass.draw(
+      renderer,
+      camera,
+      () => {
+        const target = renderer.getRenderTarget()!;
+        expect(target.scissorTest).toBe(false);
+        regions.push(target.viewport.clone(), target.scissor.clone());
+      },
+      run
+    );
+    const full = new THREE.Vector4(0, 0, 64, 32);
+    expect(regions).toEqual([full, full]);
+    expect(renderer.getRenderTarget()).toBeNull();
+    expect(renderer.getCurrentViewport(new THREE.Vector4())).toEqual(full);
   });
 
   it('restores the target after a failed draw and can draw the next frame', async () => {

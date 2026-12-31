@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import { COLOUR_DEPTH_SCOPE } from './colourDepth.js';
 import { DEPTH_ONLY_SCOPE } from './depthPrepass.js';
 import { PREPASS_SCOPE } from './prepassView.js';
-import { installScissorTracking } from './drawOffscreen.js';
+import { installDrawRegions } from './drawOffscreen.js';
 import { installDrawnRange } from './drawnRange.js';
 import { scopeToDraw } from './drawScope.js';
 import { OUTSIDE_LIST_SCOPE } from './opaqueSurfaces.js';
@@ -14,7 +14,7 @@ import { CASTER_SCOPE } from './shadowCasters.js';
  * @canonical Install what a draw keeps from a render inside it
  */
 export function installDrawScopes(renderer: THREE.WebGLRenderer): void {
-  if (renderer.state) installScissorTracking(renderer);
+  if (renderer.state) installDrawRegions(renderer);
   installDrawnRange(renderer);
   scopeToDraw(renderer, PREPASS_SCOPE);
   scopeToDraw(renderer, DEPTH_ONLY_SCOPE);

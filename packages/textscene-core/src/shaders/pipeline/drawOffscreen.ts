@@ -8,97 +8,129 @@ interface Region {
   scissorTest: boolean;
 }
 
-const saved = new StatePerRender(() => ({
-  viewport: new THREE.Vector4(),
-  scissor: new THREE.Vector4(),
-  scissorTest: false,
-}));
+function region(): Region {
+  return { viewport: new THREE.Vector4(), scissor: new THREE.Vector4(), scissorTest: false };
+}
 
-// Three exposes the canvas scissor even while drawing a target (WebGLRenderer.js:830-875).
-const scissorOf = perObject((state: THREE.WebGLState) => {
-  const { scissor, setScissorTest } = state;
-  const active: { scissor?: THREE.Vector4; scissorTest?: boolean } = {};
-  const rect = new THREE.Vector4();
-  state.scissor = (value) => {
-    active.scissor = rect.copy(value);
-    scissor(value);
-  };
-  state.setScissorTest = (enabled) => {
-    active.scissorTest = enabled;
-    setScissorTest(enabled);
-  };
-  return active;
-});
+function copyRegion(from: Region, into: Region): void {
+  into.viewport.copy(from.viewport);
+  into.scissor.copy(from.scissor);
+  into.scissorTest = from.scissorTest;
+}
 
-/** Remember the scissor three applies, including a change a host makes after binding a target. */
-export const installScissorTracking = perObject((renderer: THREE.WebGLRenderer) => {
-  scissorOf(renderer.state);
-  renderer.domElement?.addEventListener('webglcontextrestored', () => scissorOf(renderer.state));
+/** Three has no active scissor getter. A host can already have a crop when it installs the shader package. */
+class DrawRegions {
+  private readonly current = region();
+  private hasViewport = false;
+  private hasScissor = false;
+  private hasScissorTest = false;
+  private readonly stack = new StatePerRender(region);
+  private binding: Region | undefined;
+
+  /** @notPerFrame once when the host installs the package and once per context restore */
+  constructor(private readonly renderer: THREE.WebGLRenderer) {
+    const { state } = renderer;
+    const { viewport, scissor, setScissorTest, reset } = state;
+    const { current } = this;
+    // WebGLRenderer.js:3067-3097
+    state.viewport = (next) => {
+      if (this.binding) next.copy(this.binding.viewport);
+      this.hasViewport = true;
+      current.viewport.copy(next);
+      viewport(next);
+    };
+    state.scissor = (next) => {
+      if (this.binding) next.copy(this.binding.scissor);
+      this.hasScissor = true;
+      current.scissor.copy(next);
+      scissor(next);
+    };
+    state.setScissorTest = (enabled) => {
+      this.hasScissorTest = true;
+      current.scissorTest = this.binding?.scissorTest ?? enabled;
+      setScissorTest(current.scissorTest);
+    };
+    state.reset = () => {
+      reset();
+      // WebGLState.js:1210-1258
+      const { canvas } = renderer.getContext();
+      this.hasViewport = this.hasScissor = this.hasScissorTest = true;
+      current.viewport.set(0, 0, canvas.width, canvas.height);
+      current.scissor.copy(current.viewport);
+      current.scissorTest = false;
+    };
+  }
+
+  /** @perFrame */
+  copyInto(into: Region): void {
+    if (!this.hasViewport || !this.hasScissor || !this.hasScissorTest) this.readInitialRegion();
+    copyRegion(this.current, into);
+  }
+
+  /** @notPerFrame at most once per context, only if the first bind predates the hooks */
+  private readInitialRegion(): void {
+    const gl = this.renderer.getContext();
+    const { current } = this;
+    if (!this.hasViewport) current.viewport.fromArray(gl.getParameter(gl.VIEWPORT) as Int32Array);
+    if (!this.hasScissor) current.scissor.fromArray(gl.getParameter(gl.SCISSOR_BOX) as Int32Array);
+    if (!this.hasScissorTest) current.scissorTest = gl.getParameter(gl.SCISSOR_TEST) === true;
+    this.hasViewport = this.hasScissor = this.hasScissorTest = true;
+  }
+
+  /** @perFrame */
+  save(): void {
+    this.copyInto(this.stack.now(1));
+    this.stack.enter();
+  }
+
+  /** On bind, three passes its current rectangles apart from the target and canvas defaults. @perFrame */
+  restore(
+    renderer: THREE.WebGLRenderer,
+    target: THREE.WebGLRenderTarget | null,
+    layer: number,
+    level: number
+  ): void {
+    this.binding = this.stack.leave();
+    try {
+      renderer.setRenderTarget(target, layer, level);
+    } finally {
+      this.binding = undefined;
+    }
+  }
+}
+
+const regionsOf = perObject((_renderer: THREE.WebGLRenderer): { active?: DrawRegions } => ({}));
+
+/** Track the renderer's rectangles from installation and again after a restore. */
+export const installDrawRegions = perObject((renderer: THREE.WebGLRenderer) => {
+  const regions = regionsOf(renderer);
+  const install = () => {
+    regions.active = new DrawRegions(renderer);
+  };
+  install();
+  renderer.domElement?.addEventListener('webglcontextrestored', install);
+  return regions;
 });
 
 /** Copy the physical pixels of the view under way. @perFrame */
-export function copyDrawRegion(
-  renderer: THREE.WebGLRenderer,
-  target: THREE.WebGLRenderTarget | null,
-  into: Region
-): void {
-  renderer.getCurrentViewport(into.viewport);
-  const active = scissorOf(renderer.state);
-  if (active.scissor) into.scissor.copy(active.scissor);
-  else if (target) into.scissor.copy(target.scissor);
-  else renderer.getScissor(into.scissor).multiplyScalar(renderer.getPixelRatio()).floor();
-  into.scissorTest = active.scissorTest ?? target?.scissorTest ?? renderer.getScissorTest();
+export function copyDrawRegion(renderer: THREE.WebGLRenderer, into: Region): void {
+  installDrawRegions(renderer).active!.copyInto(into);
 }
 
-// Restores the target even when `draw` throws, or the next frame draws into a pass's target.
-/** @perFrame */
+/** Restore the host's target even when `draw` throws. @perFrame */
 export function drawOffscreen<T, A>(renderer: THREE.WebGLRenderer, draw: (arg: A) => T, arg?: A): T {
   const target = renderer.getRenderTarget();
   const layer = renderer.getActiveCubeFace();
   const mipmapLevel = renderer.getActiveMipmapLevel();
   const autoClear = renderer.autoClear;
-  const region = target && saved.now();
-  if (region) copyDrawRegion(renderer, target, region);
-  saved.enter();
+  const { active } = regionsOf(renderer);
+  active?.save();
   renderer.autoClear = false;
   try {
     return draw(arg as A);
   } finally {
     renderer.autoClear = autoClear;
-    try {
-      if (target && region) restore(renderer, target, layer, mipmapLevel, region);
-      else renderer.setRenderTarget(target, layer, mipmapLevel);
-    } finally {
-      saved.leave();
-    }
-  }
-}
-
-/** Three copies the target's rectangles on bind. Its setters also change the canvas. @perFrame */
-function restore(
-  renderer: THREE.WebGLRenderer,
-  target: THREE.WebGLRenderTarget,
-  layer: number,
-  level: number,
-  region: Region
-): void {
-  const { viewport, scissor, scissorTest } = target;
-  if (
-    viewport.equals(region.viewport) &&
-    scissorTest === region.scissorTest &&
-    scissor.equals(region.scissor)
-  ) {
-    renderer.setRenderTarget(target, layer, level);
-    return;
-  }
-  target.viewport = region.viewport;
-  target.scissor = region.scissor;
-  target.scissorTest = region.scissorTest;
-  try {
-    renderer.setRenderTarget(target, layer, level);
-  } finally {
-    target.viewport = viewport;
-    target.scissor = scissor;
-    target.scissorTest = scissorTest;
+    if (active) active.restore(renderer, target, layer, mipmapLevel);
+    else renderer.setRenderTarget(target, layer, mipmapLevel);
   }
 }

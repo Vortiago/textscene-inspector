@@ -241,9 +241,14 @@ describe('prepass targets', () => {
     let requests = 0;
     const { draw, renderer, settings } = await view({ effect: 'ssr', requestFrame: () => requests++ });
     const world = worldBuffer();
+    const stages: string[] = [];
+    onTestFinished(installEffectStageReader((_gl, name) => stages.push(name)));
     function frame() {
       requests = 0;
+      stages.length = 0;
       draw(world);
+      expect(stages).toContain('trace');
+      expect(stages.at(-1)).toBe('last frame');
       const left = takeFramesToConverge(renderer);
       expect(requests).toBe(left > 0 ? 1 : 0);
       return left;
