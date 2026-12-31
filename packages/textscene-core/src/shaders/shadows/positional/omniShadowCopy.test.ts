@@ -98,10 +98,16 @@ describe('OmniShadowCopy.copy', () => {
     expect(draws[1]!.viewport).toEqual([0, 512, 512, 512]);
   });
 
-  it('neither clears nor resets the frame’s render info, and restores both (edge case)', async () => {
+  it('disables automatic clears for both draws and preserves the frame counters', async () => {
     const copy = new OmniShadowCopy();
     const { renderer, draws } = await recordingRenderer(copy);
-    copy.copy(renderer, renderedLight(), pair);
+    const light = renderedLight();
+    copy.copy(renderer, light, pair);
+    const before = renderer.info.render.calls;
+    expect(before).toBe(2);
+    draws.length = 0;
+    copy.copy(renderer, light, pair);
+    expect(renderer.info.render.calls).toBe(before + 2);
     expect(draws).toHaveLength(2);
     expect(draws.every((draw) => !draw.autoClear && !draw.autoReset)).toBe(true);
     expect([renderer.autoClear, renderer.info.autoReset]).toEqual([true, true]);
@@ -121,7 +127,7 @@ describe('OmniShadowCopy.copy', () => {
     expect(renderer.getCurrentViewport(new THREE.Vector4())).toEqual(right);
   });
 
-  it('writes the depth into the atlas colour too, for the blocker search', async () => {
+  it('enables unblended atlas colour writes for both halves of a blocker search', async () => {
     const copy = new OmniShadowCopy();
     const { renderer, draws } = await recordingRenderer(copy);
     copy.copy(renderer, renderedLight(), pair);

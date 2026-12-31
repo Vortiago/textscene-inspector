@@ -19,6 +19,7 @@ import {
   setPrepassDraw,
   type DepthPrepassOptions,
 } from '../../shaders/pipeline/depthPrepass.js';
+import { timeEachDraw } from '../frameProfile/frameRecording.js';
 import { setNormalRoughnessDraw } from '../../shaders/pipeline/normalRoughnessDraws.js';
 import { installEffectStageReader } from '../../shaders/effects/effectStageReader.js';
 import { installGodotShading } from '../../shaders/godotShading.js';
@@ -204,6 +205,36 @@ describe.each([0, 4])('opaque surface at WebGL samples=%i', (samples) => {
   });
 });
 
+// A stage can still point at its old texture. Observe both ordinary draws and replayed programs.
+function watchHistory(renderer: THREE.WebGLRenderer) {
+  const drawn = new Set<THREE.WebGLRenderTarget>();
+  const stages: string[] = [];
+  onTestFinished(
+    timeEachDraw(renderer, {
+      beginDraw() {
+        const target = renderer.getRenderTarget();
+        if (target) drawn.add(target);
+      },
+      beginClear() {},
+      end() {},
+    })
+  );
+  onTestFinished(
+    installEffectStageReader((_gl, name, target) => {
+      stages.push(name);
+      if (name !== 'trace' && name !== 'ssil' && name !== 'last frame') return;
+      const levels = target instanceof THREE.WebGLRenderTarget ? [target] : target;
+      expect(levels.length).toBeGreaterThan(0);
+      for (const level of levels) expect(drawn.has(level)).toBe(true);
+    })
+  );
+  return () => {
+    stages.length = 0;
+    drawn.clear();
+    return stages;
+  };
+}
+
 describe('prepass targets', () => {
   it('reports and draws the remaining indirect light bounces after a change and stops at rest', async () => {
     let requests = 0;
@@ -212,11 +243,10 @@ describe('prepass targets', () => {
       requestFrame: () => requests++,
     });
     const world = worldBuffer();
-    const stages: string[] = [];
-    onTestFinished(installEffectStageReader((_gl, name) => stages.push(name)));
+    const start = watchHistory(renderer);
     function frame() {
       requests = 0;
-      stages.length = 0;
+      const stages = start();
       draw(world);
       expect(stages).toEqual(['normal-roughness', 'screen-space depth', 'ssil', 'last frame']);
       const left = takeFramesToConverge(renderer);
@@ -241,11 +271,10 @@ describe('prepass targets', () => {
     let requests = 0;
     const { draw, renderer, settings } = await view({ effect: 'ssr', requestFrame: () => requests++ });
     const world = worldBuffer();
-    const stages: string[] = [];
-    onTestFinished(installEffectStageReader((_gl, name) => stages.push(name)));
+    const start = watchHistory(renderer);
     function frame() {
       requests = 0;
-      stages.length = 0;
+      const stages = start();
       draw(world);
       expect(stages).toContain('trace');
       expect(stages.at(-1)).toBe('last frame');

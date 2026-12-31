@@ -139,6 +139,16 @@ async function textureSwapFailures(page) {
   }
 }
 
+async function firstFrameFailures(page) {
+  try {
+    await page.evaluate(() => globalThis.checkFirstFrameRestore());
+    console.log('The first post process drew the source after a context loss before the first bind.');
+    return [];
+  } catch (error) {
+    return [error.message];
+  }
+}
+
 /** The checks that run on the installed package outside the image comparisons. */
 async function consumerFailures() {
   return withConsumerPage(
@@ -147,6 +157,7 @@ async function consumerFailures() {
       ...(await unreportedFaults(page)),
       ...(await unlinkedCanvasVariants(page)),
       ...(await textureSwapFailures(page)),
+      ...(await firstFrameFailures(page)),
     ]
   );
 }

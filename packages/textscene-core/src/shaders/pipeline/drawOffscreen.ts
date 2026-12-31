@@ -71,8 +71,15 @@ class DrawRegions {
   private readInitialRegion(): void {
     const gl = this.renderer.getContext();
     const { current } = this;
-    if (!this.hasViewport) current.viewport.fromArray(gl.getParameter(gl.VIEWPORT) as Int32Array);
-    if (!this.hasScissor) current.scissor.fromArray(gl.getParameter(gl.SCISSOR_BOX) as Int32Array);
+    // A lost context returns null. The restore installs a new tracker.
+    if (!this.hasViewport) {
+      const viewport = gl.getParameter(gl.VIEWPORT) as Int32Array | null;
+      if (viewport) current.viewport.fromArray(viewport);
+    }
+    if (!this.hasScissor) {
+      const scissor = gl.getParameter(gl.SCISSOR_BOX) as Int32Array | null;
+      if (scissor) current.scissor.fromArray(scissor);
+    }
     if (!this.hasScissorTest) current.scissorTest = gl.getParameter(gl.SCISSOR_TEST) === true;
     this.hasViewport = this.hasScissor = this.hasScissorTest = true;
   }

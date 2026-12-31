@@ -1,5 +1,11 @@
 import * as THREE from 'three';
-import { installGodotShading, PostProcess, renderInGodotRows } from '@textscene/three-godot-shaders';
+import {
+  environmentToneMap,
+  installGodotShading,
+  PostProcess,
+  renderInGodotRows,
+  ToneMapper,
+} from '@textscene/three-godot-shaders';
 
 /** The pixels of `scene` from `camera` at `width` by `height`, in a target of `colorSpace` and `samples`. */
 export function framePixels(
@@ -45,6 +51,60 @@ function checkCroppedFrame(source, scene, camera, full, expected) {
       throw new Error('The two scissored draws differ from one full draw');
   } finally {
     target.dispose();
+    renderer.dispose();
+  }
+}
+
+// The post process starts outside renderer.render, so it can run while three skips a lost context.
+export async function checkFirstFrameRestore() {
+  const canvas = document.createElement('canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas });
+  const gl = renderer.getContext();
+  const loss = gl.getExtension('WEBGL_lose_context');
+  const post = new PostProcess();
+  const texture = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
+  texture.needsUpdate = true;
+  const settings = {
+    ...environmentToneMap({ mode: ToneMapper.LINEAR, exposure: 1, white: 1, agxContrast: 1.25 }),
+    usesFxaa: false,
+    usesDebanding: false,
+    keepsAlpha: false,
+  };
+  const draw = () => post.render(renderer, { width: 1, height: 1, texture }, null, settings, 0);
+  const waitFor = (event) =>
+    new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error(`No ${event} for the first draw`)), 30000);
+      canvas.addEventListener(
+        event,
+        (change) => {
+          clearTimeout(timeout);
+          if (event === 'webglcontextlost' && !change.defaultPrevented)
+            return reject(new Error('The host did not keep its WebGL context'));
+          // Chromium accepts a restore after the cancellation of the loss event takes effect.
+          setTimeout(resolve, 0);
+        },
+        { once: true }
+      );
+    });
+  try {
+    installGodotShading(renderer);
+    if (!loss) throw new Error('First frame check needs WEBGL_lose_context');
+    const lost = waitFor('webglcontextlost');
+    loss.loseContext();
+    await lost;
+    draw();
+    const restored = waitFor('webglcontextrestored');
+    loss.restoreContext();
+    await restored;
+    renderer.setSize(1, 1, false);
+    draw();
+    const pixel = new Uint8Array(4);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    if (pixel[0] !== 255 || pixel[1] !== 0 || pixel[2] !== 0 || pixel[3] !== 255)
+      throw new Error(`Expected opaque red on the first restored draw, got ${pixel}`);
+  } finally {
+    texture.dispose();
+    post.dispose();
     renderer.dispose();
   }
 }
