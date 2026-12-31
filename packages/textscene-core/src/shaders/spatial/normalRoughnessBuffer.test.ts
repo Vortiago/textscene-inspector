@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { testRenderer } from '../../testing/recordingWebGL.js';
 import { NormalRoughnessBuffer } from './normalRoughnessBuffer.js';
 import { PLAIN_SAMPLER, type StoredSampler } from './storedSampler.js';
@@ -63,7 +63,10 @@ describe('the normal-roughness sampler', () => {
   it('reserves both wraps without a copy and drops the last frame when switching the prepass off', async () => {
     const { renderer, target, buffer, read } = await frame();
     const initial = renderer.info.memory.textures;
+    const copies = vi.spyOn(renderer.getContext(), 'copyTexSubImage2D');
     read(target.texture, BOTH);
+    expect(copies).toHaveBeenCalledTimes(2);
+    copies.mockClear();
     const freed = new Set<THREE.Texture>();
     for (const texture of [buffer.texture!, buffer.clamped.texture!]) {
       texture.renderTarget!.addEventListener('dispose', () => freed.add(texture));
@@ -76,6 +79,7 @@ describe('the normal-roughness sampler', () => {
     buffer.reserve(renderer, 64, 32, BOTH);
     expect(freed.size).toBe(0);
     buffer.reserve(renderer, 43, 27, BOTH);
+    expect(copies).not.toHaveBeenCalled();
     for (const texture of [buffer.texture!, buffer.clamped.texture!]) {
       expect(texture.image).toMatchObject({ width: 43, height: 27 });
     }
