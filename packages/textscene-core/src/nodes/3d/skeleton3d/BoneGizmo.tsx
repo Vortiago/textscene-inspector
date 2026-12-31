@@ -1,40 +1,19 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import {
-  SKELETON_3D_GIZMO_SELECTED_SHADER,
-  SKELETON_3D_GIZMO_UNSELECTED_MATERIAL,
-} from '../../../godot/editors/skeleton3dGizmoMaterials';
+import { EDITOR_GIZMO_SKELETON_COLOR } from '../../../godot/editors/editorSettings';
 import { FLOATS_PER_VERTEX } from '../../../godot/math/vector';
 import { GIZMO_RENDER_ORDER, GizmoGroup } from '../../../r3f/components/GizmoGroup';
 import type { GizmoVariant } from '../../../r3f/gizmo/gizmoVariant';
+import { vertexColorGizmoLooks } from '../../../r3f/gizmo/vertexColorGizmoLooks';
 import { drawnElementOf } from '../../../r3f/materials/nextPass';
 import { SpatialShaderSlot } from '../../../r3f/spatialShader/SpatialShaderSlot';
 import { markDrawnPrimitive } from '../../../resources/meshes/godotSurface';
-import type { SurfaceShaderSource } from '../../../r3f/spatialShader/surfaceShader';
 import { NO_RAYCAST } from '../../../shaders/pipeline/noRaycast';
 import { useDisposeOnRelease } from '../../../r3f/useDisposeOnRelease';
 import type { BoneGizmoLines } from './boneGizmoLines';
 
 // skeleton_3d_editor_plugin.cpp:1798
-const MATERIALS: Record<GizmoVariant, SurfaceShaderSource> = {
-  unselected: {
-    baseMaterial: {
-      materialClass: 'StandardMaterial3D',
-      address: null,
-      properties: SKELETON_3D_GIZMO_UNSELECTED_MATERIAL,
-      resources: {},
-    },
-  },
-  selected: {
-    shader: {
-      code: SKELETON_3D_GIZMO_SELECTED_SHADER,
-      file: 'the selected skeleton gizmo',
-      parameters: {},
-      textures: {},
-    },
-    renderPriority: 0,
-  },
-};
+const LOOKS = vertexColorGizmoLooks(EDITOR_GIZMO_SKELETON_COLOR);
 
 interface BoneGizmoProps {
   lines: BoneGizmoLines;
@@ -62,7 +41,7 @@ export function BoneGizmo({ lines, skeleton, posedIn = 'parent', variant }: Bone
         renderOrder={GIZMO_RENDER_ORDER}
       >
         <primitive object={geometry} attach="geometry" />
-        <SpatialShaderSlot source={MATERIALS[variant]} skinned />
+        <SpatialShaderSlot source={LOOKS[variant]} skinned />
       </Drawn>
     </GizmoGroup>
   );

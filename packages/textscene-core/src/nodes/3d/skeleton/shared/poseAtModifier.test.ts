@@ -4,8 +4,8 @@ import { TscnParser } from '../../../../parser/TscnParser';
 import type { TscnNode } from '../../../../parser/types';
 import type { ModifierWorld } from '../../skeleton3d/poseModifier';
 import { applyModifiers, BonePoses, newBone, type PoseModifier } from '../../skeleton3d/skeletonPose';
-import { globalPoseAtSimulator, readPhysicalBoneSimulator } from './simulatorPose';
-import './index';
+import { globalPoseAtModifier, readPoseAtModifier } from './poseAtModifier';
+import '../physicalbonesimulator3d/index';
 
 const WORLD: ModifierWorld = { skeletonGlobal: identityTransform3D(), nodeGlobal: () => null };
 
@@ -25,55 +25,51 @@ function poses(): BonePoses {
 /** Moves b0 to (0, 5, 0), as a modifier after the simulator would. */
 const lift: PoseModifier = { influence: 1, edit: (bones) => bones.setPosePosition(0, { x: 0, y: 5, z: 0 }) };
 
-describe('readPhysicalBoneSimulator', () => {
+describe('readPoseAtModifier', () => {
   it('reads the pose at its place in the pass and writes none', () => {
     const node = simulator();
     const bones = poses();
-    applyModifiers(bones, [readPhysicalBoneSimulator(node, WORLD)!, lift]);
-    expect(globalPoseAtSimulator(bones, node, 0).origin.y).toBe(1);
+    applyModifiers(bones, [readPoseAtModifier(node, WORLD)!, lift]);
+    expect(globalPoseAtModifier(bones, node, 0).origin.y).toBe(1);
     expect(bones.globalPose(0).origin.y).toBe(5);
   });
 
   it('keeps the global poses the pass reads after it when nothing writes', () => {
     const node = simulator();
     const bones = poses();
-    applyModifiers(bones, [readPhysicalBoneSimulator(node, WORLD)!]);
-    expect(globalPoseAtSimulator(bones, node, 0)).toBe(bones.globalPose(0));
+    applyModifiers(bones, [readPoseAtModifier(node, WORLD)!]);
+    expect(globalPoseAtModifier(bones, node, 0)).toBe(bones.globalPose(0));
   });
 
   it('marks its edit as one that modifies no skeleton', () => {
-    expect(readPhysicalBoneSimulator(simulator(), WORLD)?.readsOnly).toBe(true);
+    expect(readPoseAtModifier(simulator(), WORLD)?.readsOnly).toBe(true);
   });
 
   // skeleton_modifier_3d.cpp:119-121
   it('takes no place in the pass while inactive', () => {
-    expect(readPhysicalBoneSimulator(simulator('active = false'), WORLD)).toBeNull();
+    expect(readPoseAtModifier(simulator('active = false'), WORLD)).toBeNull();
   });
 });
 
-describe('globalPoseAtSimulator', () => {
+describe('globalPoseAtModifier', () => {
   it('answers the global pose the poses hold where the simulator ran no pass over them', () => {
     const bones = poses();
-    expect(globalPoseAtSimulator(bones, simulator(), 0)).toBe(bones.globalPose(0));
+    expect(globalPoseAtModifier(bones, simulator(), 0)).toBe(bones.globalPose(0));
   });
 
   it('answers the identity for a bone past the last at the simulator (edge case)', () => {
     const node = simulator();
     const bones = poses();
-    applyModifiers(bones, [readPhysicalBoneSimulator(node, WORLD)!]);
-    expect(globalPoseAtSimulator(bones, node, 3)).toEqual(identityTransform3D());
+    applyModifiers(bones, [readPoseAtModifier(node, WORLD)!]);
+    expect(globalPoseAtModifier(bones, node, 3)).toEqual(identityTransform3D());
   });
 
   it('keeps the pose of each simulator over one skeleton apart', () => {
     const first = simulator();
     const second = simulator();
     const bones = poses();
-    applyModifiers(bones, [
-      readPhysicalBoneSimulator(first, WORLD)!,
-      lift,
-      readPhysicalBoneSimulator(second, WORLD)!,
-    ]);
-    expect(globalPoseAtSimulator(bones, first, 0).origin.y).toBe(1);
-    expect(globalPoseAtSimulator(bones, second, 0).origin.y).toBe(5);
+    applyModifiers(bones, [readPoseAtModifier(first, WORLD)!, lift, readPoseAtModifier(second, WORLD)!]);
+    expect(globalPoseAtModifier(bones, first, 0).origin.y).toBe(1);
+    expect(globalPoseAtModifier(bones, second, 0).origin.y).toBe(5);
   });
 });
