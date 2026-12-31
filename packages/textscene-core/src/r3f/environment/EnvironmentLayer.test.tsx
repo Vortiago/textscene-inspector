@@ -8,7 +8,8 @@ import { VolumetricFogPass } from '../fog/volumetricFogPass';
 import { DebugDraw } from '../../godot/scene/viewport';
 import { drawInDebugMode } from '../debugDraw/debugDraw.testkit';
 import { drawAsProbeCapture } from '../testing/worldRenders';
-import { fireSceneRender } from '../testing/fireSceneRender';
+import { fireSceneRender, fireSceneRenderEnd } from '../testing/fireSceneRender';
+import { renderedEnvironmentFog } from '../fog/fogFrame';
 import { environmentSettingsOf } from '../../resources/environment/testing/environmentSettings';
 import type { ViewQuality } from '@textscene/utils/viewShow';
 import * as lazy from '../../resources/useLazyModule';
@@ -120,6 +121,7 @@ describe('<EnvironmentLayer> fog', () => {
 
   it.each([
     { method: 'forward_plus', depthFog: 'false', passes: 1, showsFog: true },
+    { method: 'forward_plus', depthFog: 'true', passes: 1, showsFog: true },
     { method: 'mobile', depthFog: 'false', passes: 0, showsFog: false },
     { method: 'gl_compatibility', depthFog: 'false', passes: 0, showsFog: false },
     { method: 'mobile', depthFog: 'true', passes: 0, showsFog: true },
@@ -133,6 +135,25 @@ describe('<EnvironmentLayer> fog', () => {
       gl.shadowMap.render([], scene, new THREE.PerspectiveCamera());
       expect(prepare).toHaveBeenCalledTimes(passes);
       expect(scene.fog !== null).toBe(showsFog);
+    }
+  );
+
+  it.each(['forward_plus', 'mobile', 'gl_compatibility'])(
+    'keeps the depth fog beside volumetric fog in a %s project',
+    async (method) => {
+      project.settings = { 'rendering/renderer/rendering_method': method };
+      vi.spyOn(VolumetricFogPass.prototype, 'prepare').mockReturnValue(0);
+      const { scene, gl } = await mountLayer({
+        fog_enabled: 'true',
+        fog_density: '0.25',
+        volumetric_fog_enabled: 'true',
+      });
+      const camera = new THREE.PerspectiveCamera();
+      gl.shadowMap.render([], scene, camera);
+      const drawnDensity = renderedEnvironmentFog()?.density;
+      fireSceneRenderEnd(scene, camera);
+      expect(drawnDensity).toBe(0.25);
+      expect(renderedEnvironmentFog()).toBeUndefined();
     }
   );
 
