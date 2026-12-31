@@ -921,7 +921,8 @@ ${change}`);
   it('omits a tile covered by a reservation that fits the loaded sheet', () => {
     const { cells } = placedTile(
       `0:0/animation_frames_count = 4
-1:0/animation_frame_1/duration = 2`,
+1:0/animation_frame_1/duration = 2
+1:0/0 = 0`,
       1,
       'SubResource("camera")'
     );
