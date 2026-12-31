@@ -9,7 +9,7 @@ import * as THREE from 'three';
 
 import { createCanvasTarget, createSceneTarget } from '../offscreen/targets';
 import { useTargetViews } from './targetViews';
-import { canvasColorSpaceOf } from '../canvasColorSpace';
+import { canvasColorSpaceOf, SRGB_HALF_FLOAT_CANVAS } from '../canvasColorSpace';
 import { holdsSrgbBytes } from '../srgbByteTextures';
 import { ownedTextureView } from '../../resources/textures/textureView';
 import { CaptureRenderer } from '../testing/CaptureRenderer';
@@ -84,12 +84,18 @@ describe('useTargetViews', () => {
     expect(views.plain.texture).toBe(target.texture);
   });
 
-  it('stores the decoding copy of a canvas target in SRGB8_ALPHA8, which decodes each texel before the filter', async () => {
-    const target = createCanvasTarget(8, 8, 'Probe', canvasColorSpaceOf(false));
-    const { views } = await mount(target);
-    expect(views.decoding.texture).not.toBe(target.texture);
-    expect(views.decoding.texture.internalFormat).toBe('SRGB8_ALPHA8');
-  });
+  it.each([
+    ['an 8-bit', canvasColorSpaceOf(false)],
+    ['a half-float', SRGB_HALF_FLOAT_CANVAS],
+  ])(
+    'stores the decoding copy of %s sRGB canvas in SRGB8_ALPHA8, which decodes each texel before the filter',
+    async (_storage, space) => {
+      const target = createCanvasTarget(8, 8, 'Probe', space);
+      const { views } = await mount(target);
+      expect(views.decoding.texture).not.toBe(target.texture);
+      expect(views.decoding.texture.internalFormat).toBe('SRGB8_ALPHA8');
+    }
+  );
 
   it('stores the plain copy of a 3D target in RGBA8 and marks it as sRGB bytes, which a canvas consumer filters raw', async () => {
     const target = createSceneTarget(8, 8, 'Probe', canvasColorSpaceOf(false));

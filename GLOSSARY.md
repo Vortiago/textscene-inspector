@@ -599,7 +599,7 @@ Each piece owns a slot inside its parent's, so a piece can hand out sub-orders o
 _Avoid_: "render-order offset", "fraction".
 
 **Canvas colour space** (`r3f/canvasColorSpace.ts`):
-Whether a canvas multiplies sRGB numbers into an 8-bit target, or linear values into a half-float one. A viewport with `use_hdr_2d` draws a linear canvas: a SubViewport, the canvas over its 3D world, and the root under `rendering/viewport/hdr_2d`. Its target, texture views, material defines and tint all follow this one value.
+Whether a canvas multiplies sRGB numbers or linear values, and whether its target stores 8 bits or half floats. A viewport with `use_hdr_2d` draws a linear canvas in half floats: a SubViewport, the canvas over its 3D world, and the root under `rendering/viewport/hdr_2d`. Under `gl_compatibility` that canvas keeps sRGB numbers, in half floats. Its target, texture views, material defines and tint all follow this one value.
 _Avoid_: "HDR mode", "linear mode".
 
 **Flipbook cell** (`r3f/particlesFlipbook.ts`):

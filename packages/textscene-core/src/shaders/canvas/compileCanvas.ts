@@ -11,10 +11,11 @@ export type CanvasCompile =
 
 /** The material of `code`, or why it draws none: the parse, the checks or the link refuse it. */
 export function compileCanvas(code: string, options: CanvasItemOptions): CanvasCompile {
+  const { usesLinearColors = false } = options;
   try {
     const built = buildCanvasItem(code, options);
     const declarations = [...built.item.parameters.values()].map((parameter) => parameter.declaration);
-    return { ...built, samplers: shaderSamplers(declarations) };
+    return { ...built, samplers: shaderSamplers(declarations, { usesLinearColors }) };
   } catch (error) {
     return error instanceof ShadingLanguageError ? { refusal: error } : { failure: error };
   }

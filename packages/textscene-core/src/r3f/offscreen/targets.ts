@@ -48,6 +48,7 @@ export function createCanvasTarget(
   space: CanvasColorSpace
 ): THREE.WebGLRenderTarget {
   if (space.isLinear) return createLinearCanvasTarget(width, height, name);
+  if (space.storesHalfFloats) return createSrgbHalfFloatTarget(width, height, name);
   const target = createTarget(width, height, name);
   storeSrgbBytes(target.texture);
   return target;
@@ -63,6 +64,14 @@ function createLinearCanvasTarget(width: number, height: number, name: string): 
   pinColorSpace(target.texture, THREE.LinearSRGBColorSpace);
   target.texture.internalFormat = 'RGBA16F';
   markSrgbBytes(target.texture);
+  return target;
+}
+
+/** The numbers of an sRGB canvas, those above 1 included, which a canvas consumer reads as its bytes. */
+function createSrgbHalfFloatTarget(width: number, height: number, name: string): THREE.WebGLRenderTarget {
+  const target = createTarget(width, height, name, THREE.HalfFloatType);
+  storeSrgbBytes(target.texture);
+  target.texture.internalFormat = 'RGBA16F';
   return target;
 }
 

@@ -48,7 +48,7 @@ export function useTargetViews(target: THREE.WebGLRenderTarget, isTransparent: b
   const gl = useThree((state) => state.gl);
   const views = useMemo(() => {
     const holdsBytes = holdsSrgbBytes(target.texture);
-    const storageIsDecodingView = !holdsBytes || target.texture.type === THREE.HalfFloatType;
+    const storageIsDecodingView = !holdsBytes || target.texture.colorSpace === THREE.LinearSRGBColorSpace;
     const samplers = { count: 0 };
     const plain = new CountingView(
       holdsBytes ? new OwnStorageView(target.texture) : plainCopy(gl, target),

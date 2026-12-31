@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 import { createAccumulationTarget, createCanvasTarget, createCopyTarget, createSceneTarget } from './targets';
 import { holdsSrgbBytes } from '../srgbByteTextures';
-import { canvasColorSpaceOf } from '../canvasColorSpace';
+import { canvasColorSpaceOf, SRGB_HALF_FLOAT_CANVAS } from '../canvasColorSpace';
 
 const LINEAR_CANVAS = canvasColorSpaceOf(true);
 
@@ -156,6 +156,16 @@ describe('createCanvasTarget in a linear canvas', () => {
   it('marks its texture for a raw sRGB multiply, as a non-HDR canvas consumer reads the stored numbers', () => {
     const target = createCanvasTarget(64, 64, 'Probe', LINEAR_CANVAS);
     expect(holdsSrgbBytes(target.texture)).toBe(true);
+    target.dispose();
+  });
+});
+
+describe('createCanvasTarget in an sRGB half-float canvas', () => {
+  it('stores sRGB numbers as half floats, which keep a value above 1', () => {
+    const target = createCanvasTarget(64, 64, 'Probe', SRGB_HALF_FLOAT_CANVAS);
+    expect(target.texture.type).toBe(THREE.HalfFloatType);
+    expect(target.texture.internalFormat).toBe('RGBA16F');
+    expect(target.texture.colorSpace).toBe(THREE.SRGBColorSpace);
     target.dispose();
   });
 });

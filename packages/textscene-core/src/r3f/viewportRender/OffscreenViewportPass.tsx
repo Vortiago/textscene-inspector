@@ -52,7 +52,7 @@ import {
   runCanvasFrame,
   type CanvasFrameSteps,
 } from '../world2D/canvasFrameSequence';
-import { viewportCanvasColorSpace } from './viewportTargetOptions';
+import { useSubViewportCanvasColorSpace } from './viewportCanvasColorSpace';
 import { OffscreenToneMapStage, type OffscreenToneMap } from '../environment/offscreenToneMap';
 import { ViewportPassAttributes } from '../environment/worldExposure';
 import { useCurrentCamera2D } from '../currentCamera';
@@ -147,7 +147,7 @@ export function OffscreenViewportPass({
     [rendersInline, mainScene, drawnCanvasWorld, node.name]
   );
 
-  const canvasSpace = viewportCanvasColorSpace(properties);
+  const canvasSpace = useSubViewportCanvasColorSpace(properties);
   // One sample: a 3D pass multisamples its world buffer, and a 2D pass its canvas frame.
   const target = useMemo(
     () =>

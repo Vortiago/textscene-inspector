@@ -150,6 +150,14 @@ describe('World2DContents canvas colour space', () => {
   it('draws its items in sRGB by default', async () => {
     expect(await canvasIsLinearUnder(null)).toBe(false);
   });
+
+  it('draws its items in sRGB under gl_compatibility, with hdr_2d on too', async () => {
+    expect(
+      await canvasIsLinearUnder(
+        '[rendering]\nrenderer/rendering_method="gl_compatibility"\nviewport/hdr_2d=true\n'
+      )
+    ).toBe(false);
+  });
 });
 
 describe('World2DContents tiled uploads', () => {

@@ -19,7 +19,7 @@ import { YSortProvider } from '../../../r3f/contexts/YSortContext.js';
 import { viewportTransfer } from '../../../r3f/texelCopy.js';
 import { createCanvasTarget } from '../../../r3f/offscreen/targets.js';
 import { renderToOffscreenTarget } from '../../../r3f/offscreen/draw.js';
-import { viewportCanvasColorSpace } from '../../../r3f/viewportRender/viewportTargetOptions.js';
+import { useSubViewportCanvasColorSpace } from '../../../r3f/viewportRender/viewportCanvasColorSpace.js';
 import { useSubViewportDescription } from '../../../r3f/viewportRender/useSubViewportDescription.js';
 import { frameOnScreen } from '../../../r3f/canvasShader/sceneScreen.js';
 import { drawWorld, type WorldRender } from '../../../r3f/viewportRender/worldRender.js';
@@ -91,7 +91,7 @@ function ControlRasterPass({ viewport }: { viewport: ControlRasterViewport }) {
   // Godot draws canvas items after the tonemap pass (`RendererViewport::_draw_viewport`), so the
   // target holds sRGB values with no curve, and a 3D consumer applies its curve once: a 0.5 grey
   // ColorRect reaches it as rgb(162), not a pre-tonemapped rgb(196).
-  const canvasSpace = viewportCanvasColorSpace(properties);
+  const canvasSpace = useSubViewportCanvasColorSpace(properties);
   const createTarget = useCallback(
     () => createCanvasTarget(width, height, node.name, canvasSpace),
     [width, height, node.name, canvasSpace]

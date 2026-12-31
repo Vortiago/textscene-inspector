@@ -18,6 +18,7 @@ import type { SpriteBase3DProperties } from './types';
 import type { GeometryInstance3DProperties } from '../../geometryinstance3d/types';
 import { MissingResourcePlaceholder } from '../../../../r3f/components/MissingResourcePlaceholder';
 import { FrameAabb, FramePoint } from '../../../../r3f/components/NodeAabb';
+import { useSourceColorView } from '../../../../r3f/viewportRender/sourceColorView';
 import { useGeometryInstance, useInstanceDraw } from '../../../../r3f/visibilityRange/geometryInstance';
 import { InstancePasses } from '../../../../r3f/materials/InstancePasses';
 import { BaseMaterialSlot } from '../../../../r3f/materials/BaseMaterialSlot';
@@ -84,7 +85,8 @@ export function SpriteBase3DQuad({
     ],
     sameData
   );
-  // ViewportTexture needs the decoding view for the source_color sampler, sprite_3d.cpp:306.
+  // sprite_3d.cpp:306
+  const sourceColorView = useSourceColorView();
   const {
     texture: sourceTexture,
     size: reportedSize,
@@ -92,7 +94,10 @@ export function SpriteBase3DQuad({
     referenceMissing,
     atlasCell,
     placeholderSheetSize,
-  } = useTexture2D(textureReference, 'decoding', redraw, { drawBase: true, samplePlaceholderSheet: true });
+  } = useTexture2D(textureReference, sourceColorView, redraw, {
+    drawBase: true,
+    samplePlaceholderSheet: true,
+  });
   const texturePending = textureReference !== null && !sourceTexture && !textureMissing;
 
   // A margin is outside the drawn quad, atlas_texture.cpp:193-219.
