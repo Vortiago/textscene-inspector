@@ -8,6 +8,7 @@ function passingRun() {
     orthographic: { span: { left: 0.176, right: 0.824 }, aspect: 0.22, diagnostics: CLEAN_LOAD },
     unframed: { span: null, diagnostics: CLEAN_LOAD },
     framed: { span: { left: 0, right: 0.945 }, diagnostics: CLEAN_LOAD },
+    writtenSpan: { left: 0.3, right: 0.7 },
   };
 }
 
@@ -32,5 +33,11 @@ describe('checkFrameFit', () => {
     const run = passingRun();
     run.framed.span = { left: 0.6, right: 0.9 };
     expect(failuresOf(run)).toEqual([expect.stringContaining('frame on open left the box')]);
+  });
+
+  it('fails a capture that keeps the camera from before its write', () => {
+    const run = passingRun();
+    run.writtenSpan = null;
+    expect(failuresOf(run)).toEqual([expect.stringContaining('fit after a write left the box')]);
   });
 });

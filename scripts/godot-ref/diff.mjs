@@ -22,7 +22,7 @@ import {
   ROOT_WINDOW_MODE,
   renderWhereSettingsReach,
 } from './run.mjs';
-import { captureOurs, captureOursIn, withParitySession } from './capture-ours.mjs';
+import { captureAsGodotIn, captureOurs, withParitySession } from './capture-ours.mjs';
 import { FLATTENED_CORPUS_ROOTS } from '../corpusRoots.mjs';
 import { diffViews } from './views.mjs';
 
@@ -264,7 +264,6 @@ export async function diffOne(
     showCollisions: collisions,
     storedDepthRead,
     hostCalls,
-    framesWrites: frame && !canvas2D && hostCalls.length > 0,
   });
   if (keep) await writeFile(join(outDir, `${label}.ours.png`), oursBuffer);
 
@@ -309,7 +308,7 @@ export async function diffAll(targets, args, { session = withParitySession, chec
     await session(async (browser, baseUrl) => {
       const run = {
         session: (work) => work(browser, baseUrl),
-        capture: (capture) => captureOursIn(browser, baseUrl, capture),
+        capture: (capture) => captureAsGodotIn(browser, baseUrl, capture),
         ...deps,
       };
       do {

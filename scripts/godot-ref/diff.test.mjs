@@ -324,17 +324,6 @@ describe('diffOne', () => {
     expect(await askedCanvas2D('3d')).toBe(false);
   });
 
-  const WRITE = [{ path: 'Box', property: 'position', text: 'Vector3(8, 0, 0)' }];
-  it.each([
-    ['a framed 3D scene with a write', '3d', true, WRITE, true],
-    ['a framed 2D scene', '2d', true, WRITE, false],
-    ['no write', '3d', true, [], false],
-    ['no --frame', '3d', false, WRITE, false],
-  ])('fits our camera after the writes only as needed: %s', async (_, mode, frame, hostCalls, isFitted) => {
-    const { framesWrites } = await askedCapture(mode, { frame, keep: false, hostCalls });
-    expect(framesWrites).toBe(isFitted);
-  });
-
   /** Both sides show collision shapes or neither does, so the pair measures one setting. */
   async function askedCollisions(collisions) {
     const dir = await mkdtemp(join(tmpdir(), 'refdiff-'));
