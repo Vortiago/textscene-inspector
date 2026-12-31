@@ -60,6 +60,18 @@ describe('captureScene scene options', () => {
     expect(settleCanvas).toHaveBeenCalledWith(pageState.page, expect.anything(), expect.anything());
   });
 
+  it('passes the shader time of a golden to openScene', async () => {
+    stubHappyCapture();
+    const scene = { file: 'unit-tile-map-layer-animation.tscn', mode: '2d', shaderTime: 2 };
+    await captureScene(pageState, 'http://localhost:1', scene);
+    expect(openScene).toHaveBeenLastCalledWith(
+      pageState.page,
+      'http://localhost:1',
+      scene.file,
+      expect.objectContaining({ shaderTime: 2 })
+    );
+  });
+
   it('opens a scene with no mode field as a 3D scene', async () => {
     stubHappyCapture();
     const scene = { name: 'three-d-scene', file: 'unit-three-d.tscn' };

@@ -198,6 +198,70 @@ describe('projectConfig — an autoload is a script too', () => {
 describe('shader TIME in the reference project', () => {
   const setting = 'rendering/limits/time/time_rollover_secs';
 
+  it('distinguishes a requested instant, including zero, from the default capture', () => {
+    expect(parseArgs(['s.tscn']).shaderTime).toBeUndefined();
+    expect(parseArgs(['s.tscn', '--time', '0']).shaderTime).toBe(0);
+    expect(parseArgs(['s.tscn', '--mode', 'in-game', '--time', '3.2']).shaderTime).toBe(3.2);
+  });
+
+  it.each(['-1', 'NaN', 'Infinity', '', undefined])('rejects invalid seconds: %s', (time) => {
+    expect(() => parseArgs(['s.tscn', '--time', time])).toThrow(/--time needs/);
+  });
+
+  it.each(['0', '1', 'settle'])('rejects a separate particle step of %s', (particles) => {
+    expect(() => parseArgs(['--particles', particles, '--time', '0', 's.tscn'])).toThrow(
+      /--time.*--particles/
+    );
+  });
+
+  it('rejects a pinned instant while measuring frames with the clock running', () => {
+    expect(() => parseArgs(['s.tscn', '--time', '2', '--gpu-time'])).toThrow(/--time.*--gpu-time/);
+  });
+
+  it('rejects a pinned instant in an unpaused runtime', () => {
+    expect(() => parseArgs(['s.tscn', '--no-previews', '--time', '2'])).toThrow(/--time.*--no-previews/);
+  });
+
+  it('rejects seconds that overflow the scene frame step', () => {
+    expect(() => parseArgs(['s.tscn', '--time', '1e308'])).toThrow(/--time.*single-precision/);
+  });
+
+  it.each([
+    { particles: 1 },
+    { particles: 'settle' },
+    { previews: false },
+    { gpuTimeFrames: 5 },
+    { shaderTime: -1 },
+    { shaderTime: 1e308 },
+  ])('refuses an invalid reference time before staging the project: %j', async (options) => {
+    await expect(renderReference({ scene: 'unused.tscn', shaderTime: 0, ...options })).rejects.toThrow(
+      /--time/
+    );
+  });
+
+  it('steps the empty renderer before loading the scene and keeps the project rollover', () => {
+    const gd = bootstrap({ shaderTime: 3.2 });
+    expect(gd).not.toContain(setting);
+    expect(gd).toContain(
+      'func _ready() -> void:\n\tEngine.time_scale = 0.0\n\tRenderingServer.force_draw(false, '
+    );
+    expect(gd.match(/RenderingServer\.force_draw\(/g)).toHaveLength(1);
+    expect(gd.indexOf('RenderingServer.force_draw')).toBeLessThan(gd.indexOf('load(SCENE_PATH)'));
+    expect(gd).toContain('const FOG_FRAME_NUMBER_LEAD := 3');
+    expect(bootstrap()).toContain('const FOG_FRAME_NUMBER_LEAD := 2');
+    expect(bootstrap({ shaderTime: 0 })).not.toContain(setting);
+  });
+
+  it.each([0.014, 10000000000000042, 10000000000000044])(
+    'passes the exact time %s to the renderer in one step',
+    (shaderTime) => {
+      const seconds = /force_draw\(false, PackedByteArray\((\[.*\])\)\.decode_double\(0\)\)/.exec(
+        bootstrap({ shaderTime })
+      );
+      expect(Buffer.from(JSON.parse(seconds[1])).readDoubleLE()).toBe(shaderTime);
+    }
+  );
+
   it('uses a positive rollover whose remainder is zero at shader precision before loading the scene', () => {
     const script = bootstrap();
     const write = /ProjectSettings\.set_setting\(\s*"([^"]+)"\s*,\s*([\de.-]+)\s*\)/gi;

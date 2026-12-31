@@ -2,7 +2,8 @@
 
 import type { PlacedCell } from '../../nodes/2d/tiles/shared/tileData';
 import type { ImageSize } from '../formats/image/imagePixels';
-import { atlasGridSize } from './paddedAtlas';
+import { atlasAtSize } from './decode';
+import { atlasFrameCount, atlasGridSize } from './paddedAtlas';
 import {
   alternativeNoTransform,
   type AlternativeTileModel,
@@ -37,12 +38,29 @@ export function drawableCells(
   return drawable;
 }
 
-/** The cells inside the grid of the source's texture, which alone draw (`tile_map_layer.cpp:2680-2683`). */
+// tile_map_layer.cpp:2680-2683
+/** The cells that draw at the loaded texture size, each with the tile and frames resolved at that size. */
 export function cellsInAtlasGrid(
   cells: readonly DrawableCell[],
   source: AtlasSourceModel,
   textureSize: ImageSize
 ): readonly DrawableCell[] {
+  const resolved = atlasAtSize(source, textureSize);
   const grid = atlasGridSize(source, textureSize);
-  return cells.filter(({ atlasCoords: { x, y } }) => x < grid.x && y < grid.y);
+  const placed: DrawableCell[] = [];
+  for (const original of cells) {
+    const { x, y } = original.atlasCoords;
+    if (x >= grid.x || y >= grid.y) continue;
+    const tile = resolved === source ? original.tile : resolved.tiles.get(`${x}:${y}`);
+    if (!tile) continue;
+    const cell = resolved === source ? original : { ...original, source: resolved, tile };
+    const count = atlasFrameCount(tile, cell.atlasCoords, grid);
+    if (count === 0) continue;
+    if (tile.animation && count === 1) {
+      placed.push({ ...cell, tile: { ...tile, animation: null } });
+    } else {
+      placed.push(cell);
+    }
+  }
+  return placed;
 }

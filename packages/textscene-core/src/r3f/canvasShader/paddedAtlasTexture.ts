@@ -26,7 +26,10 @@ import type { JobTrace } from '../../workers/jobTrace';
 import { HOLD_TEXTURE, type HoldableTexture } from '../../resources/textures/textureHold';
 
 type JobRunner = Pick<ResourceJobs, 'run'>;
-type AtlasSlot = Pick<Texture2DResult, 'texture' | 'hasNoImage' | 'textureOwner' | 'jobSlot'> & {
+type AtlasSlot = Pick<
+  Texture2DResult,
+  'texture' | 'hasNoImage' | 'textureOwner' | 'jobSlot' | 'animated' | 'getImage'
+> & {
   isArriving?: boolean;
 };
 
@@ -88,10 +91,10 @@ export function useRuntimeAtlasTexture(
   gridSize: ImageSize | undefined
 ): AtlasDraw {
   const standIn = usePaddedAtlasStandIn(slot, source, gridSize);
-  const pads = source.usesTexturePadding;
-  const copied = usePaddedCopy(pads && !standIn ? slot : null, source, gridSize);
-  if (!pads) return { texture: slot.texture ?? 'building', drawKey: 0 };
-  return standIn ? { texture: standIn, drawKey: 0 } : copied;
+  const input = standIn ? { ...slot, texture: standIn.texture } : slot;
+  const pads = standIn?.needsPadding ?? source.usesTexturePadding;
+  const copied = usePaddedCopy(pads ? input : null, source, gridSize);
+  return pads ? copied : { texture: input.texture ?? 'building', drawKey: 0 };
 }
 
 /** The padded copy every run of `source` shares, built as a worker job, the last one shown until it lands. */

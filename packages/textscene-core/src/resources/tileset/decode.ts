@@ -11,10 +11,14 @@ import { slotInt } from '../../godot/variant/intSlots.js';
 import type { VariantReading } from '../../godot/variant/strToVar.js';
 import { NO_AREA } from '../texture2DSize';
 import { boolSlotValue } from '../../godot/variant/variantBool.js';
+import type { ImageSize } from '../formats/image/imagePixels';
 import {
   fileBoolArgument,
+  fileEnumArgument,
+  fileFloatArgument,
   fileInt32Argument,
   fileVector2iArgument,
+  firstVariantInt32Argument,
 } from '../../godot/variant/variantParser.js';
 import { stringToInt } from '../../godot/string/string.js';
 import { intOr, vec2iOr } from '../../parser/valueParsers';
@@ -28,8 +32,15 @@ import { texture2DSizeAtLoad } from '../textures/texture2d/sizeAtLoad';
 import { decodeTileCollisionPolygons } from './tileCollisionPolygons';
 import { intVariant } from './typedVariant';
 import { defaultTileData } from './types';
-import { TileLayout, TileOffsetAxis, TileShape } from '../../godot/scene/tileSet';
-import type { AlternativeTileModel, AtlasSourceModel, AtlasTileModel, TileGrid, TileMaterial } from './types';
+import { TileAnimationMode, TileLayout, TileOffsetAxis, TileShape } from '../../godot/scene/tileSet';
+import type {
+  AlternativeTileModel,
+  AtlasSourceModel,
+  AtlasTileModel,
+  TileAnimation,
+  TileGrid,
+  TileMaterial,
+} from './types';
 import type { Rgba } from '../../godot/math/math.js';
 import type { Rect2 } from '../../godot/math/rect2.js';
 import { frameBounds, framesIntersect, type AtlasFrames } from './atlasFrames.js';
@@ -116,14 +127,49 @@ export function decodeAtlasSource(
   properties: Readonly<Record<string, string>>,
   follow: Follow
 ): AtlasSourceModel {
-  const { layout, tiles, hasTextureArea } = readAtlasWrites(properties, follow);
-  return {
+  const { layout, tiles, hasTextureArea, textureSizes, needsReplay } = readAtlasWrites(properties, (ref) =>
+    texture2DSizeAtLoad(ref, follow)
+  );
+  const source = {
     texture: optionalReference(follow, properties.texture),
     ...layout,
     // On unless the file says `false` (`tile_set.h:673`).
     usesTexturePadding: boolSlotValue(properties.use_texture_padding) !== false,
     tiles: resolveTiles(tiles, follow, hasTextureArea),
   };
+  if (needsReplay) pendingFrames.set(source, { properties, textureSizes, resolved: new Map() });
+  return source;
+}
+
+interface PendingFrames {
+  properties: Readonly<Record<string, string>>;
+  textureSizes: ReadonlyMap<string, SizeAtLoad>;
+  /** By `${width}x${height}`: two views can hold the sheet at two sizes while it reloads. */
+  resolved: Map<string, AtlasSourceModel>;
+}
+
+// eslint-disable-next-line no-restricted-syntax -- Only decodeAtlasSource has the writes to register here.
+const pendingFrames = new WeakMap<AtlasSourceModel, PendingFrames>();
+
+// A rejected growth keeps the previous count, which may differ from the number of frames that fit.
+/** @canonical Resolve uncertain tile reservations at the loaded texture size */
+export function atlasAtSize(source: AtlasSourceModel, { width, height }: ImageSize): AtlasSourceModel {
+  const pending = pendingFrames.get(source);
+  if (!pending) return source;
+  const { properties, textureSizes, resolved } = pending;
+  const size = `${width}x${height}`;
+  const known = resolved.get(size);
+  if (known) return known;
+  const { tiles } = readAtlasWrites(properties, (ref) =>
+    ref === properties.texture ? { x: width, y: height } : (textureSizes.get(ref) ?? null)
+  );
+  const result = { ...source, tiles: new Map<string, AtlasTileModel>() };
+  for (const [coords, written] of tiles) {
+    const tile = source.tiles.get(coords);
+    if (tile) result.tiles.set(coords, atlasTile(written, tile.alternatives));
+  }
+  resolved.set(size, result);
+  return result;
 }
 
 type AtlasLayout = Pick<AtlasSourceModel, 'margins' | 'separation' | 'textureRegionSize'>;
@@ -136,6 +182,7 @@ const LAYOUT_KEYS = new Map<string, keyof AtlasLayout>([
 // tile_set.cpp:4752-4756 requires two signed integer coordinates.
 const TILE_KEY_RE = indexedKeyRegex('^(#):(#)/(.+)$', 'is_valid_int');
 const ALT_KEY_RE = indexedKeyRegex('^(#)(?:/(.+))?$', 'is_valid_int');
+// tile_set.cpp:4749,4787-4794
 const FRAME_DURATION_RE = indexedKeyRegex('^animation_frame_(#)/duration$', 'is_valid_int');
 
 /** One property as written: its full key, which a warning names, and its value. */
@@ -147,6 +194,10 @@ interface WrittenProperty {
 /** A tile's keys, gathered before the decode. */
 interface WrittenTile {
   frames: AtlasFrames;
+  needsBoundsCheck?: boolean;
+  speed: number;
+  mode: number;
+  durations?: number[];
   /** Each alternative's `TileData` keys by leaf name. A bare `x:y/<altId>` key adds no leaf. */
   alternatives: Map<number, Map<string, WrittenProperty>>;
 }
@@ -164,30 +215,48 @@ function resolveTiles(
     for (const [altId, data] of written.alternatives) {
       alternatives.set(altId, decodeTileData(data, altId, resolve, follow.variantReading));
     }
-    tiles.set(coords, {
-      sizeInAtlas: { x: written.frames.rect.w, y: written.frames.rect.h },
-      alternatives,
-    });
+    tiles.set(coords, atlasTile(written, alternatives));
   }
   return tiles;
 }
 
-function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: Follow) {
+function atlasTile(written: WrittenTile, alternatives: Map<number, AlternativeTileModel>): AtlasTileModel {
+  const tile: AtlasTileModel = {
+    sizeInAtlas: { x: written.frames.rect.w, y: written.frames.rect.h },
+    animation: tileAnimation(written),
+    alternatives,
+  };
+  if (!written.frames.count) tile.frameReservation = 'refused';
+  else if (tile.animation && written.needsBoundsCheck) tile.frameReservation = 'unchecked';
+  return tile;
+}
+
+// Unknown texture bounds can admit billions of frames. Keep long runs of defaults sparse.
+const DENSE_DURATION_LIMIT = 4096;
+
+function tileAnimation(tile: WrittenTile): TileAnimation | null {
+  const { count, columns, separation } = tile.frames;
+  if (count <= 1) return null;
+  const durations = tile.durations ?? [];
+  // tile_set.cpp:5131-5134
+  if (count <= DENSE_DURATION_LIMIT) {
+    for (let frame = 0; frame < count; frame++) durations[frame] ??= 1;
+  } else {
+    durations[count - 1] ??= 1;
+  }
+  return { columns, separation, speed: tile.speed, mode: tile.mode, durations };
+}
+
+function readAtlasWrites(properties: Readonly<Record<string, string>>, sizeOf: (ref: string) => SizeAtLoad) {
   const layout: AtlasLayout = {
     margins: { x: 0, y: 0 },
     separation: { x: 0, y: 0 },
     textureRegionSize: { x: 16, y: 16 },
   };
   let textureRef: string | undefined;
+  let needsReplay = false;
+  let textureSize: SizeAtLoad = Object.hasOwn(properties, 'texture') ? NO_AREA : null;
   const textureSizes = new Map<string, SizeAtLoad>();
-  const currentTextureSize = (): SizeAtLoad => {
-    if (textureRef === undefined) return Object.hasOwn(properties, 'texture') ? NO_AREA : null;
-    const cached = textureSizes.get(textureRef);
-    if (cached !== undefined) return cached;
-    const size = texture2DSizeAtLoad(textureRef, follow);
-    textureSizes.set(textureRef, size);
-    return size;
-  };
   const tiles = new Map<string, WrittenTile>();
   const occupancy = new AtlasOccupancy();
 
@@ -198,10 +267,11 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     const columns = rect.x + rect.w;
     const rows = rect.y + rect.h;
     const fits = sizeFits(
-      currentTextureSize(),
+      textureSize,
       layout.margins.x + columns * layout.textureRegionSize.x + (columns - 1) * layout.separation.x,
       layout.margins.y + rows * layout.textureRegionSize.y + (rows - 1) * layout.separation.y
     );
+    needsReplay ||= fits === null && textureRef !== undefined && textureRef === properties.texture;
     return fits === false || occupancy.intersects(frames, fits === true, current) ? false : fits;
   };
 
@@ -218,7 +288,8 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     const alternatives = new Map<number, Map<string, WrittenProperty>>();
     if (occupiesSpace) alternatives.set(0, new Map());
     if (!occupiesSpace) frames.count = 0;
-    const tile = { frames, alternatives };
+    // tile_set.h:642-646
+    const tile = { frames, alternatives, speed: 1, mode: TileAnimationMode.TILE_ANIMATION_MODE_DEFAULT };
     tiles.set(coords, tile);
     if (occupiesSpace) occupancy.add(frames, room === true);
     return tile;
@@ -227,6 +298,8 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
   for (const [key, value] of propertyWrites(properties)) {
     if (key === 'texture') {
       textureRef = value;
+      textureSize = sizeOf(value);
+      textureSizes.set(value, textureSize);
       continue;
     }
     const slot = LAYOUT_KEYS.get(key);
@@ -248,14 +321,21 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     const tile = tileAt(x, y, altId !== undefined && altId >= 0);
     if (!tile) continue;
     if (!alt) {
-      const next = writtenFrames(tile.frames, rest, value);
+      // tile_set.cpp:4766-4794
+      const name = rest.split('/', 1)[0]!;
+      const duration = FRAME_DURATION_RE.exec(rest);
+      const frame = duration ? stringToInt(duration[1]!) : -1;
+      const next = writtenFrames(tile.frames, name, value, frame);
       if (next) {
         const room = roomFor(next, tile.frames);
         if (room === false) continue;
         if (tile.frames.count) occupancy.remove(tile.frames);
         occupancy.add(next, room === true, tile.frames);
         tile.frames = next;
+        tile.needsBoundsCheck = room === null;
+        if (tile.durations && tile.durations.length > next.count) tile.durations.length = next.count;
       }
+      writeTiming(tile, name, value, frame);
       continue;
     }
 
@@ -267,17 +347,35 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     if (!data) tile.alternatives.set(altId, (data = new Map()));
     if (alt[2] !== undefined) data.set(alt[2], { key, value });
   }
-  const hasTextureArea = sizeFits(currentTextureSize(), 1, 1) !== false;
-  return { layout, tiles, hasTextureArea };
+  const hasTextureArea = sizeFits(textureSize, 1, 1) !== false;
+  return { layout, tiles, hasTextureArea, textureSizes, needsReplay };
 }
 
 function atlasSize(value: string, fallback: Vector2, key: string): Vector2 {
   return fileVector2iArgument(value) ?? tileSetVec2i(value, fallback, key);
 }
 
-function writtenFrames(frames: AtlasFrames, key: string, value: string): AtlasFrames | undefined {
-  // tile_set.cpp:4766-4794 takes the setter name from the second path component.
-  switch (key.split('/', 1)[0]) {
+function writeTiming(tile: WrittenTile, key: string, value: string, frame: number): void {
+  // tile_set.cpp:4781-4782,5102-5105, variant.h:498-499
+  if (key === 'animation_mode') {
+    tile.mode = fileEnumArgument(value) ?? tile.mode;
+    return;
+  }
+  if (key !== 'animation_speed' && (frame < 0 || frame >= tile.frames.count)) return;
+  const argument = fileFloatArgument(value, 'firstVariantFloat32');
+  // tile_set.cpp:5090,5152
+  if (argument === undefined || argument <= 0) return;
+  if (key === 'animation_speed') tile.speed = argument;
+  else (tile.durations ??= [])[frame] = argument;
+}
+
+function writtenFrames(
+  frames: AtlasFrames,
+  key: string,
+  value: string,
+  frame: number
+): AtlasFrames | undefined {
+  switch (key) {
     case 'size_in_atlas': {
       const { w, h } = frames.rect;
       const size = atlasSize(value, { x: w, y: h }, key);
@@ -286,27 +384,27 @@ function writtenFrames(frames: AtlasFrames, key: string, value: string): AtlasFr
       break;
     }
     case 'animation_columns': {
-      const columns = fileInt32Argument(value);
+      // tile_set.cpp:5044
+      const columns = firstVariantInt32Argument(value);
       if (frames.count && columns !== undefined && columns >= 0 && columns !== frames.columns)
         return { ...frames, columns };
       break;
     }
     case 'animation_separation': {
+      // tile_set.cpp:5067
       const separation = atlasSize(value, frames.separation, key);
       if (frames.count && separation.x >= 0 && separation.y >= 0) return { ...frames, separation };
       break;
     }
     case 'animation_frames_count': {
-      const count = fileInt32Argument(value);
+      // tile_set.cpp:5118
+      const count = firstVariantInt32Argument(value);
       if (count !== undefined && count > 0 && count !== frames.count) return { ...frames, count };
       break;
     }
     default: {
-      const duration = FRAME_DURATION_RE.exec(key);
-      if (duration) {
-        const count = toInt32(stringToInt(duration[1]!) + 1);
-        if (count > frames.count) return { ...frames, count };
-      }
+      const count = toInt32(frame + 1);
+      if (count > frames.count) return { ...frames, count };
     }
   }
 }
@@ -319,7 +417,7 @@ class AtlasOccupancy {
   // An unknown texture size cannot prove that a new reservation fits.
   private readonly uncertain = new WeakMap<AtlasFrames, AtlasFrames | null>();
 
-  intersects(frames: AtlasFrames, knownBounds: boolean, except?: AtlasFrames): boolean {
+  intersects(frames: AtlasFrames, confirmedOnly: boolean, except?: AtlasFrames): boolean {
     const rect = frameBounds(frames);
     for (const [pitch, buckets] of this.levels) {
       const bounds = bucketBounds(rect, pitch);
@@ -328,7 +426,7 @@ class AtlasOccupancy {
       for (const group of candidates) {
         for (const tile of group) {
           if (tile === except) continue;
-          const occupied = knownBounds ? this.confirmedFrames(tile) : tile;
+          const occupied = confirmedOnly ? this.confirmedFrames(tile) : tile;
           if (occupied && framesIntersect(frames, occupied)) return true;
         }
       }
