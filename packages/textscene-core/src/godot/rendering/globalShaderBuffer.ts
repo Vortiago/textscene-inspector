@@ -79,8 +79,6 @@ export interface GlobalBufferSettings {
   readonly linearisesInstanceColours: boolean;
 }
 
-export type InstanceColourRule = Pick<GlobalBufferSettings, 'linearisesInstanceColours'>;
-
 /** Equal for settings of equal values. An INT holds a bigint, which JSON cannot write. */
 export const globalBufferKey = (settings: GlobalBufferSettings): string =>
   JSON.stringify(settings, (_, value: unknown) => (typeof value === 'bigint' ? `${value}n` : value));

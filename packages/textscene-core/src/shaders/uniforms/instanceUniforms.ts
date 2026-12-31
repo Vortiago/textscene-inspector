@@ -6,10 +6,7 @@ import { variant, type Variant, type VariantTypeName } from '../../godot/variant
 import type { Scalar, UniformNode, ValueType } from '../language/shaderTree.js';
 import { shapeOf } from '../language/types.js';
 import { defaultGlobalShaderUniforms, type GlobalShaderUniforms } from './globalShaderUniforms.js';
-import {
-  MAX_INSTANCE_UNIFORM_INDICES,
-  type InstanceColourRule,
-} from '../../godot/rendering/globalShaderBuffer.js';
+import { MAX_INSTANCE_UNIFORM_INDICES } from '../../godot/rendering/globalShaderBuffer.js';
 import { valueLanes } from './uniformLanes.js';
 import { warn } from '@textscene/utils/logger';
 import type { InstanceSlots } from './instanceSlots.js';
@@ -27,8 +24,6 @@ interface Item {
   value: Variant;
 }
 
-const RENDERING_DEVICE_COLOURS: InstanceColourRule = { linearisesInstanceColours: true };
-
 /** Godot's `InstanceUniforms` (`instance_uniforms.cpp`): one node's values of its `instance` uniforms. */
 export class InstanceUniforms implements InstanceSlots {
   private readonly items = new Map<string, Item>();
@@ -37,10 +32,7 @@ export class InstanceUniforms implements InstanceSlots {
   private ownLocation = -1;
   version = 0;
 
-  constructor(
-    private readonly storage: GlobalShaderUniforms = defaultGlobalShaderUniforms(),
-    private readonly colourRule = RENDERING_DEVICE_COLOURS
-  ) {}
+  constructor(private readonly storage: GlobalShaderUniforms = defaultGlobalShaderUniforms()) {}
 
   /** The first slot of the instance, which a draw writes as `instance_uniforms_ofs`, or -1 with none. */
   get location(): number {
@@ -125,7 +117,7 @@ export class InstanceUniforms implements InstanceSlots {
     if (!type) return;
     const slot = this.ownLocation + index;
     // renderer_rd/storage_rd/material_storage.cpp:1920, drivers/gles3/storage/material_storage.cpp:2131
-    const lanes = valueLanes(type, 0, value, this.colourRule.linearisesInstanceColours);
+    const lanes = valueLanes(type, 0, value, this.storage.linearisesInstanceColours);
     const { scalar } = shapeOf(type)!;
     if (this.storage.write(slot, scalar, lanes)) this.version++;
   }

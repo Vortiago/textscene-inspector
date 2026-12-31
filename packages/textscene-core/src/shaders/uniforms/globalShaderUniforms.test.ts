@@ -49,6 +49,16 @@ describe('globalShaderUniformsFor', () => {
     expect(globalShaderUniformsFor(context, sized(4096, [TINT]))).toBe(buffer);
   });
 
+  it('gives a kept buffer the instance colour rule of the new renderer', () => {
+    const context = newContext();
+    const buffer = globalShaderUniformsFor(context, sized(4096));
+    expect(buffer.linearisesInstanceColours).toBe(true);
+
+    globalShaderUniformsFor(context, { ...sized(4096), linearisesInstanceColours: false });
+
+    expect(buffer.linearisesInstanceColours).toBe(false);
+  });
+
   it('keeps a global at its slot when the project adds another before it, as the editor adds it', () => {
     const context = newContext();
     globalShaderUniformsFor(context, sized(4096, [AMOUNT]));
