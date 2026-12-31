@@ -57,6 +57,7 @@ import { drawAsLines } from '../pipeline/polygonMode.js';
 import { drawsOwnDepthMaterial, spatialNormalRoughnessDraw, spatialPrepassDraw } from './spatialPrepass.js';
 import { spatialShadowCaster } from './spatialShadow.js';
 import { setShadowCaster } from '../pipeline/shadowCasters.js';
+import { drawInWireframe } from '../pipeline/debugSurfaces.js';
 import { castsShadowUserData } from '../pipeline/castsShadow.js';
 import type { StoredDepthRead } from './shadowAtlasDepth.js';
 import { rendererOf, type Renderer } from '../preprocessor/renderingMethod.js';
@@ -239,6 +240,8 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
   );
   applySpatialPipeline(material, pipeline, options.isFaded === true);
   if (drawsLines(pipeline, renderer)) drawAsLines(material);
+  // Points draw as quads here, and the polygon mode leaves a point as it is.
+  if (!pipeline.pointDraw) drawInWireframe(material);
   const unfolded = template.unfoldedPasses;
   const addedPassMaterial = unfolded?.isUnfolded(pipeline)
     ? unfoldedPassMaterial(material, shader, unfolded, () => {

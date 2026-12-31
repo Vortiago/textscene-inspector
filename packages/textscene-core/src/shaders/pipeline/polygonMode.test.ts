@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import {
+  copyWireframe,
+  drawInWireframe,
+  drawWithDebugSurfaces,
+  setDebugReplacements,
+} from './debugSurfaces.js';
 import { copyPolygonMode, drawAsLines, installGodotPolygonMode } from './polygonMode.js';
 
 const LINE = 0x1b01;
@@ -26,6 +32,7 @@ function lineContext(hasExtension: boolean) {
 function recordingRenderer(context: ReturnType<typeof lineContext>, drawn = () => {}) {
   const modes: number[] = [];
   const wireframes: unknown[] = [];
+  const materials: THREE.Material[] = [];
   const canvas = new EventTarget();
   const renderer = {
     domElement: canvas,
@@ -33,6 +40,7 @@ function recordingRenderer(context: ReturnType<typeof lineContext>, drawn = () =
     render: () => void modes.push(context.state.mode),
     renderBufferDirect: (...[, , , material]: DrawArgs) => {
       modes.push(context.state.mode);
+      materials.push(material);
       wireframes.push((material as THREE.MeshBasicMaterial).wireframe);
       drawn();
     },
@@ -40,7 +48,7 @@ function recordingRenderer(context: ReturnType<typeof lineContext>, drawn = () =
   installGodotPolygonMode(renderer);
   const draw = (material: THREE.Material, object: THREE.Object3D = new THREE.Mesh()) =>
     renderer.renderBufferDirect(...([null, null, null, material, object, null] as unknown as DrawArgs));
-  return { renderer, canvas, modes, wireframes, draw };
+  return { renderer, canvas, modes, wireframes, materials, draw };
 }
 
 function lineMaterial(): THREE.MeshBasicMaterial {
@@ -135,5 +143,77 @@ describe('Godot’s polygon mode on a WebGL renderer', () => {
     const material = lineMaterial();
     recordingRenderer(lineContext(false)).draw(material);
     expect(material.wireframe).toBe(false);
+  });
+});
+
+describe('A debug mode’s surfaces on a WebGL renderer', () => {
+  function wireframeSurface(): THREE.MeshBasicMaterial {
+    const material = new THREE.MeshBasicMaterial();
+    drawInWireframe(material);
+    return material;
+  }
+
+  function replacedSurface(replacement: THREE.Material): THREE.Material {
+    const material = new THREE.MeshBasicMaterial();
+    setDebugReplacements(material, () => ({ material: replacement, dispose: () => {} }));
+    return material;
+  }
+
+  it('draws a surface as lines during a Wireframe draw alone', () => {
+    const renderer = recordingRenderer(lineContext(true));
+    const surface = wireframeSurface();
+    drawWithDebugSurfaces('lines', renderer.draw, surface);
+    renderer.draw(surface);
+    expect(renderer.modes).toEqual([LINE, FILL]);
+  });
+
+  it('draws the prepass copy of a surface as lines, and its caster filled', () => {
+    const renderer = recordingRenderer(lineContext(true));
+    const surface = wireframeSurface();
+    const [prepass, caster] = [new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial()];
+    copyWireframe(surface, prepass);
+    copyPolygonMode(surface, caster);
+    drawWithDebugSurfaces('lines', renderer.draw, prepass);
+    drawWithDebugSurfaces('lines', renderer.draw, caster);
+    expect(renderer.modes).toEqual([LINE, FILL]);
+  });
+
+  it('draws a surface with its replacement during the draw alone', () => {
+    const renderer = recordingRenderer(lineContext(true));
+    const replacement = new THREE.MeshBasicMaterial();
+    const surface = replacedSurface(replacement);
+    drawWithDebugSurfaces('lighting', renderer.draw, surface);
+    renderer.draw(surface);
+    expect(renderer.materials).toEqual([replacement, surface]);
+  });
+
+  it('gives a nested viewport its own surfaces, and the outer one returns after', () => {
+    const renderer = recordingRenderer(lineContext(true));
+    const surface = wireframeSurface();
+    drawWithDebugSurfaces(
+      'lines',
+      () => {
+        drawWithDebugSurfaces('own', renderer.draw, surface);
+        renderer.draw(surface);
+      },
+      undefined
+    );
+    expect(renderer.modes).toEqual([FILL, LINE]);
+  });
+
+  it('draws a material of no surface as it is (edge case)', () => {
+    const renderer = recordingRenderer(lineContext(true));
+    const sky = new THREE.MeshBasicMaterial();
+    drawWithDebugSurfaces('overdraw', renderer.draw, sky);
+    expect(renderer.materials).toEqual([sky]);
+  });
+
+  it('runs the replacement’s own hook before its draw', () => {
+    const renderer = recordingRenderer(lineContext(true));
+    const replacement = new THREE.MeshBasicMaterial();
+    let drawsBeforeHook = -1;
+    replacement.onBeforeRender = () => (drawsBeforeHook = renderer.materials.length);
+    drawWithDebugSurfaces('shadow-splits', renderer.draw, replacedSurface(replacement));
+    expect(drawsBeforeHook).toBe(0);
   });
 });

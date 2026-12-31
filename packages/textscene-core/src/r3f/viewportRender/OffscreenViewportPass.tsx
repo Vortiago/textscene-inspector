@@ -45,7 +45,7 @@ import {
   viewportAspect,
 } from './viewportFraming';
 import { createCanvasTarget, createSceneTarget } from '../offscreen/targets';
-import { renderToOffscreenTarget } from '../offscreen/draw';
+import { BLACK, renderToOffscreenTarget } from '../offscreen/draw';
 import {
   CanvasFrameStepsProvider,
   createCanvasFrameSteps,
@@ -178,6 +178,7 @@ export function OffscreenViewportPass({
             transparentBackground={transparentBg}
             usesDebanding={viewport.usesDebanding}
             usesFxaa={viewport.usesFxaa}
+            drawsEffects={viewport.debugDraw.drawsEffects}
             name={node.name}
           />
         </ViewportPassEnvironment>
@@ -312,13 +313,15 @@ export function OffscreenViewportPass({
   const drawPass = useCallback(() => {
     const toneMap = kind === '3d' ? toneMapStage.current : null;
     const clear = renderState.beginRender(clearMode, clearColor);
+    const { drawsBackground } = viewport.debugDraw;
     const camera = toneMap ? cameraAtPath(passScene, toneMap.cameraPath) : orthoCamera;
     const exposure = toneMap?.exposure ?? null;
     // Under BG_CANVAS the layers below `behindTo` draw first, and the world shows them as its background.
-    const behindTo = canvasScene ? canvasBackdropBound(toneMap?.environment?.background, canvasLayers) : null;
+    const background = drawsBackground ? toneMap?.environment?.background : undefined;
+    const behindTo = canvasScene ? canvasBackdropBound(background, canvasLayers) : null;
     const backdrop = backdropTarget(behindTo !== null);
     if (backdrop) renderCanvas(backdrop, isBehindWorld(behindTo!));
-    const keepsColor = toneMap?.environment?.background.mode === BackgroundMode.BG_KEEP;
+    const keepsColor = background?.mode === BackgroundMode.BG_KEEP;
 
     // Godot's rendered size, not the 2D override (`renderer_viewport.cpp:318`). The canvas gets its own back.
     const aspect = viewportAspect(renderSize);
@@ -328,7 +331,7 @@ export function OffscreenViewportPass({
     try {
       renderToOffscreenTarget(gl, {
         target: toneMap ? toneMap.worldBuffer : target,
-        clearColor: clear.color,
+        clearColor: clearsToOwnColor(drawsBackground, background) ? clear.color : BLACK,
         transparentBg,
         keepsColor,
         // No camera is not an error: Godot renders the clear colour and nothing else.
@@ -496,6 +499,17 @@ export function OffscreenViewportPass({
       {portal}
     </>
   );
+}
+
+/**
+ * `render_forward_clustered.cpp:1981-2036`
+ * @perFrame
+ */
+function clearsToOwnColor(
+  drawsBackground: boolean,
+  background: EnvironmentSettings['background'] | undefined
+): boolean {
+  return drawsBackground && (!background || background.mode === BackgroundMode.BG_CLEAR_COLOR);
 }
 
 /** What one frame draws of a pass's canvas. Written only by the pass's canvas draw, and read inside it. */

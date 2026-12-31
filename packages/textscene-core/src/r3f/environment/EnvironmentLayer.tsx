@@ -29,6 +29,7 @@ import { followSceneExposure } from '../exposure/sceneExposure';
 import { useExposureFactor } from './worldExposure';
 import { scaledRgb } from '../../utils/colorParser';
 import { LRUCache } from '../../resources/LRUCache';
+import { renderedDebugDraw } from '../debugDraw/renderedDebugDraw';
 import { renderClearsBlack, renderUnderWay } from '../viewportRender/worldRender';
 import {
   DrawnEnvironment,
@@ -200,7 +201,8 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
         const stopFollowing = followSceneExposure(scene, (drawn) => {
           if (renderUnderWay()?.probeCapture?.isInterior) return;
           // A BG_CLEAR_COLOR background is the clear of a viewport that clears to black.
-          if (isClearColor && renderClearsBlack()) scene.background = null;
+          if (!renderedDebugDraw().drawsBackground || (isClearColor && renderClearsBlack()))
+            scene.background = null;
           else showAt(ignoresExposure ? 1 : (drawn ?? 1));
         });
         return () => {

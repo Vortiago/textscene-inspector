@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { withFrameStep } from '../frameProfile/frameProfile';
+import { SCREEN_SPACE_STATE, screenSpaceState } from '../screenSpaceEffects/screenSpaceState';
 import {
   createDepthPrepass,
   type DepthPrepass,
@@ -10,7 +11,12 @@ import {
 export function createSceneDepthPrepass(
   options: Pick<DepthPrepassOptions, 'renderingMethod' | 'isEnabled' | 'disabledVendors'> = {}
 ): DepthPrepass {
-  return createDepthPrepass({ ...options, timed });
+  return createDepthPrepass({ ...options, drawsNormalRoughness, timed });
+}
+
+/** @perFrame */
+function drawsNormalRoughness(): boolean {
+  return screenSpaceState[SCREEN_SPACE_STATE.writesNormals] === 1;
 }
 
 /** @perFrame */

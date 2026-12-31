@@ -6,6 +6,7 @@ import {
   setPrepassDraw,
   type DepthPrepassOptions,
 } from './depthPrepass';
+import { drawWithDebugSurfaces, setDebugReplacements, type DebugSurfaces } from './debugSurfaces';
 import { scopeToDraw } from './drawScope';
 
 interface RecordedDraw {
@@ -349,5 +350,48 @@ describe('createDepthPrepass', () => {
   it('sorts its first sentinel before every opaque draw and its last after', () => {
     const { first, last } = createDepthPrepass();
     expect([first.renderOrder, last.renderOrder]).toEqual([Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]);
+  });
+});
+
+describe('createDepthPrepass in a debug mode', () => {
+  /** Runs the prepass of one surface that the mode replaces, each with a depth material of its own. */
+  function debugPrepass(surfaces: DebugSurfaces, options: DepthPrepassOptions, isTransparent = false) {
+    const [own, replacement] = [new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial()];
+    const [ownDepth, replacementDepth] = [new THREE.MeshDepthMaterial(), new THREE.MeshDepthMaterial()];
+    replacement.transparent = isTransparent;
+    setPrepassDraw(own, { material: ownDepth });
+    setPrepassDraw(replacement, isTransparent ? null : { material: replacementDepth });
+    setDebugReplacements(own, () => ({ material: replacement, dispose: () => {} }));
+    const { prepass, draws, reach } = prepassScene(options, meshOf(own));
+    drawWithDebugSurfaces(surfaces, reach, prepass.first);
+    return { own, replacement, ownDepth, replacementDepth, drawn: draws.map(({ material }) => material) };
+  }
+
+  it('keeps the depth of the surface’s own shader (render_forward_clustered.cpp:358)', () => {
+    const { ownDepth, drawn } = debugPrepass('lighting', FORWARD_PLUS);
+    expect(drawn).toEqual([ownDepth]);
+  });
+
+  it('tests the replacement against the prepass, and leaves the surface’s own state', () => {
+    const { own, replacement } = debugPrepass('lighting', FORWARD_PLUS);
+    expect(replacement).toMatchObject({ depthFunc: THREE.EqualDepth, depthWrite: false });
+    expect(own).toMatchObject({ depthFunc: THREE.LessEqualDepth, depthWrite: true });
+  });
+
+  it('draws the replacement’s depth where the prepass also writes normals', () => {
+    const options = { ...FORWARD_PLUS, drawsNormalRoughness: () => true };
+    const { replacementDepth, drawn } = debugPrepass('lighting', options);
+    expect(drawn).toEqual([replacementDepth]);
+  });
+
+  it('draws the replacement’s depth in Compatibility (rasterizer_scene_gles3.cpp:3134)', () => {
+    const { replacementDepth, drawn } = debugPrepass('lighting', COMPATIBILITY);
+    expect(drawn).toEqual([replacementDepth]);
+  });
+
+  it('draws no surface in Overdraw, whose surfaces are all in the alpha pass', () => {
+    const { replacement, drawn } = debugPrepass('overdraw', FORWARD_PLUS, true);
+    expect(drawn).toEqual([]);
+    expect(replacement.depthFunc).toBe(THREE.LessEqualDepth);
   });
 });

@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { waitFor } from '@testing-library/react';
+import { DebugDraw } from '../../../godot/scene/viewport';
 import { TscnParser } from '../../../parser/TscnParser';
 import { NodeDispatcher } from '../../../r3f/NodeDispatcher';
 import { CanvasWorldScope, WorldEnvironmentScope } from '../../../r3f/environment/WorldEnvironmentScope';
@@ -250,6 +251,24 @@ msaa_3d = 2
     expect(passOf('Viewport', names)).toContain('Viewport::target');
     expect(passOf('Viewport', names)).not.toContain(GLOW_TARGET);
   });
+
+  it.each([DebugDraw.UNSHADED, DebugDraw.OVERDRAW, DebugDraw.WIREFRAME])(
+    'runs no glow chain under debug_draw %i (renderer_scene_render_rd.cpp:978-1025)',
+    async (mode) => {
+      const source = scene({ ownWorld: false, rootGlows: true, viewportGlows: false, witness: true });
+      const nextFrameTargets = await mount(
+        source.replace('own_world_3d', `debug_draw = ${mode}\nown_world_3d`)
+      );
+
+      const names = await waitFor(async () => {
+        const frame = await namesOf(nextFrameTargets());
+        expect(passOf('Witness', frame)).toContain(GLOW_TARGET);
+        return frame;
+      });
+      expect(passOf('Viewport', names)).toContain('Viewport::target');
+      expect(passOf('Viewport', names)).not.toContain(GLOW_TARGET);
+    }
+  );
 
   it('runs the glow chain of its own world in its pass', async () => {
     const nextFrameTargets = await mount(scene({ ownWorld: true, rootGlows: false, viewportGlows: true }));

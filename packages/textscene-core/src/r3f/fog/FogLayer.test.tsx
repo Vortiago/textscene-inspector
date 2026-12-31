@@ -7,6 +7,8 @@ import { DEFAULT_CLEAR_COLOR } from '../../godot/rendering/rendering';
 import { createEnvironmentSettings } from '../../resources/environment/build';
 import { decodeEnvironment } from '../../resources/environment/decode';
 import { fireSceneRender } from '../testing/fireSceneRender';
+import { DebugDraw } from '../../godot/scene/viewport';
+import { drawInDebugMode } from '../debugDraw/debugDraw.testkit';
 import { FogLayer } from './FogLayer';
 import { DrawnEnvironment, drawWith, ShownEnvironment } from '../environment/sceneEnvironment';
 import { FogVolumeObject } from './fogVolumeObject';
@@ -69,6 +71,18 @@ describe('FogLayer', () => {
     gl.shadowMap.render([], scene, camera);
 
     expect(prepare.mock.calls[0]![3].volumes).toEqual([volume]);
+  });
+
+  it('hands the volume pass no light in the Unshaded debug mode (renderer_scene_render_rd.cpp:1451)', async () => {
+    const { prepare, gl, scene, camera } = await mountedFog();
+    const light = new THREE.PointLight();
+    scene.add(light);
+    const lightsOf = (mode: DebugDraw) => {
+      drawInDebugMode(mode, () => gl.shadowMap.render([], scene, camera));
+      return prepare.mock.lastCall![3].lights;
+    };
+
+    expect([lightsOf(DebugDraw.DISABLED), lightsOf(DebugDraw.UNSHADED)]).toEqual([[light], []]);
   });
 
   it('notes the frames that still redraw its volume, as each draws another picture', async () => {

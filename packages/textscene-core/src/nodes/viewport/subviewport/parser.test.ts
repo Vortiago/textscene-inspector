@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as logger from '@textscene/utils/logger';
+import { DebugDraw } from '../../../godot/scene/viewport';
 import { heading } from '../../../parser/testing/parserKit';
 import { parseSubViewport } from './parser';
 
@@ -57,6 +59,27 @@ describe('parseSubViewport', () => {
         use_occlusion_culling: 'true',
       });
       expect(result.use_occlusion_culling).toBe(true);
+    });
+  });
+
+  describe('debug_draw', () => {
+    const debugDraw = (text?: string) =>
+      parseSubViewport(heading('SubViewport', { name: 'V' }), text === undefined ? {} : { debug_draw: text })
+        .debug_draw;
+
+    it('is Disabled by default (viewport.h:303)', () => {
+      expect(debugDraw()).toBe(DebugDraw.DISABLED);
+    });
+
+    it('reads each mode of 4.6.3', () => {
+      expect([debugDraw('4'), debugDraw('26')]).toEqual([DebugDraw.WIREFRAME, DebugDraw.INTERNAL_BUFFER]);
+    });
+
+    it('warns and keeps Disabled for a mode of 4.7 (error path)', () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+      expect(debugDraw('27')).toBe(DebugDraw.DISABLED);
+      expect(warn).toHaveBeenCalledOnce();
+      warn.mockRestore();
     });
   });
 

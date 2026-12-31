@@ -96,6 +96,20 @@ The fixture shows three ONCE samplers. A level-1 viewport samples one at level 3
 
 A red veil of alpha 0.25 covers the left half of each target. ALWAYS clears every render. NEVER draws a canvas over the bytes of the renders before, so the veil builds up toward its own colour. ONCE clears the first render and then acts as NEVER. A 3D render repaints the whole target, over opaque black where no clear set the colour, and `transparent_bg` still gives a transparent background (`renderer_viewport.cpp:373-378`, `renderer_scene_render_rd.cpp:1464-1469`). A 3D pass under ONCE keeps the clear colour of its one clear. The fixture shows a canvas on an opaque target, a canvas on a transparent target over white, and 3D content on an opaque target.
 
+## Debug draw
+
+<!-- compare: image=unit-sub-viewport-debug-draw status=limitation fixture=unit-sub-viewport-debug-draw.tscn -->
+
+`debug_draw` changes how a 3D viewport draws its world, and it draws in the running game too. The fixture shows Disabled, Unshaded, Lighting, Overdraw, Wireframe and Directional Shadow Splits.
+
+- Unshaded draws each surface under white ambient light, with no light, reflection probe, lightmap or decal.
+- Lighting draws each surface with Godot's default material, and Directional Shadow Splits draws each in white, tinted by the split of the sun's shadow. Neither draws a decal.
+- Overdraw adds a faint colour for each surface over black.
+- Wireframe draws the edges of each triangle.
+- Disable Mesh LOD draws each surface whole, and nothing else changes.
+
+Unshaded, Overdraw and Wireframe turn off glow, colour adjustments, auto exposure and depth of field. A mode holds for its own viewport alone, also where viewports share a world. A reflection probe capture never takes one. The Compatibility renderer draws Unshaded, Lighting, Overdraw and Disable Mesh LOD, and draws the others as Disabled.
+
 ## ViewportTexture outside the local scene
 
 <!-- compare: image=unit-viewport-texture-local-to-scene status=done fixture=unit-viewport-texture-local-to-scene.tscn -->
@@ -139,5 +153,9 @@ surface whole.
 
 ## Known limitations
 
+- **Unimplemented** The `debug_draw` modes that show a buffer, an atlas, the clusters, a GI or the motion vectors. They draw as Disabled, and VoxelGI Albedo draws without the camera effects.
+- **Approximated** A line of a Wireframe view can cover other pixels than Godot's, as WebGL and Vulkan draw a line by different rules.
+- **Approximated** A Label3D is one quad under Lighting, Overdraw, Wireframe and Directional Shadow Splits, where Godot draws one for each glyph and outline.
+- **Approximated** A surface of points keeps its own material under Lighting, Overdraw and Directional Shadow Splits, where Godot draws each point one pixel wide.
 - **Approximated** A consumer surface inside its own viewport's frustum samples a target still being written, with a driver-defined result.
 - **Needs runtime** A viewport whose camera or world is assigned by script shows only its clear colour in 3D, and frames from the origin in 2D.

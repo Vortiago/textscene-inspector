@@ -5,6 +5,9 @@ import { SH_FLOATS } from '../../godot/rendering/lightmapCapture';
 import type { CaptureProbes } from '../../resources/lightmapgidata/captureProbes';
 import type { LightmapUser } from '../../resources/lightmapgidata/types';
 import { captureGi, lightmapGi } from '../../shaders/spatial/lightmaps';
+import { DebugDraw } from '../../godot/scene/viewport';
+import { drawnMaterialOf, setDebugReplacements } from '../../shaders/pipeline/debugSurfaces';
+import { drawInDebugMode } from '../debugDraw/debugDraw.testkit';
 import { fireSceneRender } from '../testing/fireSceneRender';
 import { drawnGiOf, drawsGi, holdCaptureSubject } from './drawnGi';
 import type { CaptureSubject } from './lightmapCaptures';
@@ -105,6 +108,28 @@ describe('drawnGiOf', () => {
       }),
       textures: { lightmap: lightmap.atlas, shadowmask: lightmap.shadowmask },
     });
+  });
+
+  it("reads the surface's lightmap for its replacement in the Lighting debug mode", () => {
+    const scene = sceneWith(floorLightmap());
+    const material = floorMaterial(scene);
+    const replacement = new THREE.MeshStandardMaterial();
+    setDebugReplacements(material, () => ({ material: replacement, dispose: () => {} }));
+    render(scene, TOWARDS_LIGHTMAP);
+    const own = drawnGiOf(drawOf(scene, material));
+
+    const drawn = drawInDebugMode(DebugDraw.LIGHTING, () =>
+      drawnGiOf(drawOf(scene, drawnMaterialOf(material)))
+    );
+    expect(drawn).toEqual(own);
+  });
+
+  it('reads no lightmap in the Unshaded debug mode (renderer_scene_render_rd.cpp:1455)', () => {
+    const scene = sceneWith(floorLightmap());
+    render(scene, TOWARDS_LIGHTMAP);
+
+    const drawn = drawInDebugMode(DebugDraw.UNSHADED, () => drawnGiOf(drawOf(scene, floorMaterial(scene))));
+    expect(drawn).toBeNull();
   });
 
   it('reads no lightmap for a material bound to one the cull leaves out', () => {

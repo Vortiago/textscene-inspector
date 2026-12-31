@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
+import { forcesAlphaPass } from '../../shaders/pipeline/debugSurfaces.js';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import {
   createFirstOpaqueSentinel,
@@ -16,6 +17,7 @@ import {
   type IndirectLightSettings,
 } from '../screenSpaceIndirectLighting/worldIndirectLight.js';
 import { hideIndirectLight, showIndirectLight } from '../screenSpaceIndirectLighting/ssilUniforms.js';
+import { SCREEN_SPACE_STATE, screenSpaceState } from './screenSpaceState.js';
 import { FittedBuffers } from './fittedBuffers.js';
 import { WorldDepth, type DepthSettings } from './worldDepth.js';
 import { WorldLastFrame, type LastFrameSettings } from './worldLastFrame.js';
@@ -103,6 +105,8 @@ interface SceneRender {
   readonly drawsOcclusion: boolean;
   /** Null for none (`render_forward_clustered.cpp:1928-1933`). */
   readonly scattering: SssProjectSettings | null;
+  /** What the render around this one had in `SCREEN_SPACE_STATE.writesNormals`. */
+  readonly outerWritesNormals: number;
   hasRun: boolean;
   /** Whether three is past the render's latest opaque list, after which its surfaces show no effect. */
   isPastOpaque: boolean;
@@ -153,9 +157,12 @@ export class SceneScreenSpaceEffects {
       lastFrame: tracedReflection || drawnLight ? lastFrame : null,
       drawsOcclusion,
       scattering: scattered,
+      outerWritesNormals: screenSpaceState[SCREEN_SPACE_STATE.writesNormals]!,
       hasRun: false,
       isPastOpaque: false,
     });
+    const writesNormals = drawsOcclusion || drawnLight || tracedReflection;
+    screenSpaceState[SCREEN_SPACE_STATE.writesNormals] = writesNormals ? 1 : 0;
     hideEffects();
   };
 
@@ -165,6 +172,7 @@ export class SceneScreenSpaceEffects {
    */
   readonly end = (): void => {
     const render = this.renders.pop();
+    if (render) screenSpaceState[SCREEN_SPACE_STATE.writesNormals] = render.outerWritesNormals;
     if (render?.hasRun && render.lastFrame) this.finish(render);
     const outer = this.renders.at(-1);
     if (outer?.hasRun && !outer.isPastOpaque) this.show(outer);
@@ -177,13 +185,9 @@ export class SceneScreenSpaceEffects {
     this.lastSentinel.dispose();
   }
 
-  /**
-   * A world buffer's effects, or null where Godot runs none: a reflection probe's capture
-   * (`render_forward_clustered.cpp:2086`, `:750`). Every 3D render draws into a world buffer
-   * (`toneMapPass.ts`), so the canvas is no world.
-   */
+  /** `render_forward_clustered.cpp:750`, `:1123`, `:2086` */
   private worldOf(target: THREE.WebGLRenderTarget | null): WorldEffects | null {
-    if (!target || renderUnderWay()?.probeCapture) return null;
+    if (!target || renderUnderWay()?.probeCapture || forcesAlphaPass()) return null;
     let world = this.worlds.get(target);
     if (!world) {
       world = new WorldEffects();

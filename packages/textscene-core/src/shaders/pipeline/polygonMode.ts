@@ -1,5 +1,7 @@
 import type * as THREE from 'three';
+import { drawnMaterialOf, drawsDebugLines } from './debugSurfaces.js';
 import { scopeToDraw, type DrawScope } from './drawScope.js';
+import { setNodeObject } from './nodeObject.js';
 
 /** The part of `WEBGL_polygon_mode` a draw calls. */
 interface PolygonModeExtension {
@@ -47,7 +49,7 @@ const pending = {
 };
 
 /**
- * Sets the polygon mode around each draw of a line material, its colour draw and its prepass draw alike.
+ * Sets the polygon mode around each draw of a line material, and draws a debug mode's replacements.
  * @notPerFrame a renderer installs its polygon mode once
  */
 export function installGodotPolygonMode(renderer: THREE.WebGLRenderer): void {
@@ -59,9 +61,29 @@ export function installGodotPolygonMode(renderer: THREE.WebGLRenderer): void {
     extension: polygonModeExtension(renderer),
     isLineMode: false,
   };
-  renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) =>
-    drawInPolygonMode(state, camera, scene, geometry, material, object, group);
+  renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
+    const drawn = drawnMaterialOf(material);
+    if (drawn !== material) runMaterialHooks(renderer, camera, scene, geometry, drawn, object, group);
+    drawInPolygonMode(state, camera, scene, geometry, drawn, object, group);
+  };
   scopeToDraw(renderer, fillsInside(state));
+}
+
+/**
+ * What three runs for the material of a draw (r187 `WebGLRenderer.js:2168-2182`), for its replacement.
+ * @perFrame
+ */
+function runMaterialHooks(
+  renderer: THREE.WebGLRenderer,
+  camera: THREE.Camera,
+  scene: THREE.Scene,
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+  object: THREE.Object3D,
+  group: THREE.GeometryGroup
+): void {
+  setNodeObject(renderer, object, material);
+  material.onBeforeRender(renderer, scene, camera, geometry, object, group as unknown as THREE.Group);
 }
 
 /**
@@ -132,7 +154,7 @@ function drawPending(): void {
 
 /** The polygon mode leaves a points or lines primitive as it is. */
 const drawsTriangleLines = (material: THREE.Material, object: THREE.Object3D): boolean =>
-  lineMaterials.has(material) && (object as THREE.Mesh).isMesh === true;
+  (lineMaterials.has(material) || drawsDebugLines(material)) && (object as THREE.Mesh).isMesh === true;
 
 /** The extension of `renderer`'s context, asked for again after a restore, which drops the old object. */
 function polygonModeExtension(renderer: THREE.WebGLRenderer): () => PolygonModeExtension | null {

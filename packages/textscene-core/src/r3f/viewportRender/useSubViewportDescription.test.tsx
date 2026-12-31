@@ -3,6 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { heading } from '../../parser/testing/parserKit';
 import { parseSubViewport } from '../../nodes/viewport/subviewport/parser';
 import type { SubViewportProperties } from '../../nodes/viewport/subviewport/types';
+import { NO_DEBUG_DRAW } from '../debugDraw/debugDrawRules';
 import { withProject } from '../testing/ProjectFixture';
 import { useSubViewportDescription } from './useSubViewportDescription';
 
@@ -25,6 +26,14 @@ describe('useSubViewportDescription', () => {
     });
 
     await waitFor(() => expect(result.current.mipmapBias).toBe(-0.5));
+  });
+
+  it("takes the rules of its debug_draw for the project's renderer", async () => {
+    const { result } = renderHook(() => useSubViewportDescription(subViewport({ debug_draw: '4' })), {
+      wrapper: withProject('[rendering]\nrenderer/rendering_method="gl_compatibility"\n'),
+    });
+
+    await waitFor(() => expect(result.current.debugDraw).toBe(NO_DEBUG_DRAW));
   });
 
   it('keeps one object while equal properties arrive as a new object (edge case)', () => {

@@ -6,6 +6,8 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { BackgroundMode } from '../../../godot/scene/environment';
+import { DebugDraw } from '../../../godot/scene/viewport';
 import { drawsOf, type PassDraw } from './viewportPasses.testkit';
 
 import '../../../r3f/nodes/index';
@@ -161,4 +163,25 @@ describe('a 3D SubViewport under the Keep background mode', () => {
     const world = draws.find((d) => d.scene.name === WORLD_SCENE)!;
     expect(world.clearsColor).toBe(true);
   });
+});
+
+describe('the clear of a 3D SubViewport', () => {
+  /** The clear of the world under background mode `mode`, and the canvas behind it. */
+  async function clearOf(mode: BackgroundMode, debugDraw = DebugDraw.DISABLED) {
+    const scene = viewportWith(mode).replace('size =', `debug_draw = ${debugDraw}\nsize =`);
+    const world = (await drawsOf(scene)).find((draw) => draw.scene.name === WORLD_SCENE)!;
+    return { color: world.clearColor, clears: world.clearsColor, background: world.background };
+  }
+  const BLACK_CLEAR = { color: '000000', clears: true };
+
+  it('is black under a sky (render_forward_clustered.cpp:2017)', async () => {
+    expect(await clearOf(BackgroundMode.BG_SKY)).toMatchObject(BLACK_CLEAR);
+  });
+
+  it.each([BackgroundMode.BG_CANVAS, BackgroundMode.BG_KEEP])(
+    'is black with no canvas behind it in the Overdraw debug mode under background_mode %i (:1984)',
+    async (mode) => {
+      expect(await clearOf(mode, DebugDraw.OVERDRAW)).toEqual({ ...BLACK_CLEAR, background: null });
+    }
+  );
 });

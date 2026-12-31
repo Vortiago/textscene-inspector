@@ -33,6 +33,8 @@ import { SkyBackdrop } from './skyBackground';
 import { noteLiveTargetDrawn } from '../liveTargets';
 import { publishedCanvasTarget } from '../liveTargets.testkit';
 import { fakeTiledUploads } from '../tiledUpload/fakeTiledUploads.testkit';
+import { DebugDraw } from '../../godot/scene/viewport';
+import { drawInDebugMode } from '../debugDraw/debugDraw.testkit';
 import { skiesBehindChange } from '../viewStatus/awaitedWork';
 
 const bakes = vi.hoisted((): SkyEnvironmentInput[] => []);
@@ -1187,6 +1189,25 @@ describe('SkyLayer under a change of its lights', () => {
     const { scene, gl } = await mount(exposed(2, <LitSky sky={proceduralSky} sun={[1, 2, 3]} />));
     drawFrames(gl, 5, () => {
       for (const exposure of [2, 4]) drawAtExposure(scene, exposure, () => fireSceneRender(scene, camera));
+    });
+
+    expect(skiesBehindChange.isAwaiting(gl)).toBe(false);
+  });
+
+  it('holds no view while an Unshaded view of one world dirties the sky another world shares', async () => {
+    built.next = recordedEnvironment().build;
+    const otherScene = new THREE.Scene();
+    const litSky = <LitSky sky={proceduralSky} sun={[1, 2, 3]} />;
+    const { scene, gl } = await mount(
+      <>
+        {litSky}
+        {createPortal(litSky, otherScene)}
+      </>
+    );
+    drawFrames(gl, 5, () => {
+      drawInDebugMode(DebugDraw.UNSHADED, () => fireSceneRender(scene, camera));
+      fireSceneRender(scene, camera);
+      fireSceneRender(otherScene, camera);
     });
 
     expect(skiesBehindChange.isAwaiting(gl)).toBe(false);

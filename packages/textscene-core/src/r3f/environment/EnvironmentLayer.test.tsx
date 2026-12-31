@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { EnvironmentLayer } from './EnvironmentLayer';
+import { DebugDraw } from '../../godot/scene/viewport';
+import { drawInDebugMode } from '../debugDraw/debugDraw.testkit';
+import { fireSceneRender } from '../testing/fireSceneRender';
 import { environmentSettingsOf } from '../../resources/environment/testing/environmentSettings';
 import type { ViewQuality } from '@textscene/utils/viewShow';
 import * as lazy from '../../resources/useLazyModule';
@@ -59,6 +62,12 @@ describe('<EnvironmentLayer> background', () => {
       background_color: 'Color(0.2, 0.3, 0.4, 1)',
     });
     expect((scene.background as THREE.DataTexture | null)?.isDataTexture).toBe(true);
+  });
+
+  it('draws none in the Overdraw debug mode (render_forward_clustered.cpp:1984)', async () => {
+    const { scene } = await mountLayer({ background_mode: '1' });
+    drawInDebugMode(DebugDraw.OVERDRAW, () => fireSceneRender(scene, new THREE.PerspectiveCamera()));
+    expect(scene.background).toBeNull();
   });
 
   it('restores the background it found on unmount', async () => {
