@@ -913,11 +913,11 @@ A `[sub_resource]` that carries collision geometry (`BoxShape3D`, `ConvexPolygon
 _Avoid_: "collision mesh".
 
 **Collision gizmo**:
-The outline and the faint fill of a CollisionShape3D's collision-shape resource in the 3D viewport, off by default and driven by `show.collisions`. It is part of the scene, so a nearer surface hides it, unlike a gizmo of the Gizmos toggle. Nodes on one shape share its colour and its fill.
+The outline and the faint fill of a CollisionShape3D's collision-shape resource, or of each convex piece of a CollisionPolygon3D, in the 3D viewport. It is off by default and driven by `show.collisions`. It draws as in a running game: a `disabled` node and one with no CollisionObject3D parent draw none, and a hidden node draws one. It is part of the scene, so a nearer surface hides it, unlike a gizmo of the Gizmos toggle. Nodes on one shape share its colour and its fill.
 _Avoid_: "debug shape", "wireframe".
 
 **Shape drawing** (`resources/shapes/shape2d/drawing.ts`):
-The commands that a Shape2D class, a CollisionPolygon2D, a cast or a 2D joint puts on the canvas item, in draw order: fills, one pixel lines and strokes. Each colour is a role against the colour the node gives, so the drawing holds no colour. The node draws it as its own lit pixels. CollisionShape2D, CollisionPolygon2D and TouchScreenButton draw while `show.collisions` is on. RayCast2D, ShapeCast2D and the 2D joints also draw while `show.gizmos` is on (ADR-0056).
+The commands that a Shape2D class, a CollisionPolygon2D, a cast, a 2D joint or a VisibleOnScreenNotifier2D puts on the canvas item, in draw order: fills, one pixel lines and strokes. Each colour is a role against the colour the node gives, so the drawing holds no colour. The node draws it as its own lit pixels. CollisionShape2D, CollisionPolygon2D and TouchScreenButton draw while `show.collisions` is on. RayCast2D, ShapeCast2D and the 2D joints also draw while `show.gizmos` is on, and the rect of a VisibleOnScreenNotifier2D draws for that toggle alone (ADR-0056).
 _Avoid_: "outline", because a polygon shape draws a fill as well.
 
 **Node icon** (`r3f/nodeIcon/`):
@@ -1607,7 +1607,7 @@ _Avoid_: this decision for a driver that plays clips, whose edges the **Clip pla
 
 - A **SceneGraph** holds **Node**s, and its roots feed the **NodeDispatcher**. In 2D **viewport mode**, the **ControlCanvasWalker** draws Control subtrees in the same canvas.
 - A **Node** references **ExtResource**s and **SubResource**s by id, and the **resource event bus** resolves a `.tres`'s own SubResources under a **Sub-resource path** (ADR-0046).
-- A **CollisionShape3D** Node references one **collision-shape resource**, which the **collision gizmo** draws.
+- A **CollisionShape3D** Node references one **collision-shape resource**, which the **collision gizmo** draws. A **CollisionPolygon3D** Node holds its own polygon.
 - The three registries (**NodeRegistry**, **NodeComponentRegistry**, **ControlComponentRegistry**) share `typeName` keys but stay separate to keep the **React-free linter boundary**.
 - A **vertical slice** exposes its behaviour through three **slice entry points**, one per registry domain.
 - **Label3D**, **Label** and **RichTextLabel** share one shaping engine and font, but each run draws as Godot's text server draws it: FreeType's coverage of each outline (ADR-0069).

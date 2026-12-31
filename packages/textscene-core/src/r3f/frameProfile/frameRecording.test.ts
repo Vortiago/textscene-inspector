@@ -20,6 +20,7 @@ import {
 } from './frameRecording';
 import { replayHooksOf } from '../../shaders/pipeline/passReplay';
 import { JobRecorder, JobView } from './jobRecorder';
+import { OverlaySeat } from '../SpaceAnchoredObject';
 import { createViewStatusStore } from '../viewStatus/viewStatus';
 import { runIssueUrl } from './runIssue/runIssue';
 import {
@@ -1516,6 +1517,7 @@ describe('recordFramesThenDraws', () => {
     runFrames(profile, 2 * frames, 1);
     const [view] = (await run).views;
     expect(view!.drawCoverage).toMatchObject({ gpuSamples: frames, gpuPending: 0, gpuDropped: 0 });
+    expect(view!.blitsRecorded).toBe(true);
     expect(view!.draws).toMatchObject([
       { object: 'Box', step: 'Scene draw', callsPerFrame: calls, gpuMs: calls, gpuSpread: steady(calls) },
     ]);
@@ -1537,6 +1539,7 @@ describe('recordFramesThenDraws', () => {
         noDrawsReason: 'a view stopped drawing in the first recording',
       });
       expect(view!.draws).toBeUndefined();
+      expect(view!.blitsRecorded).toBeUndefined();
       expect(over.calls).toEqual(['start', 'end 1']);
     } finally {
       vi.useRealTimers();
@@ -1822,6 +1825,19 @@ describe('framebuffer copies', () => {
     expect(gl.blitFramebuffer).toBe(copy);
   });
 
+  it('distinguishes zero blits from a window that did not record them', async () => {
+    const profile = timed(cpuOnlyRenderer());
+    const plain = recordFrames({ frames: 2 });
+    const recorded = recordFrames({ frames: 2, draws: true });
+    const copies = recordFrames({ frames: 2, draws: 'only' });
+    runFrames(profile, 0, 2);
+    expect((await plain)[0]?.blitsRecorded).toBeUndefined();
+    for (const result of [recorded, copies]) {
+      const [view] = await result;
+      expect(view).toMatchObject({ blitsRecorded: true, draws: [] });
+    }
+  });
+
   it('times the buffers a blit copies without counting a geometry draw', async () => {
     const { gpu, renderer } = drawingRenderer(1);
     const gl = blitContext(renderer);
@@ -1901,6 +1917,19 @@ describe('framebuffer copies', () => {
 });
 
 describe('recordFrames with draws', () => {
+  it('names an overlay draw after the node of its seat', async () => {
+    const renderer = cpuOnlyRenderer();
+    renderer.renderBufferDirect = () => {};
+    const profile = timed(renderer);
+    const seat = new OverlaySeat();
+    named(new THREE.Group(), 'Shape').add(seat);
+    const outline = new THREE.LineSegments();
+    named(new THREE.Object3D(), 'Overlays').add(seat.overlay.add(outline));
+    const recorded = recordFrames({ frames: 2, draws: true });
+    runFrames(profile, 0, 2, () => draw(renderer, outline, new THREE.LineBasicMaterial()));
+    expect((await recorded)[0]!.draws).toMatchObject([{ object: 'Shape' }]);
+  });
+
   /** Two frames: each draws the floor twice and a wall once in Scene draw, and the wall in Shadows. */
   async function recordedDraws(): Promise<FrameRecording> {
     const { gpu, renderer } = drawingRenderer(2);

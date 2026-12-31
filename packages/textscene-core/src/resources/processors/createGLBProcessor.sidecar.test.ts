@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { FileEventBus } from '../FileEventBus';
 import { ResourceEventBus } from '../ResourceEventBus';
 import { createGLBProcessor } from './createGLBProcessor';
+import { importedRootClass } from '../formats/glb/godotNodes';
 import { DependencyGraph } from '../dependencyGraph';
 
 const GLTF_PATH = 'res://town/tree/scene.gltf';
@@ -68,6 +69,14 @@ describe('createGLBProcessor — import sidecar', () => {
   it('leaves the loaded root at scale 1, so .tscn children stay unscaled', async () => {
     const root = await loadWith({ [`${GLTF_PATH}.import`]: SIDECAR });
     expect(root.scale.toArray()).toEqual([1, 1, 1]);
+  });
+
+  it.each([
+    ['nodes/root_type="StaticBody3D"', 'StaticBody3D'],
+    ['nodes/root_type=""', 'Node3D'],
+  ])('gives the root the class of %s', async (param, rootClass) => {
+    const root = await loadWith({ [`${GLTF_PATH}.import`]: `[params]\n\n${param}\n` });
+    expect(importedRootClass(root)).toBe(rootClass);
   });
 
   it('ignores a sidecar whose root_scale is 1, the other 24 in the corpus', async () => {

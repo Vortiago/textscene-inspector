@@ -65,39 +65,54 @@ export function framebufferOf(
 const isLevelled = (framebuffers: Framebuffers): framebuffers is readonly WebGLFramebuffer[] =>
   Array.isArray(framebuffers);
 
-/** Copies `mask` of `source` into `target`, resolving its samples. Returns `target`'s framebuffer. */
+/**
+ * Copies `mask` of `source` into `target`, resolving its samples. Returns `target`'s framebuffer.
+ * @perFrame
+ */
 export function blit(
   renderer: THREE.WebGLRenderer,
   source: WebGLFramebuffer | null,
   target: THREE.WebGLRenderTarget,
-  mask: number
+  mask: number,
+  regions?: readonly THREE.Box2[] | null
 ): WebGLFramebuffer {
-  return blitRows(renderer, source, target, mask, [0, target.height]);
+  return blitRows(renderer, source, target, mask, 0, target.height, regions);
 }
 
-/** Copies `mask` of the single-sampled `source` into `target`, its first row last. */
+/**
+ * Copies `mask` of the single-sampled `source` into `target`, its first row last.
+ * @perFrame
+ */
 export function blitFlipped(
   renderer: THREE.WebGLRenderer,
   source: WebGLFramebuffer | null,
   target: THREE.WebGLRenderTarget,
   mask: number
 ): void {
-  blitRows(renderer, source, target, mask, [target.height, 0]);
+  blitRows(renderer, source, target, mask, target.height, 0);
 }
 
+/** @perFrame */
 function blitRows(
   renderer: THREE.WebGLRenderer,
   source: WebGLFramebuffer | null,
   target: THREE.WebGLRenderTarget,
   mask: number,
-  [targetY0, targetY1]: readonly [number, number]
+  targetY0: number,
+  targetY1: number,
+  regions?: readonly THREE.Box2[] | null
 ): WebGLFramebuffer {
   const gl = renderer.getContext() as WebGL2RenderingContext;
   const { width, height } = target;
   renderer.setRenderTarget(target);
   const drawn = framebufferOf(renderer, target);
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, source);
-  gl.blitFramebuffer(0, 0, width, height, 0, targetY0, width, targetY1, mask, gl.NEAREST);
+  if (regions) {
+    for (let i = 0; i < regions.length; i++) {
+      const { min, max } = regions[i]!;
+      gl.blitFramebuffer(min.x, min.y, max.x, max.y, min.x, min.y, max.x, max.y, mask, gl.NEAREST);
+    }
+  } else gl.blitFramebuffer(0, 0, width, height, 0, targetY0, width, targetY1, mask, gl.NEAREST);
   // three tracks only the draw binding, so the read binding goes back to the target it bound.
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawn);
   return drawn;

@@ -1,8 +1,60 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buffersRead, readScratch } from './buffersRead.js';
+import { generatedMaterial } from '../material/baseMaterialShader.js';
+import { buffersRead, readScratch, setDepthVertex } from './buffersRead.js';
+import { withGodotAttributes } from './meshAttributes.js';
 import { needsClampedTwin } from './storedSampler.js';
-import { transpileSpatial } from './transpileSpatial.js';
+import { disposeSpatial, transpileSpatial } from './transpileSpatial.js';
+
+describe('depth readers of the current view', () => {
+  function readers() {
+    const camera = new THREE.OrthographicCamera(-4, 4, 3, -3, 0.1, 20);
+    camera.position.z = 5;
+    camera.updateMatrixWorld();
+    const scene = new THREE.Scene();
+    const target = new THREE.WebGLRenderTarget(800, 600);
+    const scratch = readScratch();
+    const { surface, depthVertex } = generatedMaterial(
+      'StandardMaterial3D',
+      { proximity_fade_enabled: 'true' },
+      {}
+    );
+    const fade = transpileSpatial(surface.code);
+    const quad = withGodotAttributes(new THREE.PlaneGeometry());
+    const mesh = new THREE.Mesh(quad, fade.material);
+    scene.add(mesh);
+    const read = () => buffersRead(scene, camera, scratch, target);
+    return { read, mesh, fade, depthVertex: depthVertex! };
+  }
+
+  it('starts with a full frame until the generator identifies the vertex path', () => {
+    const { read, fade, depthVertex } = readers();
+    expect(read().depthRegions).toBeNull();
+    setDepthVertex(fade.material, depthVertex);
+    expect(read().depthRegions).toHaveLength(1);
+    disposeSpatial(fade);
+  });
+
+  it('does not let the bounds of a previous camera layer affect the next copy', () => {
+    const { read, mesh, fade, depthVertex } = readers();
+    setDepthVertex(fade.material, depthVertex);
+    expect(read().depthRegions).toHaveLength(1);
+    mesh.layers.set(2);
+    expect(read().hints.has('hint_depth_texture')).toBe(false);
+    expect(read().depthRegions).toBeNull();
+    mesh.layers.set(0);
+    expect(read().depthRegions).toHaveLength(1);
+    disposeSpatial(fade);
+  });
+
+  it('cannot revive a disposed reader', () => {
+    const { read, fade, depthVertex } = readers();
+    disposeSpatial(fade);
+    setDepthVertex(fade.material, depthVertex);
+    expect(read().hints.has('hint_depth_texture')).toBe(false);
+    expect(read().depthRegions).toBeNull();
+  });
+});
 
 /** A spatial shader that reads `hint` anisotropically through one uniform of each wrap in `repeats`. */
 function anisotropicReader(hint: string, ...repeats: readonly string[]): string {

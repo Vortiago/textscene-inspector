@@ -35,7 +35,7 @@ const INTERNAL: TscnInternalResource[] = [
       'tracks/0/type': '"value"',
       'tracks/0/path': 'NodePath("Target:visible")',
       'tracks/0/interp': '1',
-      'tracks/0/keys': '{\n"times": PackedFloat32Array(0, 0.5),\n"values": [true, false]\n}',
+      'tracks/0/keys': '{\n"times": PackedFloat32Array(0, 0.5),\n"update": 1,\n"values": [true, false]\n}',
     },
   },
 ];

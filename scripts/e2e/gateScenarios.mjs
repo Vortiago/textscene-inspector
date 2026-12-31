@@ -17,6 +17,7 @@ import {
   runPerformanceRunScenario,
 } from './performanceRunScenario.mjs';
 import { checkProfileSceneSwitch, runProfileSceneSwitch } from './profileSceneSwitchScenario.mjs';
+import { checkProximity, runProximityScenario } from './proximityScenario.mjs';
 import { checkViewKeys, measureViewKeys, runViewKeysScenario } from './viewKeysScenario.mjs';
 import { checkFrameFit, measureFrameFit, runFrameFitScenario } from './frameFitScenario.mjs';
 import { checkZoomButtons, measureZoomButtons, runZoomButtonsScenario } from './zoomButtonsScenario.mjs';
@@ -335,6 +336,16 @@ export const SCENARIOS = [
     run: (_browser, baseUrl) => runLongTaskArms(baseUrl),
     check: checkLongTasks,
     measure: measureLongTasks,
+  },
+  {
+    name: 'depth regions',
+    title: 'depth regions: three proximity fades before and during a full depth capture',
+    seconds: 7,
+    run: runProximityScenario,
+    check: checkProximity,
+    measure: ({ regional, full, difference, clipped, clippedDifference }) =>
+      `depth regions  ${regional.calls} blits, ${regional.pixels} of ${full.pixels} pixels, ${difference} changed` +
+      `, clipped ${clipped.calls} blits, ${clippedDifference} changed`,
   },
   {
     name: 'drawing buffer',

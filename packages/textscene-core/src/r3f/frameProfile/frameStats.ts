@@ -135,7 +135,7 @@ export interface FrameTimings {
 /** The source of a draw, clear or framebuffer blit. */
 export interface DrawSource {
   step: StepKey;
-  /** The object's name, named ancestor or type. Clears and framebuffer copies use Clear and Blit. */
+  /** The object's name, named ancestor or type. A clear or blit is Clear or Blit, an overlay its node. */
   object: string;
   /** The material name or type, the cleared target or the attachments and size of a blit. */
   material: string;
@@ -194,6 +194,8 @@ export interface FrameRecording extends FrameStats {
   cpuFrames?: { startMs: readonly number[]; durationMs: readonly number[] };
   /** This recording omits the GPU time between draws. Frame and step GPU times are null. */
   drawsOnly?: true;
+  /** The recorder counted framebuffer blits, even if the window contained none. */
+  blitsRecorded?: true;
   /** Draws, clears and blits, slowest first. Each call costs its own GPU query when timers are available. */
   draws?: readonly DrawStats[];
   /** The `performance.now()` of the last recorded frame, on the clock of the thread that drew it. */

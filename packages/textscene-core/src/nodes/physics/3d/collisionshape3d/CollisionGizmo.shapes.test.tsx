@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type * as THREE from 'three';
-import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { CollisionGizmo } from './CollisionGizmo';
 import type { Shape3DClass, Shape3DResource } from '../../../../resources/shapes/shape3d';
 import { linePositions } from '../../../../r3f/testing/GizmoScene';
-import { settlePendingLoads } from '../../../../r3f/testing/settleLoads';
-import { ResourceLoaderProvider } from '../../../../resources/ResourceLoaderContext';
-import { createPendingProbe } from '../../../../resources/testing/pendingProbe';
-import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
+import { renderSettled } from '../../../../r3f/testing/renderSettled';
 import {
   areaByFacing,
   godotDebugFacesFor,
@@ -18,17 +14,9 @@ import { shapeDebugFaces } from '../../shared/shapeDebugFaces';
 
 /** Mounts the gizmo, lets its lazy hull chunk land, and returns the lines and each fill it draws. */
 async function drawn(shape: Shape3DResource, isFilled = true) {
-  const { loader } = createFakeResourceLoader();
-  const probe = createPendingProbe();
-  const gizmo = (
-    <ResourceLoaderProvider loader={loader}>
-      <probe.Probe />
-      <CollisionGizmo shape={shape} color={{ r: 0, g: 1, b: 0.5, a: 1 }} isFilled={isFilled} />
-    </ResourceLoaderProvider>
+  const renderer = await renderSettled(
+    <CollisionGizmo shape={shape} color={{ r: 0, g: 1, b: 0.5, a: 1 }} isFilled={isFilled} />
   );
-  const renderer = await ReactThreeTestRenderer.create(gizmo);
-  await settlePendingLoads(probe);
-  await renderer.update(gizmo);
   const hasLines = renderer.scene.findAllByType('LineSegments').length > 0;
   const positions = hasLines ? linePositions(renderer) : new Float32Array(0);
   const fills = renderer.scene.findAllByType('Mesh').map(({ instance }) => instance as THREE.Mesh);

@@ -50,7 +50,7 @@ describe('convexDebugMesh', () => {
     );
   });
 
-  // At 10 the floats of a thin side collapse, and three's hull reads a missing face.
+  // At 1e-7 the floats of a thin side collapse, and three's hull reads a missing vertex.
   it.each([
     [1e-2, 0],
     [1e-4, 0],

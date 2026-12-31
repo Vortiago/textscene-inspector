@@ -1,28 +1,17 @@
-/**
- * RootMotionView registration: it is parsed, and it draws nothing on purpose (ADR-0008), not for
- * want of an implementation.
- */
-
 import { describe, expect, it } from 'vitest';
 import { nodeRegistry } from '../../../core/NodeRegistry';
 import { nodeComponentRegistry } from '../../../r3f/NodeComponentRegistry';
-import { parseNode3D } from '../../base/node3d/parser';
-import { Node3D } from '../../base/node3d/Component';
+import { RootMotionView } from './Component';
+import { parseRootMotionView } from './parser';
 import './index';
 import './index.r3f';
 
 describe('RootMotionView registration', () => {
-  it('registers the parseNode3D parse it reuses', () => {
-    const registration = nodeRegistry.getRegistration('RootMotionView');
-    expect(registration).not.toBeNull();
-    expect(registration!.parser).toBe(parseNode3D);
+  it('registers its own parser', () => {
+    expect(nodeRegistry.getRegistration('RootMotionView')?.parser).toBe(parseRootMotionView);
   });
 
-  it('reuses the Node3D component so children keep their transform space', () => {
-    expect(nodeComponentRegistry.get('RootMotionView')).toBe(Node3D);
-  });
-
-  it('declares drawing nothing, so the sheet may claim linter-only', () => {
-    expect(nodeComponentRegistry.renderIntentOf('RootMotionView')).toBe('transform-only');
+  it('registers its own component', () => {
+    expect(nodeComponentRegistry.get('RootMotionView')).toBe(RootMotionView);
   });
 });
