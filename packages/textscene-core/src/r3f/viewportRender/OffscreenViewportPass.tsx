@@ -344,7 +344,7 @@ export function OffscreenViewportPass({
         draw: () => {
           if (!camera) {
             // `renderer_viewport.cpp:373-380`
-            if (clear.clears) gl.clear();
+            if (clear.clears) gl.clear(true, true, true);
             return;
           }
           // A 2D pass copies over its target, and clears its own frame.

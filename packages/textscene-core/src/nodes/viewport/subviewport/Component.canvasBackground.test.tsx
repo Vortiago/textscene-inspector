@@ -7,7 +7,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { BackgroundMode } from '../../../godot/scene/environment';
-import { DebugDraw } from '../../../godot/scene/viewport';
+import { DebugDraw, SubViewportClearMode } from '../../../godot/scene/viewport';
 import { drawsOf, framesOf, type PassDraw } from './viewportPasses.testkit';
 
 import '../../../r3f/nodes/index';
@@ -204,25 +204,34 @@ describe('the clear of a SubViewport', () => {
       const clears: unknown[] = [];
       const scene = inDebugMode(viewportWith(mode).replace(CAMERA, ''), DebugDraw.OVERDRAW);
       const [draws] = await framesOf(scene, 1, (_frame, { gl, draws }) => {
-        vi.spyOn(gl, 'clear').mockImplementation(() => {
+        vi.spyOn(gl, 'clear').mockImplementation((color) => {
           const cleared = gl.getClearColor(new THREE.Color()).getHexString();
-          clears.push([gl.getRenderTarget()?.texture.name, cleared, draws.length]);
+          clears.push([gl.getRenderTarget()?.texture.name, color, cleared, draws.length]);
         });
       });
-      expect(clears).toEqual([['View::target', PROJECT_DEFAULT, 0]]);
+      expect(clears).toEqual([['View::target', true, PROJECT_DEFAULT, 0]]);
       expect(draws!.map((draw) => draw.bound?.texture.name)).toEqual(['Canvas2D::frame', 'View::target']);
       expect(draws![0]!.reached).toEqual(expect.arrayContaining(['Behind', 'Front']));
     }
   );
 
-  it('is none with no camera under render_target_clear_mode 1 (renderer_viewport.cpp:373)', async () => {
-    const scene = viewportWith(1)
-      .replace(CAMERA, '')
-      .replace('size =', 'render_target_clear_mode = 1\nsize =');
-    const clears = vi.fn();
-    await framesOf(scene, 1, (_frame, { gl }) => void vi.spyOn(gl, 'clear').mockImplementation(clears));
-    expect(clears).not.toHaveBeenCalled();
-  });
+  it.each([
+    { clearMode: SubViewportClearMode.ALWAYS, clearsByFrame: [1, 1] },
+    { clearMode: SubViewportClearMode.NEVER, clearsByFrame: [0, 0] },
+    { clearMode: SubViewportClearMode.ONCE, clearsByFrame: [1, 0] },
+  ])(
+    'comes $clearsByFrame times a frame with no camera under render_target_clear_mode $clearMode (renderer_viewport.cpp:373)',
+    async ({ clearMode, clearsByFrame }) => {
+      const scene = viewportWith(1)
+        .replace(CAMERA, '')
+        .replace('size =', `render_target_clear_mode = ${clearMode}\nsize =`);
+      const clears = [0, 0];
+      await framesOf(scene, 2, (frame, { gl }) => {
+        vi.spyOn(gl, 'clear').mockImplementation(() => void clears[frame]!++);
+      });
+      expect(clears).toEqual(clearsByFrame);
+    }
+  );
 
   it('is its own in 2D, whatever the debug mode', async () => {
     const flat = viewportWith(1)
