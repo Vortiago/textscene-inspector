@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { float, int, vec2, vec4, vertexIndex } from 'three/tsl';
+import { float, int, select, vec2, vec4, vertexIndex } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { BoundNodeMaterial } from '../../uniforms/boundMaterial.js';
 import type { ProgramSamplers } from '../../uniforms/programKey.js';
@@ -23,6 +23,14 @@ function passMaterial(vertex: Node, fragment: Node, parameters?: readonly Progra
   return material as unknown as THREE.Material;
 }
 
+function triangle(material: THREE.Material): THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(FULL_SCREEN_TRIANGLE, 3));
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
 /**
  * The shadow atlas imports this at startup, so the shader compiler must stay separate.
  * @canonical Build a full-screen triangle for a replayable shader pass
@@ -31,12 +39,22 @@ export function passMesh(
   colour: Node,
   parameters?: readonly ProgramSamplers[]
 ): THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(FULL_SCREEN_TRIANGLE, 3));
   const vertex = vec4(triangleCorner(), 0, 1) as unknown as Node;
-  const mesh = new THREE.Mesh(geometry, passMaterial(vertex, colour, parameters));
-  mesh.frustumCulled = false;
-  return mesh;
+  return triangle(passMaterial(vertex, colour, parameters));
+}
+
+/** Vertex 1 lies at x = 3. The rasteriser interpolates depth at each sample, including the second draw. */
+export function depthRampMesh(
+  leftZ: number,
+  rightZ: number
+): THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
+  const z = select(int(vertexIndex).equal(1), float(rightZ), float(leftZ));
+  const vertex = vec4(triangleCorner(), z, 1) as unknown as Node;
+  const material = passMaterial(vertex, vec4(0) as unknown as Node);
+  material.depthTest = true;
+  material.depthWrite = true;
+  material.depthFunc = THREE.AlwaysDepth;
+  return triangle(material);
 }
 
 /** The vertex shader places each point from its id, so no buffer grows with the dispatch. */

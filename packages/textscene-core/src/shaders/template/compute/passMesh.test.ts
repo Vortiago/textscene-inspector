@@ -7,7 +7,7 @@ import { treeOf } from '../../language/parsedTree.testkit.js';
 import { isPassMesh } from '../../pipeline/passReplay.js';
 import { GODOT_SAMPLING } from '../../uniforms/samplerState.js';
 import { bindParameters } from '../../uniforms/transpiledUniform.js';
-import { passMesh, passPoints } from './passMesh.js';
+import { depthRampMesh, passMesh, passPoints } from './passMesh.js';
 
 describe('passMesh', () => {
   it('draws a replayable triangle from vertex IDs without binding any attributes', () => {
@@ -23,6 +23,32 @@ describe('passMesh', () => {
     expect(mesh.frustumCulled).toBe(false);
     expect(mesh.material.depthTest).toBe(false);
     expect(mesh.material.depthWrite).toBe(false);
+  });
+});
+
+describe('depthRampMesh', () => {
+  it('lets the rasteriser interpolate the triangle depth at each sample', () => {
+    const mesh = depthRampMesh(0.7, 0.9);
+    const { vertex, fragment } = generatedMaterialProgram(mesh.material);
+    expect(mesh.frustumCulled).toBe(false);
+    expect(vertex).toMatch(/\bgl_VertexID\b/);
+    // A fragment depth would replace the slope with one value for every sample of the pixel.
+    expect(fragment).not.toMatch(/\bgl_FragDepth\s*=/);
+  });
+
+  it('overwrites the first draw even if the target contains nearer depth', () => {
+    const { material } = depthRampMesh(0.8, 0.95);
+    expect(material.depthTest).toBe(true);
+    expect(material.depthWrite).toBe(true);
+    expect(material.depthFunc).toBe(THREE.AlwaysDepth);
+  });
+
+  it('keeps both vertex depths when they differ by one float step', () => {
+    const left = 0.875;
+    const right = left + 2 ** -24;
+    const { vertex } = generatedMaterialProgram(depthRampMesh(left, right).material);
+    const numbers = vertex.match(/-?\d*\.\d+(?:e[+-]?\d+)?/gi) ?? [];
+    expect(numbers.map((token) => Math.fround(Number(token)))).toEqual(expect.arrayContaining([left, right]));
   });
 });
 

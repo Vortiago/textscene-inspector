@@ -1516,6 +1516,7 @@ describe('recordFramesThenDraws', () => {
     runFrames(profile, 2 * frames, 1);
     const [view] = (await run).views;
     expect(view!.drawCoverage).toMatchObject({ gpuSamples: frames, gpuPending: 0, gpuDropped: 0 });
+    expect(view!.blitsRecorded).toBe(true);
     expect(view!.draws).toMatchObject([
       { object: 'Box', step: 'Scene draw', callsPerFrame: calls, gpuMs: calls, gpuSpread: steady(calls) },
     ]);
@@ -1537,6 +1538,7 @@ describe('recordFramesThenDraws', () => {
         noDrawsReason: 'a view stopped drawing in the first recording',
       });
       expect(view!.draws).toBeUndefined();
+      expect(view!.blitsRecorded).toBeUndefined();
       expect(over.calls).toEqual(['start', 'end 1']);
     } finally {
       vi.useRealTimers();
@@ -1820,6 +1822,19 @@ describe('framebuffer copies', () => {
     );
     expect((await recorded)[0]?.draws).toMatchObject([{ callsPerFrame: 1 }]);
     expect(gl.blitFramebuffer).toBe(copy);
+  });
+
+  it('distinguishes zero blits from a window that did not record them', async () => {
+    const profile = timed(cpuOnlyRenderer());
+    const plain = recordFrames({ frames: 2 });
+    const recorded = recordFrames({ frames: 2, draws: true });
+    const copies = recordFrames({ frames: 2, draws: 'only' });
+    runFrames(profile, 0, 2);
+    expect((await plain)[0]?.blitsRecorded).toBeUndefined();
+    for (const result of [recorded, copies]) {
+      const [view] = await result;
+      expect(view).toMatchObject({ blitsRecorded: true, draws: [] });
+    }
   });
 
   it('times the buffers a blit copies without counting a geometry draw', async () => {

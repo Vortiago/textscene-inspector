@@ -10,7 +10,7 @@ import {
 } from '../template/surfaceAttributes.js';
 
 /** The attribute the scene template reads at location 0: the position, which GL widens with w = 1. */
-const VERTEX_ANGLE_ATTRIBUTE = 'vertex_angle_attrib';
+export const VERTEX_ANGLE_ATTRIBUTE = 'vertex_angle_attrib';
 
 /** The attribute at location 1: the normal and the tangent as four 16-bit unsigned normalised lanes. */
 const AXIS_TANGENT_ATTRIBUTE = 'axis_tangent_attrib';
