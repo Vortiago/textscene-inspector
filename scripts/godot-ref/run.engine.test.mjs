@@ -362,30 +362,31 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9)
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
 
-  it('frames the target of twelve chained relays', async () => {
-    const hops = Array.from({ length: 12 }, (_, index) => index + 1);
+  it('frames the targets of three chained relays in each order of the four nodes', async () => {
+    const ordersOf = (hops) =>
+      hops.length === 0
+        ? [[]]
+        : hops.flatMap((hop) =>
+            ordersOf(hops.filter((other) => other !== hop)).map((rest) => [hop, ...rest])
+          );
+    const hopIn = (chain, hop) =>
+      hop === 0
+        ? `[node name="Hop0" type="MeshInstance3D" parent="${chain}"]
+mesh = SubResource("Box")`
+        : `[node name="Hop${hop}" type="RemoteTransform3D" parent="${chain}"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, ${4 * hop}, 0, 0)
+remote_path = NodePath("../Hop${hop - 1}")`;
+    const chains = ordersOf([0, 1, 2, 3]).map((order, index) => {
+      const chain = `Chain${index}`;
+      return [`[node name="${chain}" type="Node3D" parent="."]`, ...order.map((hop) => hopIn(chain, hop))];
+    });
+    // Each box ends at x 12, so one box still on its way widens the first fit.
     const { delta, settledBounds } = await renderFramedPair(
-      await writeScene(`[gd_scene format=3]
-
-[sub_resource type="BoxMesh" id="Box"]
-
-[node name="Root" type="Node3D"]
-
-[node name="Still" type="MeshInstance3D" parent="."]
-mesh = SubResource("Box")
-${hops
-  .map(
-    (hop) => `
-[node name="Hop${hop}" type="RemoteTransform3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, ${hop}, 0, 0)
-remote_path = NodePath("../Hop${hop - 1}")
-`
-  )
-  .join('')}
-[node name="Hop0" type="MeshInstance3D" parent="."]
-mesh = SubResource("Box")`)
+      await writeScene(
+        sceneOf({ resources: '[sub_resource type="BoxMesh" id="Box"]', nodes: chains.flat().join('\n\n') })
+      )
     );
-    expect(settledBounds.size[0]).toBeCloseTo(13, 5);
+    expect(settledBounds.position[0]).toBeCloseTo(11.5, 5);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
 
@@ -485,12 +486,7 @@ mesh = SubResource("PlaneMesh_ground")
     expect(framedBounds).toEqual(plainBounds);
   });
 
-  /**
-   * A CPUParticles3D reports an empty AABB and a Label3D only its position before its text shapes,
-   * so the bounds are a point. `frameSceneBounds.ts` keeps the editor camera's distance for a point
-   * and re-points at it. A scene framed on a point at the origin therefore equals the unframed
-   * editor camera, and a distance of 0 would put the camera inside the point, looking at the sky.
-   */
+  // Neither box has a span here, and a camera at a distance of 0 would sit inside the point.
   it.each([
     // The particles are saturated yellow; the sky and ground are near grey.
     [
@@ -904,9 +900,9 @@ func _ready() -> void:
     });
 
     it.each([
-      ['--scene-camera', { sceneCamera: true }],
-      ['--camera', { camera: [0, 0, 9], lookAt: [0, 0, 0] }],
-    ])('leaves the camera of %s in its place beside a relay', async (_, options) => {
+      ['--scene-camera', { sceneCamera: true }, '(0.0, 0.0, 9.0)'],
+      ['--camera', { camera: [0, 0, 7], lookAt: [0, 0, 0] }, '(0.0, 0.0, 7.0)'],
+    ])('leaves the camera of %s in its place beside a relay', async (_, options, place) => {
       const probe = `extends Node
 
 func _ready() -> void:
@@ -915,7 +911,7 @@ func _ready() -> void:
     print("AT ", get_viewport().get_camera_3d().global_position)
 `;
       const output = await runCaptureScript(MOVED_BOX_AND_CAMERA, probe, '3d', { frame: true, ...options });
-      expect(printedField(output, 'AT ')).toBe('(0.0, 0.0, 9.0)');
+      expect(printedField(output, 'AT ')).toBe(place);
     });
 
     it('keeps the camera beside a relay that moves nothing, with a Sprite3D in view', async () => {

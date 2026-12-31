@@ -335,12 +335,21 @@ async function withSettledScene(
       await pinShaderTimeThroughConsole(page, 0);
     }
     await applySceneWrites(page, hostCalls, () => settledFrame(page, target));
+    if (frame && !canvas2D && hostCalls.length > 0) await frameWrittenScene(page, target);
     const collisionsReason = showCollisions ? await showDisplayOverlay(page, 'Collisions') : null;
     if (collisionsReason) throw new Error(collisionsReason);
     return await read(page, await settledFrame(page, target));
   } finally {
     await context.close();
   }
+}
+
+/** `useFrameOnOpen` never fits after a write, so the opening fit can hold the scene as it was. */
+async function frameWrittenScene(page, target) {
+  await settledFrame(page, target);
+  await target.hover();
+  await page.keyboard.press('f');
+  await page.mouse.move(0, 0);
 }
 
 /**
