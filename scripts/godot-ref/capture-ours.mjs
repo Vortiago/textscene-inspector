@@ -21,6 +21,7 @@ import {
   settledFrame,
   withPreviewBrowser,
 } from '../visual/previewServer.mjs';
+import { awaitWorkerAnswer } from '../visual/preview/workerFrames.mjs';
 
 // Cross-revision evidence observes the exact fixture URL that this harness opens.
 export { fixtureFileUrl };
@@ -282,6 +283,7 @@ async function withSettledScene(
     storedDepthRead = null,
     inGameFrame = null,
     hostCalls = [],
+    framesWrites = false,
     showPerformance = false,
     renderThread = undefined,
   },
@@ -335,7 +337,7 @@ async function withSettledScene(
       await pinShaderTimeThroughConsole(page, 0);
     }
     await applySceneWrites(page, hostCalls, () => settledFrame(page, target));
-    if (frame && !canvas2D && hostCalls.length > 0) await frameWrittenScene(page, target);
+    if (framesWrites) await frameWrittenScene(page, target);
     const collisionsReason = showCollisions ? await showDisplayOverlay(page, 'Collisions') : null;
     if (collisionsReason) throw new Error(collisionsReason);
     return await read(page, await settledFrame(page, target));
@@ -344,11 +346,12 @@ async function withSettledScene(
   }
 }
 
-/** `useFrameOnOpen` never fits after a write, so the opening fit can hold the scene as it was. */
+/** The opening fit can come before the writes, and `ref:godot --frame` places its camera after them. */
 async function frameWrittenScene(page, target) {
   await settledFrame(page, target);
   await target.hover();
   await page.keyboard.press('f');
+  await awaitWorkerAnswer(page);
   await page.mouse.move(0, 0);
 }
 

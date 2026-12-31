@@ -1588,7 +1588,7 @@ func _frames_moved_nodes(target: Node) -> bool:
 		return false
 	return _has_transform_driver(target)
 
-# remote_transform_3d.cpp:118, bone_attachment_3d.cpp:282,305
+# remote_transform_3d.cpp:118, bone_attachment_3d.cpp:282,305,311
 func _has_transform_driver(node: Node) -> bool:
 	if node is RemoteTransform3D or node is BoneAttachment3D:
 		return true

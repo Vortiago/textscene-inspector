@@ -264,6 +264,7 @@ export async function diffOne(
     showCollisions: collisions,
     storedDepthRead,
     hostCalls,
+    framesWrites: frame && !canvas2D && hostCalls.length > 0,
   });
   if (keep) await writeFile(join(outDir, `${label}.ours.png`), oursBuffer);
 
