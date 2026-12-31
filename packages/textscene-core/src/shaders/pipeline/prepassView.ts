@@ -16,6 +16,8 @@ class PrepassView {
   hasEffects = false;
   reader: NormalReader | null = null;
   hasDepthPass = false;
+  // Godot allocates normals before the project's depth switch decides whether to draw into them.
+  hasNormalStorage = false;
   buffers: PrepassBuffers | null = null;
 
   get needsNormals(): boolean {
@@ -27,6 +29,7 @@ class PrepassView {
     this.hasEffects = false;
     this.reader = null;
     this.hasDepthPass = false;
+    this.hasNormalStorage = false;
     this.buffers = null;
   }
 }

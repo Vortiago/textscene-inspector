@@ -60,6 +60,32 @@ describe('the normal-roughness sampler', () => {
     expect(buffer.clamped.texture).toBe(buffer.texture);
   });
 
+  it('reserves both wraps without a copy and drops the last frame when switching the prepass off', async () => {
+    const { renderer, target, buffer, read } = await frame();
+    const initial = renderer.info.memory.textures;
+    read(target.texture, BOTH);
+    const freed = new Set<THREE.Texture>();
+    for (const texture of [buffer.texture!, buffer.clamped.texture!]) {
+      texture.renderTarget!.addEventListener('dispose', () => freed.add(texture));
+    }
+    buffer.reserve(renderer, 64, 32, BOTH);
+    expect(freed.size).toBe(2);
+    expect(renderer.getRenderTarget()).toBe(target);
+    expect(renderer.info.memory.textures).toBe(initial + 2);
+    freed.clear();
+    buffer.reserve(renderer, 64, 32, BOTH);
+    expect(freed.size).toBe(0);
+    buffer.reserve(renderer, 43, 27, BOTH);
+    for (const texture of [buffer.texture!, buffer.clamped.texture!]) {
+      expect(texture.image).toMatchObject({ width: 43, height: 27 });
+    }
+    expect(buffer.texture?.wrapS).toBe(THREE.RepeatWrapping);
+    expect(buffer.clamped.texture?.wrapS).toBe(THREE.ClampToEdgeWrapping);
+    read(target.texture, PLAIN_SAMPLER);
+    expect(renderer.info.memory.textures).toBe(initial);
+    expect(buffer.texture).toBe(target.texture);
+  });
+
   it('follows a resize then frees both copies for a frame without a prepass', async () => {
     const { renderer, target, buffer, read } = await frame();
     read(target.texture, BOTH);

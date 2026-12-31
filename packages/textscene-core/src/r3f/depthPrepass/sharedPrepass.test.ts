@@ -200,6 +200,13 @@ describe.each([0, 4])('opaque surface at WebGL samples=%i', (samples) => {
     if (inputs.effect === 'ssil') {
       expect(readbacks).toEqual(['normal-roughness', 'screen-space depth', 'ssil', 'last frame']);
     }
+    if (inputs.options?.isEnabled === false && pass === 'none' && inputs.shader !== false) {
+      expect(back.textures.normalRoughness?.image).toMatchObject({
+        width: target.width,
+        height: target.height,
+      });
+      return;
+    }
     if (inputs.shader !== false) expect(back.textures.normalRoughness).toBe(stages[0] ?? null);
     if (pass !== 'normal' || inputs.shader === false) {
       expect(back.textures.normalRoughness).toBeNull();
@@ -209,6 +216,30 @@ describe.each([0, 4])('opaque surface at WebGL samples=%i', (samples) => {
     } else {
       expect(back.textures.normalRoughness).toBe(normalTargets[0]!.texture);
     }
+  });
+
+  it('resizes unwritten normals and drops their storage when the last reader disappears', async () => {
+    const { draw, back, reader, surface, normalTargets } = await view({ options: { isEnabled: false } });
+    const target = worldBuffer(samples);
+    expect(draw(target)).toEqual(['colour']);
+    const reserved = back.textures.normalRoughness!;
+    target.setSize(29, 19);
+    expect(draw(target)).toEqual(['colour']);
+    expect(back.textures.normalRoughness?.image).toMatchObject({ width: 29, height: 19 });
+    let releases = 0;
+    reserved.renderTarget!.addEventListener('dispose', () => releases++);
+    reader.visible = false;
+    expect(draw(target)).toEqual(['colour']);
+    expect(back.textures.normalRoughness).toBeNull();
+    expect(releases).toBe(1);
+    reader.visible = true;
+    surface.material.stencilWrite = true;
+    draw(target);
+    expect(normalTargets).toHaveLength(samples || 1);
+    expect(back.textures.normalRoughness).not.toBe(reserved);
+    surface.material.stencilWrite = false;
+    expect(draw(target)).toEqual(['colour']);
+    expect(back.textures.normalRoughness?.image).toMatchObject({ width: 29, height: 19 });
   });
 });
 

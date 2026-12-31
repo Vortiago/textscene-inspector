@@ -77,10 +77,12 @@ export function spatialPrepassDraw(
 ): PrepassDraw | null {
   const rule = PREPASS_RULES[renderer];
   if (!rule || !drawsDepth(material, pipeline, rule, program)) return null;
-  const drawsOwnDepth = rule.drawsOwnDepth(pipeline);
-  return builtAtFirstDraw(() =>
-    drawsOwnDepth ? ownDepthMaterial(material, program) : defaultDepthMaterial(material, program)
-  );
+  if (rule.drawsOwnDepth(pipeline)) return builtAtFirstDraw(() => ownDepthMaterial(material, program));
+  // render_forward_clustered.cpp:358-379
+  const depthWithNormals = pipeline.writesDepth
+    ? builtAtFirstDraw(() => ownDepthMaterial(material, program))
+    : undefined;
+  return builtAtFirstDraw(() => defaultDepthMaterial(material, program), depthWithNormals);
 }
 
 /** What the normal-roughness prepass draws of a transpiled surface: those the depth prepass draws. */
@@ -97,9 +99,10 @@ export function spatialNormalRoughnessDraw(
 }
 
 /** @notPerFrame a surface builds its prepass draw once */
-export function builtAtFirstDraw(build: () => THREE.Material): PrepassDraw {
+export function builtAtFirstDraw(build: () => THREE.Material, depthWithNormals?: PrepassDraw): PrepassDraw {
   let depth: THREE.Material | undefined;
   return {
+    depthWithNormals,
     get material() {
       depth ??= build();
       return depth;

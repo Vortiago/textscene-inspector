@@ -35,6 +35,15 @@ describe('the current prepass', () => {
     inside(() => expect(prepassView().needsNormals).toBe(false));
   });
 
+  it('isolates unwritten normal storage from a nested viewport and the following frame', () => {
+    inside(() => {
+      prepassView().hasNormalStorage = true;
+      inside(() => expect(prepassView().hasNormalStorage).toBe(false));
+      expect(prepassView().hasNormalStorage).toBe(true);
+    });
+    inside(() => expect(prepassView().hasNormalStorage).toBe(false));
+  });
+
   it('lets a shader request normals without any effects', () => {
     inside(() => {
       prepassView().reader = { unset: undefined, timeNormals: (_renderer, draw) => draw() };

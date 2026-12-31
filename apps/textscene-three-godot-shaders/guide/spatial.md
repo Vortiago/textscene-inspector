@@ -8321,6 +8321,145 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-prepass-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-prepass-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `spatial-normal-roughness-host-prepass-off-size`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_normal_roughness_texture;
+
+
+void fragment() {
+	ALBEDO = vec3(vec2(textureSize(buffer, 0)) / 128.0, float(textureQueryLevels(buffer)) / 4.0);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.5);
+	ROUGHNESS = UV.x;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-normal-roughness-host-prepass-off-size-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-host-prepass-off-size-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-normal-roughness-host-fragment-depth-shared`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+
+uniform sampler2D buffer : hint_normal_roughness_texture, filter_nearest;
+
+void vertex() {
+	POSITION = vec4(UV.x - 1.0, UV.y * 2.0 - 1.0, 0.75, 1.0);
+}
+
+void fragment() {
+	ALBEDO = vec3(texture(buffer, SCREEN_UV).a);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+    ALBEDO = vec3(0.1, 0.4, 0.9);
+    DEPTH = 0.5;
+    ROUGHNESS = 0.3;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-normal-roughness-host-fragment-depth-shared-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-host-fragment-depth-shared-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-normal-roughness-host-fragment-depth-renderbuffer`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+
+uniform sampler2D buffer : hint_normal_roughness_texture, filter_nearest;
+
+void vertex() {
+	POSITION = vec4(UV.x - 1.0, UV.y * 2.0 - 1.0, 0.75, 1.0);
+}
+
+void fragment() {
+	ALBEDO = vec3(texture(buffer, SCREEN_UV).a);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+    ALBEDO = vec3(0.1, 0.4, 0.9);
+    DEPTH = 0.5;
+    ROUGHNESS = 0.3;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-normal-roughness-host-fragment-depth-renderbuffer-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-host-fragment-depth-renderbuffer-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-normal-roughness-host-fragment-depth-msaa`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+
+uniform sampler2D buffer : hint_normal_roughness_texture, filter_nearest;
+
+void vertex() {
+	POSITION = vec4(UV.x - 1.0, UV.y * 2.0 - 1.0, 0.75, 1.0);
+}
+
+void fragment() {
+	ALBEDO = vec3(texture(buffer, SCREEN_UV).a);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+    ALBEDO = vec3(0.1, 0.4, 0.9);
+    DEPTH = 0.5;
+    ROUGHNESS = 0.3;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-normal-roughness-host-fragment-depth-msaa-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-host-fragment-depth-msaa-three.png" width="256" alt="Transpilation"> |
+
 ## Showcase `spatial-normal-roughness-alpha-scissor`
 
 Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.

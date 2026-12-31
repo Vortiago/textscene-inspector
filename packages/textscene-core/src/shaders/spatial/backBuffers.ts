@@ -366,7 +366,13 @@ function copyFrameOf(
     state.standalone.draw(renderer, scene, camera, state.timeNormals);
   } else state.standalone?.releaseUnused(renderer);
   const normal = view.reader === state ? view.buffers?.frameNormalRoughness : null;
-  const normalSource = state.normalRoughness.prepare(normal ?? null, samplers.hint_normal_roughness_texture);
+  const sampler = samplers.hint_normal_roughness_texture;
+  let normalSource: THREE.Texture | null = null;
+  if (view.reader === state && view.hasNormalStorage && !normal) {
+    // render_forward_clustered.cpp:1911-1916, 2081, 3520
+    const { width, height } = frameShapeOf(renderer);
+    state.normalRoughness.reserve(renderer, width, height, sampler);
+  } else normalSource = state.normalRoughness.prepare(normal ?? null, sampler);
   state.readsScreen = hints.has('hint_screen_texture');
   state.readsDepth = hints.has('hint_depth_texture');
   if (state.readsScreen || state.readsDepth) {

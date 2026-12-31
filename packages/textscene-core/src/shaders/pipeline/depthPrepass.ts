@@ -28,6 +28,8 @@ import { PrepassRepeats } from './repeats/prepassRepeats.js';
 export interface PrepassDraw {
   /** The material the prepass draws the surface with: its own, or the shared default material. */
   readonly material: THREE.Material;
+  /** The depth-only replay of a normal pass where the default depth program would lose DEPTH. */
+  readonly depthWithNormals?: PrepassDraw;
   /** Sets a per-pass value, such as the opaque prepass threshold, for the prepass draw only. */
   readonly around?: (draw: () => void) => void;
 }
@@ -326,7 +328,8 @@ function shownPrepassDraw(
   material: THREE.Material
 ): PrepassDraw | null {
   const draw = prepassDrawOf(material, unset);
-  return draw && drawsReplacedDepth ? prepassDrawOf(drawnMaterialOf(material), unset) : draw;
+  const shown = draw && drawsReplacedDepth ? prepassDrawOf(drawnMaterialOf(material), unset) : draw;
+  return shown?.depthWithNormals && prepassView().hasNormalStorage ? shown.depthWithNormals : shown;
 }
 
 /**
@@ -341,6 +344,7 @@ function drawPrepassOf(
 ): void {
   const view = prepassView();
   view.hasDepthPass = true;
+  view.hasNormalStorage = false;
   view.buffers = null;
   const { colourDepthFunc } = state;
   if (colourDepthFunc === null || debugModeForcesAlphaPass()) return state.normals.releaseUnused(webgl);
@@ -350,6 +354,7 @@ function drawPrepassOf(
     view.needsNormals &&
     !state.isProbeCapture() &&
     !drawsTransmissionPass(webgl);
+  view.hasNormalStorage = writesNormals;
   state.drawsReplacedDepth =
     drawsReplacements() &&
     (state.renderer === 'gl_compatibility' || writesNormals || state.drawsNormalRoughness(scene, camera));

@@ -49,6 +49,11 @@ export class ClampedTwin implements LiveTexture {
     );
   }
 
+  /** Allocate the clamped storage even when the frame draws no source to copy. @perFrame */
+  reserve(renderer: THREE.WebGLRenderer): void {
+    if (this.isWanted) renderer.initRenderTarget(this.target);
+  }
+
   /** Copies `source`, the buffer's level 0 when left out, into the twin while the frame needs one. */
   copy(renderer: THREE.WebGLRenderer, source: THREE.Texture = this.buffer.texture, place?: CopyPlace): void {
     if (this.isWanted) copyTexels(renderer, source, this.target, place);

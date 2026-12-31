@@ -283,8 +283,50 @@ void fragment() {
   return { ...scene, sharedDepth: true };
 }
 
+// The left half reads roughness. The right shows whether the world kept the same depth for EQUAL.
+function fragmentDepthScene(name, target) {
+  return {
+    ...normalRoughnessScene(name, {
+      settings: ['filter_nearest'],
+      renderModes: ['cull_disabled'],
+      vertex: 'POSITION = vec4(UV.x - 1.0, UV.y * 2.0 - 1.0, 0.75, 1.0);',
+      fragment: 'ALBEDO = vec3(texture(buffer, SCREEN_UV).a);',
+      rows: [
+        'spatial.vertex.POSITION',
+        'spatial.vertex.UV',
+        'spatial.fragment.ROUGHNESS',
+        'spatial.fragment.DEPTH',
+      ],
+      backdrop: {
+        object: BACKDROP.object,
+        source: `shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+    ALBEDO = vec3(0.1, 0.4, 0.9);
+    DEPTH = 0.5;
+    ROUGHNESS = 0.3;
+}
+`,
+      },
+    }),
+    ...target,
+  };
+}
+
 /** The prepass's normal and roughness, decoded as Godot reads them. */
 const NORMAL_ROUGHNESS_SCENES = [
+  // A disabled pass provides storage at the view size. Its contents are unspecified.
+  {
+    ...normalRoughnessScene('spatial-normal-roughness-host-prepass-off-size', {
+      fragment:
+        'ALBEDO = vec3(vec2(textureSize(buffer, 0)) / 128.0, float(textureQueryLevels(buffer)) / 4.0);',
+    }),
+    depthPrepass: false,
+  },
+  fragmentDepthScene('spatial-normal-roughness-host-fragment-depth-shared', { sharedDepth: true }),
+  fragmentDepthScene('spatial-normal-roughness-host-fragment-depth-renderbuffer', {}),
+  fragmentDepthScene('spatial-normal-roughness-host-fragment-depth-msaa', { msaa: 4 }),
   cutoutScene(
     'spatial-normal-roughness-alpha-scissor',
     '',
