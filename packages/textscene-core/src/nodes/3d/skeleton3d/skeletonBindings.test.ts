@@ -510,29 +510,34 @@ bone_name = "b0"
     expect(skinOfLoad()).toBe(skinOfLoad());
   });
 
-  it('hands back the same skin where the seats and the relays of one load each move the node a modifier reads', () => {
-    const copyNodePosition = `setting_count = 1
+  it('hands back the same skin where the seats and the relays of one load each move the nodes a modifier reads', () => {
+    const copyBodyAndCollider = `setting_count = 2
 settings/0/apply_bone_name = "b1"
 settings/0/reference_type = 1
-settings/0/reference_node = NodePath("../Body/Target")
+settings/0/reference_node = NodePath("../Body")
 settings/0/copy = 1
 settings/0/relative = false
+settings/1/apply_bone_name = "b2"
+settings/1/reference_type = 1
+settings/1/reference_node = NodePath("../Simulator/Collider")
+settings/1/copy = 1
+settings/1/relative = false
 `;
-    const seatsAndRelay = `[node name="Body" type="PhysicalBone3D" parent="Skeleton3D"]
+    const seatsAndRelays = `[node name="Body" type="PhysicalBone3D" parent="Skeleton3D"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 9, 9)
 bone_name = "b0"
-[node name="Target" type="Node3D" parent="Skeleton3D/Body"]
-[node name="Relay" type="RemoteTransform3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
-remote_path = NodePath("../Skeleton3D/Body/Target")
-[node name="BodyRelay" type="RemoteTransform3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 0)
-remote_path = NodePath("../Skeleton3D/Body")
 [node name="Simulator" type="SpringBoneSimulator3D" parent="Skeleton3D"]
 [node name="Collider" type="SpringBoneCollisionSphere3D" parent="Skeleton3D/Simulator"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 8, 8)
 bone_name = "b0"
+[node name="BodyRelay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
+remote_path = NodePath("../Skeleton3D/Body")
+[node name="ColliderRelay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 0)
+remote_path = NodePath("../Skeleton3D/Simulator/Collider")
 `;
-    const main = parse(modified(copyNodePosition, BONES, seatsAndRelay));
+    const main = parse(modified(copyBodyAndCollider, BONES, seatsAndRelays));
     const skinOfLoad = () =>
       runPass(bindMeshesToSkeletons, liveTreeOf(main.nodes, contextOver(main, {}))).get('Root/Mesh');
 
@@ -911,6 +916,8 @@ ${child}`);
   });
 
   it('gives the file pose where no modifier edits it (edge case)', () => {
-    expect(passOver('', NO_PATCHES)().hasModifiers).toBe(false);
+    const posed = passOver('', NO_PATCHES)();
+    expectOrigin(posed.globalPose(1), 0, 0.3, 0);
+    expect(posed.posesUnder(null).poseRotation(2)).toEqual({ x: 0, y: 0, z: 0.5, w: 0.866025 });
   });
 });
