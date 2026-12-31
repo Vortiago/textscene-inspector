@@ -1688,18 +1688,22 @@ func _scene_bounds(node: Node, box_of: Callable) -> AABB:
 		return any
 	return AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
 
+# A SoftBody3D resets its transform as it first draws its points in world space (soft_body_3d.cpp:444-445).
+var _soft_body_boxes := {}
+
 func _drawn_box(visual: VisualInstance3D) -> AABB:
-	return visual.get_aabb()
+	var box := visual.global_transform * visual.get_aabb()
+	return _soft_body_boxes.get_or_add(visual, box) if visual is SoftBody3D else box
 
 # frameSceneBounds.ts frames a Label3D as a point too.
 func _framed_box(visual: VisualInstance3D) -> AABB:
-	return AABB() if visual is Label3D else visual.get_aabb()
+	return AABB(visual.global_position, Vector3.ZERO) if visual is Label3D else _drawn_box(visual)
 
 func _union(visuals: Array, box_of: Callable) -> Variant:
 	var bounds := AABB()
 	var seeded := false
 	for visual: VisualInstance3D in visuals:
-		var world: AABB = visual.global_transform * box_of.call(visual)
+		var world: AABB = box_of.call(visual)
 		if seeded:
 			bounds = bounds.merge(world)
 		else:
