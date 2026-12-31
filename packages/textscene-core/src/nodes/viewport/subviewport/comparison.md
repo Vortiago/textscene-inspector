@@ -158,4 +158,5 @@ surface whole.
 - **Approximated** A Label3D is one quad under Lighting, Overdraw, Wireframe and Directional Shadow Splits, where Godot draws one for each glyph and outline.
 - **Approximated** A surface of points keeps its own material under Lighting, Overdraw and Directional Shadow Splits, where Godot draws each point one pixel wide.
 - **Approximated** A consumer surface inside its own viewport's frustum samples a target still being written, with a driver-defined result.
-- **Needs runtime** A viewport whose camera or world is assigned by script draws no 3D world, and frames from the origin in 2D.
+- **Needs runtime** A viewport whose camera a script assigns draws no 3D world, and frames from the origin in 2D.
+- **Needs runtime** A viewport whose `world_3d` a script assigns draws the world it has without the script.
