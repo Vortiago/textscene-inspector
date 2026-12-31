@@ -1,9 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { identityTransform3D, type Transform3D } from '../../../../godot/math/transform3d';
-import { TscnParser } from '../../../../parser/TscnParser';
 import { liveNodePatches } from '../../../../r3f/liveNodePatches';
-import { liveTreeOf } from '../../../../r3f/liveSceneTree';
-import { contextOver, runPass, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
+import { liveTreeOfText, runPass, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
 import { placedPropertiesOf } from '../../../../r3f/placedProperty';
 import {
   BONES,
@@ -18,8 +16,6 @@ import { animatedPose } from '../../testing/animatedPose.testkit';
 import type { BoneSeat } from '../../skeleton3d/useSeatedGroup';
 import { seatSpringBoneCollisions, withCollisionSeats } from './collisionSeats';
 import '../../../../r3f/nodes/index';
-
-const parseScene = (text: string) => new TscnParser().parse(text);
 
 const COLLIDER = 'Root/Skeleton3D/Simulator/Collider';
 const B1 = 'bone_name = "b1"\n';
@@ -134,12 +130,12 @@ describe('the seat of a collider under an active SpringBoneSimulator3D', () => {
       'Main/Rig',
     ],
   ])('reads the pose at its simulator where %s names the bone', (_label, instance, parent, root) => {
-    const base = parseScene(scene({ collider: '', laterModifier: COPY }));
-    const over = parseScene(`[gd_scene load_steps=2 format=3]
+    const base = scene({ collider: '', laterModifier: COPY });
+    const over = `[gd_scene load_steps=2 format=3]
 [ext_resource type="PackedScene" path="res://base.tscn" id="1"]
 ${instance}[node name="Collider" parent="${parent}Skeleton3D/Simulator" index="1"]
-${B1}`);
-    const tree = liveTreeOf(over.nodes, contextOver(over, { 'res://base.tscn': base }));
+${B1}`;
+    const tree = liveTreeOfText(over, { 'res://base.tscn': base });
     const seat = runPass(seatSpringBoneCollisions, tree).get(`${root}/Skeleton3D/Simulator/Collider`)!;
     expectTransform(seat.localUnder(null), QUARTER_Z, [0.5, 2.5, 0]);
   });
@@ -267,6 +263,12 @@ top_level = true
     const patch = withCollisionSeats(treeOf(scene({ after })), new Map()).get(path)!;
     // The modifier puts b0 on the Target.
     expectTransform(patch.transform as Transform3D, QUARTER_Z, [4, 5, 6]);
+  });
+
+  it('asks for no bindings where no collider names a bone', () => {
+    const attachments = vi.fn();
+    withCollisionSeats(treeOf(scene({ collider: '' })), new Map(), attachments);
+    expect(attachments).not.toHaveBeenCalled();
   });
 
   it('hands back the same patches where no collider has a seat (edge case)', () => {

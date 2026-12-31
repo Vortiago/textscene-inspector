@@ -1,17 +1,11 @@
-import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes';
 import type { TscnNode } from '../../../../parser/types';
 import type { PoseModifierReader } from '../../skeleton3d/poseModifier';
 import { readPoseAtModifier } from '../shared/poseAtModifier';
 import { registerSkeletonModifier } from '../shared/registerSkeletonModifier';
-import type { SpringBoneCollision3DProperties } from '../springbonecollision3d/types';
+import { namesBone } from '../springbonecollision3d/namesBone';
 
-const mayStandOnBone = ({ type, instance, properties }: TscnNode): boolean => {
-  // The heading of an instance holds no value of the scene it instances.
-  if (instance) return true;
-  if (!descendsFromClass(type, 'SpringBoneCollision3D')) return false;
-  const { boneName, bone } = properties as SpringBoneCollision3DProperties;
-  return boneName !== '' || bone >= 0;
-};
+// The heading of an instance holds no value of the scene it instances.
+const mayStandOnBone = (node: TscnNode): boolean => !!node.instance || namesBone(node);
 
 // A reader makes a glTF clip pose its bones in script each frame, so it runs only where a collider may read.
 const readSpringBoneSimulator: PoseModifierReader = (node, world) =>
