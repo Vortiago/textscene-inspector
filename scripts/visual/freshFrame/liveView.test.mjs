@@ -39,12 +39,13 @@ describe('live and fresh views', () => {
     expect(settledFrame).toHaveBeenCalledWith(fresh.page, 'canvas');
   });
 
-  it('closes the context when the clock cannot be pinned', async () => {
+  it.each([
+    ['the clock cannot be pinned', () => Promise.reject(new Error('clock unavailable')), 'clock unavailable'],
+    ['the page shows no canvas', async () => ({ reason: 'no canvas' }), 'open clock.tscn: no canvas'],
+  ])('closes the context when %s', async (_label, open, message) => {
     const { close } = nextContext();
-    openScene.mockRejectedValueOnce(new Error('clock unavailable'));
-    await expect(openLiveView(null, SITE, { ...scene, shaderTime: 2 }, START)).rejects.toThrow(
-      'clock unavailable'
-    );
+    openScene.mockImplementationOnce(open);
+    await expect(openLiveView(null, SITE, { ...scene, shaderTime: 2 }, START)).rejects.toThrow(message);
     expect(close).toHaveBeenCalledOnce();
   });
 });
