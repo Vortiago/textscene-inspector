@@ -305,8 +305,12 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9)
   it.each([
     ['at its authored place', [], 9.5],
     [
-      'where a host write puts it after a settle',
-      [{ settle: true }, { path: 'Cloth', property: 'position', text: 'Vector3(20, 0, 0)' }],
+      'where a host write puts it after a settle and the end of another cloth',
+      [
+        { settle: true },
+        { path: 'Between', method: 'queue_free', args: [] },
+        { path: 'Cloth', property: 'position', text: 'Vector3(20, 0, 0)' },
+      ],
       19.5,
     ],
   ])('draws a SoftBody3D and the mesh below it %s', async (_, hostCalls, left) => {
@@ -323,6 +327,10 @@ shading_mode = 0
 albedo_color = Color(0, 1, 0, 1)
 
 [node name="Root" type="Node3D"]
+
+[node name="Between" type="SoftBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 0, 0)
+mesh = SubResource("Box")
 
 [node name="Cloth" type="SoftBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, 0)

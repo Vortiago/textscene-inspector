@@ -1027,7 +1027,7 @@ func _apply_host_calls(target: Node) -> void:
 		else:
 			node.callv(entry[2], entry[3].map(func(text): return str_to_var(text)))
 
-var _held_soft_bodies: Array[SoftBody3D] = []
+var _held_soft_bodies := []
 
 # The editor never resets the transform of the body, which would move its children (soft_body_3d.cpp:285-297).
 func _hold_soft_body(body: SoftBody3D) -> void:
@@ -1045,7 +1045,7 @@ func _hold_soft_body(body: SoftBody3D) -> void:
 	_held_soft_bodies.append(body)
 
 func _draw_held_soft_bodies() -> void:
-	for body in _held_soft_bodies:
+	for body in _held_soft_bodies.filter(is_instance_valid):
 		RenderingServer.instance_set_transform(body.get_instance(), body.global_transform)
 
 func _render_kind(target: Node) -> String:
@@ -1600,7 +1600,7 @@ func _write_mode(kind: String) -> void:
 func _write_bounds(target: Node) -> void:
 	if BOUNDS_OUT == "":
 		return
-	var b := _scene_bounds(target, _drawn_box)
+	var b := _scene_bounds(target, _reported_box)
 	var file := FileAccess.open(BOUNDS_OUT, FileAccess.WRITE)
 	if file == null:
 		return
@@ -1750,14 +1750,14 @@ var _authored_soft_body_boxes := {}
 func _keep_soft_body_boxes(target: Node) -> void:
 	for visual in _visuals(target, true):
 		if visual is SoftBody3D:
-			_authored_soft_body_boxes[visual] = _drawn_box(visual)
+			_authored_soft_body_boxes[visual] = _reported_box(visual)
 
-func _drawn_box(visual: VisualInstance3D) -> AABB:
+func _reported_box(visual: VisualInstance3D) -> AABB:
 	return _authored_soft_body_boxes.get(visual, visual.global_transform * visual.get_aabb())
 
 # frameSceneBounds.ts frames a Label3D as a point too.
 func _framed_box(visual: VisualInstance3D) -> AABB:
-	return AABB(visual.global_position, Vector3.ZERO) if visual is Label3D else _drawn_box(visual)
+	return AABB(visual.global_position, Vector3.ZERO) if visual is Label3D else _reported_box(visual)
 
 func _union(visuals: Array, box_of: Callable) -> Variant:
 	var bounds := AABB()
