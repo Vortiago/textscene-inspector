@@ -1546,7 +1546,7 @@ func _write_mode(kind: String) -> void:
 	file.store_string(kind)
 	file.close()
 
-# The boxes as drawn. --frame uses the smaller box a Label3D has before its text shapes.
+# The union box as drawn. --frame uses the smaller box a Label3D has before its text shapes.
 func _write_bounds(target: Node) -> void:
 	if BOUNDS_OUT == "":
 		return
@@ -1588,12 +1588,13 @@ func _frames_moved_nodes(target: Node) -> bool:
 		return false
 	return _has_transform_driver(target)
 
-# remote_transform_3d.cpp:118, bone_attachment_3d.cpp:282
+# remote_transform_3d.cpp:118, bone_attachment_3d.cpp:282,296
 func _has_transform_driver(node: Node) -> bool:
-	if (node is RemoteTransform3D or node is BoneAttachment3D) and node.is_transform_notification_enabled():
+	if node is RemoteTransform3D or node is BoneAttachment3D:
 		return true
 	return node.get_children().any(_has_transform_driver)
 
+# One fit: a relay cycle never settles, and refitting it frames another step than the previewer.
 func _reframe(cam: Camera3D, target: Node, label_bounds: Dictionary) -> void:
 	_fit_bounds(cam, _scene_bounds(target, label_bounds))
 	# The next flush is a frame away, and this frame draws now.

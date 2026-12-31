@@ -137,6 +137,10 @@ surface_material_override/0 = SubResource("StandardMaterial3D_moved")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, 0)
 remote_path = NodePath("../MovedBox")
 `;
+  const MOVED_BOX_AND_CAMERA = `${MOVED_BOX}
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9)
+`;
   const isBlue = (r, g, b) => b > 150 && b > r + 40 && b > g + 20;
   const isOrange = (r, g, b) => r > 150 && g > 50 && g < 200 && b < 120;
   const isGreen = (r, g, b) => r < 80 && g > 200 && b < 80;
@@ -319,11 +323,11 @@ remote_path = NodePath("../MovedBox")
   });
 
   it.each([
-    ['the preview', {}],
-    ['--scene-camera in a scene with no Camera3D', { sceneCamera: true }],
-    ['--no-previews', { previews: false }],
-  ])('frames a RemoteTransform3D target where the relay puts it, with %s', async (_, options) => {
-    const { framed, delta } = await renderFramedPair(await writeScene(MOVED_BOX), options);
+    ['a Camera3D in the scene', MOVED_BOX_AND_CAMERA, {}],
+    ['--scene-camera and no Camera3D in the scene', MOVED_BOX, { sceneCamera: true }],
+    ['--no-previews', MOVED_BOX, { previews: false }],
+  ])('frames a RemoteTransform3D target where the relay puts it, with %s', async (_, text, options) => {
+    const { framed, delta } = await renderFramedPair(await writeScene(text), options);
     await expectContent(framed, isGreen);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
@@ -358,6 +362,33 @@ remote_path = NodePath("../MovedBox")
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
 
+  it('frames the target of twelve chained relays', async () => {
+    const hops = Array.from({ length: 12 }, (_, index) => index + 1);
+    const { delta, settledBounds } = await renderFramedPair(
+      await writeScene(`[gd_scene format=3]
+
+[sub_resource type="BoxMesh" id="Box"]
+
+[node name="Root" type="Node3D"]
+
+[node name="Still" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box")
+${hops
+  .map(
+    (hop) => `
+[node name="Hop${hop}" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, ${hop}, 0, 0)
+remote_path = NodePath("../Hop${hop - 1}")
+`
+  )
+  .join('')}
+[node name="Hop0" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box")`)
+    );
+    expect(settledBounds.size[0]).toBeCloseTo(13, 5);
+    expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
+  });
+
   it('frames a GLB instance target after transform notifications', async () => {
     const scene = join(REPO_ROOT, 'scenes/fixtures/unit-glb-relay-target.tscn');
     const { framed, delta } = await renderFramedPair(scene);
@@ -365,10 +396,13 @@ remote_path = NodePath("../MovedBox")
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
 
-  it('frames the node on a bone that an overriding BoneAttachment3D moves', async () => {
+  it.each([
+    ['an overriding BoneAttachment3D', true, 'Skeleton3D/Driver', 'position', 'Vector3(4, -0.1, 0)'],
+    ['a write to the Skeleton3D', false, 'Skeleton3D', 'bones/0/position', 'Vector3(4, 0.5, 0)'],
+  ])('frames the node on a bone that %s moves', async (_, overridePose, path, property, text) => {
     const scene = await writeFixtureVariant(
       'unit-bone-attachment-3d-override-pose.tscn',
-      (source) => `${source}
+      (source) => `${source.replace('override_pose = true', `override_pose = ${overridePose}`)}
 [node name="Follower" type="BoneAttachment3D" parent="Skeleton3D"]
 bone_idx = 2
 
@@ -378,7 +412,7 @@ mesh = SubResource("BoxMesh_green")
 `
     );
     const { framed, delta } = await renderFramedPair(scene, {
-      hostCalls: [{ path: 'Skeleton3D/Driver', property: 'position', text: 'Vector3(4, -0.1, 0)' }],
+      hostCalls: [{ path, property, text }],
     });
     await expectContent(framed, isGreen);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
@@ -473,16 +507,12 @@ mesh = SubResource("PlaneMesh_ground")
   ])(
     'frames %s, whose bounds are a point at the origin, at the editor camera distance',
     async (_, fixture, isContent) => {
-      const dir = await scratchDir();
-      const scene = join(REPO_ROOT, 'scenes/fixtures', fixture);
-      const framed = join(dir, 'framed.png');
-      const editor = join(dir, 'editor.png');
-      await renderReference({ scene, out: framed, width: 160, height: 120, frame: true });
-      await renderReference({ scene, out: editor, width: 160, height: 120 });
-
+      const { framed, delta } = await renderFramedPair(join(REPO_ROOT, 'scenes/fixtures', fixture), {
+        bounds: { position: [0, 0, 0], size: [0, 0, 0] },
+      });
       // Two empty skies would also be equal, so the frame must hold the content itself.
       await expectContent(framed, isContent);
-      expect(await worstChannelDelta(framed, editor)).toBeLessThanOrEqual(ROUNDING_FLOOR);
+      expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
     }
   );
 
@@ -856,11 +886,7 @@ func _ready() -> void:
         nodes: `[node name="Body" type="StaticBody3D" parent="."]
 
 [node name="Box" type="MeshInstance3D" parent="Body"]
-mesh = SubResource("Box")
-
-[node name="Skeleton" type="Skeleton3D" parent="."]
-
-[node name="Attachment" type="BoneAttachment3D" parent="Skeleton"]`,
+mesh = SubResource("Box")`,
       });
       const probe = `extends Node
 
@@ -877,11 +903,10 @@ func _ready() -> void:
       expect(printedField(output, 'KEPT ')).toBe('true');
     });
 
-    it('leaves a Camera3D of the scene in its place with --scene-camera', async () => {
-      const scene = `${MOVED_BOX}
-[node name="Camera" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9)
-`;
+    it.each([
+      ['--scene-camera', { sceneCamera: true }],
+      ['--camera', { camera: [0, 0, 9], lookAt: [0, 0, 0] }],
+    ])('leaves the camera of %s in its place beside a relay', async (_, options) => {
       const probe = `extends Node
 
 func _ready() -> void:
@@ -889,8 +914,29 @@ func _ready() -> void:
     await RenderingServer.frame_post_draw
     print("AT ", get_viewport().get_camera_3d().global_position)
 `;
-      const output = await runCaptureScript(scene, probe, '3d', { frame: true, sceneCamera: true });
+      const output = await runCaptureScript(MOVED_BOX_AND_CAMERA, probe, '3d', { frame: true, ...options });
       expect(printedField(output, 'AT ')).toBe('(0.0, 0.0, 9.0)');
+    });
+
+    it('keeps the camera beside a relay that moves nothing, with a Sprite3D in view', async () => {
+      const scene = sceneOf({
+        resources: '[sub_resource type="GradientTexture2D" id="Texture"]\nwidth = 512',
+        nodes: `[node name="Sprite" type="Sprite3D" parent="."]
+texture = SubResource("Texture")
+
+[node name="Relay" type="RemoteTransform3D" parent="."]`,
+      });
+      const probe = `extends Node
+
+func _ready() -> void:
+    add_child(preload("res://capture.gd").new())
+    var camera := get_viewport().get_camera_3d()
+    var placed := camera.global_transform
+    await RenderingServer.frame_post_draw
+    print("KEPT ", camera.global_transform == placed)
+`;
+      const output = await runCaptureScript(scene, probe, '3d', { frame: true });
+      expect(printedField(output, 'KEPT ')).toBe('true');
     });
 
     it('fits the camera to a moved node once, not on every frame', async () => {
