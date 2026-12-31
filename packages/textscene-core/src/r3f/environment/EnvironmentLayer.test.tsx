@@ -1,5 +1,5 @@
 /** The background, the fog and the screen-space effects one Environment draws into its world's scene. */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { EnvironmentLayer } from './EnvironmentLayer';
@@ -139,7 +139,7 @@ describe('<EnvironmentLayer> fog', () => {
   );
 
   it.each(['forward_plus', 'mobile', 'gl_compatibility'])(
-    'keeps the depth fog beside volumetric fog in a %s project',
+    'draws the depth fog of an Environment that also enables volumetric fog in a %s project',
     async (method) => {
       project.settings = { 'rendering/renderer/rendering_method': method };
       vi.spyOn(VolumetricFogPass.prototype, 'prepare').mockReturnValue(0);
@@ -240,6 +240,9 @@ describe('<EnvironmentLayer> screen-space effects', () => {
 });
 
 describe('<EnvironmentLayer> sky shader errors', () => {
+  // The first import of the sky translator alone can outlast the wait below.
+  beforeAll(() => import('../../resources/sky/shaderSky'));
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
