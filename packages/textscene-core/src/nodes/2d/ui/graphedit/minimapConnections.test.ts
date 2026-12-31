@@ -17,8 +17,8 @@ const BOUNDS = { min: { x: -10, y: -20 }, max: { x: 190, y: 80 } };
 
 function connection(from: { x: number; y: number }, to: { x: number; y: number }): ResolvedConnection {
   return {
-    from: { pos: { x: 0, y: 0 }, graphPos: from, color: RED },
-    to: { pos: { x: 0, y: 0 }, graphPos: to, color: BLUE },
+    from: { pos: from, color: RED },
+    to: { pos: to, color: BLUE },
   };
 }
 

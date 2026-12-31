@@ -567,6 +567,8 @@ export const CANVAS_2D_SCENES = [
     file: 'unit-tilemaplayer-normal-map-padded-viewport.tscn',
     mode: '2d',
   },
+  // The variables: a normal and a specular map of a padded atlas with gaps. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'tilemaplayer-padded-maps', file: 'unit-tilemaplayer-padded-maps.tscn', mode: '2d' },
   // A Line2D whose CanvasTexture carries a normal map; only the item's rotation turns the normal. Godot
   // 4.6.3 `--mode 2d`: Vertical rgb(226) at (100,324), rgb(160) at (200,224) and rgb(161) at (200,424).
   // Turned rgb(161) at (852,324), rgb(226) at (952,224) and rgb(128) at (952,424).
@@ -724,9 +726,9 @@ export const CANVAS_2D_SCENES = [
   { name: 'window-theme-scale', file: 'window-theme-scale/unit-window-theme-scale.tscn', mode: '2d' },
   // The same title as a Label at theme scale 1.5: max 155, mean 0.346.
   { name: 'window-theme-scale-label', file: 'window-theme-scale/unit-window-theme-scale-label.tscn', mode: '2d' },
-  // Every default-theme icon at theme scale 1, drawn from Godot's own raster. Max 25, mean 0.073.
+  // Every default-theme icon at theme scale 1, drawn from Godot's own raster. Max 1, mean 0.070.
   { name: 'default-theme-icons', file: 'unit-default-theme-icons.tscn', mode: '2d' },
-  // The same Controls at theme scale 1.5: icons and minimum sizes scale. Max 128, mean 0.110.
+  // The same Controls at theme scale 1.5: icons and minimum sizes scale. Max 128, mean 0.106.
   { name: 'default-icons-theme-scale', file: 'default-icons-theme-scale/unit-default-icons-theme-scale.tscn', mode: '2d' },
   // A window under a SubViewport that never updates draws in the root, which does. Max 92, mean 0.383.
   { name: 'window-under-disabled-viewport', file: 'unit-window-under-disabled-viewport.tscn', mode: '2d' },
@@ -814,4 +816,18 @@ export const CANVAS_2D_SCENES = [
     file: 'touch-screen-button/unit-touch-screen-button-lit-shape.tscn',
     collisions: true,
   },
+  // The variables: the drawings of CollisionPolygon2D, RayCast2D, ShapeCast2D and the 2D joints.
+  {
+    name: 'collision-casts-joints-2d',
+    file: 'unit-collision-casts-joints-2d.tscn',
+    collisions: true,
+  },
+  // The variables: the kinds of canvas item under snap_2d_transforms_to_pixel, each at a fraction.
+  { name: 'snap-2d-transforms', file: 'snap-2d-transforms/unit-snap-2d-transforms.tscn', mode: '2d' },
+  // The variables: the kinds of canvas item under snap_2d_vertices_to_pixel, corners off the pixels.
+  { name: 'snap-2d-vertices', file: 'snap-2d-vertices/unit-snap-2d-vertices.tscn', mode: '2d' },
+  // The variables: the two 2D snap flags of each SubViewport.
+  { name: 'subviewport-snap-2d', file: 'unit-subviewport-snap-2d.tscn', mode: '2d' },
+  // The variables: the debug_draw of each SubViewport.
+  { name: 'subviewport-debug-draw', file: 'unit-sub-viewport-debug-draw.tscn', mode: '2d' },
 ];

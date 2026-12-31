@@ -1,3 +1,4 @@
+import { skippedPast } from './testing/composedPlacement';
 import { describe, expect, it } from 'vitest';
 import '../index';
 import { transform2DFromParts } from '../../../godot/math/transform2d';
@@ -115,8 +116,8 @@ describe('a child its container does not sort (container.cpp:143-155)', () => {
   });
 
   it('keeps its rotation and scale below a Node2D', () => {
-    const skippedTransform = transform2DFromParts(0, { x: 1, y: 1 }, 0, { x: 0, y: 0 });
-    const child = themedControl('Box/Child', 'Control', OWN_ANCHORS, { skippedTransform });
+    const skippedItems = skippedPast(transform2DFromParts(0, { x: 1, y: 1 }, 0, { x: 0, y: 0 }));
+    const child = themedControl('Box/Child', 'Control', OWN_ANCHORS, { skippedItems });
     const box = themedControl('Box', 'VBoxContainer', SIZE_200, { children: [child] });
     expect(placed(box)).toMatchObject(KEPT);
   });

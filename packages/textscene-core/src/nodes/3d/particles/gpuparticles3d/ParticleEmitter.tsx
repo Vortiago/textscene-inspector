@@ -20,7 +20,7 @@ interface ParticleEmitterProps {
 }
 
 export function ParticleEmitter({ properties, process, emissionTransform, instance }: ParticleEmitterProps) {
-  const { emitter, trailLifetime, subEmitter, layers, castShadow } = properties;
+  const { emitter, trailLifetime, subEmitter, castShadow } = properties;
   const scene = useThree((state) => state.scene);
   const view = useMemo(() => new ParticleView(), []);
   const draw = useRef<THREE.Group>(null);
@@ -29,8 +29,8 @@ export function ParticleEmitter({ properties, process, emissionTransform, instan
   useLayoutEffect(() => view.resetRequests(), [view, source]);
   // Observe after the instance's visibility range and occlusion culls have registered.
   useEffect(
-    () => observeSpatialEmitter(scene, { view, draw, instance, layers, castShadow, emitting }),
-    [scene, view, instance, layers, castShadow, emitting]
+    () => observeSpatialEmitter(scene, { view, draw, instance, castShadow, emitting }),
+    [scene, view, instance, castShadow, emitting]
   );
   const bindPoses = useParticleTrailPoses(properties);
   const sections = bindPoses?.length;

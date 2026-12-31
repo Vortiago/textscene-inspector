@@ -5,11 +5,7 @@ import type { NativeControlComponentProps } from '../../../../r3f/controls/Contr
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { painterView } from '../../../../r3f/controls/native/solveTree';
 import { multiplyModulate, useItemLinearColorOf } from '../../../../r3f/canvasItemModulate';
-import {
-  ControlClipProvider,
-  useControlClipPlanes,
-  useWorldClipPlanes,
-} from '../../../../r3f/controls/native/controlClipping';
+import { ClippedContents, useControlClipPlanes } from '../../../../r3f/controls/native/controlClipping';
 import { ControlQuad } from '../../../../r3f/controls/native/controlQuad';
 import { mayDrawStyleBox, StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
 import { useIconOverride } from '../../../../r3f/controls/native/useIconTexture';
@@ -219,11 +215,6 @@ const PIECE_PAINTERS: Record<RichTextPiece['kind'], ComponentType<PieceProps>> =
   underline: RunUnderline,
 };
 
-interface RichTextBodyProps extends NativeControlComponentProps {
-  /** What a `TextRun` clips to: the inherited planes, or this control's rect merged onto them. */
-  clippingPlanes: readonly THREE.Plane[];
-}
-
 /** Reads the faces in the render body, not in a `useMemo`: a loaded font fills its cache in place. */
 function useShapedRichText(
   solveNode: SolveNode,
@@ -364,7 +355,7 @@ function useShapedRichText(
   return { ...shaped, shown, isBeforeShaping, reveal };
 }
 
-/** The lines and images of a RichTextLabel, and its scrollbar. A `ControlQuad` reads its clip from context, a `TextRun` from `clippingPlanes`. */
+/** The lines and images of a RichTextLabel, and its scrollbar. */
 function RichTextBody({
   solveNode,
   tint,
@@ -373,9 +364,9 @@ function RichTextBody({
   renderOrder,
   slot,
   snapToPixels,
-  clippingPlanes,
   theme,
-}: RichTextBodyProps) {
+}: NativeControlComponentProps) {
+  const clippingPlanes = useControlClipPlanes();
   const props = painterView<RichTextLabelProperties>(solveNode);
   const textTheme = useMemo(() => richTextLabelTextTheme(solveNode, props), [solveNode, props]);
   const styleBox = richTextLabelStyleBox(solveNode);
@@ -466,26 +457,11 @@ function RichTextBody({
   );
 }
 
-/** `clip_contents` clips to the control's own rect, merged onto the inherited clip (`control.cpp:3948`). */
-function ClippedRichTextLabel(props: NativeControlComponentProps) {
-  const { rect } = props;
-  const ownRect = useMemo(() => ({ x: 0, y: 0, w: rect.w, h: rect.h }), [rect.w, rect.h]);
-  const { anchorRef, clippingPlanes, clip } = useWorldClipPlanes(ownRect);
-  return (
-    <CanvasItemGroup ref={anchorRef}>
-      <ControlClipProvider value={clip}>
-        <RichTextBody {...props} clippingPlanes={clippingPlanes} />
-      </ControlClipProvider>
-    </CanvasItemGroup>
-  );
-}
-
-function UnclippedRichTextLabel(props: NativeControlComponentProps) {
-  return <RichTextBody {...props} clippingPlanes={useControlClipPlanes()} />;
-}
-
-/** The painter. `clip_contents` is true by default for this node (`rich_text_label.cpp:8225`). */
 export function RichTextLabel(props: NativeControlComponentProps) {
   const { clipContents } = painterView<RichTextLabelProperties>(props.solveNode);
-  return clipContents ? <ClippedRichTextLabel {...props} /> : <UnclippedRichTextLabel {...props} />;
+  return (
+    <ClippedContents size={props.rect} isClipping={clipContents}>
+      <RichTextBody {...props} />
+    </ClippedContents>
+  );
 }

@@ -27,6 +27,7 @@ import { holdSceneRows, type SceneRows } from '../sceneRows/sceneRows.js';
 import { leaveSlot, showInSlot } from '../sharedTexture.js';
 import { TrackedObjects } from '../trackedObjects.js';
 import { visibleInTree } from '../visibleInTree.js';
+import { cameraCullMask, isInMask, setCameraCullMask } from '../visualLayers.js';
 import { captureCameras, probeFrame } from './captureCameras.js';
 import { drawWorld, renderUnderWay } from '../viewportRender/worldRender.js';
 import { probeCaptureDescription, type ViewportDescription } from '../viewportRender/viewportDescription.js';
@@ -68,12 +69,13 @@ function collectVisibleProbes(
 }
 
 /** An interior capture draws with no environment (`render_forward_clustered.cpp:1819`). */
-function countSkyRealTimeProbes(probes: readonly ReflectionProbeObject[]): number {
+function collectRealTimeSkyMasks(probes: readonly ReflectionProbeObject[], into: number[]): void {
   let count = 0;
-  for (let index = 0; index < probes.length; index++) {
-    if (isRealTimeProbe(probes[index]!) && !probes[index]!.probe.interior) count++;
+  for (let index = probes.length - 1; index >= 0; index--) {
+    const { probe } = probes[index]!;
+    if (isRealTimeProbe(probes[index]!) && !probe.interior) into[count++] = probe.cullMask;
   }
-  return count;
+  truncate(into, count);
 }
 
 /** What the project and the viewport set for a frame's captures. */
@@ -130,6 +132,8 @@ export class SceneProbes {
   private readonly releaseSceneRows: () => void;
   /** The probes the rows hold, written only by `pack`. */
   private packed: readonly ReflectionProbeObject[] = [];
+  /** The cull masks of the frame's ALWAYS probes that draw the sky, written only by `update`. */
+  private readonly realTimeSkyMasks: number[] = [];
   private readonly settle = new SettledFrames();
   /** Whether content arrived since the probes last captured, so each captures again once it settles. */
   private hasNewContent = true;
@@ -153,8 +157,10 @@ export class SceneProbes {
   private readonly visibleProbes: ReflectionProbeObject[] = [];
   /** The layers the frame captures. Written only by `update`. */
   private readonly layersToCapture: number[] = [];
-  /** The visible probes that hold a capture. Written only by `update`; `pack` keeps a copy. */
-  private readonly capturedProbes: ReflectionProbeObject[] = [];
+  /** Whether a probe captured since the rows were packed. Set by `update`, cleared by `packDrawn`. */
+  private hasNewCapture = false;
+  /** The captured probes the render under way draws. Written only by `packDrawn`; `pack` keeps a copy. */
+  private readonly drawnProbes: ReflectionProbeObject[] = [];
   /** The lights whose shadows a capture without shadows hid, put back once the render ends. */
   private readonly hiddenShadows: { shadow: THREE.LightShadow; intensity: number }[] = [];
 
@@ -167,7 +173,7 @@ export class SceneProbes {
     this.sceneRows = held.rows;
     this.releaseSceneRows = held.release;
     this.stopObserving = [
-      observeSceneCamera(scene, () => this.show()),
+      observeSceneCamera(scene, (camera) => this.show(camera)),
       followSceneExposure(scene, (exposure) => this.followExposure(exposure)),
       // After the observers that write each light's shadow for the render.
       observeSceneCull(scene, () => this.hideShadows()),
@@ -196,7 +202,8 @@ export class SceneProbes {
     if (isWorking) this.hasNewContent = true;
     const probes = this.visibleProbes;
     collectVisibleProbes(this.probes.current(), probes);
-    noteRealTimeProbes(this.scene, countSkyRealTimeProbes(probes));
+    collectRealTimeSkyMasks(probes, this.realTimeSkyMasks);
+    noteRealTimeProbes(this.scene, this.realTimeSkyMasks);
     const atlas = this.atlasFor(probes);
     const bake = frame.bakeAtlasLayers;
     if (!this.settle.hasSettled || !bake) return;
@@ -205,8 +212,8 @@ export class SceneProbes {
     try {
       if (isStale) this.captureStale(probes, atlas, frame, bake);
     } finally {
-      // After a bake that throws too: a packed probe without its capture has no layer to show.
-      this.packCaptured(probes, isStale);
+      // After a bake that throws too: a probe without its capture has no layer to show.
+      this.hasNewCapture ||= isStale;
     }
   }
 
@@ -233,17 +240,19 @@ export class SceneProbes {
   }
 
   /**
-   * Packs the probes of `probes` that hold a capture, when they changed or one captured again.
+   * Packs the captured probes on `cullMask`, when they changed or one captured again.
    * @perFrame
    */
-  private packCaptured(probes: readonly ReflectionProbeObject[], isCapturedAgain: boolean): void {
-    const captured = this.capturedProbes;
-    let capturedCount = 0;
-    for (let index = 0; index < probes.length; index++) {
-      if (this.captures.has(probes[index]!)) captured[capturedCount++] = probes[index]!;
+  private packDrawn(cullMask: number): void {
+    const { visibleProbes, drawnProbes } = this;
+    let count = 0;
+    for (let index = 0; index < visibleProbes.length; index++) {
+      const probe = visibleProbes[index]!;
+      if (this.captures.has(probe) && isInMask(probe, cullMask)) drawnProbes[count++] = probe;
     }
-    truncate(captured, capturedCount);
-    if (isCapturedAgain || !sameElements(captured, this.packed)) this.pack(captured);
+    truncate(drawnProbes, count);
+    if (this.hasNewCapture || !sameElements(drawnProbes, this.packed)) this.pack(drawnProbes);
+    this.hasNewCapture = false;
   }
 
   /**
@@ -265,7 +274,10 @@ export class SceneProbes {
    * @perFrame
    */
   hasUncapturedProbe(): boolean {
-    return this.capturedProbes.length < this.visibleProbes.length;
+    for (let index = 0; index < this.visibleProbes.length; index++) {
+      if (!this.captures.has(this.visibleProbes[index]!)) return true;
+    }
+    return false;
   }
 
   /**
@@ -326,7 +338,7 @@ export class SceneProbes {
 
   dispose(): void {
     for (const stop of this.stopObserving) stop();
-    noteRealTimeProbes(this.scene, 0);
+    noteRealTimeProbes(this.scene, []);
     this.probes.dispose();
     this.leaveSlots();
     this.atlas?.target.dispose();
@@ -410,6 +422,8 @@ export class SceneProbes {
     };
     const farPlanes = captureFarPlanes(probe.size, probe.originOffset, probe.maxDistance);
     const cameras = captureCameras(object.matrixWorld, probe.originOffset, farPlanes);
+    // renderer_scene_cull.cpp:3712
+    for (const camera of cameras) setCameraCullMask(camera, probe.cullMask);
     const render = {
       viewport: probeCaptureDescription(viewport),
       shadowAtlas: this.shadowAtlas,
@@ -524,13 +538,13 @@ export class SceneProbes {
     };
   }
 
-  /** Points every lit material at this scene's probes for a render, or at none for a capture's. */
-  private show(): void {
+  /** Points every lit material at the probes `camera` draws for its render, or at none for a capture's. */
+  private show(camera: THREE.Camera): void {
+    shownProbes[0] = 0;
+    if (renderUnderWay()?.probeCapture) return;
+    this.packDrawn(cameraCullMask(camera));
     const { atlas } = this;
-    if (!atlas || this.packed.length === 0 || renderUnderWay()?.probeCapture) {
-      shownProbes[0] = 0;
-      return;
-    }
+    if (!atlas || this.packed.length === 0) return;
     shownProbes[0] = this.packed.length;
     shownProbes[1] = atlas.layout.borderSize;
     shownProbes[2] = atlas.layout.layerSizes.length - 1;

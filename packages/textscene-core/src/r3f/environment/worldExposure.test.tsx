@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PRACTICAL_DOF_DEFAULTS } from '../../godot/rendering/environment/depthOfField';
 import type { ReactNode } from 'react';
 import * as THREE from 'three';
+import { BackgroundMode } from '../../godot/scene/environment';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { ViewShowProvider } from '../viewShow/ViewShowContext';
 import { EnclosingViewportProvider } from '../contexts/EnclosingViewportContext';
@@ -64,7 +65,10 @@ function attributes(exposureMultiplier: number): CameraAttributesResolution {
 }
 
 function environment(name: string): EnvironmentResolution {
-  const settings = { name } as unknown as EnvironmentLayerProps['settings'];
+  const settings = {
+    name,
+    background: { mode: BackgroundMode.BG_SKY },
+  } as unknown as EnvironmentLayerProps['settings'];
   return {
     status: 'resolved',
     environment: { settings, sky: null, glowMap: null, colorCorrection: null },
@@ -238,7 +242,7 @@ describe('the exposure of a world', () => {
       )
     );
     const layer = renderer.scene.find((node) => node.props.name === 'EnvironmentLayer');
-    expect(layer.props.userData.settings).toEqual({ name: 'first' });
+    expect(layer.props.userData.settings).toMatchObject({ name: 'first' });
     expect(read(renderer).factor).toBe(2);
   });
 
@@ -667,7 +671,21 @@ describe('the attributes of a viewport pass', () => {
     expect(readPass(renderer).factor).toBe(2);
   });
 
-  it('ignore a camera of a nested viewport', async () => {
+  it("are none without a camera, though the world's hold an auto exposure (renderer_scene_cull.cpp:3645)", async () => {
+    const renderer = await ReactThreeTestRenderer.create(
+      inRoot(
+        <>
+          <WorldEnvironmentAt order={[0]} cameraAttributes={withAutoExposure(AUTO_EXPOSURE)} />
+          <ViewportPassAttributes path="Root/View">
+            <Reader name="PassReader" />
+          </ViewportPassAttributes>
+        </>
+      )
+    );
+    expect(readPass(renderer)).toEqual({ factor: 1, autoExposure: null });
+  });
+
+  it('are none for a camera of a nested viewport', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       passIn(
         <CameraAt
@@ -678,10 +696,10 @@ describe('the attributes of a viewport pass', () => {
         />
       )
     );
-    expect(readPass(renderer).factor).toBe(2);
+    expect(readPass(renderer).factor).toBe(1);
   });
 
-  it('ignore a camera of another viewport', async () => {
+  it('are none for a camera of another viewport', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       passIn(
         <CameraAt
@@ -692,7 +710,7 @@ describe('the attributes of a viewport pass', () => {
         />
       )
     );
-    expect(readPass(renderer).factor).toBe(2);
+    expect(readPass(renderer).factor).toBe(1);
   });
 });
 

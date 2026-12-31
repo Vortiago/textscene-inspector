@@ -11,7 +11,8 @@ A view draws nothing until its scene's first load has settled (ADR-0119). On a l
 
 **The view status carries a loading state from a scene's attach until its first settled frame. A host draws its own loading screen while the state is set. The renderer draws none.**
 
-- `ViewStatus.loading` is `{ splash }` until the scene first settles in any view, then null. An edit, or another view of the scene as a mode switch mounts, does not set it again. A new scene does.
+- `ViewStatus.loading` holds `splash` until the scene first settles in any view. It then becomes null. An edit or a mode switch that opens another view of the same scene leaves `loading` null. A new scene starts loading again.
+- A pass can report how many frames a still view has left to draw, for example to capture its remaining reflection probes. The optional `loading.framesToConverge` reports that estimate. An edit clears the estimate. A frame with no pending work can give a new estimate, which can be higher. Only the first settled frame ends the wait.
 - `splash` is the project's boot splash (`projectBootSplash`): its colour, its image, its stretch mode and its filter, at Godot's defaults without a project. It is null while the settings of the project load, so a host never shows Godot's default colour before the project's own.
 - The previewer's `LoadingScreen` covers the viewport in the splash colour and image. It stays below the viewport toolbar. A capture waits for it to leave.
 - After a scene text edit or a Display or quality change, the viewport stays interactive. If the view still awaits a settled frame after 300 ms, a corner indicator appears until the latest change settles. Camera movement and work on unchanged text and settings leave it hidden.

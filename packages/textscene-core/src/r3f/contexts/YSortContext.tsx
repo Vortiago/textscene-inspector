@@ -4,10 +4,20 @@
  * and a sort root the ys a mixer pose gives its entries. The provider sorts the shared live tree with
  * them, and every drawn item reads its run by live path. Without a provider nothing sorts here.
  */
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { createExternalStore } from '@textscene/utils/externalStore';
 import { useExternalStoreSelection, useExternalStoreValue } from '@textscene/utils/useExternalStore';
 import { equalTransform2D, type Transform2DColumns } from '../../godot/math/transform2d.js';
+import { useSnaps2DTransformsToPixel } from './PixelSnapContext.js';
 import type { PaintRange } from '../canvasPaintOrder.js';
 import { canvasItemPass } from '../canvasItemPass/canvasItemPass.js';
 import { canvasPaintPass, type CanvasItemPaint } from '../canvasItemPass/canvasItemPaint.js';
@@ -15,6 +25,7 @@ import {
   mergedSorters,
   sortedPaintOf,
   ySortedPaint,
+  type ExtraSortItem,
   type ExtraSortItems,
   type SortInputs,
 } from '../canvasItemPass/ySort.js';
@@ -75,11 +86,20 @@ PublishersContext.displayName = 'ControlYSortPublishers';
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
   a.size === b.size && [...a].every((path) => b.has(path));
 
+const lastOwnerWins = <T,>(_held: T, entry: T): T => entry;
+
+/** The rows of a layer and its collision shapes come from two owners. */
+const allPieces = (held: readonly ExtraSortItem[], more: readonly ExtraSortItem[]) => [...held, ...more];
+
 /**
  * The entries of every owner, merged, with the publisher that sets one owner's share. A publish
  * that changes nothing leaves the merged map as it was, so no reader re-renders.
  */
-function useOwnedEntries<T>(none: ReadonlyMap<string, T>, equal: (x: T, y: T) => boolean) {
+function useOwnedEntries<T>(
+  none: ReadonlyMap<string, T>,
+  equal: (x: T, y: T) => boolean,
+  join: (held: T, entry: T) => T = lastOwnerWins
+) {
   const [merged, setMerged] = useState(none);
   /** Written only by the publisher: the entries each owner gave. */
   const byOwner = useRef(new Map<string, ReadonlyMap<string, T>>());
@@ -88,10 +108,15 @@ function useOwnedEntries<T>(none: ReadonlyMap<string, T>, equal: (x: T, y: T) =>
       if (entries) byOwner.current.set(owner, entries);
       else byOwner.current.delete(owner);
       const next = new Map<string, T>();
-      for (const owned of byOwner.current.values()) for (const [path, entry] of owned) next.set(path, entry);
+      for (const owned of byOwner.current.values()) {
+        for (const [path, entry] of owned) {
+          const held = next.get(path);
+          next.set(path, held === undefined ? entry : join(held, entry));
+        }
+      }
       setMerged((held) => (sameEntries(held, next, equal) ? held : next));
     },
-    [equal]
+    [equal, join]
   );
   return [merged, publish] as const;
 }
@@ -101,7 +126,7 @@ export function YSortProvider({ children }: { children: ReactNode }) {
   const [localTransforms, publishLocalTransforms] = useOwnedEntries(NO_TRANSFORMS, equalTransform2D);
   const [localStore] = useState(() => createExternalStore(localTransforms));
   useLayoutEffect(() => localStore.set(localTransforms), [localStore, localTransforms]);
-  const [extras, publishExtras] = useOwnedEntries(NO_EXTRAS, sameData);
+  const [extras, publishExtras] = useOwnedEntries(NO_EXTRAS, sameData, allPieces);
   const [liveYs, publishLiveYs] = useOwnedEntries(NO_YS, sameData);
   const publishers = useMemo(
     () => ({ publishTransforms, publishLocalTransforms, publishExtras, publishLiveYs }),
@@ -125,7 +150,13 @@ export function YSortProvider({ children }: { children: ReactNode }) {
  * The sort of the shared live tree over `inputs`. A component of its own below the local transforms,
  * so it reads the tree every drawn node reads, which composes through those transforms.
  */
-function SortedRuns({ origins, extras, liveYs, children }: SortInputs & { children: ReactNode }) {
+function SortedRuns({
+  origins,
+  extras,
+  liveYs,
+  children,
+}: Omit<SortInputs, 'snapsToPixel'> & { children: ReactNode }) {
+  const snapsToPixel = useSnaps2DTransformsToPixel();
   const results = useLiveScenePassSelection(canvasItemPass, wholeResults, Object.is);
   const paints = useLiveScenePassSelection(canvasPaintPass, wholeResults, Object.is);
   const merged = useMemo(() => (results ? mergedSorters(results) : NO_PATHS), [results]);
@@ -133,7 +164,7 @@ function SortedRuns({ origins, extras, liveYs, children }: SortInputs & { childr
   const held = useRef<SortedRunsValue>({ runs: NO_RUNS, paints: NO_PAINTS, mergedSorters: NO_PATHS });
   const sorted = useMemo(() => {
     if (!results || !paints) return held.current;
-    const runs = ySortedPaint(results, paints, { origins, extras, liveYs });
+    const runs = ySortedPaint(results, paints, { origins, extras, liveYs, snapsToPixel });
     // An unchanged sort keeps its identity, so a pose that moves no entry past another re-renders no item.
     const isUnchanged =
       held.current.paints === paints &&
@@ -142,7 +173,7 @@ function SortedRuns({ origins, extras, liveYs, children }: SortInputs & { childr
     if (isUnchanged) return held.current;
     held.current = { runs, paints, mergedSorters: merged };
     return held.current;
-  }, [results, paints, merged, origins, extras, liveYs]);
+  }, [results, paints, merged, origins, extras, liveYs, snapsToPixel]);
   const [store] = useState(() => createExternalStore(sorted));
   useLayoutEffect(() => store.set(sorted), [store, sorted]);
   return <SortedRunsContext.Provider value={store}>{children}</SortedRunsContext.Provider>;
@@ -211,6 +242,29 @@ export function usePublishControlLocalTransforms(): Publish<ControlLocalTransfor
 /** The publisher of the extra pieces a node sorts, or null where there is no provider. */
 export function usePublishSortExtras(): Publish<ExtraSortItems> | null {
   return useContext(PublishersContext)?.publishExtras ?? null;
+}
+
+/** The run of each of `pieces`, which join the sort of the node at `path` while the caller is mounted. */
+export function useOwnSortRuns(
+  path: string | null,
+  pieces: readonly ExtraSortItem[]
+): readonly (PaintRange | undefined)[] {
+  const publish = usePublishSortExtras();
+  const owner = useId();
+  useLayoutEffect(() => {
+    if (path === null || pieces.length === 0) return;
+    publish?.(owner, new Map([[path, pieces]]));
+    return () => publish?.(owner, null);
+  }, [publish, owner, path, pieces]);
+  const select = useMemo(() => {
+    let previous: readonly (PaintRange | undefined)[] = [];
+    return ({ runs }: SortedRunsValue) => {
+      const next = pieces.map(({ id }) => runs.get(id));
+      if (!sameData(previous, next)) previous = next;
+      return previous;
+    };
+  }, [pieces]);
+  return useExternalStoreSelection(useContext(SortedRunsContext), select);
 }
 
 /** The publisher of the ys mixer poses give, or null where there is no provider. */

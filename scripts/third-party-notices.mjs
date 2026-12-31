@@ -11,17 +11,12 @@ import { REPO_ROOT } from './repoRoot.mjs';
 const NOTICES_FILE = 'THIRD-PARTY-NOTICES.md';
 const ROOT_NOTICES = resolve(REPO_ROOT, NOTICES_FILE);
 
-/**
- * Each third party: its `## ` section in THIRD-PARTY-NOTICES.md, and the line that every file
- * derived from it carries. The bundler strips the inline notice, so this line finds the files in a
- * source tree and in a bundle's inputs. `listFiles` swaps the section's file list for the bundled
- * files; only Godot's section lists files. `isInstalled` marks code that lives in an installed
- * package, which no scan of the repository's sources finds.
- */
+/** The sections a bundle's notices can carry, and the line that every file derived from each carries. */
 export const NOTICE_SOURCES = [
   {
     section: 'Godot Engine',
     copyright: /Copyright \(c\) 2007-2014 Juan Linietsky, Ariel Manzur/,
+    // Names only the bundled files. Every other section stays whole.
     listFiles: listBundledGodotFiles,
   },
   { section: 'Open Sans font', copyright: /OFL-1\.1/ },
@@ -31,7 +26,11 @@ export const NOTICE_SOURCES = [
   { section: 'PCG random number generator', copyright: /thirdparty\/misc\/pcg\.cpp/ },
   { section: 'Grisu2', copyright: /Copyright \(c\) 2009 Florian Loitsch/ },
   { section: 'bcdec block decoder', copyright: /Copyright \(c\) 2022 Sergii Kudlai/ },
+  { section: 'Clipper2', copyright: /Copyright \(c\) 2010-2025 Angus Johnson/ },
+  { section: 'ok_color', copyright: /Copyright ?\(c\) 2021 Björn Ottosson/ },
+  { section: 'polypartition', copyright: /Copyright \(c\) 2011-2021 Ivan Fratric/ },
   { section: 'FastLZ', copyright: /Copyright \(C\) 2005-2020 Ariya Hidayat/ },
+  // No scan of the repository's sources finds the code of an installed package.
   { section: 'FastNoiseLite', copyright: /Copyright\(c\) 2023 Jordan Peck/, isInstalled: true },
   {
     section: 'Brotli decoder',

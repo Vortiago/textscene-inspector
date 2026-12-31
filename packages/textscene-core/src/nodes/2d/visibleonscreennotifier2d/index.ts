@@ -1,15 +1,10 @@
-/**
- * VisibleOnScreenNotifier2D registration: the parser. The node is non-visual, so it renders as a
- * transform-only group (ADR-0008). It reuses the Node2D transform parse, and index.r3f.ts reuses
- * the Node2D component.
- */
+import { nodeRegistry } from '../../../core/NodeRegistry';
+import { parseVisibleOnScreenNotifier2D } from './parser';
 
-import { nodeRegistry, type NodeTypeRegistration } from '../../../core/NodeRegistry';
-import { parseNode2D } from '../../base/node2d/parser';
-
-const visibleOnScreenNotifier2DRegistration: NodeTypeRegistration = {
+nodeRegistry.register({
   typeName: 'VisibleOnScreenNotifier2D',
-  parser: parseNode2D,
-};
+  parser: parseVisibleOnScreenNotifier2D,
+});
 
-nodeRegistry.register(visibleOnScreenNotifier2DRegistration);
+export * from './parser';
+export * from './types';

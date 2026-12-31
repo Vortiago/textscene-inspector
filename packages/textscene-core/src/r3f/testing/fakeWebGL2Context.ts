@@ -47,6 +47,11 @@ export function fakeWebGL2Context({
   };
 }
 
+/** A device that offers four samples for the world buffer's colour and depth formats. */
+export function fourSampleWorldContext(): object {
+  return fakeWebGL2Context({ counts: { [RGBA16F]: [4], [DEPTH24_STENCIL8]: [4] } });
+}
+
 /** The canvas mock reports no `MAX_TEXTURE_SIZE`; a compute dispatch sizes its tiles against a real one. */
 const DEVICE_TEXTURE_SIDE = 4096;
 
@@ -54,6 +59,9 @@ const DEVICE_TEXTURE_SIDE = 4096;
 export function rendererOver(context: object | null) {
   return (defaults: THREE.WebGLRendererParameters): THREE.WebGLRenderer => {
     const gl = new THREE.WebGLRenderer(defaults);
+    // Three allocates SubViewport textures on the original canvas context. The test canvas lacks this format.
+    const canvas = gl.getContext();
+    if (!('SRGB8_ALPHA8' in canvas)) Object.assign(canvas, { SRGB8_ALPHA8 });
     if (context) gl.getContext = () => context as WebGL2RenderingContext;
     gl.capabilities.maxTextureSize ||= DEVICE_TEXTURE_SIDE;
     return gl;

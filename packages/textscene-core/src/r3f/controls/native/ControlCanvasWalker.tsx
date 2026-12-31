@@ -4,6 +4,9 @@ import { controlProps, isVisibleInTree, type SolveNode } from './solveTree';
 import type { ControlProperties } from '../../../nodes/2d/ui/control/types';
 import { node2dGroupProps, threeMatrixFromTransform2D } from '../../node2dTransform';
 import { Node2DGroup } from '../../node2dGroup';
+import { canvasItemUserData, skippedItemsUserData } from '../../snappedCanvasTransform';
+import { placementOfItems } from '../../canvasItemPass/placedItemsBetween';
+import { useSnaps2DTransformsToPixel } from '../../contexts/PixelSnapContext';
 import type { NativeTheme } from './nativeTheme';
 import { childRectsOf, createSolveContext, solveControlTree, type SolvedControl } from './controlRectSolver';
 import { controlComponentRegistry, NO_PIECE_SLOTS } from '../ControlComponentRegistry';
@@ -112,9 +115,11 @@ export function ControlCanvasWalker({
   useLayoutEffect(() => () => publishTransforms?.(owner, null), [publishTransforms, owner]);
   const publishToSort = usePublishSortExtras();
   const publishPieces = isSortedByCanvas ? publishToSort : null;
+  const snapsTransforms = useSnaps2DTransformsToPixel();
   useLayoutEffect(() => {
-    publishPieces?.(owner, backPiecesOf(tree, solved, livePath));
-  }, [publishPieces, owner, tree, solved, livePath]);
+    const snap = { controls: snapEnabled, transforms2D: snapsTransforms };
+    publishPieces?.(owner, backPiecesOf(tree, solved, snap, livePath));
+  }, [publishPieces, owner, tree, solved, snapEnabled, snapsTransforms, livePath]);
   useLayoutEffect(() => () => publishPieces?.(owner, null), [publishPieces, owner]);
   // Read by the live scene passes, which compose through a Control. Every walk publishes them, sorted or not.
   const publishLocalTransforms = usePublishControlLocalTransforms();
@@ -233,16 +238,23 @@ function usePieceSlots(
   }, [piecesOf, solved, runs, live, keyAt]);
 }
 
-/**
- * One Control, under the skipped Node2D chain it promoted past (`SolveNode.skippedTransform`), when
- * there is one. A product of ancestors can shear, so the chain's transform goes in as a whole matrix.
- */
+const NO_USER_DATA = Object.freeze({});
+
+/** One Control, under one group for the Node2D chain it promoted past. */
 function ControlNodeGroup(props: ControlNodeGroupProps) {
-  const skipped = props.solveNode.skippedTransform;
-  if (!skipped) return <ControlItemGroup {...props} />;
-  // paint-order-safe: outside the keyed item group, never between it and a mesh.
+  const { skippedItems } = props.solveNode;
+  const chain = useMemo(
+    () =>
+      skippedItems && {
+        matrix: threeMatrixFromTransform2D(placementOfItems(skippedItems)),
+        userData: skippedItemsUserData(skippedItems),
+      },
+    [skippedItems]
+  );
+  if (!chain) return <ControlItemGroup {...props} />;
   return (
-    <FixedMatrixGroup matrix={threeMatrixFromTransform2D(skipped)}>
+    // paint-order-safe: outside the keyed item group, never between it and a mesh.
+    <FixedMatrixGroup {...chain}>
       <ControlItemGroup {...props} />
     </FixedMatrixGroup>
   );
@@ -310,6 +322,9 @@ function ControlItemGroup({
     const { tx, ty } = controlInternalTransform(parts);
     return node2dGroupProps({ position: { x: tx, y: ty }, rotation, scale: parts.scale, skew: 0 });
   }, [rotation, scaleX, scaleY, pivotX, pivotY]);
+
+  // The internal transform and the origin outside it are one canvas item.
+  const itemUserData = canvasItemUserData(solveNode.node);
 
   // Godot snaps the canvas item, not `get_rect()`, and the internal matrix adds the pivot.
   const origin = snappedControlOrigin(rect, transform, snapToPixels);
@@ -419,6 +434,7 @@ function ControlItemGroup({
       position={[origin.x, -origin.y, 0]}
       visible={isVisible}
       renderOrder={renderOrder}
+      userData={hasOwnTransform ? NO_USER_DATA : itemUserData}
     >
       <CanvasItemProvider value={renderOrder}>
         {/* The painter sits inside too: it samples with the sampler the Control hands down,
@@ -427,7 +443,7 @@ function ControlItemGroup({
           <OwnCanvasModulateProvider value={state.tint.canvasModulate}>
             {hasOwnTransform ? (
               // Composed in float from its parts, as `_get_internal_transform` is (control.cpp:720-725).
-              <Node2DGroup {...internalTransform} renderOrder={renderOrder}>
+              <Node2DGroup {...internalTransform} renderOrder={renderOrder} userData={itemUserData}>
                 {content}
               </Node2DGroup>
             ) : (

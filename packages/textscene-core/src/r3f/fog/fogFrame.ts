@@ -15,6 +15,7 @@ import type { DepthFog, VolumetricFog } from '../../resources/environment/types.
 import { setGodotColorLinear } from '../godotColor.js';
 import { skyLightIntensityInRender } from '../sky/skyLight.js';
 import { visibleInTree } from '../visibleInTree.js';
+import { cameraCullMask, isInMask } from '../visualLayers.js';
 import type { VolumetricFogPass } from './volumetricFogPass.js';
 import { shineDirection } from './fogLights.js';
 import type { FogVolumeObject } from './fogVolumeObject.js';
@@ -68,7 +69,7 @@ export function prepareFog(
   { lights, casters, volumes, exposure }: FogInputs
 ): number {
   writeDepthFog(settings.depth, camera);
-  writeSuns(lights, exposure);
+  writeSuns(lights, camera, exposure);
   if (!settings.volumetric) return 0;
   return pass.prepare(renderer, scene, camera, {
     fog: settings.volumetric,
@@ -169,22 +170,20 @@ export function renderedVolumetricFog(): SkyVolumetricFog | undefined {
 }
 
 /**
- * Each visible directional light's direction towards it, and its colour times its energy as the
- * surfaces and the sky read it. Godot's surfaces skip a Sky Only light, which has no three
- * intensity, and its sky skips a Light Only one (`light_storage.cpp:631`, `sky.cpp:1069`). The
- * render has scaled each intensity by `exposure` already. A declared sky energy takes it here
- * (`sky.cpp:1085-1087`).
+ * light_storage.cpp:631, sky.cpp:1069, sky.cpp:1085-1087
  * @perFrame
  */
-function writeSuns(lights: readonly THREE.Light[], exposure: number): void {
+function writeSuns(lights: readonly THREE.Light[], camera: THREE.Camera, exposure: number): void {
   const { sunDirections, sunSurfaceColors, sunSkyColors } = fogUniforms;
   sunSurfaceColors.fill(0);
   sunSkyColors.fill(0);
+  const cullMask = cameraCullMask(camera);
   let slot = 0;
   for (let index = 0; index < lights.length; index++) {
     const light = lights[index]!;
     if (slot === MAX_DIRECTIONAL_LIGHTS) break;
-    if (!(light as THREE.DirectionalLight).isDirectionalLight || !visibleInTree(light)) continue;
+    if (!(light as THREE.DirectionalLight).isDirectionalLight) continue;
+    if (!isInMask(light, cullMask) || !visibleInTree(light)) continue;
     const sun = light as THREE.DirectionalLight;
     shineDirection(sun, towards).normalize().negate();
     writeVec4(sunDirections, slot, towards.x, towards.y, towards.z, 0);

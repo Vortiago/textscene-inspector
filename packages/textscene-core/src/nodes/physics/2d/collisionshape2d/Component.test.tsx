@@ -1,25 +1,28 @@
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { drawnMeshes } from '../shared/debugDrawing.testkit';
 import { CollisionShape2D } from './Component';
 import { parseCollisionShape2D } from './parser';
 import { SceneResourcesProvider } from '../../../../r3f/SceneResourcesContext';
 import { ViewShowProvider } from '../../../../r3f/viewShow/ViewShowContext';
+import {
+  animatedValueKey,
+  AnimatedValueProvider,
+  useAnimatedValueRegistry,
+  type AnimatedValueRegistry,
+} from '../../../../r3f/contexts/AnimatedValueContext';
+import { NodePathProvider } from '../../../../r3f/contexts/NodePathContext';
 import { ResourceLoaderProvider } from '../../../../resources/ResourceLoaderContext';
 import { loaderServing } from '../../../../resources/testing/servingResourceLoader';
 import { settleLoads } from '../../../../r3f/testing/settleLoads';
 import { resourceFileText } from '../../../../testing/subResource';
 import type { TscnInternalResource, TscnNode } from '../../../../parser/types';
-import { mountedSlots, settleSlots } from '../../../../r3f/canvasShader/slotProps.testkit';
+import { settleSlots } from '../../../../r3f/canvasShader/slotProps.testkit';
 
 vi.mock('../../../../r3f/canvasShader/CanvasShaderSlot', async () =>
   (await import('../../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
 );
 
-/** The meshes drawn, in draw order: each surface of the shape's parts. */
-const drawnMeshes = () =>
-  mountedSlots()
-    .flatMap((slot) => slot.commands)
-    .filter((command) => command.kind === 'mesh');
 const outlines = () => drawnMeshes().filter((command) => command.arrays.primitive === 'lines');
 const fills = () => drawnMeshes().filter((command) => command.arrays.primitive === 'triangles');
 
@@ -164,6 +167,36 @@ describe('<CollisionShape2D> shape layers', () => {
 
     expect(colour.a).toBeCloseTo(0.21, 6);
     expect(colour.r).toBeCloseTo(colour.g, 6);
+  });
+
+  it.each(['false', 'true'])('follows a driven `disabled` over the authored %s', async (disabled) => {
+    let animated: AnimatedValueRegistry;
+    function Observer() {
+      animated = useAnimatedValueRegistry()!;
+      return null;
+    }
+    await ReactThreeTestRenderer.create(
+      <ViewShowProvider show={{ collisions: true }}>
+        <SceneResourcesProvider internalResources={[rectShape]}>
+          <AnimatedValueProvider>
+            <Observer />
+            <NodePathProvider path="Body/Col">
+              <CollisionShape2D node={makeNode('SubResource("RectangleShape2D_1")', { disabled })} />
+            </NodePathProvider>
+          </AnimatedValueProvider>
+        </SceneResourcesProvider>
+      </ViewShowProvider>
+    );
+    const alphaAt = async (driven: number) => {
+      await ReactThreeTestRenderer.act(async () =>
+        animated.set(animatedValueKey('Body/Col', 'disabled'), [driven])
+      );
+      await settleSlots();
+      return fills()[0]!.arrays.colors[0]!.a;
+    };
+
+    expect(await alphaAt(1)).toBeCloseTo(0.21, 6);
+    expect(await alphaAt(0)).toBeCloseTo(0.42, 6);
   });
 
   it('adds the one-way arrow after the shape', async () => {

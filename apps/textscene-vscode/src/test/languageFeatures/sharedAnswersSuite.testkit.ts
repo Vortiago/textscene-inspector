@@ -282,7 +282,6 @@ export function defineSharedAnswersSuite(projectDir: string): void {
 
     for (const answer of answers.quickFix) {
       test(`quick fix: ${answer.name}`, async () => {
-        // The project file, since the first untitled tscn of a window can answer no quick fixes.
         const { document, position } = await openAt(answer.at);
         const actions = await quickFixesAt(document.uri, new vscode.Range(position, position));
 

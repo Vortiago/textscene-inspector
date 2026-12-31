@@ -1,6 +1,7 @@
 import { it, expect } from 'vitest';
 import * as THREE from 'three';
-import { SpaceAnchoredObject } from './SpaceAnchoredObject';
+import { visibleInTree } from './visibleInTree';
+import { OverlaySeat, overlaySeatOf, SpaceAnchoredObject } from './SpaceAnchoredObject';
 
 it('composes descendants from the current viewport root', () => {
   const space = new THREE.Object3D();
@@ -30,4 +31,40 @@ it('keeps a detached manual matrix in world space', () => {
   anchor.matrix.makeTranslation(3, 4, 5);
   anchor.updateMatrixWorld();
   expect(anchor.matrixWorld).toEqual(anchor.matrix);
+});
+
+it('stands an overlay where its seat stands', () => {
+  const node = new THREE.Object3D();
+  const seat = new OverlaySeat();
+  node.add(seat);
+  node.position.x = 5;
+  seat.overlay.updateWorldMatrix(true, false);
+  expect(seat.overlay.matrixWorld.elements[12]).toBe(5);
+});
+
+it('keeps an overlay visible below a hidden node', () => {
+  const node = new THREE.Object3D();
+  const seat = new OverlaySeat();
+  node.add(seat);
+  node.visible = false;
+  expect(visibleInTree(seat.overlay)).toBe(true);
+});
+
+it('stands an overlay of a detached seat in world space', () => {
+  const { overlay } = new OverlaySeat();
+  overlay.position.x = 2;
+  overlay.updateWorldMatrix(true, false);
+  expect(overlay.matrixWorld.elements[12]).toBe(2);
+});
+
+it('finds the seat of an overlay', () => {
+  const seat = new OverlaySeat();
+  expect(overlaySeatOf(seat.overlay)).toBe(seat);
+});
+
+it.each([
+  ['the seat itself', () => new OverlaySeat()],
+  ['a node anchored to the world root', () => new SpaceAnchoredObject(new THREE.Object3D())],
+])('finds no seat for %s', (_name, build) => {
+  expect(overlaySeatOf(build())).toBeNull();
 });

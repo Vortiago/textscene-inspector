@@ -1,0 +1,31 @@
+[gd_scene format=3]
+
+; The one variable: clip_text, on Labels whose box has an expand margin and a shadow.
+; packages/textscene-core/src/nodes/2d/ui/label/Component.test.tsx holds the rule.
+; No other golden: the other Labels with clip_text draw no box, or one that stays inside the rect.
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_1"]
+bg_color = Color(0.2, 0.3, 0.7, 1)
+expand_margin_left = 20.0
+expand_margin_top = 10.0
+shadow_color = Color(0.9, 0.2, 0.1, 1)
+shadow_size = 12
+
+[node name="Root" type="Node2D"]
+
+[node name="Clipped" type="Label" parent="."]
+offset_left = 100.0
+offset_top = 100.0
+offset_right = 260.0
+offset_bottom = 160.0
+theme_override_styles/normal = SubResource("StyleBoxFlat_1")
+text = "clipped"
+clip_text = true
+
+[node name="Whole" type="Label" parent="."]
+offset_left = 400.0
+offset_top = 100.0
+offset_right = 560.0
+offset_bottom = 160.0
+theme_override_styles/normal = SubResource("StyleBoxFlat_1")
+text = "whole"

@@ -3,13 +3,14 @@ import { ProjectedObjects } from '../shaders/pipeline/projectedObjects';
 import type { InstanceBounds } from './sceneCull/instanceBounds';
 import { castsShadowOf } from '../shaders/pipeline/castsShadow';
 import { drawTranspiledCaster } from '../shaders/shadows/godotCasters';
-import { setCasterBounds, type CasterBounds } from '../shaders/shadows/casterVolume';
+import { setCasterBounds, shadowCameraMask, type CasterBounds } from '../shaders/shadows/casterVolume';
 import { drawRange, restoreDrawnRange, skipDraw } from '../shaders/pipeline/drawnRange';
 import type { SurfaceLod } from '../resources/meshes/surfaceLods';
 import { drawnSurfaceLods } from './meshLod/lodDraw';
 import { noteLodSaving, noteSkippedDraw } from './frameProfile/uncountedDraws';
 import { repeatedDrawOf, type RepeatedDraw } from '../shaders/pipeline/repeats/repeatedDraw';
 import { setRepeatInstance, type RepeatInstance } from '../shaders/pipeline/repeats/repeatSources';
+import { isInMask } from './visualLayers';
 import { DEFAULT_SORTING } from '../godot/scene/geometryInstance';
 import type { InstanceSorting } from '../godot/rendering/sortDepth';
 
@@ -32,10 +33,7 @@ export interface CastRule {
 
 /** What the draw hooks read of the geometry instance a surface belongs to, at draw time. */
 export interface DrawnInstance extends CasterBounds {
-  /**
-   * Whether the instance passes its visibility-range cull for the render in progress. The scene
-   * cull writes it before each render.
-   */
+  /** Whether it passes the camera's mask and its visibility range. Written before each render. */
   readonly isVisible: boolean;
   /** Whether an occluder hides it from the render in progress, which skips its colour pass alone. */
   readonly isOccluded: boolean;
@@ -76,9 +74,7 @@ function drawnMaterial(object: unknown, group: unknown): THREE.Material | undefi
 }
 
 /**
- * The hooks for one `cast_shadow` rule of one instance. A culled instance draws no colour and
- * casts into no directional shadow (`renderer_scene_cull.cpp:2852,3140`). It still casts into an
- * omni or spot shadow, whose cull reads no range (`:2415`).
+ * renderer_scene_cull.cpp:2415, :2852, :3140
  * @notPerFrame an instance builds its hooks once
  */
 export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): SurfaceDrawHooks {
@@ -126,6 +122,8 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       // three gives only a DirectionalLight's shadow an orthographic camera.
       if (
         isUnindexed(instance) ||
+        // three asks no caster volume for an object with no frustum cull (r187 `WebGLShadowMap.js:528`).
+        !isInMask(object as unknown as THREE.Object3D, shadowCameraMask(shadowCamera)) ||
         (!instance.isVisible && (shadowCamera as THREE.OrthographicCamera).isOrthographicCamera)
       ) {
         skipDraw(geometry);

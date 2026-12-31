@@ -1,19 +1,13 @@
-/**
- * `CollisionShape2D/3D.debug_color`, the colour Godot draws the shape in, and the cast nodes' debug
- * shape colour. The documented `Color(0, 0, 0, 0)` is a placeholder: `_validate_property` strips a
- * value equal to the project colour, so an absent key means that translucent teal.
- */
-
 import { colorOr } from '../../../utils/colorParser';
 import { v } from '../../../linter/validators/index.js';
 import type { PropertyValidator } from '../../../linter/ValidatorRegistry.js';
 import type { Rgba } from '../../../godot/math/math.js';
+import { quantizeVertexColor } from '../../../godot/rendering/vertexColorQuantize.js';
+import { SHAPE_3D_DEBUG_FILL_ALPHA } from '../../../godot/scene/shape3d.js';
+import { customDebugColour } from '../../../godot/scene/debugCustomColor.js';
 
-/**
- * ProjectSettings `debug/shapes/collision/shape_color` (class_projectsettings.html),
- * read by scene/3d/physics/collision_shape_3d.cpp `_get_default_debug_color()`
- * through `SceneTree::get_debug_collisions_color()`.
- */
+// collision_shape_3d.cpp:247-250
+/** `debug/shapes/collision/shape_color`. The reference of `debug_color` prints a placeholder of zeros. */
 export const DEFAULT_COLLISION_DEBUG_COLOR: Rgba = Object.freeze({
   r: 0,
   g: 0.6,
@@ -26,17 +20,18 @@ export function parseDebugColor(raw: string | undefined): Rgba {
 }
 
 /**
- * The colour a cast node's gizmo material takes: the node's `debug_shape_custom_color`, or
- * the project collision colour when it is absent or equals Godot's empty default, whose literal
- * carries an alpha of 1 (`ray_cast_3d.cpp:483-486`, `shape_cast_3d.cpp:565-568`, `color.h:75`).
+ * The colour of the fill of a collision gizmo whose lines have `color`.
  *
- * @canonical A cast node's debug shape colour
+ * @canonical A collision gizmo's fill colour, as its vertices store it
  */
+export function debugFillColour(color: Rgba): Rgba {
+  return quantizeVertexColor({ ...color, a: color.a * SHAPE_3D_DEBUG_FILL_ALPHA });
+}
+
+// ray_cast_3d.cpp:483-486, shape_cast_3d.cpp:565-568
+/** @canonical A cast node's debug shape colour */
 export function debugShapeColour(customColor: Rgba | undefined): Rgba {
-  return customColor &&
-    (customColor.r !== 0 || customColor.g !== 0 || customColor.b !== 0 || customColor.a !== 1)
-    ? customColor
-    : DEFAULT_COLLISION_DEBUG_COLOR;
+  return customDebugColour(customColor) ?? DEFAULT_COLLISION_DEBUG_COLOR;
 }
 
 /**

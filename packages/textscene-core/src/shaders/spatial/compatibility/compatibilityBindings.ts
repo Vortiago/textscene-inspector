@@ -1,29 +1,35 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import type { UniformNode } from 'three/webgpu';
-import { GODOT_DEFAULT_VISUAL_LAYERS, GODOT_EDITOR_LAYERS_MASK } from '../../../godot/scene/visualLayers.js';
+import { bindTexture, type BindTexture } from '../../uniforms/passTextures.js';
+import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../../godot/scene/visualLayers.js';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
 import type { TemplateUniform } from '../../template/templateUniforms.js';
-import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
-import { bindDirectionalShadowAtlas, type DirectionalLight } from '../directionalLights.js';
+import { writeBindings, type Binding, type WriterBinding } from '../../uniforms/bindingTable.js';
+import { bindDirectionalShadowAtlas, sunColour, type DirectionalLight } from '../directionalLights.js';
 import { bindPositionalLights, HELD_LIGHTS_SPECIALISATIONS } from './compatibilityLights.js';
 import {
+  addedPassUniform,
   DIRECTIONAL_SHADOW_FILTER_SPECIALISATION,
   specialiseDirectionalPasses,
 } from './directionalPasses.js';
 import { COMPATIBILITY_FOG_BINDINGS, specialiseFog } from './compatibilityFog.js';
-import { SHADOW_BINDINGS } from './directionalShadowRows.js';
+import type { SceneTargets, SceneWriters, SceneWrite } from '../spatialTemplate.js';
+import { addedShadowBindingsOf, SHADOW_BINDINGS, SHADOW_INDEX } from './directionalShadowRows.js';
 import {
   bindRadianceMap,
   COMPATIBILITY_SKY_BINDINGS,
   RADIANCE_SPECIALISATION,
 } from './compatibilityRadiance.js';
-import { compatibilityFrame, shadowedSunsOf, type CompatibilityFrame } from './compatibilityFrame.js';
+import { compatibilityFrame, shadowedSunsOf, sunAt, type CompatibilityFrame } from './compatibilityFrame.js';
 import { isNonUniformScale } from '../instanceData.js';
 import { bindBackBuffers, type SpatialScene } from '../spatialBindings.js';
 import type { SpecialisedRender } from '../packedSpecialisation.js';
 import { SCENE_DATA } from '../sceneDataBlock.js';
 import type { SpatialOptions, TranspiledSpatial } from '../transpileSpatial.js';
 import { INSTANCE_FLAGS_NON_UNIFORM_SCALE } from '../../../godot/rendering/forwardClustered.js';
+import { cameraVisibleLayersOf } from '../../shadows/shadowPassHooks.js';
+import { ALL_VISUAL_LAYERS } from '../../../godot/scene/visualLayers.js';
 
 const LIGHTS = 'DirectionalLights.directional_lights';
 const RADIANCE_BINDINGS = [RADIANCE_SPECIALISATION] as const;
@@ -34,13 +40,12 @@ const NO_INSTANCE_UNIFORMS = 0xffffffff;
 
 const NO_AMBIENT: Readonly<THREE.Vector4> = new THREE.Vector4(0, 0, 0, 0);
 
-/** Scratch of the scene table's values, overwritten by the next draw. */
-const viewportSize = new THREE.Vector2();
-const screenPixelSize = new THREE.Vector2();
-const ambientColourEnergy = new THREE.Vector4();
+const sizeOf = perObject((_writer: object) => new THREE.Vector2());
+const ambientOf = perObject((_writer: object) => new THREE.Vector4());
+const cameraMatrixOf = perObject((_writer: object) => new THREE.Matrix4());
 
 /** `_setup_environment` (rasterizer_scene_gles3.cpp:1506). */
-const SCENE_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
+const SCENE_BINDINGS: readonly WriterBinding<CompatibilityFrame>[] = [
   {
     uniform: `${SCENE_DATA}.projection_matrix`,
     godot: 'rasterizer_scene_gles3.cpp:1507-1511',
@@ -57,25 +62,25 @@ const SCENE_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
     uniform: `${SCENE_DATA}.inv_view_matrix`,
     godot: 'rasterizer_scene_gles3.cpp:1513',
     /** @perFrame */
-    value: (frame) => frame.camera.matrixWorld,
+    value: (frame, writer) => cameraMatrixOf(writer).copy(frame.camera.matrixWorld),
   },
   {
     uniform: `${SCENE_DATA}.view_matrix`,
     godot: 'rasterizer_scene_gles3.cpp:1514',
     /** @perFrame */
-    value: (frame) => frame.camera.matrixWorldInverse,
+    value: (frame, writer) => cameraMatrixOf(writer).copy(frame.camera.matrixWorldInverse),
   },
   {
     uniform: `${SCENE_DATA}.main_cam_inv_view_matrix`,
     godot: 'rasterizer_scene_gles3.cpp:1515',
     /** @perFrame */
-    value: (frame) => frame.camera.matrixWorld,
+    value: (frame, writer) => cameraMatrixOf(writer).copy(frame.camera.matrixWorld),
   },
   {
     uniform: `${SCENE_DATA}.camera_visible_layers`,
     godot: 'rasterizer_scene_gles3.cpp:1516',
     /** @perFrame */
-    value: () => GODOT_EDITOR_LAYERS_MASK,
+    value: ({ camera, shadowCast }) => (shadowCast ? ALL_VISUAL_LAYERS : cameraVisibleLayersOf(camera)),
   },
   {
     uniform: `${SCENE_DATA}.directional_light_count`,
@@ -97,13 +102,13 @@ const SCENE_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
     uniform: `${SCENE_DATA}.viewport_size`,
     godot: 'rasterizer_scene_gles3.cpp:1540-1541',
     /** @perFrame */
-    value: (frame) => viewportSize.set(frame.width, frame.height),
+    value: (frame, writer) => sizeOf(writer).set(frame.width, frame.height),
   },
   {
     uniform: `${SCENE_DATA}.screen_pixel_size`,
     godot: 'rasterizer_scene_gles3.cpp:1543-1545',
     /** @perFrame */
-    value: (frame) => screenPixelSize.set(1 / frame.width, 1 / frame.height),
+    value: (frame, writer) => sizeOf(writer).set(1 / frame.width, 1 / frame.height),
   },
   /** @perFrame */
   { uniform: `${SCENE_DATA}.luminance_multiplier`, godot: 'rasterizer_scene_gles3.cpp:2351', value: () => 1 },
@@ -114,10 +119,16 @@ const SCENE_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
     uniform: `${SCENE_DATA}.ambient_light_color_energy`,
     godot: 'rasterizer_scene_gles3.cpp:1569, 1576-1581, 1622',
     /** @perFrame */
-    value: ({ hasEnvironment, ambientLight, sky }) =>
-      hasEnvironment
-        ? ambientColourEnergy.set(ambientLight.r, ambientLight.g, ambientLight.b, sky?.energyMultiplier ?? 1)
-        : NO_AMBIENT,
+    value: (frame, writer) => {
+      if (!frame.hasEnvironment) return NO_AMBIENT;
+      const { ambientLight, sky } = frame;
+      return ambientOf(writer).set(
+        ambientLight.r,
+        ambientLight.g,
+        ambientLight.b,
+        sky?.energyMultiplier ?? 1
+      );
+    },
   },
   {
     uniform: `${SCENE_DATA}.use_ambient_light`,
@@ -150,15 +161,18 @@ function sunMember<T>(
   godot: string,
   valueOf: (light: DirectionalLight, slot: number, frame: CompatibilityFrame) => T,
   empty: T
-): Binding<CompatibilityFrame> {
-  const slots = new Array<T>(MAX_DIRECTIONAL_LIGHTS);
+): WriterBinding<CompatibilityFrame> {
+  const blank = new Array<T>(MAX_DIRECTIONAL_LIGHTS).fill(empty);
+  const slotsOf = perObject((_writer: object) => new Array<T>(MAX_DIRECTIONAL_LIGHTS));
   return {
     uniform: `${LIGHTS}.${member}`,
     godot,
     /** @perFrame */
-    value: (frame) => {
+    value: (frame, writer) => {
+      if (frame.directionalLights.length === 0) return blank;
+      const slots = slotsOf(writer);
       for (let slot = 0; slot < MAX_DIRECTIONAL_LIGHTS; slot++) {
-        const light = frame.sunSlots[slot];
+        const light = sunAt(frame, slot);
         slots[slot] = light ? valueOf(light, slot, frame) : empty;
       }
       return slots;
@@ -167,7 +181,7 @@ function sunMember<T>(
 }
 
 /** `DirectionalLightData` of each sun (`rasterizer_scene_gles3.cpp:1708-1745`). */
-const SUN_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
+const SUN_BINDINGS: readonly WriterBinding<CompatibilityFrame>[] = [
   sunMember(
     'direction',
     'rasterizer_scene_gles3.cpp:1708-1712',
@@ -178,7 +192,12 @@ const SUN_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
   sunMember('enabled_bake_mode', 'rasterizer_scene_gles3.cpp:1714', (light) => light.bakeMode << 1, 0),
   // Without physical light units, the energy takes PI.
   sunMember('energy', 'rasterizer_scene_gles3.cpp:1716-1722', (light) => light.energy * Math.PI, 0),
-  sunMember('color', 'rasterizer_scene_gles3.cpp:1728-1731', (light) => light.color, NO_COLOR),
+  sunMember(
+    'color',
+    'rasterizer_scene_gles3.cpp:1728-1731',
+    (light, slot, frame) => sunColour(light, slot, frame.viewDirections),
+    NO_COLOR
+  ),
   sunMember('size', 'rasterizer_scene_gles3.cpp:1733-1734', (light) => light.size, 0),
   sunMember('specular', 'rasterizer_scene_gles3.cpp:1736', (light) => light.specular, 0),
   sunMember('mask', 'rasterizer_scene_gles3.cpp:1738', (light) => light.cullMask >>> 0, 0),
@@ -190,21 +209,38 @@ const SUN_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
   ),
 ];
 
-/**
- * Writes each uniform of a Compatibility program that the binding tables name, from `scene`.
- * @perFrame
- */
-export function writeCompatibilityBindings(spatial: TranspiledSpatial, scene: SpatialScene): void {
-  const frame = compatibilityFrame(scene);
-  writeBindings(SCENE_BINDINGS, spatial.uniforms, frame);
-  writeBindings(SUN_BINDINGS, spatial.uniforms, frame);
-  writeBindings(SHADOW_BINDINGS, spatial.uniforms, frame);
-  writeBindings(COMPATIBILITY_FOG_BINDINGS, spatial.uniforms, scene);
-  writeBindings(COMPATIBILITY_SKY_BINDINGS, spatial.uniforms, scene);
-  bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
-  bindRadianceMap(spatial.textures, scene);
-  bindBackBuffers(spatial, scene.backBuffers);
-  bindPositionalLights(spatial, scene);
+const SECOND_SUN = addedPassUniform(1, 'direction');
+
+/** @perFrame */
+export function writeCompatibilityBindings(
+  spatial: TranspiledSpatial,
+  scene: SpatialScene,
+  writers: SceneWriters | null = spatial.uniforms,
+  bind: BindTexture | null = bindTexture,
+  pass?: SceneWrite,
+  targets: SceneTargets = spatial
+): void {
+  // These plain uniforms belong to the material. A host can override them in the draw hook.
+  const { uniforms, textures } = targets;
+  const hasSecondSun = spatial.uniforms.has(SECOND_SUN);
+  if (writers || hasSecondSun) {
+    const frame = compatibilityFrame(scene, pass, spatial.uniforms);
+    if (writers) {
+      writeBindings(SCENE_BINDINGS, writers, frame);
+      writeBindings(SUN_BINDINGS, writers, frame);
+      writeBindings(SHADOW_BINDINGS, writers, frame);
+      writeBindings(COMPATIBILITY_FOG_BINDINGS, writers, scene);
+      writeBindings(COMPATIBILITY_SKY_BINDINGS, writers, scene);
+    }
+    if (hasSecondSun) writeBindings(addedShadowBindingsOf(frame.viewDirections), uniforms, frame);
+  }
+  writeBindings(SHADOW_INDEX, uniforms, undefined);
+  if (bind) {
+    bindDirectionalShadowAtlas(textures, scene.directionalShadowAtlas, bind);
+    bindRadianceMap(textures, scene, bind);
+    if (targets.textures === spatial.textures) bindBackBuffers(spatial, scene.backBuffers, bind);
+  }
+  bindPositionalLights(spatial, scene, targets, pass);
 }
 
 /**

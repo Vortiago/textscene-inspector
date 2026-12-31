@@ -13,8 +13,12 @@
 import { parseOptionalFloat, parseOptionalVector2 } from '../../../../parser/valueParsers';
 // The min branch is tested first, so the inverted range this replay builds returns the MAX.
 import { clamp } from '../../../../godot/math/math';
-import type { Vector2 } from '../../../../godot/math/vector';
+import { storedReal, storedVector2 } from '../../../../godot/math/real';
+import { ZERO_RECT } from '../../../../godot/math/rect2';
+import { vector2Max, type Vector2 } from '../../../../godot/math/vector';
+import { CONTROL_DEFAULT_ANCHORS } from '../../../../godot/scene/control';
 import { GRAPH_EDIT_DEFAULT_ZOOM } from '../../../../godot/scene/graphEdit';
+import { anchoredRect } from '../../../../r3f/controls/controlAnchors';
 
 /**
  * `zoom_step`'s own member default (`graph_edit.h:227`), the only input to the
@@ -70,10 +74,8 @@ interface ReplayState {
  * `custom_minimum_size` key leaves `size` as it was (`:1676-1679`).
  */
 function applySizeChanged(state: ReplayState): void {
-  state.size = {
-    x: Math.max(state.offsets[2] - state.offsets[0], state.customMinimum.x),
-    y: Math.max(state.offsets[3] - state.offsets[1], state.customMinimum.y),
-  };
+  const { w, h } = anchoredRect(CONTROL_DEFAULT_ANCHORS, state.offsets, ZERO_RECT);
+  state.size = vector2Max({ x: w, y: h }, state.customMinimum);
 }
 
 /**
@@ -148,18 +150,19 @@ export function resolveGraphEditLoadState(properties: Record<string, string>): G
       }
       case 'custom_minimum_size': {
         const value = parseOptionalVector2(properties.custom_minimum_size);
-        if (value) state.customMinimum = value;
+        if (value) state.customMinimum = storedVector2(value);
         break;
       }
       case 'scroll_offset': {
-        const value = parseOptionalVector2(properties.scroll_offset);
-        if (!value) break;
+        const parsed = parseOptionalVector2(properties.scroll_offset);
+        if (!parsed) break;
+        const value = storedVector2(parsed);
         // `p_offset.clamp(min_scroll_offset, max_scroll_offset - get_size())` (`:407`),
         // per component (`core/math/vector2.cpp:132-136`).
         const size = state.size;
         state.scrollOffset = {
-          x: clamp(value.x, state.scrollMin.x, state.scrollMax.x - size.x),
-          y: clamp(value.y, state.scrollMin.y, state.scrollMax.y - size.y),
+          x: clamp(value.x, state.scrollMin.x, storedReal(state.scrollMax.x - size.x)),
+          y: clamp(value.y, state.scrollMin.y, storedReal(state.scrollMax.y - size.y)),
         };
         // `set_scroll_offset` queues `_update_scroll_offset` (`:409`). Its rerun of
         // `_update_scrollbars` after the clamp (`:414`) writes bounds that no later key reads.

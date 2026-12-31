@@ -10,10 +10,24 @@ export const IN_GAME_SCENES = [
     mode: 'in-game',
     canvas: GAME_WINDOW,
   },
+  // The variables: a cull_mask of layers 1 and 4 over a box, lights and a decal, a shader that reads it, and a caster.
+  {
+    name: 'in-game-cull-mask',
+    file: 'in-game/unit-in-game-cull-mask.tscn',
+    mode: 'in-game',
+    canvas: GAME_WINDOW,
+  },
   // The one variable: the view. The 2D editor holds shader TIME at 0, where the In-game view runs it.
   { name: 'in-game-shader-time-editor-hold', file: 'in-game/unit-in-game-shader-time.tscn', mode: '2d' },
   // The Camera2D's offset moves the view, and a CanvasLayer bar stays at the top of the window.
   { name: 'in-game-camera2d', file: 'in-game/unit-in-game-camera2d.tscn', mode: 'in-game', canvas: GAME_WINDOW },
+  // The variables: a zoomed Camera2D, a CanvasLayer, a ScrollContainer and two Parallax2D nodes, under both 2D snaps.
+  {
+    name: 'in-game-snap-2d',
+    file: 'in-game-snap-2d/unit-in-game-snap-2d.tscn',
+    mode: 'in-game',
+    canvas: GAME_WINDOW,
+  },
   // A CanvasLayer's ColorRect over the 3D world of the root viewport.
   {
     name: 'in-game-hud-over-world',
@@ -139,6 +153,19 @@ export const IN_GAME_SCENES = [
       { settle: true },
       { path: 'AnimationPlayer', method: 'play', args: ['"cross"'] },
       { path: 'AnimationPlayer', method: 'advance', args: ['0.5'] },
+    ],
+  },
+  // The one variable: the root_motion_track of the left AnimationPlayer, which holds its box still.
+  {
+    name: 'in-game-root-motion',
+    file: 'in-game/unit-in-game-root-motion.tscn',
+    mode: 'in-game',
+    canvas: GAME_WINDOW,
+    hostCalls: [
+      { path: 'Held/AnimationPlayer', method: 'play', args: ['"walk"'] },
+      { path: 'Held/AnimationPlayer', method: 'advance', args: ['0.5'] },
+      { path: 'Moved/AnimationPlayer', method: 'play', args: ['"walk"'] },
+      { path: 'Moved/AnimationPlayer', method: 'advance', args: ['0.5'] },
     ],
   },
 ];

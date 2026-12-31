@@ -201,7 +201,7 @@ describe('atlasTextureOnSheet', () => {
   });
 
   it('scales the region and margin to cover the same fraction of a sheet of another size', () => {
-    // A CanvasTexture's maps are sampled at the diffuse uv (`canvas.glsl:654`), whatever their size.
+    // canvas.glsl:653
     const half = atlasTextureOnSheet(CELL, { width: 256, height: 128 }, { width: 128, height: 128 });
     expect([half.region, half.margin]).toEqual([
       { x: 32, y: 32, width: 32, height: 32 },

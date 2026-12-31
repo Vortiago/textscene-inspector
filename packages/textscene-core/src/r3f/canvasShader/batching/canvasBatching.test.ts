@@ -57,7 +57,7 @@ function memberOf(mark = 0): BatchMember {
   const record = new ArrayBuffer(128);
   new Float32Array(record)[0] = mark;
   const object = new THREE.Mesh(quadBatchGeometry([record]), draw.material);
-  const canvas = { canvasModulate: WHITE, usesLinearColors: false };
+  const canvas = { canvasModulate: WHITE, usesLinearColors: false, snapsVerticesToPixel: false };
   return { object, draw, material: NO_MATERIAL, canvas, lighting: () => null };
 }
 

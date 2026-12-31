@@ -1,4 +1,11 @@
-// Portions ported from `thirdparty/misc/ok_color.h` (MIT, Copyright (c) 2021 Björn Ottosson). See THIRD-PARTY-NOTICES.md.
+/**
+ * Portions ported from Godot Engine (MIT) and `thirdparty/misc/ok_color.h`
+ * (MIT, Copyright (c) 2021 Björn Ottosson).
+ * Copyright (c) 2014-present Godot Engine contributors.
+ * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+ * See THIRD-PARTY-NOTICES.md.
+ */
+
 import { clamp, type Rgba } from './math.js';
 import { linearSrgbToOklab, oklabToLinearSrgb } from './okLab.js';
 import { cosf, sinf } from './realMath.js';

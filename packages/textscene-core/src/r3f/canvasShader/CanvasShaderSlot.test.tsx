@@ -36,7 +36,7 @@ import type { CanvasItemTexture } from '../canvasItemTexture';
 import { CanvasTextureBinding } from '../../shaders/canvas/canvasTexture';
 import { CanvasShaderSlot } from './CanvasShaderSlot';
 import { loadCanvasShaderDraw } from './loadCanvasShaderDraw';
-import { useRuntimeAtlasTexture } from './paddedAtlasTexture';
+import { useAtlasOfImage } from './paddedAtlasTexture.testkit';
 import { defaultTileData, type AtlasSourceModel } from '../../resources/tileset/types';
 import { TileShaderRun } from './TileShaderRun';
 import { tileTextureAt } from '../../resources/tileset/testing/tileTexture';
@@ -621,9 +621,10 @@ shader = SubResource("code")
       );
       const renderer = await ReactThreeTestRenderer.create(render(1, 'open'));
       const mesh = () => renderer.scene.findAllByType('Mesh')[0]?.instance;
-      const current = () => pending.find((entry) => !entry.cancelled);
+      const active = () => pending.filter((entry) => !entry.cancelled);
+      const current = () => active()[0];
       await vi.waitFor(async () => {
-        await act(async () => current()?.finish(true));
+        await act(async () => active().forEach((entry) => entry.finish(true)));
         expect(mesh()).toBeDefined();
       });
       const first = current()!;
@@ -633,6 +634,8 @@ shader = SubResource("code")
       await vi.waitFor(() => expect(first.cancelled && current()).toBeTruthy());
       const upload = current()!;
       const issued = pending.length;
+      // A noise and a padding for each seed. The outer CanvasTexture pads its specular map once.
+      const jobCount = crop === 'outer' ? 5 : 4;
       for (const edit of ['comment', 'another', 'order']) {
         revision++;
         await renderer.update(render(2, edit));
@@ -640,7 +643,7 @@ shader = SubResource("code")
         expect(mesh()).toBe(original);
         expect(current()).toBe(upload);
         expect(pending).toHaveLength(issued);
-        expect(jobs.recorder.snapshot().summary).toMatchObject({ jobs: 4, discarded: 0 });
+        expect(jobs.recorder.snapshot().summary).toMatchObject({ jobs: jobCount, discarded: 0 });
       }
       revision++;
       await renderer.update(render(2, 'change'));
@@ -819,12 +822,13 @@ noise = SubResource("field")`);
   );
 
   it.each(['normal', 'specular', 'red', 'green', 'blue', 'shininess'])(
-    'keeps a held upload across equivalent CanvasTexture maps until the %s changes',
+    'keeps the last draw with its own sheet and maps while an edit of the %s uploads',
     async (change) => {
       resetProceduralTextures();
       await loadWorkerJobs();
       const { wrapper: Uploads, queue, pending } = fakeTiledUploads();
       queue.needsTiling = (texture) => (texture.image as { width: number }).width === 8;
+      const bind = vi.spyOn(CanvasTextureBinding.prototype, 'bind');
       const shader = parseShader('maps');
       const render = (sheet: THREE.Texture, edit = '') => {
         const canvas = loadedValue(
@@ -861,10 +865,19 @@ specular_shininess = ${edit === 'shininess' ? 0.5 : 1}
       expect(renderer.scene.children[0]?.instance).toBe(first);
       expect(pending).toHaveLength(count);
       expect(upload.cancelled).toBe(false);
+      const shownMaps = bind.mock.lastCall![2]!;
+      bind.mockClear();
       await renderer.update(render(next, change));
       await finishLinks();
       expect(upload.cancelled).toBe(true);
-      expect(drawn(renderer)).toEqual([]);
+      expect(drawn(renderer)).toEqual(['Object3D:']);
+      expect(renderer.scene.children[0]!.instance).toBe(first);
+      expect(bind).not.toHaveBeenCalled();
+      await act(async () => pending.at(-1)!.finish(true));
+      expect(drawn(renderer)).toEqual(['Object3D:']);
+      expect(renderer.scene.children[0]!.instance).not.toBe(first);
+      expect(bind).toHaveBeenLastCalledWith(topDownTexture(next), expect.anything(), expect.anything(), null);
+      expect(bind.mock.lastCall![2]).not.toEqual(shownMaps);
       await renderer.unmount();
       expect(pending.every((entry) => entry.cancelled)).toBe(true);
       resetProceduralTextures();
@@ -888,7 +901,7 @@ specular_shininess = ${edit === 'shininess' ? 0.5 : 1}
       };
       const { wrapper: Uploads, pending } = fakeTiledUploads();
       function Layer({ texture, shader }: { texture: THREE.Texture; shader: ShaderText }) {
-        const { texture: atlas } = useRuntimeAtlasTexture({ texture, textureOwner: source.texture! }, source);
+        const atlas = useAtlasOfImage({ texture, textureOwner: source.texture! }, source);
         return typeof atlas === 'string' ? null : slotOf(shader, 0, atlas);
       }
       const shader = parseShader('open');
@@ -1157,7 +1170,7 @@ specular_shininess = ${edit === 'shininess' ? 0.5 : 1}
       }));
       let copy: THREE.Texture;
       function Layer({ texture, model }: { texture: THREE.Texture; model: AtlasSourceModel }) {
-        const { texture: atlas } = useRuntimeAtlasTexture({ texture, textureOwner: model.texture! }, model);
+        const atlas = useAtlasOfImage({ texture, textureOwner: model.texture! }, model);
         if (typeof atlas === 'string') return null;
         copy = atlas;
         return slotOf(shader, 0, atlas);

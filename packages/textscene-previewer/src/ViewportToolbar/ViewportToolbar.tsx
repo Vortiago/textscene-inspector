@@ -82,7 +82,7 @@ function buildDisplayToggles(state: DisplayToggleState): readonly DisplayToggle[
       'Gizmos',
       "Show the editor gizmos, faint on a node that is not selected, as Godot's View Gizmos does"
     ),
-    ofShow('collisions', 'Collisions', 'Show CollisionShape3D wireframes'),
+    ofShow('collisions', 'Collisions', 'Show collision shapes, 2D casts and 2D joints'),
     ofShow('labels', 'Labels', 'Show Label3D text in the viewport'),
     ofShow('navigation', 'Navigation', 'Show NavigationRegion overlays'),
     ofShow('performance', 'Performance', 'Show the frame rate and the time each render step takes'),

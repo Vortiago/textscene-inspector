@@ -1,14 +1,18 @@
-import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
+import type { TemplateBlock } from '../../template/templateBlock.js';
 import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../../godot/scene/visualLayers.js';
 import { readsLight } from '../../pipeline/unlitMaterials.js';
+import { StatePerRender } from '../../pipeline/statePerRender.js';
 import { defineWhile, type Specialisation } from '../../template/specialisation.js';
 import type { TemplateUniforms } from '../../template/templateUniforms.js';
 import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
 import type { SpecialisedRender } from '../packedSpecialisation.js';
 import { EVERYWHERE, type PositionalLight } from '../positionalLights.js';
 import type { PairedObject, SpatialScene } from '../spatialBindings.js';
+import type { SceneTargets, SceneWrite } from '../spatialTemplate.js';
 import type { TranspiledSpatial } from '../transpileSpatial.js';
 import { RenderedLights } from './compatibilityPairing.js';
+import { lightRowsOf, ViewInputs } from './lightRows.js';
 
 const DISABLE_OMNI = 'disable_light_omni';
 const DISABLE_SPOT = 'disable_light_spot';
@@ -46,59 +50,87 @@ export function heldLightDefines(specialisations: ReadonlyMap<string, Specialisa
 const NO_LIGHTS: readonly PositionalLight[] = [];
 const ANY_OBJECT: PairedObject = { box: EVERYWHERE, layers: GODOT_DEFAULT_VISUAL_LAYERS, lightsBefore: 0 };
 
-/** Written only by `showLights`: the lights of the last colour draw's render, and what it was built from. */
-const omni = new RenderedLights((light) => !light.isSpot && !light.area);
-const spot = new RenderedLights((light) => light.isSpot);
-const shown = {
-  lights: null as readonly PositionalLight[] | null,
-  view: new THREE.Matrix4(),
-  projection: new THREE.Matrix4(),
-};
+function makeRows() {
+  return {
+    shown: new WeakSet<SceneWrite>(),
+    inputs: new ViewInputs(),
+    isReady: false,
+    omni: new RenderedLights((light) => !light.isSpot && !light.area),
+    spot: new RenderedLights((light) => light.isSpot),
+  };
+}
+
+// A light getter can bind another material for the same camera while the outer write is in progress.
+const rowsOf = perObject((_slot: object) => new StatePerRender(makeRows));
 
 // rasterizer_scene_gles3.cpp:3608-3617
-const DRAWN_LIGHT_BINDINGS: readonly Binding<undefined>[] = [
+const DRAWN_LIGHT_BINDINGS: readonly Binding<ReturnType<typeof makeRows>>[] = [
   /** @perFrame */
-  { uniform: 'omni_light_count', godot: 'rasterizer_scene_gles3.cpp:3610', value: () => omni.count },
+  { uniform: 'omni_light_count', godot: 'rasterizer_scene_gles3.cpp:3610', value: ({ omni }) => omni.count },
   /** @perFrame */
-  { uniform: 'omni_light_indices', godot: 'rasterizer_scene_gles3.cpp:3614', value: () => omni.indices },
+  {
+    uniform: 'omni_light_indices',
+    godot: 'rasterizer_scene_gles3.cpp:3614',
+    value: ({ omni }) => omni.indices,
+  },
   /** @perFrame */
-  { uniform: 'spot_light_count', godot: 'rasterizer_scene_gles3.cpp:3611', value: () => spot.count },
+  { uniform: 'spot_light_count', godot: 'rasterizer_scene_gles3.cpp:3611', value: ({ spot }) => spot.count },
   /** @perFrame */
-  { uniform: 'spot_light_indices', godot: 'rasterizer_scene_gles3.cpp:3618', value: () => spot.indices },
+  {
+    uniform: 'spot_light_indices',
+    godot: 'rasterizer_scene_gles3.cpp:3618',
+    value: ({ spot }) => spot.indices,
+  },
 ];
 
 /**
  * Points `spatial` at the lights of the render, and at the ones the drawn object pairs with.
  * @perFrame
  */
-export function bindPositionalLights(spatial: TranspiledSpatial, scene: SpatialScene): void {
+export function bindPositionalLights(
+  spatial: TranspiledSpatial,
+  scene: SpatialScene,
+  targets: SceneTargets = spatial,
+  pass?: SceneWrite
+): void {
   if (scene.drawsColour === false || !readsLight(spatial.material)) return;
   const omniRows = spatial.blocks.get('OmniLightData');
   const spotRows = spatial.blocks.get('SpotLightData');
   if (!(omniRows || spotRows)) return;
   const lights = scene.positionalLights ?? NO_LIGHTS;
-  // Read before `showLights`, which sorts by the ranks the scene writes as it counts `lightsBefore`.
+  // The scene writes the ranks for the sort as it counts `lightsBefore`.
   const { box, layers, lightsBefore } = (lights.length > 0 && scene.pairedObject) || ANY_OBJECT;
-  showLights(lights, scene.camera);
-  if (omniRows) omni.pairWith(box, layers, lightsBefore);
-  if (spotRows) spot.pairWith(box, layers, lightsBefore);
-  omniRows?.readEachDraw(omni.wordsOf);
-  spotRows?.readEachDraw(spot.wordsOf);
-  writeBindings(DRAWN_LIGHT_BINDINGS, spatial.uniforms, undefined);
+  const views = rowsOf(pass?.slot ?? scene.camera);
+  views.enter();
+  try {
+    const rows = views.now();
+    const { omni, spot } = rows;
+    if (!pass || !rows.shown.has(pass)) {
+      const isReady = rows.isReady;
+      // If a host getter throws, the next write must rebuild both sets of rows.
+      rows.isReady = false;
+      if (rows.inputs.changed(lights, scene.camera) || !isReady) {
+        omni.show(lights, scene.camera);
+        spot.show(lights, scene.camera);
+      }
+      rows.isReady = true;
+      if (pass) rows.shown.add(pass);
+    }
+    if (omniRows) omni.pairWith(box, layers, lightsBefore);
+    if (spotRows) spot.pairWith(box, layers, lightsBefore);
+    bindRows(targets.blocks.get('OmniLightData'), omni, pass);
+    bindRows(targets.blocks.get('SpotLightData'), spot, pass);
+    writeBindings(DRAWN_LIGHT_BINDINGS, targets.uniforms, rows);
+  } finally {
+    views.leave();
+  }
 }
 
-/** @perFrame */
-function showLights(lights: readonly PositionalLight[], camera: THREE.Camera): void {
-  const { view, projection } = shown;
-  if (
-    shown.lights === lights &&
-    view.equals(camera.matrixWorldInverse) &&
-    projection.equals(camera.projectionMatrix)
-  )
-    return;
-  shown.lights = lights;
-  view.copy(camera.matrixWorldInverse);
-  projection.copy(camera.projectionMatrix);
-  omni.show(lights, camera);
-  spot.show(lights, camera);
+/**
+ * During a pass, draws share the light rows. For direct writes, each material keeps a copy.
+ * @perFrame
+ */
+function bindRows(block: TemplateBlock | undefined, rows: RenderedLights, pass?: SceneWrite): void {
+  if (!block) return;
+  lightRowsOf(pass ? rows.words : block.node).supply(block, rows.words);
 }

@@ -68,8 +68,7 @@ The ledger of runtime effects is `runtimeEffectNodes.data.mjs`: a type absent
 from it claims a nil effect. Deliberate exclusions keep `linter-only`, because
 the previewer's contract says their effect is nil here, not missing: physics
 bodies, `PhysicalBone2D`/`PhysicalBone3D` ragdoll physics (ADR-0005
-settled these as transform-only by design), navigation nodes,
-`VisibleOnScreenNotifier2D`/`Enabler2D`, `OccluderInstance3D`, and `Bone2D` (the
+settled these as transform-only by design), navigation nodes, `OccluderInstance3D`, and `Bone2D` (the
 bone `Skeleton2D` moves, not a driver itself). The XR trackers (`XRNode3D`,
 `XRController3D`, `XROrigin3D`, `XRAnchor3D`) stay too: a session updates only
 their own transform, their children ride the normal hierarchy the previewer
@@ -97,11 +96,17 @@ particle emitters keep the intent and the status their effect has.
 way: each registers a component of its own that wraps `Node3D` and adds the gated gizmo, and each sheet
 is `limitation` with an **Editor only** line and a **Needs runtime** line for the joint simulation.
 
-`PinJoint2D`, `GrooveJoint2D` and `DampedSpringJoint2D` draw their editor marker in their own `NOTIFICATION_DRAW`
-(`pin_joint_2d.cpp:42`, `groove_joint_2d.cpp:42`, `damped_spring_joint_2d.cpp:42`), in full colour for every node.
-Each registers a component of its own that wraps `Node2D` and adds the gated marker, and each sheet is
-`limitation` with an **Editor only** line and a **Needs runtime** line for the joint simulation. No Godot joint
-draws nothing, so no joint keeps `linter-only`.
+`PinJoint2D`, `GrooveJoint2D`, `DampedSpringJoint2D`, `RayCast2D`, `ShapeCast2D` and `CollisionPolygon2D` draw a
+shape drawing in their own `NOTIFICATION_DRAW` (`pin_joint_2d.cpp:42`, `ray_cast_2d.cpp:166`,
+`collision_polygon_2d.cpp:126`). Each registers a component of its own that draws it as the node's pixels, and
+each sheet has an **Editor only** line. The sheets of the joints and the casts are `limitation`, with a
+**Needs runtime** line for what only the simulation decides. No Godot joint draws nothing, so no joint keeps
+`linter-only`.
+
+`VisibleOnScreenNotifier2D`, `VisibleOnScreenEnabler2D` and `RootMotionView` follow the same rule. Each draws
+an overlay from its own code in the editor alone (`visible_on_screen_notifier_2d.cpp:111-115`,
+`root_motion_view.cpp:88-166`), so each registers a component that draws, and its sheet is `limitation` with an
+**Editor only** line.
 
 ## Amendment: BackBufferCopy drives the screen readers after it
 

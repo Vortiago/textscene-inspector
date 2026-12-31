@@ -7,8 +7,14 @@ import type { Rect2 } from '../../../../godot/math/rect2';
 import { getFontAscentPx, getFontLinePitchPx } from './fontMetrics';
 import { colourRaster } from './glyphCoverage';
 import { blankGlyphPainter } from './blankGlyphPainter';
-import type { GlyphPainter, GlyphReach, PlacedGlyph, RasterFrame } from './glyphPainter';
-import { isCanvasFontMetrics, type RegisteredCanvasFontMetrics } from './runtimeFontMetrics';
+import {
+  INK_OVERSHOOT_PX,
+  type GlyphPainter,
+  type GlyphReach,
+  type PlacedGlyph,
+  type RasterFrame,
+} from './glyphPainter';
+import { isCanvasFontMetrics, type GlyphInk, type RegisteredCanvasFontMetrics } from './runtimeFontMetrics';
 import type { CanvasTextCanvasLayout } from './canvasTextPainter';
 import type { GlyphPlacement } from './textLayout';
 import { scratchCanvas } from '../../../../utils/scratchCanvas';
@@ -32,6 +38,7 @@ export function browserTextPainter(face: RegisteredCanvasFontMetrics): GlyphPain
       return image;
     },
     rectReader: (frame) => textGlyphBoxReader(face, frame),
+    inkRectReader: (frame) => textInkRectReader(face, frame),
   };
 }
 
@@ -41,17 +48,25 @@ export function browserTextPainter(face: RegisteredCanvasFontMetrics): GlyphPain
  * on each side: an ascent bounds the reach of any glyph.
  */
 function textReachPx(glyph: GlyphPlacement, lineAscentPx: number): GlyphReach {
-  const face = glyph.fontMetrics;
-  const ink =
-    isCanvasFontMetrics(face) && !face.drawnOpentype ? face.getGlyphInkUnits?.(glyph.char) : undefined;
-  if (!ink) {
-    const reachPx = Math.max(lineAscentPx, getFontAscentPx(face, glyph.fontSizePx));
+  const inkPx = measuredInkPx(glyph);
+  if (!inkPx) {
+    const reachPx = Math.max(lineAscentPx, getFontAscentPx(glyph.fontMetrics, glyph.fontSizePx));
     return { leftPx: reachPx, rightPx: glyph.advance + reachPx };
   }
-  const pxPerUnit = glyph.fontSizePx / face.unitsPerEm;
+  return { leftPx: Math.max(0, inkPx.left), rightPx: Math.max(glyph.advance, inkPx.right) };
+}
+
+/** The ink its face measured for a glyph, px. Undefined for an instance `measureText` does not measure. */
+function measuredInkPx({ fontMetrics: face, char, fontSizePx }: GlyphPlacement): GlyphInk | undefined {
+  if (!isCanvasFontMetrics(face) || face.drawnOpentype) return undefined;
+  const ink = face.getGlyphInkUnits?.(char);
+  if (!ink) return undefined;
+  const pxPerUnit = fontSizePx / face.unitsPerEm;
   return {
-    leftPx: Math.max(0, ink.left * pxPerUnit),
-    rightPx: Math.max(glyph.advance, ink.right * pxPerUnit),
+    left: ink.left * pxPerUnit,
+    right: ink.right * pxPerUnit,
+    above: ink.above * pxPerUnit,
+    below: ink.below * pxPerUnit,
   };
 }
 
@@ -73,6 +88,33 @@ function textGlyphBoxReader(
     w: placement.advance + 2 * outlineRadiusPx,
     h: heightPx + 2 * outlineRadiusPx,
   });
+}
+
+/** The pixels past its box that the antialiasing of a glyph reaches. */
+const ANTIALIAS_PX = 1;
+
+/** Reads the box of all the ink of a glyph in whole pixels, so that a snap of its quad stretches none. */
+function textInkRectReader(
+  face: RegisteredCanvasFontMetrics,
+  { fontSizePx, skew, strokeWidthPx }: RasterFrame
+): (glyph: PlacedGlyph) => Rect2 {
+  const ascentPx = getFontAscentPx(face, fontSizePx);
+  const descentPx = getFontLinePitchPx(face, fontSizePx, 0) - ascentPx;
+  const outlineRadiusPx = strokeWidthPx / 2;
+  const marginPx = outlineRadiusPx + ANTIALIAS_PX;
+  return ({ penX, baselineY, placement }) => {
+    const growthPx = placement.emboldenGrowthPx ?? 0;
+    const { leftPx, rightPx } = textReachPx(placement, ascentPx);
+    const inkPx = measuredInkPx(placement);
+    const abovePx = Math.max(ascentPx, inkPx?.above ?? 0) + growthPx + outlineRadiusPx + INK_OVERSHOOT_PX;
+    const belowPx = Math.max(descentPx, inkPx?.below ?? 0) + outlineRadiusPx + INK_OVERSHOOT_PX;
+    const leanAbovePx = skew * abovePx;
+    const leanBelowPx = -skew * belowPx;
+    const x = Math.floor(penX - leftPx - marginPx + Math.min(leanAbovePx, leanBelowPx));
+    const y = Math.floor(baselineY - abovePx);
+    const right = Math.ceil(penX + rightPx + growthPx + marginPx + Math.max(leanAbovePx, leanBelowPx));
+    return { x, y, w: right - x, h: Math.ceil(baselineY + belowPx) - y };
+  };
 }
 
 /**

@@ -83,6 +83,17 @@ export function linePositions(renderer: TestRenderer): THREE.TypedArray {
   return (line!.instance as THREE.LineSegments).geometry.getAttribute('position').array;
 }
 
+/** The hex colour of each line object and of each fill, in draw order. */
+export function debugColours(renderer: TestRenderer) {
+  const coloursOf = (type: string) =>
+    renderer.scene
+      .findAllByType(type)
+      .map(({ instance }) =>
+        ((instance as THREE.Mesh).material as THREE.MeshBasicMaterial).color.getHexString()
+      );
+  return { lines: coloursOf('LineSegments'), fills: coloursOf('Mesh') };
+}
+
 /** The opacity of each gizmo line object, in draw order. */
 export function lineOpacities(renderer: TestRenderer): number[] {
   return lineMaterials(renderer).map((material) => material.opacity);

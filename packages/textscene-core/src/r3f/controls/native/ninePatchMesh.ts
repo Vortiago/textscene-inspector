@@ -98,8 +98,22 @@ vPatchModes = patchModes;`
   },
 };
 
+interface TexturedTriangles {
+  positions: number[];
+  uvs: number[];
+  indices: number[];
+}
+
 function constantAttribute(...values: number[]) {
   return new THREE.Float32BufferAttribute([...values, ...values, ...values, ...values], values.length);
+}
+
+/** @canonical The buffers of textured triangles */
+export function texturedGeometry({ positions, uvs, indices }: TexturedTriangles): THREE.BufferGeometry {
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    .setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+    .setIndex(indices);
 }
 
 /** @canonical Build native nine-patch buffers and the matching texture sampling program */
@@ -112,10 +126,7 @@ export function ninePatchMesh(input: NinePatchInput, offset?: Vector2) {
       positions[i + 1]! += offset.y;
     }
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
+  const geometry = texturedGeometry({ positions, uvs, indices });
   if (tiled) {
     const { rectSize, regionSize, regionOffset, textureSize, margin, axisH, axisV, drawCenter } = tiled;
     const { x: w, y: h } = regionSize;

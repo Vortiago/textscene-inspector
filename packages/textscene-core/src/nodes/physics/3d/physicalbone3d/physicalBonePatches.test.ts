@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { runPass, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
 import { placedPropertiesOf } from '../../../../r3f/placedProperty';
 import { liveNodePatches } from '../../../../r3f/liveNodePatches';
+import { NO_PATCHES } from '../../../../r3f/nodePatch';
+import { withPhysicalBoneEntrySeats } from './physicalBoneSeats';
 import type { Transform3D } from '../../../../godot/math/transform3d';
 import {
   B1,
@@ -95,5 +97,23 @@ top_level = true
     const patches = runPass(liveNodePatches, treeOf(NESTED));
     const body = patches.get('Root/Arm/Simulator/Hand/Skeleton3D/Simulator/Body')?.transform as Transform3D;
     expectTransform(body, IDENTITY, [0, 5.5, 0]);
+  });
+
+  it('poses the skeleton from the seat of the outer body, for a modifier that reads a node', () => {
+    const inner = 'Arm/Simulator/Hand/Skeleton3D';
+    const reader = `[node name="Target" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 5, 6)
+[node name="Copy" type="CopyTransformModifier3D" parent="${inner}"]
+setting_count = 1
+settings/0/apply_bone_name = "b0"
+settings/0/reference_type = 1
+settings/0/reference_node = NodePath("../../../../../Target")
+settings/0/copy = 1
+settings/0/relative = false
+`;
+    const simulator = `[node name="Simulator" type="PhysicalBoneSimulator3D" parent="${inner}"]`;
+    const tree = treeOf(NESTED.replace(simulator, reader + simulator));
+    const body = withPhysicalBoneEntrySeats(tree, NO_PATCHES).get(`Root/${inner}/Simulator/Body`)!;
+    expectTransform(body.transform as Transform3D, IDENTITY, [4, 5, 6]);
   });
 });

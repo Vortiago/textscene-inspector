@@ -2,12 +2,6 @@ import { instanceFadeOf } from '../materials/instanceFade';
 import { multiMeshRowsOf } from '../materials/multiMeshRows.js';
 import * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
-import { sceneBackBuffers } from '../backBuffers/sceneBackBufferPasses.js';
-import {
-  sceneHoldsReflectionProbes,
-  sceneProbeCount,
-  sceneReflectionProbes,
-} from '../reflectionProbe/useSceneProbes.js';
 import { decideStoredDepthRead } from '../directionalShadow/storedDepthRead.js';
 import {
   generatedUnDrawnMessage,
@@ -35,40 +29,28 @@ import {
 } from '../../shaders/spatial/transpileSpatial.js';
 import type { ShaderSampler } from '../../shaders/uniforms/shaderSamplers.js';
 import type { SurfaceShader } from './surfaceShader.js';
-import { warnOnce } from '../../utils/warnOnce.js';
-import { sceneOfDraw, type DrawnScene } from '../../shaders/spatial/drawnScene.js';
-import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
-import { renderTargetSize } from '../renderTargetSize.js';
-import { renderedEnvironmentFog, renderedVolumetricFog } from '../fog/fogFrame.js';
-import { renderedSuns, sceneHoldsAtMostOneSun, sceneSuns } from '../surfaceLight/surfaceLight.js';
+import { replacementShaderOf } from '../debugDraw/replacementShaders.js';
 import {
-  sceneFitsClusterMasks,
-  sceneHeldLights,
+  setDebugReplacements,
+  type BuiltReplacement,
+  type DebugReplacement,
+} from '../../shaders/pipeline/debugSurfaces.js';
+import { warnOnce } from '../../utils/warnOnce.js';
+import { renderedEnvironmentFog, renderedVolumetricFog } from '../fog/fogFrame.js';
+import { renderedSuns } from '../surfaceLight/surfaceLight.js';
+import {
   sceneLightPairs,
   sceneLightsBefore,
-  scenePositionalLights,
   sortLightPairs,
 } from '../surfaceLight/positionalSurfaceLights.js';
-import { shownAreaLightTextures } from '../areaLight/areaLightTextures.js';
-import {
-  positionalShadowAtlasColour,
-  positionalShadowAtlasDepth,
-} from '../../shaders/shadows/positional/shadowAtlasTarget.js';
 import type {
   EverySpecialisedField,
   PairedLights,
   ShaderQuality,
 } from '../../shaders/spatial/packedSpecialisation.js';
 import { precompileRenderOf } from '../../shaders/spatial/textureUnitFit.js';
-import {
-  directionalShadowAtlasColour,
-  directionalShadowAtlasDepth,
-} from '../../shaders/shadows/directional/shadowAtlas.js';
 import { hasDirectionalSoftShadowAngle } from '../../shaders/spatial/directionalLights.js';
-import { sceneAmbientLight } from '../surfaceLight/sceneAmbientLight.js';
-import { hasEnvironmentOn } from '../environment/sceneEnvironment.js';
-import { sceneSkyLight, unmixedAmbientLight } from '../surfaceLight/sceneSkyLight.js';
-import { EMISSION_EXPOSURE } from '../exposure/emissionExposure.js';
+import { sceneSkyLight } from '../surfaceLight/sceneSkyLight.js';
 import { visualLayersOf } from '../visualLayers.js';
 import { drawnWorldBox } from '../bounds.js';
 import { releasedOnUnmount } from '../sharedTexture.js';
@@ -77,9 +59,6 @@ import { unboundShadowAtlasColour } from '../../shaders/spatial/shadowAtlasDepth
 import { GLOBAL_SHADER_UNIFORMS_RELEASE } from '../../shaders/uniforms/globalShaderUniforms.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
 import { NO_GI } from '../../shaders/spatial/lightmaps.js';
-import { shownScreenSpaceEffects } from '../screenSpaceEffects/shownEffects.js';
-import { sceneDecalCount, sceneShownDecals } from '../decal/useSceneDecals.js';
-import { lightProjectorAtlasView } from '../../nodes/3d/decal/decalAtlas.js';
 import type { TextureFilterState } from '../../resources/textures/godotTextureFilter.js';
 import { drawnGiOf, drawsGi } from '../lightmap/drawnGi.js';
 import {
@@ -93,7 +72,6 @@ import {
   REPEAT_PROJECTOR,
   REPEAT_SOFT_SHADOW,
 } from '../../shaders/pipeline/repeats/surfaceRepeat.js';
-import { lightmapsOf } from '../lightmap/sceneLightmaps.js';
 import { jobUploadsOf } from '../frameProfile/frameProfile.js';
 import { boundSceneElements, specialiseCluster } from '../../shaders/spatial/sceneElements.js';
 import { BakeMode } from '../../godot/scene/light.js';
@@ -109,6 +87,7 @@ import {
   type RenderLightPairs,
 } from '../../shaders/spatial/positionalLights.js';
 import { texturePropertiesOf } from '../../shaders/uniforms/textureProperties.js';
+import { sceneForPass, type SceneSource } from './surfaceScene.js';
 
 export { setParameterValues } from '../../shaders/uniforms/materialParameters.js';
 export { boundSamplerTextures } from '../../shaders/uniforms/samplerUniform.js';
@@ -154,33 +133,74 @@ class DrawnObject implements PairedObject {
   }
 }
 
-interface SurfaceDrawState {
-  readonly gl: THREE.WebGLRenderer;
-  readonly spatial: TranspiledSpatial;
-  readonly roughnessLimiter: RoughnessLimiter;
-  readonly quality: ShaderQuality;
-  readonly projectorFilter: TextureFilterState;
+interface SurfaceDrawState extends SceneSource {
   readonly pairedObject: DrawnObject;
 }
 
 /**
- * The material of `shader` for a surface `gl` draws, which writes the scene of each draw's camera.
+ * The material and draw hooks for a surface that uses `shader` on `gl`.
  * @notPerFrame a surface compiles once for each shader text
  */
 export function spatialSurfaceOf(
   gl: THREE.WebGLRenderer,
   shader: SurfaceShader,
+  options: SurfaceOptions
+): SpatialSurface {
+  const surface = compiledSurfaceOf(gl, shader, options);
+  // A point keeps its own draw: the replacement's shader makes none.
+  if ('spatial' in surface && !surface.spatial.pointDraw) {
+    const { material } = surface.spatial;
+    setDebugReplacements(
+      material,
+      (replacement) =>
+        debugReplacementOf(gl, replacement, {
+          ...options,
+          isFaded: options.isFaded || material.transparent,
+          isReplacement: true,
+        }) ?? { material, dispose: () => {} }
+    );
+  }
+  return surface;
+}
+
+/**
+ * What a debug mode draws in place of a surface built with `options`, or null where its shader fails.
+ * @notPerFrame a surface builds each replacement once
+ */
+function debugReplacementOf(
+  gl: THREE.WebGLRenderer,
+  replacement: DebugReplacement,
+  options: SurfaceOptions
+): BuiltReplacement | null {
+  const shader = replacementShaderOf(replacement, options.renderingMethod);
+  const surface = compiledSurfaceOf(gl, shader, options);
+  if ('refusal' in surface) {
+    warnOnce(shader, 'refusal', surface.refusal);
+    return null;
+  }
+  const { spatial } = surface;
+  return { material: spatial.material, dispose: () => disposeSpatial(spatial) };
+}
+
+/** @notPerFrame a surface compiles once for each shader text */
+function compiledSurfaceOf(
+  gl: THREE.WebGLRenderer,
+  shader: SurfaceShader,
   { roughnessLimiter, quality, projectorFilter, ...options }: SurfaceOptions
 ): SpatialSurface {
-  const compile = compileSpatial(shader.code, {
-    ...options,
-    file: shader.file,
-    instanceLayers: visualLayersOf,
-    instanceFade: instanceFadeOf,
-    multiMeshRows: drawnRowsOf,
-    instanceGi: (draw) => drawnGiOf(draw)?.gi ?? NO_GI,
-    storedDepthRead: decideStoredDepthRead(gl),
-  });
+  const compile = compileSpatial(
+    shader.code,
+    {
+      ...options,
+      file: shader.file,
+      instanceLayers: visualLayersOf,
+      instanceFade: instanceFadeOf,
+      multiMeshRows: drawnRowsOf,
+      instanceGi: (draw) => drawnGiOf(draw)?.gi ?? NO_GI,
+      storedDepthRead: decideStoredDepthRead(gl),
+    },
+    shader.depthVertex
+  );
   if (!('spatial' in compile)) return { refusal: refusalOf(shader, compile) };
   const { spatial } = compile;
   releasedOnUnmount(dfgTexture());
@@ -199,7 +219,7 @@ export function spatialSurfaceOf(
   try {
     // The previewer knows the cluster layout when three keys the first program.
     spatial.material.onBeforeProgram = (draw) => specialiseKeyedDraw(draw, state);
-    spatial.drawHooks.add((frame) => drawSurface(spatialDrawOf(frame), state));
+    spatial.drawHooks.add((frame) => drawSurface(frame, state));
   } catch (failure) {
     disposeSpatial(spatial);
     return { refusal: refusalOf(shader, { failure }) };
@@ -230,12 +250,12 @@ function surfaceRenderOf(
 ): EverySpecialisedField {
   const directionalLights = scene?.directionalLights ?? renderedSuns();
   return {
-    fog: renderedEnvironmentFog(),
-    volumetricFog: renderedVolumetricFog(),
+    fog: scene ? scene.fog : renderedEnvironmentFog(),
+    volumetricFog: scene ? scene.volumetricFog : renderedVolumetricFog(),
     drawsDirectionalSoftShadows: hasDirectionalSoftShadowAngle(directionalLights),
     directionalLights,
     holdsAtMostOneSun: scene?.holdsAtMostOneSun,
-    sky: sceneSkyLight(),
+    sky: scene ? scene.sky : sceneSkyLight(),
     quality: state.quality,
     usesLightmap: scene?.drawsLightmap === true,
     screenSpaceEffects: scene?.screenSpaceEffects,
@@ -267,11 +287,12 @@ export const surfaceAtlasInputs = {
  * Writes the scene of one draw of the surface, and picks the colour draw's program.
  * @perFrame
  */
-function drawSurface(drawn: SpatialDraw, state: SurfaceDrawState): void {
+function drawSurface(frame: NodeFrame, state: SurfaceDrawState): void {
+  const drawn = spatialDrawOf(frame);
   const { gl, spatial } = state;
   prepareDrawnSurface(drawn.object);
   const isSurfaceDraw = drawn.material === spatial.material;
-  const scene = sceneOf(state, drawn);
+  const scene = sceneOf(frame, state, drawn);
   writeSpatialBindings(spatial, scene);
   // A shadow or depth draw runs before the frame's fog, and folds none: only the colour draw picks it.
   if (!isSurfaceDraw) return;
@@ -293,7 +314,7 @@ function specialiseKeyedDraw(frame: NodeFrame | null, state: SurfaceDrawState): 
     return;
   }
   const drawn = spatialDrawOf(frame);
-  const scene = sceneOf(state, drawn);
+  const scene = sceneOf(frame, state, drawn);
   specialiseCluster(spatial, scene);
   specialiseSpatial(spatial, surfaceRenderOf(state, drawn, scene));
 }
@@ -315,83 +336,16 @@ export function drawnMaterialsOf({ material, addedPassMaterial }: TranspiledSpat
   return addedPassMaterial ? [material, addedPassMaterial] : [material];
 }
 
-/** Scratch for the clear colour, ambient light and target size of one draw, overwritten by the next. */
-const clearColor = new THREE.Color();
-const ambientLight = new THREE.Color();
-const targetSize = new THREE.Vector2();
-
-/** True when a light of `lights` has a shadow. */
-function hasShadow(lights: readonly { readonly shadow?: unknown }[]): boolean {
-  for (let index = 0; index < lights.length; index++) if (lights[index]!.shadow) return true;
-  return false;
-}
-
-/**
- * What the colour pass reads from the frame `state.gl` draws for `drawn`.
- * @perFrame
- */
-function sceneOf(
-  { gl, roughnessLimiter, quality, projectorFilter, spatial, pairedObject }: SurfaceDrawState,
-  draw: SpatialDraw
-): SpatialScene {
-  const { camera, scene, renderId } = draw;
-  const { x: width, y: height } = renderTargetSize(gl, targetSize);
-  const sky = sceneSkyLight();
-  const sceneAmbient = sceneAmbientLight(scene, gl.getClearColor(clearColor), renderId);
-  const directionalLights = sceneSuns(scene);
-  const backBuffers = sceneBackBuffers(scene);
-  const drawnGi = drawnGiOf(draw);
-  const lightmaps = lightmapsOf(scene);
-  const positionalLights = scenePositionalLights(scene, gl);
-  const pairs = sceneLightPairs(scene);
-  const decalCount = sceneDecalCount(scene);
-  const drawn: DrawnScene = {
-    camera: camera as SpatialScene['camera'],
-    width,
-    height,
-    time: canvasShaderTime(gl).time,
-    ambientLight: unmixedAmbientLight(sceneAmbient, sky, ambientLight),
-    hasEnvironment: hasEnvironmentOn(scene),
-    emissiveExposure: EMISSION_EXPOSURE[0]!,
-    fog: renderedEnvironmentFog(),
-    volumetricFog: renderedVolumetricFog(),
-    directionalLights,
-    holdsAtMostOneSun: sceneHoldsAtMostOneSun(scene),
-    positionalLights,
-    heldLights: sceneHeldLights(scene),
-    fitsClusterMasks: sceneFitsClusterMasks(scene, decalCount, sceneProbeCount(scene)),
-    pairedObject: pairedObject.of(draw),
-    roughnessLimiter,
-    quality,
-    reflectionProbes: sceneReflectionProbes(scene),
-    decals: sceneShownDecals(scene),
-    holdsDecals: decalCount > 0,
-    holdsReflectionProbes: sceneHoldsReflectionProbes(scene),
-    screenSpaceEffects: shownScreenSpaceEffects(),
-    lightmaps: lightmaps.shown,
-    lightmapCaptures: lightmaps.captures.words,
-    drawsLightmap: drawnGi !== null,
-  };
-  if (sky) drawn.sky = sky;
-  // The atlas holds GPU memory only while a shadow draws into it.
-  if (hasShadow(directionalLights)) {
-    drawn.directionalShadowAtlas = {
-      depth: directionalShadowAtlasDepth(),
-      colour: directionalShadowAtlasColour(),
-    };
+/** The program key and the draw both need the object's GI and lights. @perFrame */
+function sceneOf(frame: NodeFrame, state: SurfaceDrawState, draw: SpatialDraw): SpatialScene {
+  const scene = sceneForPass(frame, state, draw);
+  if (scene.drawsColour) {
+    const gi = drawnGiOf(draw);
+    scene.pairedObject = state.pairedObject.of(draw);
+    scene.drawsLightmap = gi !== null;
+    scene.drawnLightmap = gi?.textures;
   }
-  if (pairs.hasShadow) {
-    drawn.positionalShadowAtlas = {
-      depth: positionalShadowAtlasDepth(),
-      colour: positionalShadowAtlasColour(),
-    };
-  }
-  if (backBuffers) drawn.backBuffers = backBuffers;
-  if (pairs.hasProjector) drawn.lightProjectorAtlas = lightProjectorAtlasView(projectorFilter);
-  const areaLightTextures = pairs.hasAreaLight && shownAreaLightTextures(gl);
-  if (areaLightTextures) drawn.areaLightTextures = areaLightTextures;
-  if (drawnGi?.textures) drawn.drawnLightmap = drawnGi.textures;
-  return sceneOfDraw(spatial, drawn, draw);
+  return scene;
 }
 
 /** Scratch for the world box of one draw's object, overwritten by the next. */

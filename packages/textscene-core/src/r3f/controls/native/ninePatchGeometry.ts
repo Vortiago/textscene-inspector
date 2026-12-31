@@ -33,6 +33,9 @@ export interface NinePatchInput {
   axisH: EnumValue<typeof AxisStretchMode>;
   axisV: EnumValue<typeof AxisStretchMode>;
   drawCenter: boolean;
+  // canvas.glsl:289
+  /** `snap_2d_vertices_to_pixel` of the viewport the draw is in, and no parameter of the call. */
+  snapsVertices: boolean;
 }
 
 export interface NinePatchGeometryBuffers {
@@ -182,7 +185,8 @@ export function ninePatchGeometry(patch: NinePatchInput): NinePatchGeometryBuffe
   if (!drawCenter && !(margin.left || margin.right || margin.top || margin.bottom)) return buffers;
   const columns = middleCount(rectSize.x, regionSize.x, margin.left, margin.right, axisH);
   const rows = middleCount(rectSize.y, regionSize.y, margin.top, margin.bottom, axisV);
-  if (columns === null || rows === null) {
+  // Only the four corners of Godot's quad snap to pixels, so a cell edge must not be a vertex.
+  if (input.snapsVertices || columns === null || rows === null) {
     pushQuad(buffers, 0, rectSize.x, 0, rectSize.y, 0, 1, 1, 0);
     buffers.tiled = input;
     return mirrored(buffers, input);

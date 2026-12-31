@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { TextureNode } from 'three/webgpu';
+import { bindTexture, type BindTexture } from '../uniforms/passTextures.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
 import { PackedSpecialisation1Bit } from '../../godot/rendering/sceneSpecialisation.js';
 import type { Specialisation } from '../template/specialisation.js';
@@ -18,20 +19,22 @@ export interface AreaLightTextures {
  */
 export function bindAreaLightTextures(
   textures: ReadonlyMap<string, TextureNode>,
-  areaLights: AreaLightTextures | undefined
+  areaLights: AreaLightTextures | undefined,
+  bind: BindTexture = bindTexture
 ): void {
-  bindTexture(textures, 'area_light_atlas', areaLights?.atlas);
-  bindTexture(textures, 'ltc_lut1', areaLights?.lut1);
-  bindTexture(textures, 'ltc_lut2', areaLights?.lut2);
+  bindAreaTexture(textures, bind, 'area_light_atlas', areaLights?.atlas);
+  bindAreaTexture(textures, bind, 'ltc_lut1', areaLights?.lut1);
+  bindAreaTexture(textures, bind, 'ltc_lut2', areaLights?.lut2);
 }
 
-function bindTexture(
+function bindAreaTexture(
   textures: ReadonlyMap<string, TextureNode>,
+  bind: BindTexture,
   name: string,
   texture?: THREE.Texture
 ): void {
   const node = textures.get(name);
-  if (node) node.value = texture ?? placeholderOf('texture2D');
+  if (node) bind(node, texture ?? placeholderOf('texture2D'));
 }
 
 /**

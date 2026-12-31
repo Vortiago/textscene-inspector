@@ -72,16 +72,10 @@ export const nodes2dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
 
   TileMapLayer: {
     linterOnly: [
-      // Physics and navigation bodies built from the tiles, plus the physics
-      // quadrant size. The two visibility modes gate DEBUG_ENABLED overlays
-      // that are additionally suppressed in the editor (tile_map_layer.cpp),
-      // so they draw in neither reference nor ours.
-      'collision_enabled',
+      // Neither the kind of the bodies nor a navigation region changes a still frame.
       'use_kinematic_bodies',
-      'collision_visibility_mode',
       'navigation_enabled',
       'navigation_visibility_mode',
-      'physics_quadrant_size',
     ],
     renderGap: [
       // Flips the same-Y tie-break while y-sorting; neither the parser nor
@@ -89,7 +83,7 @@ export const nodes2dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'x_draw_order_reversed',
     ],
     reason:
-      'tile_map_data, y_sort_origin and rendering_quadrant_size are parsed and validated. The physics and navigation bodies never reach a frame. The draw-order flip does, and is unimplemented.',
+      'tile_map_data, y_sort_origin and rendering_quadrant_size are parsed and validated. The kind of the physics bodies and the navigation regions never reach a frame. The draw-order flip does, and is unimplemented.',
   },
 
   TileMap: {
@@ -182,6 +176,35 @@ export const nodes2dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
     ],
     reason:
       'The one-way margin affects runtime physics only. The renderer reads shape, disabled, debug_color and one_way_collision for the outline and the arrow.',
+  },
+
+  CollisionPolygon2D: {
+    linterOnly: ['disabled', 'one_way_collision_margin'],
+    reason: 'Godot draws a disabled polygon as any other, and the margin affects runtime physics only.',
+  },
+
+  RayCast2D: {
+    linterOnly: [
+      'collide_with_areas',
+      'collide_with_bodies',
+      'collision_mask',
+      'exclude_parent',
+      'hit_from_inside',
+    ],
+    reason: 'They steer the physics query (ADR-0005). The arrow reads only target_position and enabled.',
+  },
+
+  ShapeCast2D: {
+    linterOnly: [
+      'collide_with_areas',
+      'collide_with_bodies',
+      'collision_mask',
+      'exclude_parent',
+      'margin',
+      'max_results',
+    ],
+    reason:
+      'They steer the physics query (ADR-0005). The chain reads only shape, target_position and enabled.',
   },
 
   Joint2D: {

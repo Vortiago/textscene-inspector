@@ -9,10 +9,12 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { waitFor } from '@testing-library/react';
+import { DebugDraw } from '../../../godot/scene/viewport';
 import { TscnParser } from '../../../parser/TscnParser';
 import { NodeDispatcher } from '../../../r3f/NodeDispatcher';
 import { CanvasWorldScope, WorldEnvironmentScope } from '../../../r3f/environment/WorldEnvironmentScope';
 import { SceneStack } from '../../../r3f/testing/SceneStack';
+import { fourSampleWorldContext, rendererOver } from '../../../r3f/testing/fakeWebGL2Context';
 import { ViewShowProvider } from '../../../r3f/viewShow/ViewShowContext';
 import { ViewportPassStack } from './viewportPasses.testkit';
 import { withStubbedGl } from '../../../r3f/testing/stubbedGl';
@@ -119,7 +121,8 @@ async function mount(
           </WorldScope>
         </ViewportPassStack>
       </ViewShowProvider>
-    </SceneStack>
+    </SceneStack>,
+    { gl: rendererOver(fourSampleWorldContext()) }
   );
   return async () => {
     const targets: THREE.WebGLRenderTarget[] = [];
@@ -168,6 +171,11 @@ describe('<SubViewport> tonemap pass', () => {
       targets.findIndex((target) => target.texture.name === 'Viewport::target') + 1
     );
     expect(pass[0]?.texture.type).toBe(THREE.HalfFloatType);
+    expect(pass[0]).toMatchObject({
+      depthBuffer: true,
+      resolveDepthBuffer: false,
+      resolveStencilBuffer: false,
+    });
     expect(pass.at(-1)?.texture.name).toBe('Viewport::target');
   });
 
@@ -175,6 +183,47 @@ describe('<SubViewport> tonemap pass', () => {
     const nextFrameTargets = await mount(scene({ ownWorld: false, rootGlows: true, viewportGlows: false }));
 
     await waitFor(async () => expect(await namesOf(nextFrameTargets())).toContain(GLOW_TARGET));
+  });
+
+  it('resolves depth only for the viewport whose world uses depth of field', async () => {
+    const nextFrameTargets = await mount(`[gd_scene format=3]
+[sub_resource type="CameraAttributesPractical" id="Lens"]
+dof_blur_far_enabled = true
+
+[node name="Root" type="Node3D"]
+
+[node name="Viewport" type="SubViewport" parent="."]
+own_world_3d = true
+render_target_update_mode = 4
+msaa_3d = 2
+
+[node name="Camera3D" type="Camera3D" parent="Viewport"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="Viewport"]
+camera_attributes = SubResource("Lens")
+
+[node name="Sharp" type="SubViewport" parent="."]
+own_world_3d = true
+render_target_update_mode = 4
+msaa_3d = 2
+
+[node name="Camera3D" type="Camera3D" parent="Sharp"]
+`);
+    await waitFor(async () => {
+      const targets = await nextFrameTargets();
+      const world = (name: string) => targets.find((target) => target.texture.name === `${name}::world`);
+      // The offscreen pass keeps the world's packed depth and stencil texture.
+      const blurred = world('Viewport');
+      expect(blurred?.depthTexture?.format).toBe(THREE.DepthStencilFormat);
+      expect(blurred).toMatchObject({ samples: 4, resolveDepthBuffer: true, resolveStencilBuffer: true });
+      expect(world('Sharp')).toMatchObject({
+        samples: 4,
+        depthTexture: null,
+        resolveDepthBuffer: false,
+        resolveStencilBuffer: false,
+      });
+      expect(world('Canvas')).toMatchObject({ depthTexture: null, resolveDepthBuffer: false });
+    });
   });
 
   it('skips glow across the root, shared and own worlds when the view disables it', async () => {
@@ -202,6 +251,24 @@ describe('<SubViewport> tonemap pass', () => {
     expect(passOf('Viewport', names)).toContain('Viewport::target');
     expect(passOf('Viewport', names)).not.toContain(GLOW_TARGET);
   });
+
+  it.each([DebugDraw.UNSHADED, DebugDraw.OVERDRAW, DebugDraw.WIREFRAME])(
+    'runs no glow chain under debug_draw %i (renderer_scene_render_rd.cpp:978-1025)',
+    async (mode) => {
+      const source = scene({ ownWorld: false, rootGlows: true, viewportGlows: false, witness: true });
+      const nextFrameTargets = await mount(
+        source.replace('own_world_3d', `debug_draw = ${mode}\nown_world_3d`)
+      );
+
+      const names = await waitFor(async () => {
+        const frame = await namesOf(nextFrameTargets());
+        expect(passOf('Witness', frame)).toContain(GLOW_TARGET);
+        return frame;
+      });
+      expect(passOf('Viewport', names)).toContain('Viewport::target');
+      expect(passOf('Viewport', names)).not.toContain(GLOW_TARGET);
+    }
+  );
 
   it('runs the glow chain of its own world in its pass', async () => {
     const nextFrameTargets = await mount(scene({ ownWorld: true, rootGlows: false, viewportGlows: true }));

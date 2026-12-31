@@ -5,7 +5,9 @@
  * position (`[rect.x, -rect.y, 0]`).
  */
 
+import { cMax, cMin } from './math.js';
 import { storedReal } from './real.js';
+import type { Vector2 } from './vector.js';
 
 export interface Rect2 {
   x: number;
@@ -16,6 +18,15 @@ export interface Rect2 {
 
 /** The empty rect at the origin. Shared, so a caller must not write to it. */
 export const ZERO_RECT: Rect2 = Object.freeze({ x: 0, y: 0, w: 0, h: 0 });
+
+/**
+ * The rect a `Rect2` field holds after `value` is assigned to it.
+ *
+ * @canonical A stored Rect2
+ */
+export function storedRect(value: Rect2): Rect2 {
+  return { x: storedReal(value.x), y: storedReal(value.y), w: storedReal(value.w), h: storedReal(value.h) };
+}
 
 /**
  * `Rect2::intersects` without borders (`rect2.h:54-89`): rects that only touch miss.
@@ -42,12 +53,32 @@ export function rect2HasPoint(r: Rect2, x: number, y: number): boolean {
   return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 }
 
+/**
+ * `Rect2::operator==` (`rect2.h:209`).
+ *
+ * @canonical Whether two Rect2 are equal
+ * @perFrame
+ */
+export function rect2Equals(a: Rect2, b: Rect2): boolean {
+  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+}
+
 /** `Rect2::intersection` (`rect2.h:148-163`): the overlap, or the all-zero `Rect2()` for none. */
 export function rect2Intersection(a: Rect2, b: Rect2): Rect2 {
-  if (!rect2Intersects(a, b)) return { x: 0, y: 0, w: 0, h: 0 };
+  return rect2IntersectionInto({ x: 0, y: 0, w: 0, h: 0 }, a, b);
+}
+
+/**
+ * {@link rect2Intersection} written into `out`, which may be `a` or `b`.
+ * @perFrame
+ */
+export function rect2IntersectionInto(out: Rect2, a: Rect2, b: Rect2): Rect2 {
+  if (!rect2Intersects(a, b)) return rect2SetInto(out, 0, 0, 0, 0);
   const x = Math.max(a.x, b.x);
   const y = Math.max(a.y, b.y);
-  return { x, y, w: Math.min(a.x + a.w, b.x + b.w) - x, h: Math.min(a.y + a.h, b.y + b.h) - y };
+  const right = Math.min(a.x + a.w, b.x + b.w);
+  const bottom = Math.min(a.y + a.h, b.y + b.h);
+  return rect2SetInto(out, x, y, right - x, bottom - y);
 }
 
 /**
@@ -76,6 +107,30 @@ export function rect2FromCornersInto(
   const x = storedReal(minX);
   const y = storedReal(minY);
   return rect2SetInto(out, x, y, storedReal(storedReal(maxX) - x), storedReal(storedReal(maxY) - y));
+}
+
+// rect2.h:254
+/** @canonical A Rect2 grown to hold a point, in float32 */
+export function rect2ExpandTo(r: Rect2, point: Vector2): Rect2 {
+  const x = storedReal(point.x);
+  const y = storedReal(point.y);
+  return rect2FromCornersInto(
+    { x: 0, y: 0, w: 0, h: 0 },
+    cMin(x, r.x),
+    cMin(y, r.y),
+    cMax(x, storedReal(r.x + r.w)),
+    cMax(y, storedReal(r.y + r.h))
+  );
+}
+
+/** @canonical The four corners of a Rect2, from its position along x first */
+export function rect2Corners({ x, y, w, h }: Rect2): [Vector2, Vector2, Vector2, Vector2] {
+  return [
+    { x, y },
+    { x: x + w, y },
+    { x: x + w, y: y + h },
+    { x, y: y + h },
+  ];
 }
 
 /**

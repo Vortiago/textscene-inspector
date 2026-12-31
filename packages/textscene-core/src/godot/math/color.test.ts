@@ -17,6 +17,7 @@ import {
   lightened,
   namedColor,
   srgbToLinearColorInto,
+  valueGrey,
 } from './color.js';
 
 describe('srgbToLinearColorInto', () => {
@@ -209,5 +210,15 @@ describe('colorValue', () => {
     [{ r: 0.1, g: 0.3, b: 0.7 }, 0.7],
   ])('is the brightest channel of %o', (color, value) => {
     expect(colorValue(color)).toBe(value);
+  });
+});
+
+describe('valueGrey', () => {
+  it.each([
+    ['a colour', { r: 0, g: 0.6, b: 0.7, a: 0.42 }, { r: 0.7, g: 0.7, b: 0.7, a: 0.42 }],
+    ['black', { r: 0, g: 0, b: 0, a: 1 }, { r: 0, g: 0, b: 0, a: 1 }],
+    ['an overbright colour', { r: 2, g: 0.5, b: 1, a: 0 }, { r: 2, g: 2, b: 2, a: 0 }],
+  ])('is the brightest channel of %s in each channel, at the same alpha', (_case, color, grey) => {
+    expect(valueGrey(color)).toEqual(grey);
   });
 });

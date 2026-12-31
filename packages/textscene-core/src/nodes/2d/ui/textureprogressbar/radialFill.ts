@@ -11,6 +11,7 @@
 import type { Vector2 } from '../../../../godot/math/vector';
 import type { AtlasRect } from '../../../../resources/textures/atlastexture/types';
 import { fposmodp } from '../../../../godot/math/math';
+import { triangulatePolygon } from '../../../../godot/math/triangulate';
 import { storedReal } from '../../../../godot/math/real';
 import { TextureProgressBarFillMode } from '../../../../godot/scene/gui';
 import { TAU } from '../../../../godot/math/math.js';
@@ -108,12 +109,8 @@ interface RadialFillGeometry {
   indices: number[];
 }
 
-/**
- * The triangle-fan geometry for `0 < val < 1` (`:487-522`), or `null` when `draw_polygon`'s
- * `points.size() >= 2` guard (`:518`) fails. The caller handles `val === 1` (full rect) and `val === 0`
- * (nothing) (`:485-486`). Every vertex is `offset + uv * size`, one affine map, so the fan matches
- * `draw_polygon`'s triangulator pixel for pixel: the two differ only in which diagonal splits a quad.
- */
+// texture_progress_bar.cpp:487-522
+/** The polygon for `0 < val < 1`, or `null` where Godot draws none. */
 export function radialFillGeometry(
   mode: number,
   val: number,
@@ -154,7 +151,8 @@ export function radialFillGeometry(
   points.push({ x: offset.x + size.x * center.x, y: offset.y + size.y * center.y });
   uvs.push(center);
 
-  const centerIndex = points.length - 1;
+  const indices = triangulatePolygon(points);
+  if (indices.length === 0) return null;
   const positions: number[] = [];
   const uvOut: number[] = [];
   for (let i = 0; i < points.length; i++) {
@@ -165,10 +163,5 @@ export function radialFillGeometry(
     const v = atlas ? atlas.y + uv.y * atlas.height : uv.y;
     uvOut.push(u, 1 - v);
   }
-  const indices: number[] = [];
-  for (let i = 0; i < centerIndex - 1; i++) {
-    indices.push(centerIndex, i, i + 1);
-  }
-
   return { positions, uvs: uvOut, indices };
 }

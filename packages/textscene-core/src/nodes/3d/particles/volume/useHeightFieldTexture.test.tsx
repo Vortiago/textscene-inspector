@@ -5,9 +5,11 @@ import { useThree, type RootState } from '@react-three/fiber';
 import { nodeRegistry } from '../../../../core/NodeRegistry';
 import { identityTransform3D } from '../../../../godot/math/transform3d';
 import { heading } from '../../../../parser/testing/parserKit';
+import { cameraCullMask } from '../../../../r3f/visualLayers';
 import type { HeightFieldProperties } from './types';
 import { useHeightFieldTexture } from './useHeightFieldTexture';
 import '../../../../parser/TscnParser';
+import { readsLight } from '../../../../shaders/pipeline/unlitMaterials';
 import { createFirstOpaqueSentinel } from '../../../../shaders/pipeline/opaqueSentinel';
 
 const TYPE = 'GPUParticlesCollisionHeightField3D';
@@ -51,6 +53,39 @@ describe('useHeightFieldTexture', () => {
     await advance(renderer, 2);
 
     expect(textures).toHaveLength(2);
+  });
+
+  it('draws through a camera that draws the layers of heightfield_mask', async () => {
+    let view!: RootState;
+    const renderer = await ReactThreeTestRenderer.create(
+      <>
+        <ViewProbe onView={(found) => (view = found)} />
+        <Probe properties={{ ...heightField(), heightfieldMask: 6 }} textures={[]} />
+      </>
+    );
+    const render = vi.spyOn(view.gl, 'render');
+    await advance(renderer, 2);
+
+    expect(render.mock.calls.map(([, camera]) => cameraCullMask(camera as THREE.Camera))).toContain(6);
+  });
+
+  it('draws with a material that reads no light, so its render draws no shadow map', async () => {
+    let view!: RootState;
+    const renderer = await ReactThreeTestRenderer.create(
+      <>
+        <ViewProbe onView={(found) => (view = found)} />
+        <Probe properties={heightField()} textures={[]} />
+      </>
+    );
+    const drawnLit: (boolean | null)[] = [];
+    vi.spyOn(view.gl, 'render').mockImplementation((scene) => {
+      const { overrideMaterial } = scene as THREE.Scene;
+      drawnLit.push(overrideMaterial && readsLight(overrideMaterial));
+    });
+    await advance(renderer, 2);
+
+    expect(drawnLit).toContain(false);
+    expect(drawnLit).not.toContain(true);
   });
 
   it('keeps its texture while the scene holds the same meshes', async () => {

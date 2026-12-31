@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import * as THREE from 'three';
 import { castsShadowUserData } from '../../pipeline/castsShadow.js';
 import { sceneLights } from '../directional/lightLists.js';
+import { shadowCameraMask, type PositionalCasterVolume } from '../casterVolume.js';
+import { installMaskHost, withMask } from '../shadowPassHooks.testkit.js';
 import { AtlasAreaShadow, type AreaShadowLight } from './atlasAreaShadow.js';
 import { positionalShadowUserData } from './declaration.js';
 import { fitScenePositionalShadows } from './fitScenePositionalShadows.js';
@@ -56,7 +58,7 @@ function stage(...lights: PositionalLight[]) {
     if (next) frame++;
     scene.updateMatrixWorld();
     camera.updateMatrixWorld();
-    fitScenePositionalShadows(sceneLights(scene), camera, atlas, frame * 16, tighter);
+    fitScenePositionalShadows(sceneLights(scene, camera), camera, atlas, frame * 16, tighter);
     const visible = lights.filter((light) => light.visible && light.castShadow && light.parent);
     const selected = updates.select(visible, scene, camera, frame, read);
     const copy = updates.colourCopy();
@@ -289,6 +291,67 @@ describe('positional shadow slots', () => {
       casterMask: 1,
     });
     expect(render().draws).toEqual([cone.id]);
+  });
+
+  it.each([omni(true), spot(), area()])(
+    'draws the casters both the camera and shadow_caster_mask show, case %#',
+    (lamp) => {
+      installMaskHost(onTestFinished);
+      Object.assign(
+        lamp.userData,
+        positionalShadowUserData({ normalBias: 1, qualityRadius: 1, casterMask: 6 })
+      );
+      const { caster, render, view } = stage(lamp);
+      withMask(view, 3);
+      render();
+      const { shadow } = lamp as THREE.SpotLight;
+      const half = (shadow as unknown as { halfLights?: THREE.SpotLight[] | null }).halfLights?.[0];
+      const drawn = half?.shadow ?? shadow;
+      const volume = drawn.getFrustum() as PositionalCasterVolume;
+      volume.tight = null;
+      volume.planes.forEach((plane) => plane.setComponents(0, 0, 0, 1));
+      const masked = [1, 2, 4].map((layers) => {
+        caster.userData.layers = layers;
+        return volume.intersectsObject(caster);
+      });
+      expect(masked).toEqual([false, true, false]);
+      expect([shadowCameraMask(drawn.camera), drawn.camera.layers.mask]).toEqual([2, 1]);
+    }
+  );
+
+  it('draws a map again for a camera mask that shows other casters, as a fresh frame would', () => {
+    installMaskHost(onTestFinished);
+    const lamp = spot();
+    const { render, view, settle } = stage(lamp);
+    withMask(view, 3);
+    settle();
+    lamp.userData.layers = 3;
+    expect(render().draws).toEqual([]);
+    withMask(view, 2);
+    expect(render().draws).toEqual([lamp.id]);
+    expect(render().draws).toEqual([]);
+  });
+
+  it('draws a map again for a caster that moves to other layers', () => {
+    installMaskHost(onTestFinished);
+    const lamp = spot();
+    const { caster, render, view, settle } = stage(lamp);
+    withMask(view, 3);
+    settle();
+    caster.userData.layers = 2;
+    expect(render().draws).toEqual([lamp.id]);
+  });
+
+  it('leaves the slot of a light off the camera mask intact', () => {
+    installMaskHost(onTestFinished);
+    const lamp = spot();
+    const { render, view, settle } = stage(lamp);
+    withMask(view, 1);
+    settle();
+    withMask(view, 2);
+    expect(render().draws).toEqual([]);
+    withMask(view, 1);
+    expect(render().draws).toEqual([]);
   });
 
   it('admits only whole shadow maps into the 512-view budget and retries the rest', () => {

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { AutowrapMode } from '../../../../godot/text/textServerEnums';
 import CanvasTextRun from './CanvasTextRun';
-import { MAX_RASTER_WIDTH_PX } from './canvasTextPainter';
+import { MAX_RASTER_SIDE_PX } from './canvasTextPainter';
 import { createRuntimeFontMetrics } from './runtimeFontMetrics';
 import { shapeText } from './textLayout';
 
@@ -46,7 +46,7 @@ describe('<CanvasTextRun>', () => {
   it('keeps each raster of a run past a wide tab under the texture limit', async () => {
     const widthsPx = (await drawnRasters('A\tB', [20_000])).map(({ widthPx }) => widthPx);
     expect(widthsPx).toHaveLength(2);
-    expect(Math.max(...widthsPx)).toBeLessThanOrEqual(MAX_RASTER_WIDTH_PX);
+    expect(Math.max(...widthsPx)).toBeLessThanOrEqual(MAX_RASTER_SIDE_PX);
   });
 
   it('puts the raster past the tab at the place of its glyphs', async () => {
@@ -67,6 +67,6 @@ describe('<CanvasTextRun>', () => {
 
   it('keeps each raster of a mipmapped run under the texture limit', async () => {
     const widthsPx = (await drawnRasters('A'.repeat(1000), undefined, true)).map(({ widthPx }) => widthPx);
-    expect(Math.max(...widthsPx)).toBeLessThanOrEqual(MAX_RASTER_WIDTH_PX);
+    expect(Math.max(...widthsPx)).toBeLessThanOrEqual(MAX_RASTER_SIDE_PX);
   });
 });

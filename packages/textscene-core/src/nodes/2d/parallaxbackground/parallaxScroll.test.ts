@@ -15,6 +15,8 @@ import {
   type ParallaxScrollProperties,
   type ParallaxViewFraming,
 } from './parallaxScroll';
+import type { Camera2DTag } from '../../../r3f/viewportRender/camera2DView';
+import { orthoFrameForCamera2D } from '../../../r3f/viewportRender/viewportFraming';
 
 const DEFAULTS: ParallaxScrollProperties = {
   scroll_base_offset: { x: 0, y: 0 },
@@ -26,9 +28,10 @@ const DEFAULTS: ParallaxScrollProperties = {
 
 /** The measured probe scene: 1152x648 viewport, camera at (600, 400), zoom 1. */
 const PROBE_VIEW: ParallaxViewFraming = {
+  centre: { x: 600, y: 400 },
   topLeft: { x: 24, y: 76 },
   size: { x: 1152, y: 648 },
-  zoom: 1,
+  scale: { x: 1, y: 1 },
   centered: true,
 };
 
@@ -43,7 +46,7 @@ describe('parallaxViewFraming', () => {
     // 576x324 centred on the camera's view centre, with Y negated.
     const framing = parallaxViewFraming(
       { left: -576, right: 576, top: 324, bottom: -324, x: 600, y: -400, zoom: 1 },
-      1,
+      { x: 1, y: 1 },
       true
     );
     expect(framing.topLeft).toEqual({ x: 24, y: 76 });
@@ -54,21 +57,47 @@ describe('parallaxViewFraming', () => {
     // At zoom 2 the same 1152x648 viewport spans half as many world pixels.
     const framing = parallaxViewFraming(
       { left: -288, right: 288, top: 162, bottom: -162, x: 600, y: -400 },
-      2,
+      { x: 2, y: 2 },
       true
     );
     expect(framing.topLeft).toEqual({ x: 312, y: 238 });
     expect(framing.size).toEqual({ x: 1152, y: 648 });
-    expect(framing.zoom).toBe(2);
+    expect(framing.scale).toEqual({ x: 2, y: 2 });
+  });
+
+  it.each([0.6, 1.5, 2.5, 3])('keeps the centre of the view on a half pixel at zoom %f', (zoom) => {
+    const tag = {
+      enabled: true,
+      zoom: { x: zoom, y: zoom },
+      offset: { x: 0, y: 0 },
+      anchor_mode: 1,
+    } as Camera2DTag;
+    const view = orthoFrameForCamera2D(
+      { ...tag, limitEnabled: false },
+      { x: 100.5, y: 40.5 },
+      PROBE_VIEW.size
+    );
+    const [x, y] = view.position;
+    expect(parallaxViewFraming({ ...view, x, y }, { x: zoom, y: zoom }, true).centre).toEqual({
+      x: 100.5,
+      y: 40.5,
+    });
+  });
+
+  it('keeps the size of the viewport where the zoom differs by axis', () => {
+    const half = { left: -288, right: 288, top: 324, bottom: -324 };
+    const framing = parallaxViewFraming({ ...half, x: 600, y: -400 }, { x: 2, y: 1 }, true);
+    expect(framing.size).toEqual({ x: 1152, y: 648 });
+    expect(framing.centre).toEqual({ x: 600, y: 400 });
   });
 
   it('treats a zero camera zoom as 1 rather than dividing by it', () => {
     const framing = parallaxViewFraming(
       { left: -10, right: 10, top: 10, bottom: -10, x: 0, y: 0, zoom: 0 },
-      0,
+      { x: 0, y: 0 },
       false
     );
-    expect(framing.zoom).toBe(1);
+    expect(framing.scale).toEqual({ x: 1, y: 1 });
     expect(framing.size).toEqual({ x: 20, y: 20 });
   });
 });
@@ -119,8 +148,13 @@ describe('parallaxScroll', () => {
     expect(scroll.offset.x).toBe(1152 - 1000);
   });
 
+  it('scrolls each axis by its own zoom, and scales a layer by their mean (parallax_background.cpp:51)', () => {
+    const { offset, scale } = parallaxScroll(DEFAULTS, { ...PROBE_VIEW, scale: { x: 2, y: 1 } });
+    expect({ offset, scale }).toEqual({ offset: { x: -48, y: -76 }, scale: 1.5 });
+  });
+
   it('divides out the zoom and forces scale 1 when scroll_ignore_camera_zoom is set', () => {
-    const zoomed: ParallaxViewFraming = { ...PROBE_VIEW, zoom: 2, topLeft: { x: 312, y: 238 } };
+    const zoomed: ParallaxViewFraming = { ...PROBE_VIEW, scale: { x: 2, y: 2 }, topLeft: { x: 312, y: 238 } };
     const plain = parallaxScroll(DEFAULTS, zoomed);
     const ignoring = parallaxScroll({ ...DEFAULTS, scroll_ignore_camera_zoom: true }, zoomed);
     expect(plain.scale).toBe(2);
@@ -132,7 +166,7 @@ describe('parallaxScroll', () => {
   });
 
   it('leaves the screen offset out for a FIXED_TOP_LEFT camera', () => {
-    const zoomed: ParallaxViewFraming = { ...PROBE_VIEW, zoom: 2, centered: false };
+    const zoomed: ParallaxViewFraming = { ...PROBE_VIEW, scale: { x: 2, y: 2 }, centered: false };
     const scroll = parallaxScroll({ ...DEFAULTS, scroll_ignore_camera_zoom: true }, zoomed);
     expect(scroll.offset.x).toBeCloseTo((-2 * 24) / 2, 10);
   });

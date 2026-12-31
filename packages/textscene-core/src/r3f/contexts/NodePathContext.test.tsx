@@ -29,4 +29,15 @@ describe('NodePathContext', () => {
     });
     expect(result.current).toBe('World/Hallway/Lamp');
   });
+
+  it('gives no path inside a provider of none', () => {
+    const { result } = renderHook(() => useNodePath(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <NodePathProvider path="World">
+          <NodePathProvider path={null}>{children}</NodePathProvider>
+        </NodePathProvider>
+      ),
+    });
+    expect(result.current).toBeNull();
+  });
 });

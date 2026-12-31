@@ -1,7 +1,10 @@
+import { bindTexture, type BindTexture } from '../uniforms/passTextures.js';
 import { bindAreaLightTextures, specialiseAreaLights, type AreaLightTextures } from './areaLights.js';
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { NodeFrame } from 'three/webgpu';
+import { writeScenePass } from './spatialPass.js';
+import type { SceneTargets, SceneWriters, SceneWrite } from './spatialTemplate.js';
 import { spatialFrameOf, type SpatialFrame } from './spatialFrame.js';
 import { matrixResult } from '../pipeline/matrixResult.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
@@ -37,8 +40,7 @@ import {
 import { GODOT_ROUGHNESS_LIMITER, type RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
 import { bindSkyLayers, SCENE_SKY_BINDINGS, skyFlagsOf, type SceneSky } from './sceneSky.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
-import { GODOT_EDITOR_LAYERS_MASK } from '../../godot/scene/visualLayers.js';
-import { BackBufferBinding, type LiveTexture } from '../uniforms/backBuffer.js';
+import { backBufferHintsOf, type LiveTexture } from '../uniforms/backBuffer.js';
 import type { BackBufferHint } from '../language/shaderTree.js';
 import type { ShownDecals } from './decals.js';
 import type { LightmapSource, LightmapTextures } from './lightmaps.js';
@@ -52,6 +54,7 @@ import {
   POSITIONAL_SHADOW_SCENE_BINDINGS,
   type PositionalShadowAtlasTextures,
 } from './positionalShadows.js';
+import { cameraVisibleLayersOf } from '../shadows/shadowPassHooks.js';
 
 /** What decides which lights light an object in Compatibility. Read in a lit colour draw alone. */
 export interface PairedObject {
@@ -64,6 +67,8 @@ export interface PairedObject {
 
 /** What the colour pass reads from a frame. */
 export interface SpatialScene {
+  /** Reuse camera, lighting and fog in a pass. By default each draw reads them again. */
+  readonly shareWithinPass?: boolean;
   readonly camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
   /** The size of the viewport in pixels. */
   readonly width: number;
@@ -165,26 +170,31 @@ const BACK_BUFFER_OF: Readonly<Record<BackBufferHint, keyof BufferTextures>> = {
  */
 export function bindBackBuffers(
   spatial: TranspiledSpatial,
-  buffers: BackBufferTextures = NO_BACK_BUFFERS
+  buffers: BackBufferTextures = NO_BACK_BUFFERS,
+  bind: BindTexture = bindTexture
 ): void {
-  spatial.parameters.forEach(bindBackBuffer, buffers);
-}
-
-/** @perFrame */
-function bindBackBuffer(this: BackBufferTextures, parameter: unknown): void {
-  if (!(parameter instanceof BackBufferBinding)) return;
-  const buffer = BACK_BUFFER_OF[parameter.hint];
-  if (parameter.clampsStoredSampler && this.clamped) parameter.bindEachRender(this.clamped[buffer]);
-  else parameter.bindTexture(this[buffer]);
+  const hints = backBufferHintsOf(spatial.parameters);
+  for (let index = 0; index < hints.length; index++) {
+    const parameter = hints[index]!;
+    const buffer = BACK_BUFFER_OF[parameter.hint];
+    if (parameter.clampsStoredSampler && buffers.clamped)
+      parameter.bindEachRender(buffers.clamped[buffer], bind);
+    else parameter.bindTexture(buffers[buffer], bind);
+  }
 }
 
 function roughnessLimiterOf(scene: SpatialFrame): RoughnessLimiter {
   return scene.roughnessLimiter ?? GODOT_ROUGHNESS_LIMITER;
 }
 
-/** The alpha pass has no opaque render buffers, so no limiter (`render_scene_data_rd.cpp:258`). */
+/** render_forward_clustered.cpp:1876,2162,2381,2788 */
 function usesRoughnessLimiter(frame: SpatialFrame): boolean {
-  return !frame.isAlphaPass && roughnessLimiterOf(frame).isEnabled;
+  return (
+    frame.drawsColour !== false &&
+    !frame.shadowCast &&
+    !frame.isAlphaPass &&
+    roughnessLimiterOf(frame).isEnabled
+  );
 }
 
 // A projection already has a distinct lifetime for each version of a camera's lens.
@@ -290,7 +300,7 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
     uniform: `${SCENE_DATA}.camera_visible_layers`,
     godot: 'render_scene_data_rd.cpp:127',
     /** @perFrame */
-    value: () => GODOT_EDITOR_LAYERS_MASK,
+    value: ({ camera }) => cameraVisibleLayersOf(camera),
   },
   // The opaque pass applies no alpha multiplier without motion vectors (`render_forward_clustered.cpp:2162`).
   /** @perFrame */
@@ -363,11 +373,13 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
 ];
 
 /**
- * Writes each uniform of `spatial` its template's binding tables name, from `scene`.
+ * Call on every draw. Outside a draw hook this writes the material's own blocks.
+ * @param scene If shareWithinPass is true and a shared value changes, supply a new scene record.
+ * The drawn lightmap and paired lights can change with each object.
  * @perFrame
  */
 export function writeSpatialBindings(spatial: TranspiledSpatial, scene: SpatialScene): void {
-  spatial.bindings.write(spatial, scene);
+  writeScenePass(spatial, scene);
 }
 
 // Names, not values: JSON of a texture in the render would hold its whole image.
@@ -397,29 +409,47 @@ export function specialiseSpatial(spatial: TranspiledSpatial, render: Specialise
 }
 
 /**
- * Writes each uniform of a Forward+ program that the binding tables name, from `scene`.
+ * render_forward_clustered.cpp:689-780
  * @perFrame
  */
-export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialScene): void {
-  const frame = spatialFrameOf(scene, spatial.material.transparent);
-  writeBindings(SCENE_BINDINGS, spatial.uniforms, frame);
-  writeBindings(FOG_BINDINGS, spatial.uniforms, scene);
-  writeBindings(VOLUMETRIC_FOG_BINDINGS, spatial.uniforms, scene);
-  bindVolumetricFog(spatial.textures, scene.volumetricFog);
-  writeBindings(DIRECTIONAL_LIGHT_BINDINGS, spatial.uniforms, scene);
-  writeBindings(DIRECTIONAL_SHADOW_SCENE_BINDINGS, spatial.uniforms, scene);
-  writeBindings(SCENE_SKY_BINDINGS, spatial.uniforms, scene);
-  bindSkyLayers(spatial.textures, scene.sky);
-  bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
-  writeBindings(POSITIONAL_SHADOW_SCENE_BINDINGS, spatial.uniforms, scene);
-  bindPositionalShadowAtlas(spatial.textures, scene.positionalShadowAtlas);
-  bindAreaLightTextures(spatial.textures, scene.areaLightTextures);
-  bindBackBuffers(spatial, scene.backBuffers);
-  writeBindings(REFLECTION_SCENE_BINDINGS, spatial.uniforms, scene);
-  writeBindings(SCREEN_SPACE_BINDINGS, spatial.uniforms, scene);
-  bindScreenSpaceBuffers(spatial.textures, scene.screenSpaceEffects);
+function writeForwardScene(writers: SceneWriters, scene: SpatialScene, alpha: boolean): void {
+  writeBindings(SCENE_BINDINGS, writers, spatialFrameOf(scene, alpha));
+  writeBindings(FOG_BINDINGS, writers, scene);
+  writeBindings(VOLUMETRIC_FOG_BINDINGS, writers, scene);
+  writeBindings(DIRECTIONAL_LIGHT_BINDINGS, writers, scene);
+  writeBindings(DIRECTIONAL_SHADOW_SCENE_BINDINGS, writers, scene);
+  writeBindings(SCENE_SKY_BINDINGS, writers, scene);
+  writeBindings(POSITIONAL_SHADOW_SCENE_BINDINGS, writers, scene);
+  writeBindings(REFLECTION_SCENE_BINDINGS, writers, scene);
+  writeBindings(SCREEN_SPACE_BINDINGS, writers, scene);
+}
+
+/** @perFrame */
+function bindForwardTextures({ textures }: SceneTargets, scene: SpatialScene, bind: BindTexture): void {
+  bindVolumetricFog(textures, scene.volumetricFog, bind);
+  bindSkyLayers(textures, scene.sky, bind);
+  bindDirectionalShadowAtlas(textures, scene.directionalShadowAtlas, bind);
+  bindPositionalShadowAtlas(textures, scene.positionalShadowAtlas, bind);
+  bindAreaLightTextures(textures, scene.areaLightTextures, bind);
+  bindScreenSpaceBuffers(textures, scene.screenSpaceEffects, bind);
+}
+
+/** @perFrame */
+export function writeForwardBindings(
+  spatial: TranspiledSpatial,
+  scene: SpatialScene,
+  writers: SceneWriters | null = spatial.uniforms,
+  bind: BindTexture | null = bindTexture,
+  pass?: SceneWrite,
+  targets: SceneTargets = spatial
+): void {
+  if (writers) writeForwardScene(writers, scene, spatial.material.transparent);
+  if (bind) {
+    bindForwardTextures(targets, scene, bind);
+    if (targets.textures === spatial.textures) bindBackBuffers(spatial, scene.backBuffers, bind);
+  }
   // A shadow or depth draw reads no element, and its camera would rebuild the colour view's cluster.
-  if (scene.drawsColour !== false) bindSceneElements(spatial, scene);
+  if (scene.drawsColour !== false) bindSceneElements(spatial, scene, writers, bind, targets, pass);
 }
 
 /**

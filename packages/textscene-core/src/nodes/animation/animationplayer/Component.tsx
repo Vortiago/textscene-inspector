@@ -21,6 +21,7 @@ import { mixerRelayTargets } from '../../../r3f/animation/mixerRelayTargets.js';
 import { isNewWrite } from '../../3d/skeleton3d/poseSample.js';
 import type { PlaybackFrame } from '../../../r3f/animation/clipPlayback/clipPlayback';
 import { useClipPlayback } from '../../../r3f/animation/clipPlayback/useClipPlayback';
+import { useClipRig } from '../../../r3f/animation/clipPlayback/useClipRig';
 import { usePlayerRegistration } from '../../../r3f/animation/usePlayerRegistration';
 import { usePublishedDriver } from '../../../r3f/animation/usePublishedDriver';
 import {
@@ -49,15 +50,21 @@ import { hasUnreadClips, resolveAnimations } from './animationResolver';
 import { resolveAnimationRootPath, resolveTrackScenePath } from './animationRoot';
 import { AnimationCallbackModeProcess, AnimationLoopMode } from '../../../godot/scene/animation.js';
 import { buildClip } from './clipBuilder';
+import { withoutRootMotion } from './rootMotion';
 import {
   boneCandidatePaths,
   bonesPushedBy,
   splitTracks,
   valuesPushedBy,
+  type DrivenClip,
   type TrackScene,
 } from './drivenTracks';
 
 import type { AnimationPlayerProperties } from './types';
+
+interface PlayerClips extends BoundClips {
+  readonly targetsByPath: ReadonlyMap<string, Object3D>;
+}
 
 export function AnimationPlayer({ node, children }: NodeComponentProps) {
   const properties = node.properties as AnimationPlayerProperties;
@@ -114,14 +121,20 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     const skeletons = new Set(skeletonPaths);
     return { scenePathOf, isSkeleton: (scenePath) => skeletons.has(scenePath) };
   }, [scenePathOf, skeletonPaths]);
-  const driven = useMemo(() => animations.map((a) => splitTracks(a, trackScene)), [animations, trackScene]);
-
-  // Clip templates, each track named by its target's scene path. `bind` turns them into clips that
-  // move the exact objects. GLBSceneRoot uses ready-made glTF clips.
-  const clips = useMemo<AnimationClip[]>(
-    () => driven.map((d) => buildClip(d.mixer, scenePathOf)),
-    [driven, scenePathOf]
-  );
+  const { root_motion_track: ownRootMotion } = properties;
+  // The clip templates name each track by its target's scene path, and `bind` turns them into clips.
+  const playedUnder = useMemo(() => {
+    const played = new Map<string, { driven: DrivenClip[]; clips: AnimationClip[] }>();
+    return (rootMotionTrack: string) => {
+      const known = played.get(rootMotionTrack);
+      if (known) return known;
+      const driven = animations.map((a) => splitTracks(withoutRootMotion(a, rootMotionTrack), trackScene));
+      const built = { driven, clips: driven.map((d) => buildClip(d.mixer, scenePathOf)) };
+      played.set(rootMotionTrack, built);
+      return built;
+    };
+  }, [animations, trackScene, scenePathOf]);
+  const { driven, clips } = playedUnder(ownRootMotion);
 
   const durations = useMemo(
     () => Object.fromEntries(animations.map((a) => [a.name, a.length])),
@@ -142,29 +155,32 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   // AnimationTree's (ADR-0019). A target that mounts later makes the binding stale.
   const nodeObjectMap = useOptionalSelection()?.nodeObjectMap ?? null;
   const registry = useGlbRegistry();
-  const boundTargets = useRef<ReadonlyMap<string, Object3D> | null>(null);
-  const bind = useCallback((): BoundClips => {
-    const nodeObjects = nodeObjectMap ?? new Map<string, Object3D>();
-    const mounted = nodeObjectMap ? registry : undefined;
-    const findTarget = trackTargetFinder(nodeObjects, mounted);
-    const targets = new Map<string, Object3D>();
-    const paths = trackTargetPaths(clips);
-    for (const path of paths) {
-      const target = findTarget(path);
-      if (target) targets.set(path, target);
-    }
-    applyGodotEulerOrder(clips, targets);
-    boundTargets.current = targets;
-    return {
-      clips: clips.map((clip) => bindClip(clip, targets)),
-      targets: [...targets.values()],
-      isStale: () => {
-        if (!paths.length) return false;
-        const current = trackTargetFinder(nodeObjects, mounted);
-        return paths.some((path) => current(path) !== (targets.get(path) ?? null));
-      },
-    };
-  }, [clips, nodeObjectMap, registry]);
+  const bind = useCallback(
+    (rootMotionTrack: string): PlayerClips => {
+      const { clips: templates } = playedUnder(rootMotionTrack);
+      const nodeObjects = nodeObjectMap ?? new Map<string, Object3D>();
+      const mounted = nodeObjectMap ? registry : undefined;
+      const findTarget = trackTargetFinder(nodeObjects, mounted);
+      const targets = new Map<string, Object3D>();
+      const paths = trackTargetPaths(templates);
+      for (const path of paths) {
+        const target = findTarget(path);
+        if (target) targets.set(path, target);
+      }
+      applyGodotEulerOrder(templates, targets);
+      return {
+        clips: templates.map((clip) => bindClip(clip, targets)),
+        targets: [...targets.values()],
+        targetsByPath: targets,
+        isStale: () => {
+          if (!paths.length) return false;
+          const current = trackTargetFinder(nodeObjects, mounted);
+          return paths.some((path) => current(path) !== (targets.get(path) ?? null));
+        },
+      };
+    },
+    [playedUnder, nodeObjectMap, registry]
+  );
 
   const speedScale = properties.speed_scale ?? 1;
   // Godot lists the animations of an inactive player too, so `active` does not gate this.
@@ -180,12 +196,27 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
         }
       : null
   );
-  const rig = usePublishedDriver(nodePath, {
+  const driver = usePublishedDriver(nodePath, {
     object: mixerRoot,
     clips,
     hasUnreadClips: holdsUnreadClips,
     bind,
   });
+  /** Written only by the bind of this player's own mixer, so an AnimationTree leaves it. */
+  const boundTargets = useRef<ReadonlyMap<string, Object3D> | null>(null);
+  const ownDriver = useMemo(
+    () =>
+      driver && {
+        ...driver,
+        bind: (rootMotionTrack: string) => {
+          const bound = bind(rootMotionTrack);
+          boundTargets.current = bound.targetsByPath;
+          return bound;
+        },
+      },
+    [driver, bind]
+  );
+  const rig = useClipRig(ownDriver, ownRootMotion);
 
   // ADR-0016/0017: the value and bone tracks sample at the playhead of the Clip playback.
   const isPlaying = transport.playState === 'playing' || transport.playState === 'paused';

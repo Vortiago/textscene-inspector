@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+; The one variable: the texture of 2D particles is an AtlasTexture, so each particle draws the region alone.
+; packages/textscene-core/src/nodes/shared/particles2d/particleQuad.test.ts holds the rule.
+; No other golden: every other 2D emitter draws a whole texture.
+
+[ext_resource type="Texture2D" path="res://textures/atlas-quadrants.png" id="1_atlas"]
+
+[sub_resource type="AtlasTexture" id="Corner"]
+atlas = ExtResource("1_atlas")
+region = Rect2(40, 8, 36, 72)
+
+[sub_resource type="ParticleProcessMaterial" id="Still"]
+gravity = Vector3(0, 0, 0)
+
+[node name="Root" type="Node2D"]
+
+[node name="Cpu" type="CPUParticles2D" parent="."]
+position = Vector2(60, 60)
+amount = 1
+texture = SubResource("Corner")
+preprocess = 0.5
+gravity = Vector2(0, 0)
+
+[node name="Gpu" type="GPUParticles2D" parent="."]
+position = Vector2(140, 60)
+amount = 1
+texture = SubResource("Corner")
+preprocess = 0.5
+process_material = SubResource("Still")

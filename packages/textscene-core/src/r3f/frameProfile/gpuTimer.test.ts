@@ -17,6 +17,57 @@ function timedGpu() {
 }
 
 describe('GpuTimer', () => {
+  it('delivers a paused frame with the gap left out and counts the next whole frame', () => {
+    const { gpu, timer, collect, segments, frames } = timedGpu();
+    timer.switchTo('draw');
+    gpu.advanceGpu(2);
+    timer.pause();
+    gpu.advanceGpu(11);
+    timer.switchTo('clear');
+    gpu.advanceGpu(1);
+    timer.endFrame(1);
+    timer.switchTo('all');
+    gpu.advanceGpu(4);
+    timer.endFrame(2);
+    gpu.resolve();
+    expect(collect()).toBe(1);
+    expect(frames).toEqual([1, 2]);
+    expect(segments).toEqual([
+      ['draw', 2_000_000, 1],
+      ['clear', 1_000_000, 1],
+      ['all', 4_000_000, 2],
+    ]);
+    expect(gpu.state.overlaps).toBe(0);
+  });
+
+  it('counts whole frames after the GPU discards a paused frame (error case)', () => {
+    const { gpu, timer, collect, frames } = timedGpu();
+    timer.switchTo('draw');
+    timer.pause();
+    timer.endFrame(1);
+    gpu.state.isDisjoint = true;
+    expect(collect()).toBe(0);
+    gpu.state.isDisjoint = false;
+    timer.switchTo('scene');
+    timer.endFrame(2);
+    timer.switchTo('scene');
+    timer.endFrame(3);
+    gpu.resolve();
+    expect(collect()).toBe(2);
+    expect(frames).toEqual([2, 3]);
+  });
+
+  it('limits a pause with no open query to the current frame (edge case)', () => {
+    const { gpu, timer, collect, frames } = timedGpu();
+    timer.pause();
+    timer.endFrame(1);
+    timer.switchTo('scene');
+    timer.endFrame(2);
+    gpu.resolve();
+    expect(collect()).toBe(1);
+    expect(frames).toEqual([2]);
+  });
+
   it('lets a driver take three display ticks to resolve a four-frame burst', () => {
     const { gpu, timer, frames, collect } = timedGpu();
     for (let frame = 0; frame < 12; frame++) {

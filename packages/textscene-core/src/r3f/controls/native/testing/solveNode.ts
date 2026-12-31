@@ -72,7 +72,7 @@ export function solveNode(): Pick<
   | 'icons'
   | 'resources'
   | 'paint'
-  | 'skippedTransform'
+  | 'skippedItems'
   | 'inheritance'
   | 'rtl'
   | 'locale'
@@ -101,7 +101,7 @@ export function solveNode(): Pick<
     // invent an order. A test asserting draw order uses `withPaintRanges`.
     paint: WHOLE_CANVAS_PAINT,
     // No skipped Node2D ancestor, the common case a hand-built tree states.
-    skippedTransform: null,
+    skippedItems: null,
     inheritance: WALK_ROOT,
     // `LAYOUT_DIRECTION_INHERITED` all the way to a left-to-right root.
     rtl: false,

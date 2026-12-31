@@ -4,8 +4,13 @@
  */
 
 import { Fragment, Profiler } from 'react';
-import { AnimationDriverProvider } from '../contexts/AnimationDriverContext';
+import {
+  AnimationDriverProvider,
+  useAnimationDriver,
+  type AnimationDriverEntry,
+} from '../contexts/AnimationDriverContext';
 import { afterEach, onTestFinished, vi } from 'vitest';
+import { Object3D } from 'three';
 import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { DispatchedScene } from './DispatchedScene';
@@ -53,7 +58,9 @@ let transport: AnimationTransport;
 let values: AnimatedValueRegistry;
 let bonePoses: AnimatedBonePoseRegistry;
 let selection: SelectionContextValue | null;
-function Capture() {
+let driver: AnimationDriverEntry | null;
+function Capture({ playerPath }: { playerPath: string }) {
+  driver = useAnimationDriver(playerPath);
   transport = useAnimationTransport();
   values = useAnimatedValueRegistry();
   bonePoses = useAnimatedBonePoses();
@@ -96,11 +103,13 @@ export async function mountWithPlayer(
     workspace = '3d',
     seed,
     withTree = false,
+    showGizmos,
     onCommit = () => {},
   }: {
     workspace?: '2d' | '3d';
     seed?: (fake: FakeResourceLoader) => void;
     withTree?: boolean;
+    showGizmos?: boolean;
     /** Runs on each React commit that renders a node of the scene. */
     onCommit?: () => void;
   } = {}
@@ -118,9 +127,10 @@ export async function mountWithPlayer(
               loader={fake.loader}
               workspace={workspace}
               selectedPath={playerPath}
+              showGizmos={showGizmos}
               around={(nodes) => (
                 <>
-                  <Capture />
+                  <Capture playerPath={playerPath} />
                   <Profiler id="nodes" onRender={onCommit}>
                     {nodes}
                   </Profiler>
@@ -177,6 +187,24 @@ export async function pauseAt(time: number): Promise<void> {
     transport.pause();
     transport.seek(time);
   });
+}
+
+/** Binds the clips of the selected player for another mixer, as an AnimationTree does. */
+export async function bindForAnotherMixer(rootMotionTrack: string): Promise<void> {
+  await ReactThreeTestRenderer.act(async () => void driver!.bind(rootMotionTrack));
+}
+
+/** Runs `run` while no bind finds an object to move at `path`. */
+export async function withoutTargetAt(path: string, run: () => Promise<void>): Promise<void> {
+  const objects = selection!.nodeObjectMap;
+  const object = objects.get(path)!;
+  // Not a delete: a bind would then find the object by its name.
+  objects.set(path, new Object3D());
+  try {
+    await run();
+  } finally {
+    objects.set(path, object);
+  }
 }
 
 export async function stop(): Promise<void> {

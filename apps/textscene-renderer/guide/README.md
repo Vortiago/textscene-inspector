@@ -286,6 +286,11 @@ Each read of `settled` gives a new promise, which rejects once the view unmounts
   `show.performance` is on, `timings` holds the GPU time and the time of each render step too.
   A GPU time costs a timer query per step, so without `show.performance` there is no `timings`.
   The performance panel shows the same numbers.
+- `loading` holds the project's `splash` until the first settled frame, then becomes `null`.
+  When a pass can estimate the frames left for a still scene, read `loading.framesToConverge`.
+  For example, the count falls as reflection probes capture. An edit clears the count.
+  A frame that draws the edit with an empty queue can report a new count.
+  Use `settled` to check whether the scene is ready.
 - `loadMs`: the time from the view's mount to its first settled frame, or `null` until then.
 - `undrawn`: each node the view holds and does not draw as authored, sorted by path. An entry has
   the node's absolute `path`, as a node handle gives it, its `meshTypes` that no part of the view
@@ -640,8 +645,8 @@ view.update({ show: { grid: true, collisions: true } });
 | Key                  | Default | What it draws                                                                 | Godot                             |
 | -------------------- | ------- | ----------------------------------------------------------------------------- | --------------------------------- |
 | `grid`               | `false` | A ground-plane grid in 3D                                                     | View Grid, on by default in Godot |
-| `gizmos`             | `true`  | The editor gizmos and node icons. Collision shapes follow `collisions` alone. | View Gizmos                       |
-| `collisions`         | `false` | The CollisionShape3D, CollisionShape2D and TouchScreenButton shapes           | Debug > Visible Collision Shapes  |
+| `gizmos`             | `true`  | The editor gizmos and node icons, with RayCast2D, ShapeCast2D and the 2D joints. Collision shapes follow `collisions` alone. | View Gizmos                       |
+| `collisions`         | `false` | The CollisionShape3D, CollisionShape2D, CollisionPolygon2D, TouchScreenButton and tile shapes, with RayCast2D, ShapeCast2D and the 2D joints   | Debug > Visible Collision Shapes  |
 | `labels`             | `true`  | The Label3D text                                                              | none, Godot always draws it       |
 | `navigation`         | `true`  | The NavigationRegion3D and NavigationRegion2D meshes                          | Debug > Visible Navigation        |
 | `previewSun`         | `true`  | The editor preview sun, while the scene has no DirectionalLight3D             | The preview sunlight button       |
@@ -649,6 +654,9 @@ view.update({ show: { grid: true, collisions: true } });
 | `fog`                | `true`  | The Environment's depth and volumetric fog                                    | none, Godot always draws it       |
 | `performance`        | `false` | A panel over the view with the frame numbers and the time of each render step | View Frame Time                   |
 | `playShaders`        | `true`  | Shader `TIME` moves, so a shader that reads it animates. The previewer holds it. | none, Godot's editor always moves it |
+
+A TileMapLayer's `collision_visibility_mode` wins over `collisions`: Force Show always draws the shapes of its
+tiles, and Force Hide never does.
 
 At default quality, In-game draws every Label3D and the scene fog without editor helpers, whatever `show`
 holds, and shader `TIME` always moves. Only `performance` works there too. `<TscnCanvas show={{ grid: true }} />` does the same in

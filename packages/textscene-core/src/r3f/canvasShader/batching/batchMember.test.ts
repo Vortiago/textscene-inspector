@@ -33,7 +33,7 @@ function memberOf({
     object,
     draw,
     material,
-    canvas: { canvasModulate, usesLinearColors: false },
+    canvas: { canvasModulate, usesLinearColors: false, snapsVerticesToPixel: false },
     lighting: () => lighting,
   };
 }

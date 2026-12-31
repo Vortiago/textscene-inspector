@@ -24,7 +24,9 @@ import type { CanvasSurface } from '../../../r3f/canvasMesh/canvasSurface';
 import type { Sprite2DProperties } from './types';
 import { usePublishEditRect } from '../../../r3f/editRect/editRects';
 import { pixelSnappedRect, sprite2DEditRect } from './editRect';
+import { useDrawnSpritePlacement } from '../../../r3f/hooks/useDrawnSpritePlacement';
 import { sprite2DRectRegion } from './rectRegion';
+import { useAcceptedFrame } from './useAcceptedFrame';
 import { useSnaps2DTransformsToPixel } from '../../../r3f/contexts/PixelSnapContext';
 
 interface Sprite2DProps extends NodeComponentProps {
@@ -39,7 +41,8 @@ export function Sprite2D({ node, drawWholeTexture, drawsAfter, children }: Sprit
 
   // An active AnimationPlayer can drive the sheet `frame` (ADR-0016), and `null`
   // means none does. The registry carries a numeric tuple (ADR-0017), here a 1-tuple.
-  const animatedFrame = useAnimatedValue('frame', (v) => v[0] ?? null);
+  const pushedFrame = useAnimatedValue('frame', (v) => v[0] ?? null);
+  const animatedFrame = useAcceptedFrame(pushedFrame, props.hframes * props.vframes);
 
   // A driven `frame` overrides the authored `frame` and any authored
   // `frame_coords` (in Godot the two are the same value), so the animation wins.
@@ -71,7 +74,8 @@ export function Sprite2D({ node, drawWholeTexture, drawsAfter, children }: Sprit
     redraw,
   });
   const frameSize = useMemo(() => frameSizePx(texture.size, props), [texture.size, props]);
-  const quad = useSpriteQuad(props, frameSize);
+  const placed = useDrawnSpritePlacement(props, frameSize);
+  const quad = useSpriteQuad(placed, frameSize);
   const surfaces = useMemo(() => {
     const after = drawsAfter?.(texture.size);
     return after ? [...quad, ...after] : quad;
@@ -82,8 +86,8 @@ export function Sprite2D({ node, drawWholeTexture, drawsAfter, children }: Sprit
     if (!texture.size) return undefined;
     return drawWholeTexture
       ? { wholeTexture: texture.size }
-      : sprite2DRectRegion(framedProps(props, animatedFrame), texture.size);
-  }, [props, animatedFrame, texture.size, drawWholeTexture]);
+      : sprite2DRectRegion(framedProps(placed, animatedFrame), texture.size);
+  }, [placed, animatedFrame, texture.size, drawWholeTexture]);
 
   return (
     <CanvasMeshBody

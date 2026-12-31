@@ -196,6 +196,19 @@ export function renderingDeviceMessage(rendered) {
 export const ROOT_WINDOW_MODE = '2d-root';
 
 /**
+ * What `renderAs` gives for `mode`, or for the root window where a project setting cannot reach that mode.
+ * @canonical render a scene in the mode that answers for its project's viewport settings
+ */
+export async function renderWhereSettingsReach(renderAs, mode = 'auto') {
+  try {
+    return await renderAs(mode);
+  } catch (error) {
+    if (!error?.rootOnlyDrift) throw error;
+    return renderAs(ROOT_WINDOW_MODE);
+  }
+}
+
+/**
  * The 2D viewport settings Godot applies to `SceneTree`'s root `Window` and to nothing else, so a
  * `SubViewport` keeps the class default (`defaultAt`). `main/main.cpp`'s game-only block
  * (`if (!editor && !project_manager)`, main/main.cpp:4521, through `sml->get_root()`) and the

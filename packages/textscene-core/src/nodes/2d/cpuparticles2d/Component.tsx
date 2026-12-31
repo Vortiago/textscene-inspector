@@ -10,7 +10,7 @@ import { threeMatrixFromTransform2D, transform2DFromThreeMatrix } from '../../..
 import type { CanvasItemMaterialProperties } from '../../../resources/materials/canvasitemmaterial/types';
 import { CanvasMeshBody } from '../../../r3f/canvasMesh/CanvasMeshBody';
 import { CanvasItemGroup } from '../../../r3f/components/CanvasItemGroup';
-import { useCanvasMeshTexture } from '../../../r3f/canvasMesh/useCanvasMeshTexture';
+import { useCanvasMeshTexture, type CanvasMeshTexture } from '../../../r3f/canvasMesh/useCanvasMeshTexture';
 import type { CanvasSurface } from '../../../r3f/canvasMesh/canvasSurface';
 import type { CanvasShaderCommand } from '../../../r3f/canvasShader/canvasCommands';
 import type { ImageSize } from '../../../resources/formats/image/imagePixels';
@@ -18,7 +18,7 @@ import { MergedCanvasInstances } from '../../../r3f/meshes/canvasMeshInstances';
 import { particlesFlipbook } from '../../../r3f/particlesFlipbook';
 import { useEmissionTransform } from '../../shared/particles2d/emissionTransform';
 import { writePoseRows } from './poseRows';
-import { particleQuad, particleQuadSize } from '../../shared/particles2d/particleQuad';
+import { particleQuad, particleQuadSize, shadedParticleQuad } from '../../shared/particles2d/particleQuad';
 import {
   useParticleResources,
   type ParticleResourceReferences,
@@ -70,10 +70,10 @@ export function CPUParticles2D({ node, children }: NodeComponentProps) {
         ? {
             input: { pose, size },
             useSurfaces: useParticleSurfaces,
-            shadedCommands: () => particleCommands({ pose, size }),
+            shadedCommands: () => particleCommands(pose, texture),
           }
         : null,
-    [emitting, pose, size]
+    [emitting, pose, size, texture]
   );
   // Godot draws a texture that fails to load as none: its loader leaves the property null, and the
   // multimesh draws with white (`cpu_particles_2d.cpp:1288-1291`).
@@ -165,9 +165,9 @@ function stepPose({ pose, simulate, settled, delta }: SteppedPose): void {
 }
 
 /** `canvas_item_add_multimesh` of the pose, a particle an instance (`cpu_particles_2d.cpp:1293`). */
-function particleCommands({ pose, size }: ParticleInput): CanvasShaderCommand[] {
+function particleCommands(pose: PlacedPose | null, texture: CanvasMeshTexture): CanvasShaderCommand[] {
   if (!pose) return [];
-  return liveCanvasCommands(particleQuad(...particleQuadSize(size)), pose.live, 1, pose.placement);
+  return liveCanvasCommands(shadedParticleQuad(texture), pose.live, 1, pose.placement);
 }
 
 /** The texture quad copied for each particle slot in pose order, or null until the pose exists. */

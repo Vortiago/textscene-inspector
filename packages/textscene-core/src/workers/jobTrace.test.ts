@@ -20,6 +20,7 @@ const atlas = {
     margins: { x: 0, y: 0 },
     separation: { x: 0, y: 0 },
     textureRegionSize: { x: 1, y: 1 },
+    textureSize: { width: 1, height: 1 },
     tiles: new Map(),
   },
 };

@@ -1,6 +1,30 @@
 import { Matrix3, Matrix4, PerspectiveCamera } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { matrixResult } from './matrixResult.js';
+import { matrixResult, sameMatrixElements } from './matrixResult.js';
+
+describe('sameMatrixElements', () => {
+  it('matches the values of a different matrix, even with spare room in the snapshot', () => {
+    const basis = new Matrix3().makeRotation(0.3);
+    const snapshot = new Float64Array(16);
+    snapshot.set(basis.elements);
+    snapshot[15] = 1;
+    expect(sameMatrixElements(basis.clone().elements, snapshot)).toBe(true);
+  });
+
+  it('rejects an edit to the last component', () => {
+    const lens = new Matrix4();
+    const previous = new Float64Array(lens.elements);
+    lens.elements[15] = 0;
+    expect(sameMatrixElements(lens.elements, previous)).toBe(false);
+  });
+
+  it('distinguishes the two signs of zero', () => {
+    const pose = new Matrix4();
+    const previous = new Float64Array(pose.elements);
+    pose.elements[12] = -0;
+    expect(sameMatrixElements(pose.elements, previous)).toBe(false);
+  });
+});
 
 describe('matrixResult', () => {
   it("keeps each camera's result through other views and leaves earlier results intact on edits", () => {

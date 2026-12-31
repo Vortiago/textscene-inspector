@@ -580,6 +580,10 @@ The **Live scene pass** that gives each canvas item its parent item and the **Ca
 A chain starts where the parent is no CanvasItem, at a `top_level` item and below a CanvasLayer. The pass holds no solved Control rect: a caller composes it.
 _Avoid_: folding a chain of ancestors by hand. Reading a CanvasItem field outside `canvasItemFieldsOf`.
 
+**Pixel snap** (`CanvasItemPixels` in `r3f/canvasItemPixels.ts`, `vertexSnapInjection` in `r3f/vertexSnap.ts`, ADR-0129):
+The rounding a viewport does under `snap_2d_transforms_to_pixel`, of the origin of each canvas item, or under `snap_2d_vertices_to_pixel`, of each drawn vertex. It moves what an item draws, never the item its lights, occluders and children read.
+_Avoid_: "snap" alone, which can also mean `snap_controls_to_pixels` or an editor grid.
+
 **Modulate cull** (`isCanvasItemCulled`, `r3f/canvasItemPass/canvasItemPass.ts`):
 A canvas item whose `modulate` product has an alpha under 0.007 draws nothing, and nor does its subtree, as `_cull_canvas_item` returns before both.
 A light below a culled item still lights: a canvas light is no item of the walk.
@@ -608,7 +612,7 @@ One of the instances a MultiMesh draws: the first `visible_instance_count`, or a
 _Avoid_: "visible instance" for the record, which names only the count.
 
 **Canvas mesh body** (`CanvasMeshBody`, `r3f/canvasMesh/`):
-The module a Node2D mesh drawer draws through: Sprite2D, AnimatedSprite2D, Polygon2D, Line2D, MeshInstance2D, MultiMeshInstance2D and CPUParticles2D. A drawer states its texture with `useCanvasMeshTexture` and hands over its **canvas surfaces**. The body holds the texture's load state, the placeholder for a ViewportTexture in a pass cycle, the CanvasTexture hand-back to the lighting, the light read, the material colour, the defines and the one material. The tile run and the CanvasGroup rect mount its material, `CanvasSurfaceMaterial`, without the body.
+The module a Node2D mesh drawer draws through: Sprite2D, AnimatedSprite2D, Polygon2D, Line2D, MeshInstance2D, MultiMeshInstance2D and CPUParticles2D. A drawer states its texture with `useCanvasMeshTexture` and hands over its **canvas surfaces**. The body holds the texture's load state, the placeholder for a ViewportTexture in a pass cycle, the CanvasTexture hand-back to the lighting, the light read, the material colour, the defines and the one material.
 _Avoid_: "canvas mesh item", "sprite material".
 
 **Canvas surface** (`CanvasSurface`, `r3f/canvasMesh/canvasSurface.ts`):
@@ -651,6 +655,13 @@ _Avoid_: "bounds proxy".
 The cells of a tile layer that Godot draws together: a `rendering_quadrant_size` square of cells, or one tile row on a y-sorted layer (`tile_map_layer.cpp:546-554`).
 _Avoid_: "chunk", "tile batch".
 
+**Physics quadrant** (`nodes/2d/tiles/tilemaplayer/collisionShapes/tileCollisionBodies.ts`):
+A `physics_quadrant_size` square of cells whose tiles share physics bodies (`tile_map_layer.cpp:751`). Each body merges the collision polygons of one physics layer, constant velocity and one-way setting, then splits the union into convex pieces. One-way polygons merge along a row only.
+_Avoid_: "collision chunk".
+
+**Debug quadrant** (`nodes/2d/tiles/tilemaplayer/collisionShapes/collisionDebugMeshes.ts`):
+The canvas item that draws the collision shapes of the **physics quadrants** which start in one 16 by 16 square of cells (`tile_map_layer.cpp:61`). Its coordinates seed the colours.
+
 **Joined batch** (`JoinedBatch`, `r3f/canvasShader/batching/joinedBatch.ts`):
 A run of translated canvas rect draws that Godot would add to one batch, drawn as one instanced draw through its first member (`renderer_canvas_render_rd.cpp:2190`). The run breaks where Godot's batch breaks (ADR-0105), and where the light list changes (ADR-0111).
 _Avoid_: "merged mesh", "draw group".
@@ -667,8 +678,8 @@ _Avoid_: "valid cell".
 A cell that names a tile of a `TileSetScenesCollectionSource`. Its layer instantiates the tile's scene as a child at the cell (`tile_map_layer.cpp:1569-1659`).
 _Avoid_: "scene cell", "instance tile".
 
-**Runtime atlas** (`useRuntimeAtlasTexture` in `r3f/canvasShader/paddedAtlasTexture.ts`):
-The texture a tile draw of an atlas source samples: with `use_texture_padding`, the padded copy Godot builds once from the source texture's image, each tile with a one-texel border (`tile_set.cpp:5622-5671`); without it, the source texture itself. A tile run under a user's canvas_item shader samples it. The default tile mesh still samples the source texture, so two tile paths exist until it moves onto the runtime atlas.
+**Runtime atlas** (`useRuntimeCanvasTexture` in `r3f/canvasShader/runtimeCanvasTexture.ts`):
+The textures a tile draw of an atlas source samples. With `use_texture_padding`, they are the padded copies that Godot builds once from the source's images, each tile with a one-texel border. A CanvasTexture source pads its diffuse, normal and specular maps on the one grid of its diffuse (`tile_set.cpp:5622-5721`). Without padding, the draw samples the source's own textures. The draw waits until every copy is built. While an edit changes a map, the draw keeps the last copies, as long as the tiles, the grid, the padding setting and the size of the diffuse stay the same, and the diffuse is the same resource or the same image. When the previewer cannot read one of the images, the draw samples them all unpadded.
 _Avoid_: "padded texture" for the hook's result, which can be the unpadded texture or the placeholder.
 
 **Unowned node** (`LiveNode.isUnowned`):
@@ -764,8 +775,10 @@ A settled view whose next frame draws another picture though nothing changes. It
 _Avoid_: "settling" (a view settles once its scene is whole). "Pending" (a pending view still waits for work).
 
 **Frame recording** (`recordFrames`):
-The **frame profile**'s numbers on each view with Performance on, averaged over a count of frames the caller names, with the GPU time of each draw call and each clear when asked. A recording can draw its frames without one part, such as `without: 'shadows'` for the 2D shadow atlas and its sampling, so the difference in frame time is that part's cost. A page opened with `?without=shadows` draws every frame without it, for a device with no console. The web previewer's console calls it as `await textscene.profile({ frames: 120, draws: true })`. Each recording gives the **busy share** when measurable and the number of frames per display frame. Request a **saturated recording** to draw extra frames.
-_Avoid_: "trace" (the recording summarizes the frames).
+A recording averages the **frame profile** over the requested frames for each view with Performance on. It can time each draw, clear and framebuffer blit on the GPU.
+
+In the web previewer's console, use `await textscene.profile({ frames: 120, draws: true })`. To measure the cost of the 2D shadow atlas and its sampling, compare with a recording that sets `without: 'shadows'`. On a device without a console, open the page with `?without=shadows`. Each recording gives the **busy share** when measurable and the number of frames per display frame. Request a **saturated recording** to draw extra frames.
+_Avoid_: "trace" (the recording summarises the frames).
 
 **Busy share**:
 The mean time the GPU spent on a view's frame divided by the mean interval between frames. A low share can indicate time for the GPU to idle.
@@ -776,7 +789,9 @@ A **frame recording** that draws several frames of the live view per display fra
 _Avoid_: "uncapped FPS" (the view draws a chosen count for each display frame).
 
 **Performance run**:
-A **frame recording** of each view with Performance on, then a second one that times each draw, sent as a GitHub issue. Over the first recording the browser's sampling profiler also times each JavaScript function, named through the build's source maps. The Performance panel's Record run button records it, and its Send to GitHub link opens the filled-in issue, so a phone sends one without a console. When a view draws no frame for 5 s, a run's recording ends early and keeps its frames if it has 2 or more, and the run is then partial. A stall in the first recording skips the draw recording. A stall in the draw recording keeps the first recording.
+The Performance panel's Record run button starts a **frame recording** for each view, then a second recording for draws, clears and blits. The browser's sampling profiler times JavaScript functions during the first recording and the build's source maps give their names. Send to GitHub opens a new issue with the results, even on a phone without a console.
+
+For whole frames, the recorder waits three display intervals for the next frame. It keeps the wait between 5 s and 15 s. For per-call timing, it waits 15 s because the earlier interval excludes the extra queries. A stalled recording with at least two frames keeps them and marks the run as partial. A stall in the first recording skips the second, and a stall in the second keeps the first.
 _Avoid_: "telemetry" (nothing leaves the page until the person submits the issue).
 
 **Render step**:
@@ -808,8 +823,16 @@ What displays a **sub-viewport**'s render target (a `SubViewportContainer` or a 
 _Avoid_: "viewport container" for the concept. "render target" for the surface.
 
 **Viewport description** (`ViewportDescription` in `r3f/viewportRender/viewportDescription.ts`, ADR-0078):
-What a viewport gives each render it draws: its MSAA, debanding, transparent background, mipmap bias, positional shadow atlas, anisotropic level and fallback Environment, and its rules for the camera, the editor chrome and the preview environment. An adapter builds it from a source: `rootViewportDescription` from the project settings with the editor's rules, `gameViewportDescription` with the game's, and `subViewportDescription` from a SubViewport's properties.
+What a viewport gives each render it draws: its MSAA, debanding, transparent background, mipmap bias, positional shadow atlas, anisotropic level, debug draw rules and fallback Environment, and its rules for the camera, the editor chrome and the preview environment. An adapter builds it from a source: `rootViewportDescription` from the project settings with the editor's rules, `gameViewportDescription` with the game's, and `subViewportDescription` from a SubViewport's properties.
 _Avoid_: "viewport config", "viewport settings" for the value. A `project*` read beside a render.
+
+**Debug draw rules** (`debugDrawRulesOf` in `r3f/debugDraw/debugDrawRules.ts`):
+What a viewport's `debug_draw` changes in its 3D frame: the camera effects, the lists a surface reads, the background, the mesh LODs and the surfaces. A reader takes them from the viewport description of the render under way, and no reader compares a mode number. A mode that the renderer or the previewer lacks has the rules of Disabled.
+_Avoid_: "debug mode flags".
+
+**Debug replacement** (`shaders/pipeline/debugSurfaces.ts`):
+The material that a debug mode draws in place of a surface's own: Godot's default material, the overdraw material or the white shadow split material. It keeps the deforms and the instances of the surface. Shadow maps draw the surface's own material.
+_Avoid_: "override material".
 
 **Embedded window** (`nodes/windows/window/`):
 A visible Window, Popup or PopupPanel that a viewport draws on its own canvas instead of the system's. The window's Controls draw into its target as a **sub-viewport**'s do, rooted at the window itself (ADR-0033).
@@ -890,11 +913,11 @@ A `[sub_resource]` that carries collision geometry (`BoxShape3D`, `ConvexPolygon
 _Avoid_: "collision mesh".
 
 **Collision gizmo**:
-An optional wireframe of a CollisionShape3D's collision-shape resource in the 3D viewport, off by default and driven by `show.collisions`.
-_Avoid_: "debug shape".
+The outline and the faint fill of a CollisionShape3D's collision-shape resource, or of each convex piece of a CollisionPolygon3D, in the 3D viewport. It is off by default and driven by `show.collisions`. It draws as in a running game: a `disabled` node and one with no CollisionObject3D parent draw none, and a hidden node draws one. It is part of the scene, so a nearer surface hides it, unlike a gizmo of the Gizmos toggle. Nodes on one shape share its colour and its fill.
+_Avoid_: "debug shape", "wireframe".
 
 **Shape drawing** (`resources/shapes/shape2d/drawing.ts`):
-The commands that a Shape2D class's `draw()` puts on the canvas item, in draw order: fills, one pixel lines and strokes. Each colour is a role against the colour the CollisionShape2D draws the shape in, so the drawing holds no colour. A CollisionShape2D draws it as its own lit pixels while `show.collisions` is on, and a TouchScreenButton as a gizmo.
+The commands that a Shape2D class, a CollisionPolygon2D, a cast, a 2D joint or a VisibleOnScreenNotifier2D puts on the canvas item, in draw order: fills, one pixel lines and strokes. Each colour is a role against the colour the node gives, so the drawing holds no colour. The node draws it as its own lit pixels. CollisionShape2D, CollisionPolygon2D and TouchScreenButton draw while `show.collisions` is on. RayCast2D, ShapeCast2D and the 2D joints also draw while `show.gizmos` is on, and the rect of a VisibleOnScreenNotifier2D draws for that toggle alone (ADR-0056).
 _Avoid_: "outline", because a polygon shape draws a fill as well.
 
 **Node icon** (`r3f/nodeIcon/`):
@@ -940,7 +963,7 @@ A node type whose Godot effect, an own visual or the drive of a **Driver**, is n
 _Avoid_: bare "pending" for a resource load (say "load pending").
 
 **Invisible base**:
-A base component that places a node's transform for its children and draws nothing: Node3D, Node2D, Node and an undrawn GeometryInstance3D.
+A base component that places a node's transform for its children and draws nothing, or only an editor gizmo: Node3D, Node2D, Node, an undrawn GeometryInstance3D and the three SpringBoneCollision3D shapes.
 `NodeComponentRegistry` refuses a **Pending** registration on any other component, and a `draws` registration on an invisible base, so the badge cannot call a drawn node a gap or a gap drawn.
 _Avoid_: "fallback" (that is the dispatcher's `GenericNodeFallback` for an unregistered type).
 
@@ -1294,7 +1317,7 @@ _Avoid_: A second composition for the automatic skin. A bind matched on bone ord
 
 **Pose modifier** (`PoseModifier`, `nodes/3d/skeleton3d/skeletonPose.ts`):
 The edit a SkeletonModifier3D child makes to the bone poses of its Skeleton3D, and its `influence`. The Skeleton3D pass runs the edits in child order on a copy of the file pose, before it makes the **Automatic skin**, as `Skeleton3D::_process_modifiers` does (`skeleton_3d.cpp:1166-1204`). The file pose is kept. A type registers a reader from its node to its edit as `poseModifier`.
-An active PhysicalBoneSimulator3D takes its place in the pass and writes nothing (`readsOnly`). The body it binds on each bone reads the pose at that place (`physical_bone_simulator_3d.cpp:366-380`). Each Skeleton3D also adds its own simulator as its last child (`skeleton_3d.cpp:274-285`). The pass counts that simulator where a PhysicalBone3D stands straight under the skeleton. It runs an edit only while `animate_physical_bones` is on.
+An active PhysicalBoneSimulator3D takes its place in the pass and writes nothing (`readsOnly`). The body it binds on each bone reads the pose at that place (`physical_bone_simulator_3d.cpp:366-380`). Each Skeleton3D also adds its own simulator as its last child (`skeleton_3d.cpp:274-285`). The pass counts that simulator where a PhysicalBone3D stands straight under the skeleton. It runs an edit only while `animate_physical_bones` is on. A SpringBoneSimulator3D reads the pose at its place in the same way, for the SpringBoneCollision3D children that may stand on a bone.
 _Avoid_: A write to the bone table. A modifier that draws.
 
 **Bone pose** (`BonePose`, `AnimatedPose`, `nodes/3d/skeleton3d/skeletonPose.ts`):
@@ -1302,7 +1325,7 @@ The position, rotation and scale of one bone, each part optional. An AnimationPl
 _Avoid_: A write to the bone table. A pose kept in three bones.
 
 **Bone seat** (`BoneSeat`, `nodes/3d/skeleton3d/useSeatedGroup.ts`):
-Where a node stands on a bone of a Skeleton3D. A BoneAttachment3D stands on the bone's global pose. A PhysicalBone3D that does not simulate stands on the skeleton's global transform times the bone's global pose times its `body_offset`, orthonormalised (`physical_bone_3d.cpp:96-106`). Where an active simulator binds it, the pose is the one at the simulator's place among the modifiers. Otherwise it is the pose before any modifier. A **Live scene pass** answers the seat by the node's live path, and a clip's **Bone pose** moves the node in place. The patches lay each PhysicalBone3D seat over its transform on entry, then a RemoteTransform3D push, then the reset of an active simulator.
+Where a node stands on a bone of a Skeleton3D. A BoneAttachment3D stands on the bone's global pose. A PhysicalBone3D that does not simulate stands on the skeleton's global transform times the bone's global pose times its `body_offset`, orthonormalised (`physical_bone_3d.cpp:96-106`). Where an active simulator binds it, the pose is the one at the simulator's place among the modifiers. Otherwise it is the pose before any modifier. A SpringBoneCollision3D with a bone, straight under an active SpringBoneSimulator3D, stands on the bone's pose at that simulator with its two offsets (`spring_bone_collision_3d.cpp:140-151`). A **Live scene pass** answers the seat by the node's live path, and a clip's **Bone pose** moves the node in place. The patches lay each PhysicalBone3D seat over its transform on entry, then each SpringBoneCollision3D seat, then a RemoteTransform3D push, then the reset of an active simulator of either kind.
 _Avoid_: The stored transform of a PhysicalBone3D under a simulator. "Seating", which is the parser's.
 
 **Polygon skin** (`skinnedPoints`, `nodes/2d/polygon2d/polygonSkin.ts`):
@@ -1584,7 +1607,7 @@ _Avoid_: this decision for a driver that plays clips, whose edges the **Clip pla
 
 - A **SceneGraph** holds **Node**s, and its roots feed the **NodeDispatcher**. In 2D **viewport mode**, the **ControlCanvasWalker** draws Control subtrees in the same canvas.
 - A **Node** references **ExtResource**s and **SubResource**s by id, and the **resource event bus** resolves a `.tres`'s own SubResources under a **Sub-resource path** (ADR-0046).
-- A **CollisionShape3D** Node references one **collision-shape resource**, which the **collision gizmo** draws.
+- A **CollisionShape3D** Node references one **collision-shape resource**, which the **collision gizmo** draws. A **CollisionPolygon3D** Node holds its own polygon.
 - The three registries (**NodeRegistry**, **NodeComponentRegistry**, **ControlComponentRegistry**) share `typeName` keys but stay separate to keep the **React-free linter boundary**.
 - A **vertical slice** exposes its behaviour through three **slice entry points**, one per registry domain.
 - **Label3D**, **Label** and **RichTextLabel** share one shaping engine and font, but each run draws as Godot's text server draws it: FreeType's coverage of each outline (ADR-0069).

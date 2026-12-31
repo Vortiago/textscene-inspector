@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type * as THREE from 'three';
 import type { GLProps } from '@react-three/fiber';
+import type { ViewShow } from '@textscene/utils/viewShow';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { createSceneGraphFromTscnScene } from '../../core/SceneGraph.testkit';
 import { TscnParser } from '../../parser/TscnParser';
@@ -15,6 +16,7 @@ import { SelectionProvider } from '../contexts/SelectionContext';
 import { ViewportPassProvider } from '../contexts/ViewportPassRegistryContext';
 import { ViewportTextureProvider } from '../contexts/ViewportTextureContext';
 import { TscnSceneContents } from '../SceneContents';
+import { ViewShowProvider } from '../viewShow/ViewShowContext';
 import { patchesContext } from '../testing/patchesContext';
 import { settleLoads } from '../testing/settleLoads';
 import { cameraLookingAt } from '../testing/threePasses';
@@ -200,11 +202,24 @@ function recordedRenderer(): { gl: GLProps; recorder: () => GlRecorder } {
   return { gl, recorder: () => recorder! };
 }
 
-/** `source` as the 3D canvas mounts it on three's renderer, with the files it names from `loader`. */
-export async function mountWholeFrame(source: string, loader?: ResourceLoader): Promise<WholeFrame> {
+interface WholeFrameOptions {
+  /** Gives the files `source` names. */
+  loader?: ResourceLoader;
+  show?: Partial<ViewShow>;
+}
+
+/** `source` as the 3D canvas mounts it on three's renderer. */
+export async function mountWholeFrame(
+  source: string,
+  { loader, show = {} }: WholeFrameOptions = {}
+): Promise<WholeFrame> {
   const { gl, recorder } = recordedRenderer();
   let renderer: THREE.WebGLRenderer | undefined;
-  const canvas = (opened: string) => <Canvas source={opened} onRenderer={(found) => (renderer = found)} />;
+  const canvas = (opened: string) => (
+    <ViewShowProvider show={show}>
+      <Canvas source={opened} onRenderer={(found) => (renderer = found)} />
+    </ViewShowProvider>
+  );
   const mounted = (opened: string) =>
     loader ? (
       <ResourceLoaderProvider loader={loader}>{canvas(opened)}</ResourceLoaderProvider>

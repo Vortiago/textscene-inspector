@@ -48,6 +48,16 @@ window.
   frame and query count. The capture command and the editor's separate draw pass request
   `waitForGpu` to collect late results for up to ten seconds, without blocking the view. The
   editor ends its CPU sample at the last measured frame. It reports coverage for both passes.
+- A background tab can stop drawing. A software renderer can take several seconds for each frame.
+  For whole frames, allow three display intervals from the last window. Keep the wait between five and fifteen seconds.
+  For per-call timing, allow fifteen seconds. The last window excludes the cost of the extra queries.
+- The editor and `perf:record --draws` use `draws: 'only'` for the second recording.
+  It skips GPU queries between draws, clears and framebuffer blits. This leaves space for late results.
+  Keep one query per frame to count frames without draws. The overlay excludes these
+  partial GPU times. Concurrent requests for whole frames and requests with `draws: true`
+  include the gaps.
+- A blit can resolve colour, depth and stencil together. Group blits by step, requested buffers
+  and destination size. Each blit counts once and leaves the geometry draw count unchanged.
 - A recording can request `cpuFrames` to retain each measured frame's start and duration on the
   `performance.now()` clock. They use the same boundaries as the CPU mean, including each
   extra draw in a saturated run. The CLI matches DevTools samples to these intervals. Ordinary

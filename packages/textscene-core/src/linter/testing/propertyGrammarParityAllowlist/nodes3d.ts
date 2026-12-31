@@ -82,16 +82,6 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'enabled and use_edge_connections gate the navmesh and edge-connection debug draw this previewer mirrors; the layer mask and the two costs only steer pathfinding.',
   },
 
-  Path3D: {
-    renderGap: [
-      // The curve gizmo's colour. This repo draws that gizmo (ADR-0056), the
-      // editor plugin reads this property for it, and Path3D.tsx hardcodes white.
-      'debug_custom_color',
-    ],
-    reason:
-      'debug_custom_color tints the curve gizmo the editor draws and this previewer reproduces; the component hardcodes its colour instead.',
-  },
-
   SpringArm3D: {
     renderGap: [
       // The arm's shape cast: the shape, the layers it hits and the margin it
@@ -252,17 +242,6 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'compositor is the scene-wide post-process stack, declared identically to Camera3D.compositor and unimplemented in the same way.',
   },
 
-  CollisionShape3D: {
-    renderGap: [
-      // Filled or wireframe on the gizmo whose `debug_color` `parser.ts` reads.
-      // Godot's runtime frame has collision debug draw off, but this previewer
-      // draws the gizmo, so the flag is a gap.
-      'debug_fill',
-    ],
-    reason:
-      'CollisionShape3D.debug_fill switches the collision gizmo between filled and wireframe; the parser reads debug_color for that same gizmo but not this.',
-  },
-
   NavigationAgent3D: {
     linterOnly: [
       // Pathfinding and avoidance state handed to NavigationServer3D, run
@@ -330,5 +309,15 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
   GeometryInstance3D: {
     linterOnly: ['gi_lightmap_texel_scale'],
     reason: 'The geometry base parser leaves the bake setting above to the validator.',
+  },
+
+  CollisionPolygon3D: {
+    linterOnly: ['margin'],
+    reason: 'The margin feeds the physics solver, and the debug mesh of a convex shape leaves it out.',
+  },
+  RootMotionView: {
+    linterOnly: ['animation_path', 'zero_y'],
+    reason:
+      'They steer how root motion moves the grid (root_motion_view.cpp:104-128). The grid draws at rest.',
   },
 };

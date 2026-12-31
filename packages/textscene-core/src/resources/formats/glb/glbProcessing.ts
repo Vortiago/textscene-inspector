@@ -282,7 +282,7 @@ function tagBlendShapeTables(root: THREE.Object3D, parser: GLTFParser, source: A
     if (!isMeshInstance(object)) return;
     const association = parser.associations.get(object);
     const indices = association?.meshes === undefined ? undefined : indicesByMesh.get(association.meshes);
-    if (indices) tagBlendShapeIndices(object, indices, parser.associations);
+    if (indices) tagBlendShapeIndices(object, indices);
   });
 }
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
 import { basisOfMatrix4 } from '../../godot/math/basis.js';
 import { storedVector3 } from '../../godot/math/real.js';
 import {
@@ -57,6 +58,8 @@ export function decalExtents({ size }: DecalLook, target: THREE.Vector3): THREE.
 
 /** Nearest first less each sorting offset (`texture_storage.cpp:3328-3365`). Reused by each `sort`. */
 export class DecalOrder<D extends DecalSource> {
+  private readonly cameraOrigin = new THREE.Vector3();
+  private readonly decalOrigin = new THREE.Vector3();
   private readonly candidates: D[] = [];
   private readonly distances: number[] = [];
   private readonly depths: number[] = [];
@@ -64,10 +67,19 @@ export class DecalOrder<D extends DecalSource> {
   readonly order: number[] = [];
   private readonly byDepth = (a: number, b: number): number => this.depths[a]! - this.depths[b]!;
 
+  /** @perFrame */
+  clear(): void {
+    truncate(this.candidates, 0);
+    truncate(this.distances, 0);
+    truncate(this.depths, 0);
+    truncate(this.order, 0);
+  }
+
   /** Sorts `decals` for a render from `cameraWorld`. Tree order breaks a tie, as the sort is stable. */
   sort(decals: readonly D[], cameraWorld: THREE.Matrix4): void {
+    const { cameraOrigin, decalOrigin } = this;
     cameraOrigin.setFromMatrixPosition(cameraWorld);
-    this.candidates.length = this.distances.length = this.depths.length = this.order.length = 0;
+    this.clear();
     for (const decal of decals) {
       if (this.candidates.length === MAX_DECALS) break;
       const distance = cameraOrigin.distanceTo(decalOrigin.setFromMatrixPosition(decal.matrixWorld));
@@ -93,9 +105,6 @@ export class DecalOrder<D extends DecalSource> {
   }
 }
 
-const cameraOrigin = new THREE.Vector3();
-const decalOrigin = new THREE.Vector3();
-
 function isPastFade(look: DecalLook, distance: number): boolean {
   return look.distance_fade_enabled && distance > look.distance_fade_begin + look.distance_fade_length;
 }
@@ -105,7 +114,7 @@ function isFlat({ matrixWorld }: DecalSource): boolean {
   return matrixWorld.determinant() === 0;
 }
 
-/** Without an albedo or emission texture Godot writes no row (`:3394-3399`). */
+// texture_storage.cpp:3410-3420
 export function hasDrawnMap(decal: DecalSource): boolean {
   return decal.mapRect('albedo') !== null || decal.mapRect('emission') !== null;
 }

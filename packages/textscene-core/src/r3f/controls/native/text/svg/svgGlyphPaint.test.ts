@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AutowrapMode } from '../../../../../godot/text/textServerEnums';
 import { TRIANGLE_CONTOURS } from '../../testing/triangleOutlines';
 import type { ColourBitmap } from '../colour/colourBitmap';
-import { paintSceneFontCanvas } from '../canvasTextPainter';
+import { paintWholeRun } from '../canvasTextPainter';
 import { plainCanvasLayout } from '../canvasTextPainter.testkit';
 import { withVariation } from '../fontMetrics';
 import { createRuntimeFontMetrics } from '../runtimeFontMetrics';
@@ -103,7 +103,7 @@ function paint(text: string, face: ReturnType<typeof svgFace>, strokeWidthPx = 0
     lineSpacingPx: 0,
   });
   const canvasLayout = plainCanvasLayout(layout, 0, strokeWidthPx);
-  return paintSceneFontCanvas(layout, fontSizePx, TEAL, 0, canvasLayout, { strokeWidthPx })!;
+  return paintWholeRun(layout, fontSizePx, TEAL, 0, canvasLayout, { strokeWidthPx }).raster!;
 }
 
 /** The red, green and blue of every pixel at alpha 255, once each. */

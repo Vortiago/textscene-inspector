@@ -1,4 +1,5 @@
 import { enumNamesByValue, labelEnumNames } from '../classdb/enumNames.js';
+import { round } from '../math/math.js';
 
 /**
  * The `animation` an AnimatedSprite holds before a scene assigns one: `SceneStringName(default_)`,
@@ -96,6 +97,13 @@ export const AnimationUpdateMode = {
  * CAPTURE (`scene/resources/animation.cpp:258-259`).
  */
 export const ANIMATION_UPDATE_MODE_CEILING = 3;
+
+/** A value blended between two keys, in the type of the property. */
+// animation.cpp:5763-5770
+export function castFromBlendwise(blended: number, type: 'BOOL' | 'INT'): number {
+  if (type === 'BOOL') return blended >= 0.5 ? 1 : 0;
+  return round(blended);
+}
 
 /** `Animation::InterpolationType` (`scene/resources/animation.h:58-64`). */
 export const AnimationInterpolation = {

@@ -5,11 +5,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   CAPTURE_STATE_OF_MESSAGE,
+  remainingCaptureMs,
   forgetCaptureState,
   installCaptureStateProbe,
   readEditTiming,
   waitForCaptureSettled,
 } from './captureState.mjs';
+import { SCENE_LOAD_WAIT_MS } from '../visual/preview/appContract.mjs';
 import { frameReading } from './frameReading.testkit.mjs';
 
 const PROTOCOL = readFileSync(
@@ -75,6 +77,7 @@ describe('installCaptureStateProbe', () => {
 
 /** A frame that runs what it evaluates against the stubbed `window`. */
 const frameRunning = { evaluate: async (fn) => fn() };
+const detached = { evaluate: async () => Promise.reject(new Error('frame detached')) };
 
 describe('forgetCaptureState', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -96,8 +99,6 @@ describe('forgetCaptureState', () => {
   });
 
   it('passes on the error of a frame that cannot be reached (error path)', async () => {
-    const detached = { evaluate: async () => Promise.reject(new Error('frame detached')) };
-
     await expect(forgetCaptureState(detached)).rejects.toThrow('frame detached');
   });
 });
@@ -261,7 +262,35 @@ describe('disk edit timing', () => {
   });
 });
 
+describe('remainingCaptureMs', () => {
+  const opening = { ...QUICK, opening: true };
+
+  it('allows an initial draw to outlast the pixel check once the webview reports pending', () => {
+    const elapsed = QUICK.timeoutMs + 1;
+    expect(remainingCaptureMs('pending', opening, elapsed)).toBe(SCENE_LOAD_WAIT_MS - elapsed);
+    expect(remainingCaptureMs('pending', QUICK, QUICK.timeoutMs - 1)).toBe(1);
+    expect(remainingCaptureMs('pending', QUICK, elapsed)).toBe(0);
+  });
+
+  it('keeps the original deadline for a silent webview and stops on a failed viewport', () => {
+    expect(remainingCaptureMs(null, opening, QUICK.timeoutMs - 1)).toBe(1);
+    expect(remainingCaptureMs(undefined, opening, QUICK.timeoutMs - 1)).toBe(1);
+    expect(remainingCaptureMs(null, opening, QUICK.timeoutMs)).toBe(0);
+    expect(remainingCaptureMs(undefined, opening, QUICK.timeoutMs)).toBe(0);
+    expect(remainingCaptureMs('unavailable', opening, 1)).toBe(0);
+    expect(remainingCaptureMs('ready', opening, 1)).toBe(0);
+  });
+
+  it('ends a pending opening at the scene deadline even if the webview keeps posting', () => {
+    expect(remainingCaptureMs('pending', opening, SCENE_LOAD_WAIT_MS - 1)).toBe(1);
+    expect(remainingCaptureMs('pending', opening, SCENE_LOAD_WAIT_MS)).toBe(0);
+    expect(remainingCaptureMs('pending', opening, SCENE_LOAD_WAIT_MS + 1)).toBe(0);
+  });
+});
+
 describe('waitForCaptureSettled', () => {
+  const opening = { ...QUICK, opening: true, intervalMs: QUICK.timeoutMs + 50 };
+
   it('waits past a ready message from an earlier version in a series of saves', async () => {
     const edit = { start: 10, ready: 45 };
     vi.stubGlobal('window', { __previewCaptureState: 'ready', __previewEdit: edit });
@@ -298,16 +327,40 @@ describe('waitForCaptureSettled', () => {
     expect(await waitForCaptureSettled(frame, QUICK)).toBe('pending');
   });
 
-  it('keeps polling through a frame that cannot be read (edge case)', async () => {
+  it.each([
+    ['before the first report', QUICK, 1],
+    ['after a pending opening outlasts the short deadline', opening, 2],
+  ])('retries an unreadable frame %s', async (_when, poll, failedRead) => {
     let reads = 0;
     const frame = {
       evaluate: async () => {
         reads += 1;
-        if (reads === 1) throw new Error('frame detached');
-        return 'ready';
+        if (reads === failedRead) throw new Error('frame detached');
+        return reads < failedRead ? 'pending' : 'ready';
       },
     };
 
-    expect(await waitForCaptureSettled(frame, QUICK)).toBe('ready');
+    expect(await waitForCaptureSettled(frame, poll)).toBe('ready');
+  });
+
+  it('uses the short deadline when a new document reports no state after pending', async () => {
+    const frame = frameReading(['pending', null, 'ready']);
+
+    expect(await waitForCaptureSettled(frame, opening)).toBeNull();
+  });
+
+  it('ends at the short deadline if the opening frame is never readable', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'performance'] });
+    try {
+      const states = [];
+      const capture = waitForCaptureSettled(detached, opening).then((state) => states.push(state));
+      await vi.advanceTimersByTimeAsync(opening.timeoutMs - 1);
+      expect(states).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(states).toEqual([null]);
+      await capture;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

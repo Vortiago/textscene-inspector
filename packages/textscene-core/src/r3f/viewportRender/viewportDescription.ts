@@ -8,6 +8,8 @@ import {
   viewportPositionalShadowAtlas,
 } from '../../godot/scene/viewport.js';
 import type { SubViewportProperties } from '../../nodes/viewport/subviewport/types.js';
+import type { Renderer } from '../../shaders/preprocessor/renderingMethod.js';
+import { debugDrawRulesOf, NO_DEBUG_DRAW, type DebugDrawRules } from '../debugDraw/debugDrawRules.js';
 import {
   projectAnisotropicFilteringLevel,
   projectDefaultEnvironmentPath,
@@ -50,6 +52,7 @@ export interface ViewportDescription {
   previewsEnvironment: boolean;
   /** Drawn when no WorldEnvironment holds one, set on the root only (`renderer_scene_cull.cpp:3608-3610`). */
   fallbackEnvironment: string | null;
+  debugDraw: DebugDrawRules;
 }
 
 /** The root viewport as the editor draws it: its facts from the project, and the editor's rules. */
@@ -72,6 +75,8 @@ export function rootViewportDescription(settings: ProjectSettings | null): Viewp
     drawsEditorChrome: true,
     previewsEnvironment: true,
     fallbackEnvironment: projectDefaultEnvironmentPath(settings),
+    // A script alone sets it on the root.
+    debugDraw: NO_DEBUG_DRAW,
   };
 }
 
@@ -102,13 +107,16 @@ type SubViewportFacts = Pick<
   | 'positional_shadow_atlas_quad_1'
   | 'positional_shadow_atlas_quad_2'
   | 'positional_shadow_atlas_quad_3'
+  | 'debug_draw'
 >;
 
 /** A SubViewport as the game draws it. An unset bias or anisotropic level takes `root`'s. */
 export function subViewportDescription(
   properties: SubViewportFacts,
-  root: ViewportDescription
+  root: ViewportDescription,
+  renderer: Renderer
 ): ViewportDescription {
+  const debugDraw = debugDrawRulesOf(properties.debug_draw, renderer);
   return {
     msaa2D: properties.msaa_2d,
     msaa3D: properties.msaa_3d,
@@ -118,7 +126,7 @@ export function subViewportDescription(
     transparentBackground: properties.transparent_bg,
     requestsClear: properties.render_target_clear_mode !== SubViewportClearMode.NEVER,
     mipmapBias: properties.texture_mipmap_bias ?? root.mipmapBias,
-    meshLodThreshold: properties.mesh_lod_threshold,
+    meshLodThreshold: debugDraw.drawsMeshLods ? properties.mesh_lod_threshold : 0,
     lodScaling3dScale: root.lodScaling3dScale,
     occlusionCulling: { ...root.occlusionCulling, isEnabled: properties.use_occlusion_culling },
     positionalShadowAtlas: viewportPositionalShadowAtlas(
@@ -133,16 +141,21 @@ export function subViewportDescription(
     ),
     anisotropicLevel: properties.anisotropic_filtering_level ?? root.anisotropicLevel,
     fallbackEnvironment: null,
+    debugDraw,
     ...GAME_RULES,
   };
 }
 
 /**
- * A transparent target, or one that never asks, clears black (`renderer_viewport.cpp:371`).
+ * `renderer_viewport.cpp:371`, `render_forward_clustered.cpp:1984`
  * @perFrame
  */
-export function clearsBlack(viewport: ViewportDescription): boolean {
-  return viewport.transparentBackground || !viewport.requestsClear;
+export function clearsBlack({
+  transparentBackground,
+  requestsClear,
+  debugDraw,
+}: ViewportDescription): boolean {
+  return transparentBackground || !requestsClear || !debugDraw.drawsBackground;
 }
 
 /** Godot's default samplers (`render_forward_clustered.cpp:1824`, `material_storage.h:370`). */
@@ -151,4 +164,5 @@ export const probeCaptureDescription = perObject((viewport: ViewportDescription)
   mipmapBias: 0,
   anisotropicLevel: DEFAULT_ANISOTROPIC_FILTERING_LEVEL,
   occlusionCulling: { ...viewport.occlusionCulling, isEnabled: false },
+  debugDraw: NO_DEBUG_DRAW,
 }));

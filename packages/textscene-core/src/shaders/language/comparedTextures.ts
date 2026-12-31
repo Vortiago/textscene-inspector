@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { nodeObject } from 'three/tsl';
 import { TextureNode, type NodeBuilder } from 'three/webgpu';
+import { bindTexture, type BindTexture } from '../uniforms/passTextures.js';
 import { readAsStored } from './readAsStored.js';
 import { perObject } from '@textscene/utils/perObject';
 import { ShaderUvTextureNode } from '../uniforms/shaderUvTexture.js';
@@ -63,6 +64,10 @@ export function comparedTextureOf(node: TextureNode): TextureNode {
  * Gives `node`'s compared reads `depth`, or their own one-texel depth while there is none.
  * @perFrame
  */
-export function bindComparedDepth(node: TextureNode, depth: THREE.DepthTexture | undefined): void {
-  twinOf(node).value = depth ?? unboundDepthOf(node);
+export function bindComparedDepth(
+  node: TextureNode,
+  depth: THREE.DepthTexture | undefined,
+  bind: BindTexture = bindTexture
+): void {
+  bind(twinOf(node), depth ?? unboundDepthOf(node));
 }

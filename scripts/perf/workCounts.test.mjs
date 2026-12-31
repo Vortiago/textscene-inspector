@@ -1,14 +1,118 @@
 import { describe, expect, it } from 'vitest';
 import {
   atlasMismatch,
+  blitMismatch,
   compareToBudget,
   nodeBuildMismatch,
   parseWorkCounts,
   particleWorkMismatch,
   positionalShadowMismatch,
+  spatialPassMismatch,
   staticSceneMismatch,
   renderCountsOf,
 } from './workCounts.mjs';
+
+describe('framebuffer blits', () => {
+  const canvas = { width: 600, height: 450 };
+  const depth = { step: 'Back buffer copy', colour: false, depth: true, stencil: false };
+  const colour = { step: 'Scene draw', colour: true, depth: false, stencil: false };
+  const expected = [depth, colour];
+  const copy = ({ step, ...buffers }, callsPerFrame = 1) => ({
+    step,
+    blit: { ...canvas, ...buffers },
+    callsPerFrame,
+  });
+  const view = (...draws) => ({ frames: 2, draws, device: { canvas } });
+
+  it('counts every depth region and keeps the colour budget exact', () => {
+    const small = copy({ ...depth, width: 30, height: 90 }, 2);
+    const large = copy({ ...depth, width: 90, height: 90 });
+    const budget = [{ ...depth, regions: { maxCalls: 3, maxFraction: 0.05 } }, colour];
+    const complete = view(small, large, copy(colour));
+    expect(blitMismatch([complete], 2, budget)).toBeNull();
+    for (const bad of [
+      view(copy(colour)),
+      view(small, large, copy({ ...colour, width: 300 })),
+      view(copy(depth), copy(colour)),
+      view(small, small, copy(colour)),
+      view(large, large, copy(colour)),
+      view(copy({ ...depth, width: 90, height: 90 }, 2), copy(colour)),
+      view(small, copy({ ...depth, width: 20, stencil: true }), copy(colour)),
+      view(copy({ ...depth, width: canvas.width + 1, height: 1 }), copy(colour)),
+      view(copy({ ...depth, width: 0, height: 1 }), copy(colour)),
+    ]) {
+      expect(blitMismatch([complete, bad], 2, budget)).toMatch(/blit/);
+    }
+  });
+
+  it('sums the rates when a moving reader changes size between frames', () => {
+    const budget = [{ ...depth, regions: { maxCalls: 1, maxFraction: 0.01 } }, colour];
+    const region = (width, calls = 0.5) => copy({ ...depth, width, height: 100 }, calls);
+    const moving = (second) => view(region(20), second, copy(colour));
+    expect(blitMismatch([moving(region(25))], 2, budget)).toBeNull();
+    expect(blitMismatch([moving(region(35))], 2, budget)).toMatch(/pixels/);
+    expect(blitMismatch([moving(region(15, 1))], 2, budget)).toMatch(/calls/);
+    for (const calls of [0, -0.5, Infinity, NaN, '0.5']) {
+      expect(blitMismatch([moving(region(10, calls))], 2, budget)).toMatch(/blit/);
+    }
+  });
+
+  it('requires the opaque depth and final colour copies', () => {
+    const draws = [copy(colour), { object: 'Blit' }, copy(depth)];
+    expect(blitMismatch([view(...draws)], 2, expected)).toBeNull();
+    expect(blitMismatch([view(copy(colour))], 2, expected)).toMatch(/blit/);
+    expect(blitMismatch([view(copy(depth), copy({ ...colour, depth: true }))], 2, expected)).toMatch(/blit/);
+  });
+
+  it('rejects a regional budget with no pixel or call limit', () => {
+    const one = view(copy({ ...depth, width: 40 }));
+    for (const regions of [{}, { maxCalls: 1 }, { maxFraction: 0.8 }, { maxCalls: 1, maxFraction: 1.5 }]) {
+      expect(blitMismatch([one], 2, [{ ...depth, regions }])).toMatch(/budget/);
+    }
+  });
+
+  it('requires dimensions and complete blit rows in a regional budget', () => {
+    const row = copy({ ...depth, width: 40 });
+    const budget = [{ ...depth, regions: { maxCalls: 1, maxFraction: 0.2 } }];
+    for (const bad of [
+      { ...view(row), device: { canvas: {} } },
+      { ...view(row), draws: {} },
+      view(row, { blit: null }),
+      view(row, null),
+    ])
+      expect(blitMismatch([bad], 2, budget)).toMatch(/blit/);
+  });
+
+  it('checks both full-frame copies in each view at its own size', () => {
+    const first = view(copy(depth), copy(colour));
+    const width = canvas.width / 2;
+    const second = view(copy({ ...depth, width }), copy({ ...colour, width }));
+    second.device = { canvas: { ...canvas, width } };
+    expect(blitMismatch([first, second], 2, expected)).toBeNull();
+    expect(blitMismatch([first, view()], 2, expected)).toMatch(/missing/);
+    expect(blitMismatch([view(copy(colour)), view(copy(depth))], 2, expected)).toMatch(/missing/);
+  });
+
+  it('rejects an extra attachment, a partial copy, a step change or one extra call', () => {
+    for (const row of [
+      copy({ ...depth, stencil: true }),
+      copy({ ...depth, width: canvas.width - 1 }),
+      copy({ ...depth, step: colour.step }),
+      copy(depth, 0.5),
+      copy(depth, 1.5),
+    ]) {
+      expect(blitMismatch([view(row, copy(colour))], 2, expected)).toMatch(/blit/);
+    }
+  });
+
+  it('rejects a missing, short or stalled recording in any view', () => {
+    const complete = view(copy(depth), copy(colour));
+    for (const extra of [{ frames: 2 }, { ...complete, frames: 1 }, { ...complete, stall: true }]) {
+      expect(blitMismatch([complete, extra], 2, expected)).toMatch(/incomplete/);
+    }
+    expect(blitMismatch([], 2, expected)).toMatch(/incomplete/);
+  });
+});
 
 describe('shadow atlas budgets', () => {
   const view = (depth, colour) => ({
@@ -28,6 +132,30 @@ describe('shadow atlas budgets', () => {
     const expected = { depth: 1, colour: 0 };
     expect(atlasMismatch([view(0, 0)], 30, expected)).toMatch(/depthOnlyShadowPasses/);
     expect(atlasMismatch([view(1, 0)], 60, expected)).toMatch(/incomplete/);
+  });
+});
+
+describe('scene reads by translated materials', () => {
+  const expected = { reads: 6, packs: 18 };
+  const view = (reads, packs) => ({
+    frames: 30,
+    timings: { spatialSceneReadsPerFrame: reads, spatialBlockPacksPerFrame: packs },
+  });
+
+  it('counts one read and three blocks per translated pass across all views', () => {
+    expect(spatialPassMismatch([view(4, 12), view(2, 6)], 30, expected)).toBeNull();
+  });
+
+  it('rejects one extra read or pack over the window and a missing pass', () => {
+    for (const reads of [6 + 1 / 30, 5])
+      expect(spatialPassMismatch([view(reads, 18)], 30, expected)).toMatch(/spatialSceneReadsPerFrame/);
+    for (const packs of [18 + 1 / 30, 17, undefined])
+      expect(spatialPassMismatch([view(6, packs)], 30, expected)).toMatch(/spatialBlockPacksPerFrame/);
+  });
+
+  it('rejects a short recording and a missing counter', () => {
+    expect(spatialPassMismatch([view(6, 18)], 60, expected)).toMatch(/incomplete/);
+    expect(spatialPassMismatch([{ frames: 30 }], 30, expected)).toMatch(/spatialSceneReadsPerFrame/);
   });
 });
 

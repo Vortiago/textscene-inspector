@@ -6,7 +6,7 @@
 import type * as THREE from 'three';
 import { CanvasItemMaterialBlendMode } from '../../godot/scene/canvasItemMaterial';
 import { canvasItemBlendState } from '../../resources/materials/canvasitemmaterial/build';
-import { composeInjections, type ProgramInjection } from '../materialProgramInputs';
+import type { ProgramInjection } from '../materialProgramInputs';
 import { editedProgram } from '../programEdit/chunkPatch';
 import type { CanvasGroupClip } from './groupEntries';
 
@@ -154,9 +154,4 @@ export function createClipMasking(): ClipMasking {
       },
     }),
   };
-}
-
-/** `injection` with `mask` composed in, or `injection` as it is with no mask. */
-export function maskedInjection(injection: ProgramInjection, mask: ClipMask | null): ProgramInjection {
-  return mask ? composeInjections([injection, mask.injection])! : injection;
 }

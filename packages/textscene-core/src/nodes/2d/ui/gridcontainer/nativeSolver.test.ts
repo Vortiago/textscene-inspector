@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlProperties } from '../control/types';
 import type { GridContainerProperties } from './types';
+import { storedReal, storedVector2 } from '../../../../godot/math/real';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { SolveContext, ContainerLayoutResult } from '../../../../r3f/controls/native/solverRegistry';
@@ -54,7 +55,8 @@ function ctx(): SolveContext {
   return {
     theme: nativeTheme(1),
     measureText: null,
-    combinedMinimumSize: (n) => (n.node.properties as ControlProperties).customMinimumSize ?? { x: 0, y: 0 },
+    combinedMinimumSize: (n) =>
+      storedVector2((n.node.properties as ControlProperties).customMinimumSize ?? { x: 0, y: 0 }),
   };
 }
 
@@ -305,8 +307,8 @@ describe('gridContainerLayout', () => {
       // second copy of the rule living in this slice.
       const solved = solveViaGrid(n, { x: 0, y: 0, w: 50, h: 50 });
 
-      expect(solved.get('Grid/R0')).toEqual({ x: 0, y: 0, w: 10.7, h: 5 });
-      expect(solved.get('Grid/R1')).toEqual({ x: 0, y: 5, w: 10.2, h: 5 });
+      expect(solved.get('Grid/R0')).toEqual({ x: 0, y: 0, w: storedReal(10.7), h: 5 });
+      expect(solved.get('Grid/R1')).toEqual({ x: 0, y: 5, w: storedReal(10.2), h: 5 });
     }
   );
 
@@ -323,18 +325,16 @@ describe('gridContainerLayout', () => {
 
     // Cell width truncates to 10; shortfall = 10.7-10 = 0.7.
     // BEGIN: pos.x += (10 - 10.7) = -0.7. Both: pos.x += 0.5*(10-10.7) = -0.35.
-    // `closeTo`, not `toEqual`: 10.7 is inexact in binary, so JS yields
-    // -0.6999999999999993, as Godot's float32 gives -0.69999980926514.
     const begin = rects.get('Grid/R0Begin')!;
-    expect(begin.x).toBeCloseTo(-0.7, 9);
+    expect(begin.x).toBe(storedReal(-0.69999980926514));
     expect(begin.y).toBe(0);
-    expect(begin.w).toBeCloseTo(10.7, 9);
+    expect(begin.w).toBe(storedReal(10.7));
     expect(begin.h).toBe(5);
 
     const both = rects.get('Grid/R1Both')!;
-    expect(both.x).toBeCloseTo(-0.35, 9);
+    expect(both.x).toBe(storedReal(-0.34999990463257));
     expect(both.y).toBe(5);
-    expect(both.w).toBeCloseTo(10.7, 9);
+    expect(both.w).toBe(storedReal(10.7));
     expect(both.h).toBe(5);
   });
 

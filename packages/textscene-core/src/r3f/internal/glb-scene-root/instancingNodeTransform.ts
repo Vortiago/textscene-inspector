@@ -6,6 +6,7 @@ import { firstWith } from '../../../utils/keyedLookup';
 import { publishDeclaredPose } from '../../animation/declaredPose';
 import { bindNamedTracks, isJointProperty } from '../../animation/trackTargets';
 import { transformFromNode3DProperties } from '../../nodeTransform';
+import { nameInClips } from '../../../resources/formats/glb/nameInClips';
 import type { GlbObjectEntry } from './glbHierarchy';
 import { posedAt } from './glbNodeTransform';
 import { withImportedPlacement, withImportedVisibility } from './importedNodes';
@@ -55,8 +56,6 @@ export function useInstancingNodeTransform(
   return { drawn, group, ref };
 }
 
-// GLTFLoader names a track by the name of its object, or by the uuid of an object with none.
-const nameInClips = (object: THREE.Object3D) => object.name || object.uuid;
 const entryNamed = firstWith(({ object }: GlbObjectEntry) => nameInClips(object));
 
 /** Binds the tracks that `clips` still name by glTF node. A transform track of `root` moves `group`. */

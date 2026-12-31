@@ -288,7 +288,7 @@ describe('<CheckBox>: scene-font (canvas-kind FontMetrics) text path', () => {
     const renderer = await renderWithSceneFont();
     const mesh = findCanvasTextMesh(renderer.scene)!;
     const position = mesh.geometry.getAttribute('position');
-    // Vertex order TL, TR, BL, BR. canvasTextPainter.ts's VERTICAL_PAD_PX is 4.
+    // Vertex order TL, TR, BL, BR. `INK_OVERSHOOT_PX` (`glyphPainter.ts`) is 4.
     expect(position.getY(0)).toBeCloseTo(4, 6);
   });
 

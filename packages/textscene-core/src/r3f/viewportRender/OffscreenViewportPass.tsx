@@ -45,7 +45,7 @@ import {
   viewportAspect,
 } from './viewportFraming';
 import { createCanvasTarget, createSceneTarget } from '../offscreen/targets';
-import { renderToOffscreenTarget } from '../offscreen/draw';
+import { BLACK, renderToOffscreenTarget } from '../offscreen/draw';
 import {
   CanvasFrameStepsProvider,
   createCanvasFrameSteps,
@@ -68,9 +68,11 @@ import type { Vector2 } from '../../godot/math/vector';
 import { useProjectClearColor } from '../useProjectClearColor.js';
 import type { ViewportDescription } from './viewportDescription';
 import { renderScene3D } from '../sceneCull/renderScene3D';
+import { frameOnScreen } from '../canvasShader/sceneScreen';
 import { drawWorld, type WorldRender } from './worldRender';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { hideEditorHelpers, showObjects } from '../editorHelpers';
+import { snappedView } from './canvasSnap';
 import { viewAnchorMatrix } from '../viewportLayerAnchor';
 import { drawCanvasKeys } from '../canvasKeyWindow';
 import { BackgroundMode } from '../../godot/scene/environment';
@@ -126,7 +128,7 @@ export function OffscreenViewportPass({
   children,
 }: OffscreenViewportPassProps) {
   const properties = node.properties as SubViewportProperties;
-  const { own_world_3d: ownWorld3D } = properties;
+  const { own_world_3d: ownWorld3D, snap_2d_transforms_to_pixel: snapsTransforms } = properties;
   const transparentBg = viewport.transparentBackground;
   const { x: width, y: height } = size;
 
@@ -176,6 +178,7 @@ export function OffscreenViewportPass({
             transparentBackground={transparentBg}
             usesDebanding={viewport.usesDebanding}
             usesFxaa={viewport.usesFxaa}
+            drawsEffects={viewport.debugDraw.drawsEffects}
             name={node.name}
           />
         </ViewportPassEnvironment>
@@ -236,10 +239,10 @@ export function OffscreenViewportPass({
   );
   // `inWindow` null draws every layer, which no BG_CANVAS split asks for.
   const renderCanvas = useCallback(
-    (into: THREE.WebGLRenderTarget, inWindow: ((key: number) => boolean) | null) =>
+    (into: THREE.WebGLRenderTarget, color: THREE.Color, inWindow: ((key: number) => boolean) | null) =>
       renderToOffscreenTarget(gl, {
         target: into,
-        clearColor,
+        clearColor: color,
         transparentBg,
         /** @perFrame */
         draw: () => {
@@ -249,7 +252,7 @@ export function OffscreenViewportPass({
           else renderCanvasFrame(canvasFramePass);
         },
       }),
-    [gl, clearColor, transparentBg, canvasScene, canvasFrameTransfer, canvasFramePass]
+    [gl, transparentBg, canvasScene, canvasFrameTransfer, canvasFramePass]
   );
   const worldPass = useMemo(
     (): WorldPass => ({
@@ -286,22 +289,45 @@ export function OffscreenViewportPass({
         camera2d && tag
           ? orthoFrameForCamera2D(tag, godotCanvasPlacement(camera2d), layoutSize)
           : orthoFrameForSize(layoutSize);
-      applyOrthoFrame(orthoCamera, frameOverView(framed, layoutSize, viewSize));
+      canvasRender.canvasSnap = snapsTransforms
+        ? { view: framed, canvasSize: layoutSize, viewportSize: renderSize }
+        : undefined;
+      const drawn = canvasRender.canvasSnap ? snappedView(canvasRender.canvasSnap) : framed;
+      applyOrthoFrame(orthoCamera, frameOverView(drawn, layoutSize, viewSize));
+      frameOnScreen(canvas, orthoCamera, size);
       anchorBackdrop();
     },
-    [orthoCamera, layoutSize, viewSize, anchorBackdrop, camera2DPath]
+    [
+      orthoCamera,
+      layoutSize,
+      viewSize,
+      size,
+      renderSize,
+      anchorBackdrop,
+      camera2DPath,
+      canvasRender,
+      snapsTransforms,
+    ]
   );
 
   const drawPass = useCallback(() => {
     const toneMap = kind === '3d' ? toneMapStage.current : null;
     const clear = renderState.beginRender(clearMode, clearColor);
-    const camera = toneMap ? cameraAtPath(passScene, toneMap.cameraPath) : orthoCamera;
+    const worldCamera = toneMap ? cameraAtPath(passScene, toneMap.cameraPath) : null;
+    const worldBackground = toneMap?.environment?.background;
+    // `renderer_viewport.cpp:650-658`
+    const isEmptyWorld = !worldCamera && worldBackground?.mode === BackgroundMode.BG_CANVAS;
+    const camera = !toneMap || isEmptyWorld ? orthoCamera : worldCamera;
+    const rendersWorld = toneMap !== null && camera !== null;
     const exposure = toneMap?.exposure ?? null;
     // Under BG_CANVAS the layers below `behindTo` draw first, and the world shows them as its background.
-    const behindTo = canvasScene ? canvasBackdropBound(toneMap?.environment?.background, canvasLayers) : null;
-    const backdrop = backdropTarget(behindTo !== null);
-    if (backdrop) renderCanvas(backdrop, isBehindWorld(behindTo!));
-    const keepsColor = toneMap?.environment?.background.mode === BackgroundMode.BG_KEEP;
+    const background = camera ? worldBackground : undefined;
+    const drawsBackground = !rendersWorld || viewport.debugDraw.drawsBackground;
+    const behindTo = canvasScene ? canvasBackdropBound(background, canvasLayers) : null;
+    const backdrop = backdropTarget(behindTo !== null && drawsBackground);
+    if (backdrop) renderCanvas(backdrop, clear.color, isBehindWorld(behindTo!));
+    const keepsColor = drawsBackground && background?.mode === BackgroundMode.BG_KEEP;
+    const clearsToOwnColor = drawsBackground && showsOwnColor(background, behindTo !== null);
 
     // Godot's rendered size, not the 2D override (`renderer_viewport.cpp:318`). The canvas gets its own back.
     const aspect = viewportAspect(renderSize);
@@ -310,36 +336,38 @@ export function OffscreenViewportPass({
 
     try {
       renderToOffscreenTarget(gl, {
-        target: toneMap ? toneMap.worldBuffer : target,
-        clearColor: clear.color,
+        target: rendersWorld ? toneMap.worldBuffer : target,
+        clearColor: clearsToOwnColor ? clear.color : BLACK,
         transparentBg,
         keepsColor,
-        // No camera is not an error: Godot renders the clear colour and nothing else.
         /** @perFrame */
         draw: () => {
-          // A 3D pass clears its target itself where no render will, as `CanvasFrame.render`
-          // explains. A 2D pass copies over it.
-          const rendersClear = camera !== null && gl.autoClear;
-          if (kind === '3d' && !rendersClear) gl.clear(!keepsColor, true, true);
-          if (!camera) return;
+          if (!camera) {
+            // `renderer_viewport.cpp:373-380`
+            if (clear.clears) gl.clear(true, true, true);
+            return;
+          }
+          // A 2D pass copies over its target, and clears its own frame.
+          if (kind === '3d' && !gl.autoClear) gl.clear(!keepsColor, true, true);
           const hiddenChrome = viewport.drawsEditorChrome ? null : hideEditorHelpers(passScene);
           try {
             if (kind === '2d') {
               frame.draw(gl, passScene, camera, clear.clears, viewportTransfer('none', transparentBg));
               return;
             }
+            worldPass.scene = isEmptyWorld ? EMPTY_WORLD : passScene;
             worldPass.camera = camera;
             worldPass.environment = toneMap!.environment;
             worldPass.exposure = exposure;
             worldPass.backdrop = backdrop ? backdrop.texture : null;
-            drawWorld(worldRender, drawWithEnvironment, worldPass);
+            drawWorld(worldRender, isEmptyWorld ? drawOverBackdrop : drawWithEnvironment, worldPass);
           } finally {
             if (hiddenChrome) showObjects(hiddenChrome);
           }
         },
       });
-      toneMap?.toneMap(camera);
-      if (canvasScene) renderCanvas(target, behindTo === null ? null : isOverWorld(behindTo));
+      if (rendersWorld) toneMap.toneMap(worldCamera);
+      if (canvasScene) renderCanvas(target, clear.color, behindTo === null ? null : isOverWorld(behindTo));
     } finally {
       if (camera && restoreAspect !== null && restoreAspect !== aspect) fitToAspect(camera, restoreAspect);
     }
@@ -481,6 +509,18 @@ export function OffscreenViewportPass({
   );
 }
 
+/**
+ * `render_forward_clustered.cpp:1981-2036`
+ * @perFrame
+ */
+function showsOwnColor(
+  background: EnvironmentSettings['background'] | undefined,
+  hasLayersBehind: boolean
+): boolean {
+  if (!background || background.mode === BackgroundMode.BG_CLEAR_COLOR) return true;
+  return background.mode === BackgroundMode.BG_CANVAS && !hasLayersBehind;
+}
+
 /** What one frame draws of a pass's canvas. Written only by the pass's canvas draw, and read inside it. */
 interface CanvasFramePass {
   frame: ReturnType<typeof createCanvasFrame>;
@@ -495,6 +535,9 @@ interface CanvasFramePass {
 function renderCanvasFrame({ frame, gl, scene, camera, colour, isTransparent }: CanvasFramePass): void {
   frame.render(gl, scene, camera, viewportTransfer(colour, isTransparent));
 }
+
+/** What a viewport under Canvas with no camera draws over the layers behind its world. */
+const EMPTY_WORLD = new THREE.Scene();
 
 /** What one frame draws of a pass's world. Written only by the pass's draw, and read inside it. */
 interface WorldPass {

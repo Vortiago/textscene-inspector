@@ -7,14 +7,14 @@ import { enumNamesByValue } from '../classdb/enumNames.js';
  * (`tile_map_layer.h:341-345`): two C++ enums with the same members and the same hint string, so
  * one table serves `collision_visibility_mode` and `navigation_visibility_mode` of both nodes.
  */
-const VisibilityMode = {
+export const TileMapVisibilityMode = {
   DEFAULT: 0,
   FORCE_SHOW: 1,
   FORCE_HIDE: 2,
 } as const;
 
 /** Each visibility mode by its integer, spelled as its constant. */
-export const TILE_MAP_VISIBILITY_MODE_NAMES = enumNamesByValue(VisibilityMode);
+export const TILE_MAP_VISIBILITY_MODE_NAMES = enumNamesByValue(TileMapVisibilityMode);
 
 /** The leaves `register_property` declares (`tile_map.cpp:1030-1039`). */
 export const TILE_MAP_LAYER_LEAF_NAMES = [

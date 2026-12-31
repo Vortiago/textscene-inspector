@@ -72,8 +72,8 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/shaders/effects/reflection/separableFilter.ts` | `servers/rendering/renderer_rd/shaders/effects/screen_space_reflection_filter.glsl` (the Gaussian weights and the roughness radius of the reflection's blur) |
 | `packages/textscene-core/src/godot/rendering/environment/depthOfField.ts` | `scene/resources/camera_attributes.cpp` (`CameraAttributesPhysical::_update_frustum`, the practical blur defaults) and `servers/rendering/storage/camera_attributes_storage.h` (when a frame draws a depth of field) |
 | `packages/textscene-core/src/utils/colorSpace.ts` | `core/math/color.h` (`Color::srgb_to_linear`, `Color::linear_to_srgb`) |
-| `packages/textscene-core/src/godot/math/okHsl.ts` | `core/math/color.cpp` (`Color::set_ok_hsl`, `get_ok_hsl_h`, `get_ok_hsl_s`, `get_ok_hsl_l`) and `thirdparty/misc/ok_color.h` (MIT, Copyright (c) 2021 Björn Ottosson: `srgb_to_okhsl`, `okhsl_to_srgb` and their shared helpers) |
-| `packages/textscene-core/src/godot/math/okLab.ts` | `thirdparty/misc/ok_color.h` (MIT, Copyright (c) 2021 Björn Ottosson: `linear_srgb_to_oklab`, `oklab_to_linear_srgb`) |
+| `packages/textscene-core/src/godot/math/okHsl.ts` | `core/math/color.cpp` (`Color::set_ok_hsl`, `get_ok_hsl_h`, `get_ok_hsl_s`, `get_ok_hsl_l`) and `thirdparty/misc/ok_color.h` (`srgb_to_okhsl`, `okhsl_to_srgb` and their shared helpers) |
+| `packages/textscene-core/src/godot/math/okLab.ts` | `thirdparty/misc/ok_color.h` (`linear_srgb_to_oklab`, `oklab_to_linear_srgb`) |
 | `packages/textscene-core/src/resources/textures/gradienttexture2d/sample.ts` | `scene/resources/gradient.h` (`Gradient::get_color_at_offset`, `transform_color_space`, `inv_transform_color_space`) and `scene/resources/gradient_texture.cpp` (`GradientTexture2D::_get_gradient_offset_at`) |
 | `packages/textscene-core/src/godot/math/color.ts` | `core/math/color_names.inc` (the X11 named-colour table, transcribed verbatim) and `core/math/color.cpp` (`Color::find_named_color`'s name normalisation, `Color::named`, `Color::inverted`) |
 | `packages/textscene-core/src/resources/materials/standardmaterial3d/emission.ts` | `scene/resources/material.cpp` (`BaseMaterial3D::_update_shader` emission block, `set_emission_energy_multiplier`) |
@@ -96,7 +96,8 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/resources/meshes/pointmesh/build.ts` | `scene/resources/3d/primitive_meshes.cpp` (`PointMesh::_create_mesh_array`) |
 | `packages/textscene-core/src/resources/meshes/textmesh/build.ts` | `scene/resources/3d/primitive_meshes.cpp` (`TextMesh::_create_mesh_array`) |
 | `packages/textscene-core/src/resources/meshes/textmesh/glyphMesh.ts` | `scene/resources/3d/primitive_meshes.cpp` (`TextMesh::_generate_glyph_mesh_data`) |
-| `packages/textscene-core/src/resources/meshes/textmesh/polypartition.ts` | `thirdparty/misc/polypartition.cpp` (MIT, Copyright (c) 2011-2021 Ivan Fratric and contributors — `RemoveHoles`, `Triangulate_EC`, `ConvexPartition_HM` and `Triangulate_OPT`, as `TextMesh::_generate_glyph_mesh_data` calls them) |
+| `packages/textscene-core/src/godot/math/convexDecomposition.ts` | `core/math/geometry_2d.cpp` (`Geometry2D::decompose_many_polygons_in_convex`) |
+| `packages/textscene-core/src/godot/math/clipper/mergeManyPolygons.ts` | `core/math/geometry_2d.cpp` (`Geometry2D::merge_many_polygons`). The Clipper2 section covers this file too. |
 | `packages/textscene-core/src/resources/meshes/textmesh/textMeshLines.ts` | `scene/resources/3d/primitive_meshes.cpp` (`TextMesh::_generate_glyph_mesh_data`'s line breaking and `HORIZONTAL_ALIGNMENT_FILL` justification) |
 | `packages/textscene-core/src/r3f/controls/native/text/sfntOutlines.ts` | `modules/text_server_adv/text_server_adv.cpp` (`TextServerAdvanced::_font_get_glyph_contours`) |
 | `packages/textscene-core/src/r3f/controls/native/text/sfntGlyf.ts` | `modules/text_server_adv/text_server_adv.cpp` (`TextServerAdvanced::_font_get_glyph_contours`) and FreeType's TrueType glyph loader |
@@ -265,6 +266,7 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/nodes/2d/ui/graphedit/scrollBars.ts` | `scene/gui/graph_edit.cpp` (`GraphEdit::_update_scrollbars`) and `scene/gui/scroll_bar.cpp` (grabber geometry) |
 | `packages/textscene-core/src/nodes/2d/ui/graphedit/loadOrder.ts` | `scene/gui/graph_edit.cpp` (`GraphEdit::set_scroll_offset`, `set_zoom_custom`, `set_zoom_min`/`set_zoom_max` and the constructor's zoom bounds), `scene/gui/control.cpp` (`Control::_size_changed` out of tree) and `scene/resources/packed_scene.cpp` (`SceneState::instantiate`'s property order) |
 | `packages/textscene-core/src/nodes/2d/ui/graphedit/minimapConnections.ts` | `scene/gui/graph_edit.cpp` (`GraphEdit::_draw_minimap_connection_line`) |
+| `packages/textscene-core/src/godot/rendering/pixelSnap.ts` | `servers/rendering/renderer_canvas_cull.cpp` (`RendererCanvasCull::_cull_canvas_item`, the snapped origins), `servers/rendering/renderer_viewport.cpp` (`_canvas_get_transform`) and `scene/2d/parallax_2d.cpp` (`Parallax2D::_camera_moved`) |
 | `packages/textscene-core/src/godot/rendering/canvasPolyline.ts` | `servers/rendering/renderer_canvas_cull.cpp` (`RendererCanvasCull::canvas_item_add_polyline`, `compute_polyline_segment_dir`, `compute_polyline_edge_offset_clamped`) |
 | `packages/textscene-core/src/r3f/controls/native/text/bitmapTextPainter.ts` | `modules/text_server_adv/text_server_adv.cpp` (`TextServerAdvanced::_font_draw_glyph`'s bitmap glyph rectangle, pen floor and fixed-size scale) |
 | `packages/textscene-core/src/resources/formats/bmfont/parseDescriptor.ts` | `scene/resources/font.cpp` (`FontFile::_load_bitmap_font`'s text and binary descriptor reader and `_oem_to_unicode`) |
@@ -323,16 +325,16 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/nodes/2d/ui/colorpickerbutton/Component.tsx` | `scene/gui/color_picker.cpp` (`ColorPickerButton::_notification`'s `NOTIFICATION_DRAW`: the swatch rect from the "normal" StyleBox's offset/minimum size, the unconditional checkerboard, and the overbright check) |
 | `packages/textscene-core/src/nodes/2d/ui/shared/AlphaCheckerboardQuad.tsx` | `scene/gui/color_picker.cpp` (`draw_texture_rect(theme_cache.background_icon, r, true)`'s tile semantics, ported the same way `nodes/2d/ui/texturerect/Component.tsx`'s `STRETCH_TILE` branch already does) |
 | `packages/textscene-core/src/nodes/2d/ui/shared/colorOverbright.ts` | `scene/gui/color_picker.cpp` (`is_color_overbright`) |
-| `packages/textscene-core/src/nodes/2d/ui/colorpicker/svGradient.ts` | `scene/gui/color_picker_shape.cpp` (`ColorPickerShape::draw_sv_square`'s two `draw_polygon` layers), `scene/gui/color_mode.cpp` (every `ColorMode::slider_draw` override's 2/3/7-stop polygons) and `scene/theme/default_theme.cpp` (the `color_hue` `GradientTexture2D`'s 7-stop hue gradient) |
+| `packages/textscene-core/src/nodes/2d/ui/colorpicker/svGradient.ts` | `scene/gui/color_picker_shape.cpp` (`ColorPickerShape::draw_sv_square`'s two `draw_polygon` layers and the polygon of each `_value_slider_draw`), `scene/gui/color_mode.cpp` (the 2/3-stop polygons of `ColorModeHSV::slider_draw` and `ColorModeOKHSL::slider_draw`) and `scene/gui/color_picker.cpp` (the polygon of `_alpha_slider_draw`) |
+| `packages/textscene-core/src/nodes/2d/ui/colorpicker/gradientRaster.ts` | `scene/theme/default_theme.cpp` (the `color_hue` `GradientTexture2D`) and `scene/gui/color_mode.cpp` (the `GradientTexture2D` of an RGB, a Linear and the OKHSL H row) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/colorModes.ts` | `scene/gui/color_mode.cpp`/`.h` (every `ColorMode` subclass: `get_slider_value`/`get_slider_max`/`get_alpha_slider_max`/`get_alpha_slider_value`/`slider_draw`), `scene/gui/color_picker.cpp` (`_copy_color_to_normalized_and_intensity`, `_update_text_value`, `_alpha_slider_draw`, `is_color_valid_hex`/`_append_hex`) and `core/math/color.cpp`/`.h` (`Color::to_html`, `Color::srgb_to_linear`/`linear_to_srgb` in float) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/internalControls.ts` | `scene/gui/color_picker.cpp` (the constructor's Control tree, `internal_margin` to `perm_hb`, each node's properties, theme overrides and `draw` callbacks; `create_slider`, `_update_controls`, `_update_presets`, `_set_mode_popup_value`) and `scene/gui/color_picker_shape.cpp` (each shape's `_initialize_controls` and `update_theme`) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/draws/SampleDraw.tsx` | `scene/gui/color_picker.cpp` (`ColorPicker::_sample_draw`) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/draws/ChannelGradientDraw.tsx` | `scene/gui/color_mode.cpp` (every `ColorMode::slider_draw`) and `scene/gui/color_picker.cpp` (`_alpha_slider_draw`) |
-| `packages/textscene-core/src/nodes/2d/ui/colorpicker/GradientMesh.tsx` | `scene/gui/color_picker_shape.cpp` and `scene/gui/color_mode.cpp` (the gradients the SV square, hue slider and channel sliders draw) |
+| `packages/textscene-core/src/nodes/2d/ui/colorpicker/GradientMesh.tsx` | `scene/gui/color_picker_shape.cpp`, `scene/gui/color_mode.cpp` and `scene/gui/color_picker.cpp` (the polygons the SV square and the sliders draw) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/shapeDrawing.ts` | `scene/gui/color_picker.cpp` (`_copy_normalized_to_hsv_okhsl`) and `scene/gui/color_picker_shape.cpp` (`draw_cursor`, `draw_circle_cursor`, the cursor clamp of the rectangles, the value sliders' line) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/shapeFragment.ts` | `scene/gui/color_picker_shape.cpp` (the `canvas_item` shader frame each shape's fill runs in) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/shapeFillProgram.ts` | `drivers/gles3/shaders/canvas.glsl` (how `COLOR` replaces the vertex colour and the canvas modulation follows) |
-| `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/okColorGlsl.ts` | `thirdparty/misc/ok_color_shader.h` (MIT, Copyright (c) 2021 Björn Ottosson: `okhsl_to_srgb` and its helpers, as GLSL, copied verbatim) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/hsvRectangle.ts` | `scene/gui/color_picker_shape.cpp` (`ColorPickerShapeRectangle`: its draw functions, which use no shader) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/hsvWheel.ts` | `scene/gui/color_picker_shape.cpp` (`ColorPickerShapeWheel`: its shader's fragment body, copied verbatim, and its draw functions) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/vhsCircle.ts` | `scene/gui/color_picker_shape.cpp` (`ColorPickerShapeVHSCircle`: its shader's fragment body, copied verbatim, and its draw functions) |
@@ -1362,6 +1364,128 @@ Legal Terms
 
 
 --- end of FTL.TXT ---
+```
+
+---
+
+## Clipper2
+
+<https://github.com/AngusJohnson/Clipper2>
+
+The files below port the part of Clipper2 1.5.4 that unites closed polygons, because Godot merges the
+collision polygons of neighbouring tiles with it (`Geometry2D::merge_many_polygons`,
+`core/math/geometry_2d.cpp`). Godot vendors it as `thirdparty/clipper2/`. It is by Angus Johnson and is
+licensed under the Boost Software License 1.0, separately from Godot's own MIT licence above.
+
+- `packages/textscene-core/src/godot/math/clipper/cleanPaths.ts`
+- `packages/textscene-core/src/godot/math/clipper/crossings.ts`
+- `packages/textscene-core/src/godot/math/clipper/gridGeometry.ts`
+- `packages/textscene-core/src/godot/math/clipper/horizontalJoins.ts`
+- `packages/textscene-core/src/godot/math/clipper/localMinima.ts`
+- `packages/textscene-core/src/godot/math/clipper/mergeManyPolygons.ts`
+- `packages/textscene-core/src/godot/math/clipper/outline.ts`
+- `packages/textscene-core/src/godot/math/clipper/outlineDrawing.ts`
+- `packages/textscene-core/src/godot/math/clipper/simplifyPath.ts`
+- `packages/textscene-core/src/godot/math/clipper/sweepEdge.ts`
+- `packages/textscene-core/src/godot/math/clipper/unionSweep.ts`
+
+```
+Copyright (c) 2010-2025 Angus Johnson
+
+Boost Software License - Version 1.0 - August 17th, 2003
+
+Permission is hereby granted, free of charge, to any person or organization
+obtaining a copy of the software and accompanying documentation covered by
+this license (the "Software") to use, reproduce, display, distribute,
+execute, and transmit the Software, and to prepare derivative works of the
+Software, and to permit third-parties to whom the Software is furnished to
+do so, all subject to the following:
+
+The copyright notices in the Software and this entire statement, including
+the above license grant, this restriction and the following disclaimer,
+must be included in all copies of the Software, in whole or in part, and
+all derivative works of the Software, unless such copies or derivative
+works are solely in the form of machine-executable object code generated by
+a source language processor.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. IN NO EVENT
+SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
+FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+---
+
+## ok_color
+
+<https://bottosson.github.io/posts/colorpicker/>
+
+The files below port Björn Ottosson's OKLab and OKHSL colour spaces, because Godot reads an OKHSL colour
+(`core/math/color.cpp`), blends a gradient and draws the shapes of its colour picker with them. Godot
+vendors them as `thirdparty/misc/ok_color.h` and `ok_color_shader.h`. They are licensed MIT, separately
+from Godot's own MIT licence above.
+
+- `packages/textscene-core/src/godot/math/okHsl.ts`
+- `packages/textscene-core/src/godot/math/okLab.ts`
+- `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/okColorGlsl.ts`, copied verbatim
+
+```
+Copyright(c) 2021 Björn Ottosson
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files(the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and /or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions :
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+---
+
+## polypartition
+
+<https://github.com/ivanfratric/polypartition>
+
+`packages/textscene-core/src/godot/math/polypartition.ts` ports `ConvexPartition_HM` of polypartition, with
+the `RemoveHoles` and `Triangulate_EC` that it runs, because Godot cuts the merged collision polygons of
+tiles (`core/math/geometry_2d.cpp`) and the glyphs of a `TextMesh`
+(`scene/resources/3d/primitive_meshes.cpp`) with it. It also ports `Triangulate_OPT`, which only `TextMesh`
+calls. Godot vendors polypartition as `thirdparty/misc/polypartition.cpp`. It is by Ivan Fratric and
+contributors and is licensed MIT, separately from Godot's own MIT licence above.
+
+```
+Copyright (c) 2011-2021 Ivan Fratric and contributors.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ---

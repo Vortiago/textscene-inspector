@@ -85,6 +85,7 @@ export const COMPATIBILITY_TEMPLATE: SpatialTemplate = {
   instancing: { defines: SCENE_GLES3_INSTANCING_DEFINES, inputs: instancedInputs },
   axisBlend: gles3BlendedAxis,
   bindings: {
+    passBlocks: ['scene_data_block', 'DirectionalLights', 'DirectionalShadows', 'TonemapData'],
     write: writeCompatibilityBindings,
     specialise: specialiseCompatibility,
   },

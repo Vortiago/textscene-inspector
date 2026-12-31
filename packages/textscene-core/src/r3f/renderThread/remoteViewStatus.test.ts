@@ -34,6 +34,25 @@ describe('createRemoteViewStatus', () => {
     expect(status.source.status().settled).toBeNull();
   });
 
+  it('hides the previous frame estimate until the worker draws an edit', () => {
+    const remoteView = remote();
+    const view = remoteView.viewReplaced();
+    const report = (commands: number, framesToConverge: number) => {
+      const status = { ...EMPTY_VIEW_STATUS, loading: { splash: null, framesToConverge } };
+      remoteView.reported({ view, commands, status, isConverging: false });
+    };
+    report(0, 7);
+    const first = remoteView.source.status();
+    expect(first.loading?.framesToConverge).toBe(7);
+    remoteView.commandSent();
+    expect(remoteView.source.status().loading).toEqual({ splash: null });
+    report(0, 6);
+    expect(remoteView.source.status().loading).toEqual({ splash: null });
+    report(1, 4);
+    expect(remoteView.source.status().loading?.framesToConverge).toBe(4);
+    expect(first.loading?.framesToConverge).toBe(7);
+  });
+
   it('ignores a late report of a replaced view', () => {
     const status = remote();
     const old = status.viewReplaced();

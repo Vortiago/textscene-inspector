@@ -17,7 +17,8 @@ inside a paragraph does not.
 
 A Theme that sets the `normal` box of Label gives the Label that box. The box draws under the text and adds its
 margins to the minimum size. It narrows the wrap width and moves left-aligned and right-aligned lines. A centred
-line ignores the margins, as in Godot (`label.cpp:472-512`). A Label on a default-theme variation reads that
+line ignores the margins, as in Godot (`label.cpp:472-512`). With `clip_text`, the rect
+of the Label cuts the box, its expand margins and its shadow too (`label.cpp:733-734`). A Label on a default-theme variation reads that
 variation's font size and colour. The header variations set the size, `GraphFrameTitleLabel` sets 22 px, and
 `GraphNodeTitleLabel` and `TooltipLabel` set `control_font_color`. The Theme chain overrides each.
 
@@ -205,19 +206,6 @@ An unassigned code point or a lone surrogate that no font has draws nothing and 
 (`text_server_adv.cpp:6842-6912`). A tab, a line break, a control and an unassigned code point do too. A tab draws its box at
 its pen, and the next glyph starts at the tab stop. U+200B to U+200D, U+2060 and U+FEFF draw nothing and take no advance there.
 A shadow and an outline draw no hex-code box (`label.cpp:399-417`).
-
-## Wrapped lines and the rect
-
-A wrapped Label shows the lines after `lines_skipped` that fit its rect height, at most
-`max_lines_visible` of them (`label.cpp:520-561,1022-1061`). Lines below the rect do not draw.
-
-- When lines are hidden, the line at the visible count, counted from the first line, trims with an
-  enforced ellipsis (`label.cpp:268-301`).
-- FILL fits each line but the last of its paragraph, so a line the window cuts after is fitted.
-- With `clip_text` or a trim, the minimum height floors at 1 px. A trim without `clip_text` keeps
-  room for `max_lines_visible` rows (`label.cpp:984-990`).
-- A glyph reveal counts the glyphs a trim cut in its total (`label.cpp:583`), and shows only drawn
-  glyphs (`label.h:197-241`).
 
 ## Wrapped lines and the rect
 

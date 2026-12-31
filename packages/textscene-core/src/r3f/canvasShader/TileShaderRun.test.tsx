@@ -28,6 +28,7 @@ const sampled = vi.hoisted(() => ({
 vi.mock('../canvasItemTexture', () => ({
   useCanvasItemTextureSampledBy: () => ({
     texture: sampled.texture,
+    textureOwner: sampled.texture ?? undefined,
     size: sampled.declaredSize ?? imagePixels.imageSize(sampled.texture?.image),
     hasNoImage: sampled.declaredSize && true,
     missing: sampled.missing,
@@ -138,12 +139,16 @@ describe('TileShaderRun', () => {
     expect(renderer.scene.children).toHaveLength(0);
   });
 
-  it('places the item at its origin', async () => {
+  it('places its cells from the origin of the item that draws them', async () => {
     sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 16 * 4), 32, 16);
-    const renderer = await run({ x: 24, y: 40 });
-
-    const item = renderer.scene.children[0]!.instance as THREE.Object3D;
-    expect(item.position.toArray()).toEqual([24, -40, 0]);
+    const destOf = async (itemOrigin?: { x: number; y: number }) => {
+      await run(itemOrigin);
+      const command = slotCommands.last![0]!;
+      if (command.kind !== 'rect') throw new Error(`expected a rect, got a ${command.kind}`);
+      return command.region.rect;
+    };
+    const atLayer = await destOf();
+    expect(await destOf({ x: 40, y: 24 })).toMatchObject({ x: atLayer.x - 40, y: atLayer.y - 24 });
   });
 
   it('gives the slot no rect for a cell past the texture grid', async () => {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { SkyVolumetricFog } from '../sky/skyBindings.js';
 import type { SpatialScene } from './spatialBindings.js';
-import type { DirectionalLight } from './directionalLights.js';
+import type { DirectionalLight, DirectionalShadow } from './directionalLights.js';
 import type { ScreenSpaceEffects } from './screenSpaceEffects.js';
 
 /** A volumetric fog a render shows, with an empty volume. */
@@ -35,6 +35,25 @@ export const SUN: DirectionalLight = {
   cullMask: 0xfffffffe,
   bakeMode: 1,
   volumetricFogEnergy: 3,
+};
+
+/** The horizontal offset distinguishes the shadow splits. */
+const splitMatrix = (split: number) =>
+  new THREE.Matrix4().makeScale(0.5, 0.25, 0.125).setPosition(split * 0.25, 0.5, 0.5);
+
+export const SHADOW: DirectionalShadow = {
+  opacity: 0.75,
+  softShadowScale: 3,
+  softShadowAngle: 0.2,
+  blendSplits: true,
+  fade: { from: 80, to: 100 },
+  splitEnds: [10, 25, 60, 100],
+  depthBiases: [0.1, 0.2, 0.3, 0.4],
+  normalBiases: [0.01, 0.02, 0.03, 0.04],
+  transmittanceBiases: [0.5, 0.6, 0.7, 0.8],
+  rangeBegins: [12, 14, 16, 18],
+  zRanges: [30, 40, 50, 60],
+  splitMatrix,
 };
 
 export function frameOf(overrides: Partial<SpatialScene> = {}): SpatialScene {
