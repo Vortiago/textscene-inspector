@@ -26,8 +26,11 @@ export class NodeInstanceUniforms implements InstanceUpdate {
   /** Written only by `setValues`: the node's values, without a NIL, which resets a name to its default. */
   private values: ReadonlyMap<string, Variant> = new Map();
 
-  constructor(private readonly storage: GlobalShaderUniforms) {
-    this.uniforms = new InstanceUniforms(storage);
+  constructor(
+    private readonly storage: GlobalShaderUniforms,
+    linearisesInstanceColours = true
+  ) {
+    this.uniforms = new InstanceUniforms(storage, linearisesInstanceColours);
   }
 
   /** The node's `instance_shader_parameters`, as texts. */
@@ -71,7 +74,10 @@ export function nodeInstanceUniformsOf(
   context: WebGL2RenderingContext
 ): NodeInstanceUniforms {
   if (node.uniforms) return node.uniforms;
-  node.uniforms = new NodeInstanceUniforms(globalShaderUniformsFor(context, node.buffer));
+  node.uniforms = new NodeInstanceUniforms(
+    globalShaderUniformsFor(context, node.buffer),
+    node.buffer.linearisesInstanceColours
+  );
   node.uniforms.setValues(node.values);
   return node.uniforms;
 }

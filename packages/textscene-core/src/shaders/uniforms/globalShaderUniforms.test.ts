@@ -12,6 +12,7 @@ const newContext = () => ({}) as WebGL2RenderingContext;
 const sized = (bufferSize: number, globals: GlobalBufferSettings['globals'] = []): GlobalBufferSettings => ({
   bufferSize,
   globals,
+  linearisesInstanceColours: true,
 });
 
 const AMOUNT = { name: 'amount', type: 'float', value: variant('FLOAT', 0.25) } as const;

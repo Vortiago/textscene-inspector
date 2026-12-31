@@ -5,11 +5,19 @@ import {
 } from '../godot/rendering/globalShaderBuffer.js';
 import { textToVariant } from '../godot/variant/reader/variantReader.js';
 import { projectSetting } from './projectSetting.js';
-import { projectGlobalShaderBufferSize, type ProjectSettings } from './projectSettingsParser.js';
+import {
+  projectGlobalShaderBufferSize,
+  projectRenderingMethod,
+  type ProjectSettings,
+} from './projectSettingsParser.js';
 
 /** The project's global buffer: its size, and its globals in file order. */
 export function projectGlobalShaderBuffer(settings: ProjectSettings | null): GlobalBufferSettings {
-  return { bufferSize: projectGlobalShaderBufferSize(settings), globals: projectShaderGlobals(settings) };
+  return {
+    bufferSize: projectGlobalShaderBufferSize(settings),
+    globals: projectShaderGlobals(settings),
+    linearisesInstanceColours: projectRenderingMethod(settings) !== 'gl_compatibility',
+  };
 }
 
 const SECTION = 'shader_globals/';

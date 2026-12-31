@@ -11,6 +11,7 @@ const firstFloat = (context: WebGL2RenderingContext) =>
 
 const BUFFER = {
   bufferSize: 4096,
+  linearisesInstanceColours: true,
   globals: [
     { name: 'amount', type: 'float' as const, value: variant('FLOAT', 0.25) },
     { name: 'noise', type: 'sampler2D' as const, value: variant('STRING', '') },
@@ -47,6 +48,7 @@ describe('the active override', () => {
 describe('globalParametersOf', () => {
   const buffer = {
     bufferSize: 4096,
+    linearisesInstanceColours: true,
     globals: [
       { name: 'amount', type: 'float' as const, value: variant('FLOAT', 0.25) },
       { name: 'noise', type: 'sampler2D' as const, value: variant('STRING', 'res://noise.png') },

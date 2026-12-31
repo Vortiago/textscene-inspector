@@ -61,4 +61,15 @@ describe('projectGlobalShaderBuffer globals', () => {
     expect(projectShaderGlobals(parseProjectSettings('[application]\n\nconfig/name="x"\n'))).toEqual([]);
     expect(projectShaderGlobals(null)).toEqual([]);
   });
+
+  it('linearises instance colours except in gl_compatibility', () => {
+    const compatibility = parseProjectSettings(
+      '[rendering]\n\nrenderer/rendering_method="gl_compatibility"\n'
+    );
+    const forwardPlus = parseProjectSettings('[rendering]\n\nrenderer/rendering_method="forward_plus"\n');
+
+    expect(projectGlobalShaderBuffer(compatibility).linearisesInstanceColours).toBe(false);
+    expect(projectGlobalShaderBuffer(forwardPlus).linearisesInstanceColours).toBe(true);
+    expect(projectGlobalShaderBuffer(null).linearisesInstanceColours).toBe(true);
+  });
 });

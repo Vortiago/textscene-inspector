@@ -32,7 +32,10 @@ export class InstanceUniforms implements InstanceSlots {
   private ownLocation = -1;
   version = 0;
 
-  constructor(private readonly storage: GlobalShaderUniforms = defaultGlobalShaderUniforms()) {}
+  constructor(
+    private readonly storage: GlobalShaderUniforms = defaultGlobalShaderUniforms(),
+    private readonly linearisesInstanceColours = true
+  ) {}
 
   /** The first slot of the instance, which a draw writes as `instance_uniforms_ofs`, or -1 with none. */
   get location(): number {
@@ -116,8 +119,8 @@ export class InstanceUniforms implements InstanceSlots {
     const type = datatypeOf(value, flags);
     if (!type) return;
     const slot = this.ownLocation + index;
-    // Instances always use linear colour in this renderer (`material_storage.cpp:1918`).
-    const lanes = valueLanes(type, 0, value, true);
+    // material_storage.cpp:1920
+    const lanes = valueLanes(type, 0, value, this.linearisesInstanceColours);
     const { scalar } = shapeOf(type)!;
     if (this.storage.write(slot, scalar, lanes)) this.version++;
   }

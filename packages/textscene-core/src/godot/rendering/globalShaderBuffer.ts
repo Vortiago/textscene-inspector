@@ -75,6 +75,7 @@ export interface GlobalShaderParameter {
 export interface GlobalBufferSettings {
   readonly bufferSize: number;
   readonly globals: readonly GlobalShaderParameter[];
+  readonly linearisesInstanceColours: boolean;
 }
 
 /** Equal for settings of equal values. An INT holds a bigint, which JSON cannot write. */

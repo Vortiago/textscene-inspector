@@ -89,6 +89,12 @@ export const CANVAS_2D_SCENES = [
   { name: 'canvas-shader-light-shadows', file: 'unit-canvas-shader-light-shadows.tscn' },
   // The variables: instance uniform values and defaults on batched sprites, a child and a Polygon2D.
   { name: 'canvas-shader-instance-uniforms', file: 'unit-canvas-shader-instance-uniforms.tscn' },
+  // The one variable: a canvas_item instance source colour stays raw in gl_compatibility at buffer_size=5000.
+  // Godot 4.6.3: 0 px over 2/255.
+  {
+    name: 'canvas-shader-instance-uniforms-compatibility',
+    file: 'compatibility-canvas-uniforms/unit-canvas-shader-instance-uniforms-compatibility.tscn',
+  },
   {
     name: 'canvas-item-translated-materials',
     file: 'unit-canvas-item-translated-materials.tscn',
