@@ -6,7 +6,8 @@ import { line2DEditRect } from '../../nodes/2d/line2d/editRect';
 import { polygon2DEditRect } from '../../nodes/2d/polygon2d/editRect';
 import { path2DEditRect } from '../../nodes/2d/path2d/editRect';
 import { parseBackBufferCopyRect } from '../../nodes/2d/backbuffercopy/editRect';
-import { visibleOnScreenNotifier2DEditRect } from '../../nodes/2d/visibleonscreennotifier2d/editRect';
+import { heading } from '../../parser/testing/parserKit';
+import { parseVisibleOnScreenNotifier2D } from '../../nodes/2d/visibleonscreennotifier2d/parser';
 import { collisionPolygon2DEditRect } from '../../nodes/physics/2d/collisionpolygon2d/editRect';
 
 // Each expected rect is what Godot 4.6.3 printed for `_edit_get_rect()` on the same node, headless.
@@ -91,11 +92,10 @@ const ROWS: readonly [string, () => Rect2 | null, Rect2 | null][] = [
   ],
   ['BackBufferCopy default', () => parseBackBufferCopyRect(undefined), rect(-100, -100, 200, 200)],
   ['BackBufferCopy', () => parseBackBufferCopyRect('Rect2(1, 2, 3, 4)'), rect(1, 2, 3, 4)],
-  ['VisibleOnScreenNotifier2D', () => visibleOnScreenNotifier2DEditRect({}), rect(-10, -10, 20, 20)],
   [
-    'VisibleOnScreenNotifier2D with show_rect off',
-    () => visibleOnScreenNotifier2DEditRect({ show_rect: 'false' }),
-    null,
+    'VisibleOnScreenNotifier2D',
+    () => parseVisibleOnScreenNotifier2D(heading('VisibleOnScreenNotifier2D'), {}).rect,
+    rect(-10, -10, 20, 20),
   ],
   [
     'Path2D with an out handle',

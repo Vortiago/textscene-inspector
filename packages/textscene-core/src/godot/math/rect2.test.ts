@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  rect2Corners,
   rect2ExpandTo,
   rect2Equals,
   rect2HasPoint,
@@ -16,6 +17,30 @@ import {
 } from './rect2';
 
 const SQUARE = { x: 0, y: 0, w: 10, h: 10 };
+
+describe('rect2Corners', () => {
+  it('goes round from the position, along x first', () => {
+    expect(rect2Corners({ x: 1, y: 2, w: 10, h: 20 })).toEqual([
+      { x: 1, y: 2 },
+      { x: 11, y: 2 },
+      { x: 11, y: 22 },
+      { x: 1, y: 22 },
+    ]);
+  });
+
+  it('keeps the position first for a negative size (edge case)', () => {
+    expect(rect2Corners({ x: 0, y: 0, w: -5, h: -4 })).toEqual([
+      { x: 0, y: 0 },
+      { x: -5, y: 0 },
+      { x: -5, y: -4 },
+      { x: 0, y: -4 },
+    ]);
+  });
+
+  it('gives one point four times for an empty rect (edge case)', () => {
+    expect(rect2Corners({ x: 3, y: 4, w: 0, h: 0 })).toEqual(Array(4).fill({ x: 3, y: 4 }));
+  });
+});
 
 describe('storedRect', () => {
   it('keeps a rect that single precision holds', () => {
