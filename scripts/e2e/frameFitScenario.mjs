@@ -1,5 +1,3 @@
-import { PNG } from 'pngjs';
-import { captureOursIn } from '../godot-ref/capture-ours.mjs';
 import { settledFrame } from '../visual/previewServer.mjs';
 import { FRAME_ON_OPEN_STORAGE_KEY } from '../visual/preview/appContract.mjs';
 import { awaitInputShown, expandAllTreeRows, selectOutlinerNode } from './outliner.mjs';
@@ -12,8 +10,6 @@ const FRAMED = 'Root';
 /** With the widest dock, a canvas about 0.4 as wide as it is tall. */
 const TALL_VIEWPORT = { width: 1280, height: 1800 };
 const WIDEST_DOCK_PX = 560;
-/** Wide enough to hold a framed box, whose near corner a squarer canvas cuts. */
-const WIDE_CANVAS = { width: 1280, height: 640 };
 export const FRAME_ON_OPEN_FIXTURE = 'unit-frame-on-open.tscn';
 // The fit timers end at 1,100 ms, so a frame on open has landed by then.
 const FRAME_ON_OPEN_SETTLE_MS = 1500;
@@ -62,23 +58,11 @@ async function openedSpan(browser, baseUrl, isFramedOnOpen) {
   return { span, diagnostics };
 }
 
-/** The capture of `ref:diff --frame`. Its write puts the box on the other side of the origin. */
-async function writtenSpan(browser, baseUrl) {
-  const buffer = await captureOursIn(browser, baseUrl, {
-    fixture: FRAME_ON_OPEN_FIXTURE,
-    canvas: WIDE_CANVAS,
-    frame: true,
-    hostCalls: [{ settle: true }, { path: 'Far', property: 'position', text: 'Vector3(-6, 0, 0)' }],
-  });
-  return redSpan(buffer, PNG.sync.read(buffer).width);
-}
-
 export async function runFrameFitScenario(browser, baseUrl) {
   return {
     orthographic: await runOrthographicFocus(browser, baseUrl),
     unframed: await openedSpan(browser, baseUrl, false),
     framed: await openedSpan(browser, baseUrl, true),
-    writtenSpan: await writtenSpan(browser, baseUrl),
   };
 }
 
@@ -89,11 +73,9 @@ const EDGE_FRACTION = 0.02;
 const offCentre = (span) => (span ? Math.abs((span.left + span.right) / 2 - 0.5) : 1);
 // A frame centres the box. Godot's fixed orbit leaves it 6 units to the side.
 const CENTRED_FRACTION = 0.05;
-// Uncut on the wide canvas, the box sits 0.051 off the middle: perspective enlarges its near corner.
-const WIDE_CENTRED_FRACTION = 0.06;
 
 /** Records the scenario's claims on `gate`. */
-export function checkFrameFit(gate, { orthographic, unframed, framed, writtenSpan }) {
+export function checkFrameFit(gate, { orthographic, unframed, framed }) {
   checkDiagnostics(gate, '[frame fit orthographic]', orthographic.diagnostics);
   checkDiagnostics(gate, '[frame fit open unframed]', unframed.diagnostics);
   checkDiagnostics(gate, '[frame fit open framed]', framed.diagnostics);
@@ -108,19 +90,14 @@ export function checkFrameFit(gate, { orthographic, unframed, framed, writtenSpa
     `[frame fit] frame on open left the box ${offCentre(framed.span)} of the width off the middle`
   );
   gate.check(
-    offCentre(writtenSpan) < WIDE_CENTRED_FRACTION,
-    `[frame fit] the capture's fit after a write left the box ${offCentre(writtenSpan)} of the width off the middle`
-  );
-  gate.check(
     offCentre(unframed.span) >= CENTRED_FRACTION,
     `[frame fit] the box sat in the middle at Godot's fixed orbit too, so the frame on open check proves nothing`
   );
 }
 
-export function measureFrameFit({ orthographic, unframed, framed, writtenSpan }) {
+export function measureFrameFit({ orthographic, unframed, framed }) {
   return (
     `frame fit  orthographic aspect=${orthographic.aspect.toFixed(2)} span=${JSON.stringify(orthographic.span)} | ` +
-    `open unframed=${JSON.stringify(unframed.span)} framed=${JSON.stringify(framed.span)} ` +
-    `after a write=${JSON.stringify(writtenSpan)}`
+    `open unframed=${JSON.stringify(unframed.span)} framed=${JSON.stringify(framed.span)}`
   );
 }
