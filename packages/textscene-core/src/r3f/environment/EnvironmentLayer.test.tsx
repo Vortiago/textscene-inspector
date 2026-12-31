@@ -119,17 +119,17 @@ describe('<EnvironmentLayer> fog', () => {
   });
 
   it.each([
-    { method: 'forward_plus', fog: {}, passes: 1, showsFog: true },
-    { method: 'mobile', fog: {}, passes: 0, showsFog: false },
-    { method: 'gl_compatibility', fog: {}, passes: 0, showsFog: false },
-    { method: 'mobile', fog: { fog_enabled: 'true' }, passes: 0, showsFog: true },
-    { method: 'gl_compatibility', fog: { fog_enabled: 'true' }, passes: 0, showsFog: true },
+    { method: 'forward_plus', depthFog: 'false', passes: 1, showsFog: true },
+    { method: 'mobile', depthFog: 'false', passes: 0, showsFog: false },
+    { method: 'gl_compatibility', depthFog: 'false', passes: 0, showsFog: false },
+    { method: 'mobile', depthFog: 'true', passes: 0, showsFog: true },
+    { method: 'gl_compatibility', depthFog: 'true', passes: 0, showsFog: true },
   ])(
-    'draws $passes volumetric passes in a $method project with depth fog $fog',
-    async ({ method, fog, passes, showsFog }) => {
+    'draws $passes volumetric passes in a $method project with fog_enabled $depthFog',
+    async ({ method, depthFog, passes, showsFog }) => {
       project.settings = { 'rendering/renderer/rendering_method': method };
       const prepare = vi.spyOn(VolumetricFogPass.prototype, 'prepare').mockReturnValue(0);
-      const { scene, gl } = await mountLayer({ ...fog, volumetric_fog_enabled: 'true' });
+      const { scene, gl } = await mountLayer({ fog_enabled: depthFog, volumetric_fog_enabled: 'true' });
       gl.shadowMap.render([], scene, new THREE.PerspectiveCamera());
       expect(prepare).toHaveBeenCalledTimes(passes);
       expect(scene.fog !== null).toBe(showsFog);
