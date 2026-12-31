@@ -3,8 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { parsedNode } from '../../../../parser/testing/parserKit';
 import { NodePathProvider } from '../../../../r3f/contexts/NodePathContext';
 import { createEditRects, EditRectsProvider } from '../../../../r3f/editRect/editRects';
-import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
-import { SpentScene } from '../../shared/SpentScene.testkit';
 import { debugMeshesOf } from '../shared/debugDrawing.testkit';
 import { CollisionPolygon2D } from './Component';
 import '.';
@@ -26,17 +24,6 @@ describe('<CollisionPolygon2D>', () => {
     const drawn = await primitivesOf({ polygon: TRIANGLE, one_way_collision: 'true' });
 
     expect(drawn).toEqual(['triangles', 'lines', 'triangles']);
-  });
-
-  it('draws its outline alone in a scene whose polygons took all its work', async () => {
-    const Component = (props: NodeComponentProps) => (
-      <SpentScene>
-        <CollisionPolygon2D {...props} />
-      </SpentScene>
-    );
-    const node = { type: 'CollisionPolygon2D', Component, properties: { polygon: TRIANGLE } };
-    const meshes = await debugMeshesOf(node, { collisions: true });
-    expect(meshes.map(({ arrays }) => arrays.primitive)).toEqual(['lines']);
   });
 
   it('draws a disabled polygon as any other', async () => {

@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { useOptionalHierarchy } from '../../../../r3f/contexts/HierarchyContext';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { node3dGroupSpread, transformFromNode3DProperties } from '../../../../r3f/nodeTransform';
 import { memoisedImport } from '../../../../resources/memoisedImport';
@@ -25,8 +24,7 @@ export function CollisionPolygon3D({ node, children }: NodeComponentProps) {
 }
 
 function PrismMeshes({ polygon, depth, debugColor, isFilled }: CollisionPolygon3DProperties) {
-  const scene = useOptionalHierarchy()?.sceneGraph ?? polygon;
-  const prisms = useLazyModule(loadPolygonPrisms)?.polygonPrisms(polygon, depth, scene);
+  const prisms = useLazyModule(loadPolygonPrisms)?.polygonPrisms(polygon, depth);
   return prisms?.map((points, index) => (
     <ConvexHullMesh key={index} points={points} color={debugColor} isFilled={isFilled} />
   ));

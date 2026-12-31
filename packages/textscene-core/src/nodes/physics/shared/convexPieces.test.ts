@@ -1,59 +1,42 @@
 import { describe, expect, it } from 'vitest';
 import { warningsOf } from '../../../r3f/testing/logWarnings';
 import { convexPieces } from './convexPieces';
-import { combOf, spendWorkOf } from './SpentScene.testkit';
 
 const at = (x: number, y: number) => ({ x, y });
 
-const triangleOf = () => Float32Array.of(0, 0, 1, 0, 0, 1);
-const TRIANGLE_PIECES = [[at(0, 0), at(1, 0), at(0, 1)]];
-
 describe('convexPieces', () => {
   it('gives a convex polygon back as one piece', () => {
-    expect(convexPieces(triangleOf(), {}, 'Refused')).toEqual(TRIANGLE_PIECES);
+    const triangle = Float32Array.of(0, 0, 1, 0, 0, 1);
+    expect(convexPieces(triangle, 'Refused')).toEqual([[at(0, 0), at(1, 0), at(0, 1)]]);
   });
 
   it('gives no piece for two points', () => {
-    expect(convexPieces(Float32Array.of(0, 0, 1, 0), {}, 'Refused')).toEqual([]);
+    expect(convexPieces(Float32Array.of(0, 0, 1, 0), 'Refused')).toEqual([]);
   });
 
-  it('gives no piece, and warns once, for a polygon that takes too long', () => {
-    const [comb, scene] = [combOf(), {}];
+  it('gives the same pieces for the same polygon', () => {
+    const triangle = Float32Array.of(0, 0, 1, 0, 0, 1);
+    expect(convexPieces(triangle, 'Refused')).toBe(convexPieces(triangle, 'Refused'));
+  });
+
+  it('cuts a star of 400 points', () => {
+    expect(convexPieces(starOf(400), 'Refused').length).toBeGreaterThan(1);
+  });
+
+  // 17 million steps, which a file of many such polygons would repeat.
+  it('gives no piece, and warns once, for a polygon that takes too long for its points', () => {
+    const star = starOf(1000);
     const warnings = warningsOf(() => {
-      expect([convexPieces(comb, scene, 'Refused'), convexPieces(comb, scene, 'Refused')]).toEqual([[], []]);
+      expect([convexPieces(star, 'Refused'), convexPieces(star, 'Refused')]).toEqual([[], []]);
     });
-    expect(warnings).toEqual(['Refused: cutting its 8002 points into convex pieces passes a work limit']);
-  });
-
-  it('leaves work for the other polygons after one that takes too long', () => {
-    const scene = {};
-    warningsOf(() => convexPieces(combOf(), scene, 'Refused'));
-    expect(convexPieces(triangleOf(), scene, 'Refused')).toEqual(TRIANGLE_PIECES);
-  });
-
-  it('shares the work between the polygons of one scene', () => {
-    const scene = {};
-    spendWorkOf(scene);
-    warningsOf(() => expect(convexPieces(triangleOf(), scene, 'Refused')).toEqual([]));
-  });
-
-  it('cuts a polygon that one scene refused in another', () => {
-    const [scene, triangle] = [{}, triangleOf()];
-    spendWorkOf(scene);
-    warningsOf(() => convexPieces(triangle, scene, 'Refused'));
-    expect(convexPieces(triangle, {}, 'Refused')).toEqual(TRIANGLE_PIECES);
-  });
-
-  it('cuts equal polygons of one scene once', () => {
-    const scene = {};
-    const first = convexPieces(triangleOf(), scene, 'Refused');
-    spendWorkOf(scene);
-    expect(convexPieces(triangleOf(), scene, 'Refused')).toBe(first);
-  });
-
-  it('warns of no empty polygon in a scene with no work left', () => {
-    const scene = {};
-    spendWorkOf(scene);
-    expect(warningsOf(() => convexPieces(new Float32Array(), scene, 'Refused'))).toEqual([]);
+    expect(warnings).toEqual(['Refused: the convex pieces of 1000 points take too long to find']);
   });
 });
+
+function starOf(corners: number): Float32Array {
+  const corner = (index: number) => {
+    const [angle, radius] = [(index / corners) * 2 * Math.PI, index % 2 ? 1 : 2];
+    return [Math.cos(angle) * radius, Math.sin(angle) * radius];
+  };
+  return Float32Array.from(Array.from({ length: corners }, (_, index) => corner(index)).flat());
+}

@@ -11,7 +11,7 @@ const L_SHAPE = points(-30, -20, 30, -20, 30, 0, 0, 0, 0, 25, -30, 25);
 const REVERSED_L_SHAPE = points(-30, 25, 0, 25, 0, 0, 30, 0, 30, -20, -30, -20);
 
 const solid = (polygon: Float32Array) =>
-  polygonParts({ polygon, build_mode: BUILD_SOLIDS, one_way_collision: false }, {});
+  polygonParts({ polygon, build_mode: BUILD_SOLIDS, one_way_collision: false });
 const kindsOf = (parts: ReturnType<typeof polygonParts>) =>
   parts.map(({ drawing }) => drawing.map(({ kind }) => kind));
 
@@ -41,10 +41,11 @@ describe('polygonParts', () => {
   });
 
   it('draws the outline alone in segments mode', () => {
-    const parts = polygonParts(
-      { polygon: L_SHAPE, build_mode: BUILD_SEGMENTS, one_way_collision: false },
-      {}
-    );
+    const parts = polygonParts({
+      polygon: L_SHAPE,
+      build_mode: BUILD_SEGMENTS,
+      one_way_collision: false,
+    });
 
     expect(kindsOf(parts)).toEqual([['hairline']]);
   });
@@ -74,7 +75,7 @@ describe('polygonParts', () => {
   });
 
   it('draws the opaque 3 px one-way arrow over the outline', () => {
-    const parts = polygonParts({ polygon: L_SHAPE, build_mode: BUILD_SEGMENTS, one_way_collision: true }, {});
+    const parts = polygonParts({ polygon: L_SHAPE, build_mode: BUILD_SEGMENTS, one_way_collision: true });
 
     expect(parts[1]).toMatchObject({
       colour: { ...TEAL, a: 1 },
@@ -83,7 +84,7 @@ describe('polygonParts', () => {
   });
 
   it('draws the one-way arrow for a polygon of too few points', () => {
-    const parts = polygonParts({ polygon: points(), build_mode: BUILD_SOLIDS, one_way_collision: true }, {});
+    const parts = polygonParts({ polygon: points(), build_mode: BUILD_SOLIDS, one_way_collision: true });
 
     expect(kindsOf(parts)).toEqual([['stroke', 'fill']]);
   });
