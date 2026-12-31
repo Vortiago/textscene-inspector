@@ -100,7 +100,10 @@ function shownIndexOf(
   return lightmaps.shown.indexOf(lightmap);
 }
 
-/** @perFrame */
+/**
+ * `render_forward_clustered.cpp:1005`
+ * @perFrame
+ */
 function captureIndexOf(lightmaps: ReturnType<typeof lightmapsOf>, object: THREE.Object3D): number {
   const subject = captureSubjectOf(object);
   return subject ? lightmaps.captures.indexOf(subject) : -1;

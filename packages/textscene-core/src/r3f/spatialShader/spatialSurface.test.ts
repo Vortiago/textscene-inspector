@@ -31,10 +31,13 @@ import { RepeatView } from '../../shaders/pipeline/repeats/surfaceRepeat';
 import { drawPoints } from './pointSurface';
 import { setVisualLayers } from '../visualLayers';
 import { markTopDownUv } from '../../resources/meshes/topDownUv';
+import { compileSpatial } from '../../shaders/spatial/compileSpatial.js';
 import { specialiseSpatial } from '../../shaders/spatial/spatialBindings';
 import { MIN_SAMPLERS } from '../../shaders/template/programLimits.testkit';
 import type { TranspiledSpatial } from '../../shaders/spatial/transpileSpatial';
 import { GODOT_SHADER_QUALITY } from '../../shaders/spatial/packedSpecialisation';
+
+vi.mock('../../shaders/spatial/compileSpatial.js', { spy: true });
 
 vi.mock('../directionalShadow/storedDepthRead.js', () => ({
   decideStoredDepthRead: () => 'fetched',
@@ -195,6 +198,16 @@ describe('the debug replacements of a surface', () => {
   it('draw no point (edge case)', () => {
     const { material } = spatialOf('shader_type spatial;\nvoid vertex() { POINT_SIZE = 8.0; }');
     expect(replacementOf(material, 'lighting')).toBe(material);
+  });
+
+  it('leave a surface its own material, with one warning, where their shader draws none (error case)', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const { material } = spatialOf(DEFAULT_MATERIAL_SHADER);
+    vi.mocked(compileSpatial).mockReturnValueOnce({ failure: new Error('too many samplers') });
+    const drawn = [1, 2].map(() => replacementOf(material, 'lighting'));
+    expect(drawn).toEqual([material, material]);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 
   it('go with the surface', () => {

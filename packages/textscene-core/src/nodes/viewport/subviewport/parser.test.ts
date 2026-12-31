@@ -71,14 +71,14 @@ describe('parseSubViewport', () => {
       expect(debugDraw()).toBe(DebugDraw.DISABLED);
     });
 
-    it('reads each mode of 4.6.3', () => {
-      const modes = Array.from({ length: 27 }, (_, mode) => mode);
+    it('reads each mode, with the two that 4.7 adds', () => {
+      const modes = Array.from({ length: 29 }, (_, mode) => mode);
       expect(modes.map((mode) => debugDraw(String(mode)))).toEqual(modes);
     });
 
-    it('warns and keeps Disabled for a mode of 4.7 (error path)', () => {
+    it('warns and keeps Disabled for a number of no mode (error path)', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
-      expect(debugDraw('27')).toBe(DebugDraw.DISABLED);
+      expect(debugDraw('29')).toBe(DebugDraw.DISABLED);
       expect(warn).toHaveBeenCalledOnce();
       warn.mockRestore();
     });

@@ -132,6 +132,18 @@ describe('drawnGiOf', () => {
     expect(drawn).toBeNull();
   });
 
+  it('keeps the capture in the Unshaded debug mode (render_forward_clustered.cpp:1005)', () => {
+    const scene = sceneWith(floorLightmap());
+    const ball = ballAtOrigin();
+    lightmapsOf(scene).captures.add(ball, () => {});
+    const host = new THREE.Mesh();
+    holdCaptureSubject(host, ball);
+    render(scene, TOWARDS_LIGHTMAP);
+
+    const draw = drawOf(scene, new THREE.MeshStandardMaterial(), host);
+    expect(drawInDebugMode(DebugDraw.UNSHADED, () => drawnGiOf(draw))).toEqual({ gi: captureGi(0) });
+  });
+
   it('reads no lightmap for a material bound to one the cull leaves out', () => {
     const scene = sceneWith(floorLightmap());
     render(scene, AWAY_FROM_LIGHTMAP);

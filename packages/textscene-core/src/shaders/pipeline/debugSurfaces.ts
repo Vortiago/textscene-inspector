@@ -38,7 +38,10 @@ let surfacesUnderWay: DebugSurfaces = 'own';
 export function setDebugReplacements(material: THREE.Material, build: BuildReplacement): void {
   const built = new Map<DebugReplacement, BuiltReplacement>();
   replacementsOf.set(material, { build, built });
-  material.addEventListener('dispose', () => built.forEach((replacement) => replacement.dispose()));
+  material.addEventListener('dispose', () => {
+    built.forEach((replacement) => replacement.dispose());
+    built.clear();
+  });
 }
 
 /** Lets the Wireframe mode draw `material`'s triangles as lines. */

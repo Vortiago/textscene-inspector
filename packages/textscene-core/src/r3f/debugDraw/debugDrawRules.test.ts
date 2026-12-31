@@ -28,10 +28,10 @@ describe('debugDrawRulesOf', () => {
     ['forward_plus', FORWARD_PLUS],
     ['mobile', FORWARD_PLUS],
     ['gl_compatibility', COMPATIBILITY],
-  ] as const)('gives each of the 27 modes its rules under %s', (renderer, changed) => {
+  ] as const)('gives each of the 29 modes its rules under %s', (renderer, changed) => {
     const rules = DEBUG_DRAW_MODES.map((mode) => debugDrawRulesOf(mode, renderer));
     const expected = DEBUG_DRAW_MODES.map((mode) => ({ ...NO_DEBUG_DRAW, ...changed.get(mode) }));
     expect(rules).toEqual(expected);
-    expect(rules).toHaveLength(27);
+    expect(rules).toHaveLength(29);
   });
 });

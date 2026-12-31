@@ -98,10 +98,7 @@ export const DebugDraw = {
 
 export const DEBUG_DRAW_NAMES = enumNamesByValue(DebugDraw);
 
-/** The modes of Godot 4.6.3, without the two that 4.7 adds. */
-export const DEBUG_DRAW_MODES: readonly number[] = Object.values(DebugDraw).filter(
-  (mode) => mode <= DebugDraw.INTERNAL_BUFFER
-);
+export const DEBUG_DRAW_MODES: readonly number[] = Object.values(DebugDraw);
 
 /** `Viewport::SDFOversize` (`viewport.h:203-209`), without its `_MAX`. */
 const SdfOversize = {
