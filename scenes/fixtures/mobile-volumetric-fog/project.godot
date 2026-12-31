@@ -1,0 +1,13 @@
+; A res:// root of its own: the Mobile renderer is a PROJECT setting.
+
+config_version=5
+
+[application]
+
+config/name="Mobile volumetric fog"
+run/main_scene="res://unit-mobile-volumetric-fog.tscn"
+config/features=PackedStringArray("4.6")
+
+[rendering]
+
+renderer/rendering_method="mobile"

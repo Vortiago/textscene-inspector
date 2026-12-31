@@ -1,0 +1,62 @@
+[gd_scene format=3 uid="uid://unit_mobile_volumetric_fog"]
+
+; The one variable: the project renderer, mobile, with volumetric_fog_density 0.15.
+; r3f/environment/EnvironmentLayer.test.tsx checks that mobile prepares no volumetric pass;
+; godot/rendering/volumetricFogSupport.test.ts checks all three renderer capabilities.
+; No other golden: no other mobile project enables volumetric fog.
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_1"]
+sky_top_color = Color(0.1, 0.3, 0.9, 1)
+sky_horizon_color = Color(0.8, 0.6, 0.4, 1)
+sky_curve = 0.3
+ground_bottom_color = Color(0.05, 0.1, 0.15, 1)
+ground_horizon_color = Color(0.4, 0.35, 0.3, 1)
+ground_curve = 0.1
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("SkyMaterial_1")
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 2
+sky = SubResource("Sky_1")
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.15
+volumetric_fog_temporal_reprojection_enabled = false
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_floor"]
+size = Vector2(12, 12)
+
+[sub_resource type="StandardMaterial3D" id="Material_floor"]
+albedo_color = Color(0.55, 0.6, 0.65, 1)
+roughness = 0.8
+
+[sub_resource type="BoxMesh" id="BoxMesh_caster"]
+size = Vector3(1.5, 1.5, 1.5)
+
+[sub_resource type="StandardMaterial3D" id="Material_caster"]
+albedo_color = Color(0.8, 0.3, 0.2, 1)
+roughness = 0.7
+
+[node name="Root" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("PlaneMesh_floor")
+surface_material_override/0 = SubResource("Material_floor")
+
+[node name="ShadowCaster" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+mesh = SubResource("BoxMesh_caster")
+surface_material_override/0 = SubResource("Material_caster")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.866025, 0, -0.866025, 0.5, 0, 4, 0)
+shadow_enabled = true
+directional_shadow_max_distance = 20.0
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.984808, 0.173648, 0, -0.173648, 0.984808, 0, 3, 8)
+fov = 70.0

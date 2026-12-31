@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { EnvironmentLayer } from './EnvironmentLayer';
+import { CaptureRenderer } from '../testing/CaptureRenderer';
+import { VolumetricFogPass } from '../fog/volumetricFogPass';
 import { environmentSettingsOf } from '../../resources/environment/testing/environmentSettings';
 import type { ViewQuality } from '@textscene/utils/viewShow';
 import * as lazy from '../../resources/useLazyModule';
@@ -47,9 +49,20 @@ function layer(properties: Record<string, string>, { showFog = true, quality = {
 }
 
 async function mountLayer(properties: Record<string, string>, options: MountOptions = {}) {
-  const renderer = await ReactThreeTestRenderer.create(layer(properties, options));
+  const captured = { current: null as THREE.WebGLRenderer | null };
+  const renderer = await ReactThreeTestRenderer.create(
+    <>
+      <CaptureRenderer captured={captured} />
+      {layer(properties, options)}
+    </>
+  );
   const scene = renderer.scene.instance as THREE.Scene;
-  return { scene, unmount: () => renderer.unmount() };
+  return {
+    scene,
+    gl: captured.current!,
+    camera: new THREE.PerspectiveCamera(),
+    unmount: () => renderer.unmount(),
+  };
 }
 
 describe('<EnvironmentLayer> background', () => {
@@ -69,9 +82,51 @@ describe('<EnvironmentLayer> background', () => {
 });
 
 describe('<EnvironmentLayer> fog', () => {
+  afterEach(() => {
+    project.settings = null;
+    vi.restoreAllMocks();
+  });
+
   it('draws the fog of an Environment that enables it', async () => {
     const { scene } = await mountLayer({ volumetric_fog_enabled: 'true' });
     expect(scene.fog).not.toBeNull();
+  });
+
+  it('draws no volumetric pass in a mobile project', async () => {
+    project.settings = { 'rendering/renderer/rendering_method': 'mobile' };
+    const prepare = vi.spyOn(VolumetricFogPass.prototype, 'prepare').mockReturnValue(0);
+    const { scene, gl, camera, unmount } = await mountLayer({ volumetric_fog_enabled: 'true' });
+
+    gl.shadowMap.render([], scene, camera);
+
+    expect(prepare).not.toHaveBeenCalled();
+    await unmount();
+  });
+
+  it('draws one volumetric pass in a forward_plus project', async () => {
+    project.settings = { 'rendering/renderer/rendering_method': 'forward_plus' };
+    const prepare = vi.spyOn(VolumetricFogPass.prototype, 'prepare').mockReturnValue(0);
+    const { scene, gl, camera, unmount } = await mountLayer({ volumetric_fog_enabled: 'true' });
+
+    gl.shadowMap.render([], scene, camera);
+
+    expect(prepare).toHaveBeenCalledOnce();
+    await unmount();
+  });
+
+  it('preserves depth fog without a volumetric pass in a mobile project', async () => {
+    project.settings = { 'rendering/renderer/rendering_method': 'mobile' };
+    const prepare = vi.spyOn(VolumetricFogPass.prototype, 'prepare').mockReturnValue(0);
+    const { scene, gl, camera, unmount } = await mountLayer({
+      fog_enabled: 'true',
+      volumetric_fog_enabled: 'true',
+    });
+
+    gl.shadowMap.render([], scene, camera);
+
+    expect(scene.fog).not.toBeNull();
+    expect(prepare).not.toHaveBeenCalled();
+    await unmount();
   });
 
   it('draws no fog while the viewport hides it', async () => {
