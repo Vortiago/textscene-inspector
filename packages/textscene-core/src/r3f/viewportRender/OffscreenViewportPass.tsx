@@ -340,14 +340,15 @@ export function OffscreenViewportPass({
         clearColor: clearsToOwnColor ? clear.color : BLACK,
         transparentBg,
         keepsColor,
-        // No camera is not an error: Godot renders the clear colour and nothing else.
         /** @perFrame */
         draw: () => {
-          // A 3D pass clears its target itself where no render will, as `CanvasFrame.render`
-          // explains. A 2D pass copies over it.
-          const rendersClear = camera !== null && gl.autoClear;
-          if (kind === '3d' && !rendersClear) gl.clear(!keepsColor, true, true);
-          if (!camera) return;
+          if (!camera) {
+            // `renderer_viewport.cpp:373-380`
+            if (clear.clears) gl.clear();
+            return;
+          }
+          // A 2D pass copies over its target, and clears its own frame.
+          if (kind === '3d' && !gl.autoClear) gl.clear(!keepsColor, true, true);
           const hiddenChrome = viewport.drawsEditorChrome ? null : hideEditorHelpers(passScene);
           try {
             if (kind === '2d') {

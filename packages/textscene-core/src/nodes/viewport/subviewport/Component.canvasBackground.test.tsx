@@ -204,16 +204,25 @@ describe('the clear of a SubViewport', () => {
       const clears: unknown[] = [];
       const scene = inDebugMode(viewportWith(mode).replace(CAMERA, ''), DebugDraw.OVERDRAW);
       const [draws] = await framesOf(scene, 1, (_frame, { gl, draws }) => {
-        vi.spyOn(gl, 'clear').mockImplementation((color) => {
+        vi.spyOn(gl, 'clear').mockImplementation(() => {
           const cleared = gl.getClearColor(new THREE.Color()).getHexString();
-          clears.push([gl.getRenderTarget()?.texture.name, color, cleared, draws.length]);
+          clears.push([gl.getRenderTarget()?.texture.name, cleared, draws.length]);
         });
       });
-      expect(clears).toEqual([['View::target', true, PROJECT_DEFAULT, 0]]);
+      expect(clears).toEqual([['View::target', PROJECT_DEFAULT, 0]]);
       expect(draws!.map((draw) => draw.bound?.texture.name)).toEqual(['Canvas2D::frame', 'View::target']);
       expect(draws![0]!.reached).toEqual(expect.arrayContaining(['Behind', 'Front']));
     }
   );
+
+  it('is none with no camera under render_target_clear_mode 1 (renderer_viewport.cpp:373)', async () => {
+    const scene = viewportWith(1)
+      .replace(CAMERA, '')
+      .replace('size =', 'render_target_clear_mode = 1\nsize =');
+    const clears = vi.fn();
+    await framesOf(scene, 1, (_frame, { gl }) => void vi.spyOn(gl, 'clear').mockImplementation(clears));
+    expect(clears).not.toHaveBeenCalled();
+  });
 
   it('is its own in 2D, whatever the debug mode', async () => {
     const flat = viewportWith(1)
@@ -226,14 +235,14 @@ describe('the clear of a SubViewport', () => {
 });
 
 describe('a 3D SubViewport under the Canvas background mode with no camera (renderer_viewport.cpp:650)', () => {
-  async function drawsIn(debugDraw: number): Promise<PassDraw[]> {
+  function drawsWith(property: string): Promise<PassDraw[]> {
     const scene = viewportWith(3, 0).replace('[node name="Camera3D" type="Camera3D" parent="View"]\n', '');
-    return drawsOf(scene.replace('size =', `debug_draw = ${debugDraw}\nsize =`));
+    return drawsOf(scene.replace('size =', `${property}\nsize =`));
   }
   const backdropOf = (draw: PassDraw) => (draw.background as THREE.Texture | null)?.name;
 
   it('draws an empty world over the layers behind it', async () => {
-    const draws = await drawsIn(DebugDraw.DISABLED);
+    const draws = await drawsWith(`debug_draw = ${DebugDraw.DISABLED}`);
     const world = draws.findIndex((draw) => backdropOf(draw) === 'View::canvas::target');
     expect(draws[world]!.reached).toEqual([]);
     expect(drawing(draws, 'Behind')).toBeLessThan(world);
@@ -242,14 +251,26 @@ describe('a 3D SubViewport under the Canvas background mode with no camera (rend
     expect(draws[front]!.reached).not.toContain('Behind');
   });
 
+  it('tonemaps the world into the target before the layers over it', async () => {
+    const draws = await drawsWith(`debug_draw = ${DebugDraw.DISABLED}`);
+    const bound = draws.map((draw) => draw.bound?.texture.name);
+    expect(bound).toEqual([
+      'Canvas2D::frame',
+      'View::canvas::target',
+      'View::world',
+      'View::target',
+      'Canvas2D::frame',
+      'View::target',
+    ]);
+  });
+
   it('clears the canvas behind the world as the viewport does', async () => {
-    const never = viewportWith(3, 0).replace('size =', 'render_target_clear_mode = 1\nsize =');
-    const draws = await drawsOf(never);
+    const draws = await drawsWith('render_target_clear_mode = 1');
     expect(draws[drawing(draws, 'Behind')]!.clearColor).toBe('000000');
   });
 
   it('draws the layers over the world alone in the Overdraw debug mode', async () => {
-    const draws = await drawsIn(DebugDraw.OVERDRAW);
+    const draws = await drawsWith(`debug_draw = ${DebugDraw.OVERDRAW}`);
     const [world] = draws;
     expect([world!.clearColor, world!.background, world!.reached]).toEqual(['000000', null, []]);
     expect(drawing(draws, 'Behind')).toBe(-1);
