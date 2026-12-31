@@ -29,6 +29,7 @@ import { followSceneExposure } from '../exposure/sceneExposure';
 import { useExposureFactor } from './worldExposure';
 import { scaledRgb } from '../../utils/colorParser';
 import { LRUCache } from '../../resources/LRUCache';
+import { renderedDebugDraw } from '../debugDraw/renderedDebugDraw';
 import { renderClearsBlack, renderUnderWay } from '../viewportRender/worldRender';
 import {
   DrawnEnvironment,
@@ -164,6 +165,15 @@ function useFlatAmbient(ambient: EnvironmentSettings['ambient']): void {
   }, [scene, environment, color, energy, isClearColor]);
 }
 
+/** Runs `show` in each render with a background. An interior capture keeps the colour its stage drew. */
+function followBackground(scene: THREE.Scene, show: (exposure: number | null) => void): () => void {
+  return followSceneExposure(scene, (exposure) => {
+    if (renderUnderWay()?.probeCapture?.isInterior) return;
+    if (renderedDebugDraw().drawsBackground) show(exposure);
+    else scene.background = null;
+  });
+}
+
 /** Draws an unfogged colour background, or a placeholder for a sky that does not resolve. */
 function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasFog: boolean): void {
   const scene = useThree((state) => state.scene);
@@ -196,9 +206,7 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
       const showAt = (factor: number) => setBackground(scene, textureAt(factor), 1);
       const stopRegistering = registerEnvironmentPart(scene, environment, () => {
         const restoreBackground = showBackground(scene, textureAt(exposure), 1);
-        // An interior capture keeps the clear colour its stage drew (`captureStage.ts`).
-        const stopFollowing = followSceneExposure(scene, (drawn) => {
-          if (renderUnderWay()?.probeCapture?.isInterior) return;
+        const stopFollowing = followBackground(scene, (drawn) => {
           // A BG_CLEAR_COLOR background is the clear of a viewport that clears to black.
           if (isClearColor && renderClearsBlack()) scene.background = null;
           else showAt(ignoresExposure ? 1 : (drawn ?? 1));
@@ -217,9 +225,14 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
       // A sky we cannot resolve, such as a ShaderMaterial sky. A mid-blue solid reads as
       // "sky here" rather than as a black void.
       const placeholder = clearColorTexture(UNRESOLVED_SKY_COLOR);
-      const stopRegistering = registerEnvironmentPart(scene, environment, () =>
-        showBackground(scene, placeholder, 1)
-      );
+      const stopRegistering = registerEnvironmentPart(scene, environment, () => {
+        const restoreBackground = showBackground(scene, placeholder, 1);
+        const stopFollowing = followBackground(scene, () => setBackground(scene, placeholder, 1));
+        return () => {
+          stopFollowing();
+          restoreBackground();
+        };
+      });
       return () => {
         stopRegistering();
         placeholder.dispose();

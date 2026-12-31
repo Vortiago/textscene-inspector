@@ -22,6 +22,7 @@ import {
   type RelayPoses,
 } from '../nodes/shared/remotetransform/remoteTransforms.js';
 import { parentMoveCarries } from '../nodes/shared/remotetransform/relayTree.js';
+import { withCollisionSeats } from '../nodes/3d/skeleton/springbonecollision3d/collisionSeats.js';
 import { modifierNodesOf, resolveModifierTarget } from '../nodes/3d/skeleton3d/sceneModifiers.js';
 import { followPlacements } from '../nodes/paths/pathfollow3d/followPlacements.js';
 import { followPlacements2D } from '../nodes/2d/pathfollow2d/followPlacements.js';
@@ -155,7 +156,9 @@ const relayPoses: LiveTreeDerivation<
     (solvedBones ??= files ? liveScenePassResults(solveSkeleton2DBones, tree, files) : NO_PATCHES);
   const inventory = relayInventory(tree);
   // `NOTIFICATION_POST_ENTER_TREE`, `physical_bone_3d.cpp:757-760`
-  const followers = withPhysicalBoneEntrySeats(tree, followersOf(inventory, snapshot));
+  const entered = withPhysicalBoneEntrySeats(tree, followersOf(inventory, snapshot));
+  // Seated before the relays run, so a relay beneath a collider pushes from its bone.
+  const followers = withCollisionSeats(tree, entered);
   const mixed = sharesAttachmentTransforms(tree)
     ? loadAttachments(tree, followers, (listeners) => relayRun(tree, solved, listeners, followers), followers)
     : undefined;
@@ -176,7 +179,7 @@ const relayPoses: LiveTreeDerivation<
     attachments ?? attachmentBindings(tree, locals, inventory.hasAttachment ? followers : NO_PATCHES);
   return {
     // The bodies read the BoneAttachment3D seats the scene draws, so a reset lands where the body draws.
-    placed: withPhysicalBoneResets(tree, placed, sceneBindings),
+    placed: withCollisionSeats(tree, withPhysicalBoneResets(tree, placed, sceneBindings), sceneBindings),
     drawn: poses.drawn,
     targets: mixed?.updates?.relayPaths && new Set(mixed.updates.relayPaths),
     attachments: sceneBindings,

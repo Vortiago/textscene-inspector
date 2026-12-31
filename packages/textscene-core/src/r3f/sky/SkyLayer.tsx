@@ -25,7 +25,7 @@ import {
   type SkyLightData,
   skyLightDataAt,
 } from './skyLight';
-import { readSkyLights, type SceneSkyLights } from './sceneSkyLights';
+import { readSkyLights, skyLightsMask, type SceneSkyLights } from './sceneSkyLights';
 import { cameraCullMask } from '../visualLayers';
 import { skyEuler } from './skyRotation';
 import { hideShownSky } from './skyRadiance';
@@ -48,8 +48,9 @@ import {
   type SkyRadianceUpdate,
   type SkyRender,
 } from '../../godot/rendering/environment/skyRadianceUpdate';
+import { perObject } from '@textscene/utils/perObject';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
-import { renderUnderWay } from '../viewportRender/worldRender';
+import { renderDrawsBackground, renderUnderWay } from '../viewportRender/worldRender';
 import {
   noteRealTimeSkyState,
   takeNextRealTimeCapture,
@@ -115,6 +116,11 @@ interface SkyLayerProps {
 
 /** Scratch for one render's camera origin. */
 const cameraOrigin = new THREE.Vector3();
+
+/** The last frame of a renderer in which any world dirtied each sky, and whether the one before did. */
+const dirtiedFramesOf = perObject((_gl: THREE.WebGLRenderer) =>
+  perObject((_update: SkyRadianceUpdate) => ({ last: Number.NEGATIVE_INFINITY, isEachFrame: false }))
+);
 
 export function SkyLayer({
   sky: authoredSky,
@@ -240,9 +246,7 @@ export function SkyLayer({
     const isDrawnEachBake = isFrameRead || changingTextures.length > 0;
     const shaderTime = canvasShaderTime(gl);
     let seenJumps = shaderTime.jumps;
-    /** Written only by `stepRadiance`: the last frame that dirtied the sky, and if the one before did. */
-    let dirtiedFrame = Number.NEGATIVE_INFINITY;
-    let isDirtiedEachFrame = false;
+    const dirtied = dirtiedFramesOf(gl)(update);
     const stepRadiance = (render: SkyRender, cullMask: number, camera?: THREE.Camera) => {
       const sceneRead = lightsRead.current!;
       const read = sceneRead.seenBy(cullMask);
@@ -260,9 +264,9 @@ export function SkyLayer({
       const isBackingDirtied = shownBackings.noteChange();
       const isDirtied = isLightDirtied || isFrameDirtied || isBackingDirtied;
       const { frame } = shaderTime;
-      if (isDirtied && frame !== dirtiedFrame) {
-        isDirtiedEachFrame = dirtiedFrame === frame - 1;
-        dirtiedFrame = frame;
+      if (isDirtied && frame !== dirtied.last) {
+        dirtied.isEachFrame = dirtied.last === frame - 1;
+        dirtied.last = frame;
       }
       const step = beginSkyRadianceStep(update, plan, isDirtied);
       const position = update.previousPosition;
@@ -271,7 +275,7 @@ export function SkyLayer({
       withFrameStep(gl, 'Sky radiance', () => (isDrawn = bake.step(render, step, draw)));
       finishSkyRadianceStep(update, plan, render, step);
       // A sky dirtied in each frame, as a TIME sky or two views at two exposures, never catches up.
-      const isConverging = !isDrawnEachBake && !(isDirtiedEachFrame && frame === dirtiedFrame);
+      const isConverging = !isDrawnEachBake && !(dirtied.isEachFrame && frame === dirtied.last);
       skiesBehindChange.note(gl, update, isConverging && isSkyRadianceBehind(update, plan));
       noteRealTimeSkyState(scene, radianceStateOf(update, radiance.drawn.energies));
       // New lights note a change of the Environment, which probes capture again. An exposure alone does not.
@@ -295,9 +299,9 @@ export function SkyLayer({
     };
     const showForRender = (drawn: number | null, camera: THREE.Camera) => {
       const render = renderAt(drawn ?? 1);
+      if (!renderDrawsBackground()) return;
       const capture = renderUnderWay()?.probeCapture;
-      if (capture?.isInterior) return;
-      const cullMask = cameraCullMask(camera);
+      const cullMask = skyLightsMask(camera);
       bake.followLights(lightsRead.current!.seenBy(cullMask));
       if (capture?.isRealTime && takeRealTimeCapture(scene, cullMask)) stepRadiance(render, cullMask);
       if (!capture) {

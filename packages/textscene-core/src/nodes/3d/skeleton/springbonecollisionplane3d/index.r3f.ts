@@ -1,14 +1,10 @@
-/**
- * SpringBoneCollisionPlane3D offers its plane to the SpringBoneSimulator3D colliders that push
- * spring bones clear. That drive is a gap here (ADR-0045), so it registers `pending` on the
- * Node3D component and its children still land in the right transform space.
- */
-
 import { nodeComponentRegistry } from '../../../../r3f/NodeComponentRegistry';
-import { Node3D } from '../../../base/node3d/Component';
+import { SpringBoneCollisionPlane3D } from './Component';
 
+// The push on the spring bones is a gap (ADR-0045). The gizmo and the seat on a bone are not.
 nodeComponentRegistry.register({
   typeName: 'SpringBoneCollisionPlane3D',
-  Component: Node3D,
+  Component: SpringBoneCollisionPlane3D,
   renderIntent: 'pending',
+  scenePass: true,
 });

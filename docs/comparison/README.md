@@ -99,7 +99,7 @@ The previewer asks the browser's driver for the same maximum. A comparison captu
 - [Camera3D](../../packages/textscene-core/src/nodes/3d/camera3d/comparison.md): Godot's editor frustum gizmo, drawn for each camera that no GLB holds
 - [CCDIK3D](../../packages/textscene-core/src/nodes/3d/skeleton/ccdik3d/comparison.md): nothing yet, Godot solves its chain onto the target each frame, the previewer does not
 - [CharacterBody3D](../../packages/textscene-core/src/nodes/physics/3d/characterbody3d/comparison.md): a transform-only Node3D group
-- [CollisionPolygon3D](../../packages/textscene-core/src/nodes/physics/3d/collisionpolygon3d/comparison.md): nothing (a transform-only group)
+- [CollisionPolygon3D](../../packages/textscene-core/src/nodes/physics/3d/collisionpolygon3d/comparison.md): a toggle-gated collision outline and fill
 - [CollisionShape3D](../../packages/textscene-core/src/nodes/physics/3d/collisionshape3d/comparison.md): a toggle-gated collision outline and fill
 - [ConeTwistJoint3D](../../packages/textscene-core/src/nodes/physics/3d/conetwistjoint3d/comparison.md): a transform group with a cone for each body for every node
 - [ConvertTransformModifier3D](../../packages/textscene-core/src/nodes/3d/skeleton/converttransformmodifier3d/comparison.md): nothing (a transform-only modifier that edits the Skeleton3D pose)
@@ -174,9 +174,9 @@ The previewer asks the browser's driver for the same maximum. A comparison captu
 - [SpotLight3D](../../packages/textscene-core/src/nodes/3d/lights/spotlight3d/comparison.md): a THREE.SpotLight
 - [SpringArm3D](../../packages/textscene-core/src/nodes/physics/3d/springarm3d/comparison.md): a transform group with a length line for every node
 - [SpringBoneCollision3D](../../packages/textscene-core/src/nodes/3d/skeleton/springbonecollision3d/comparison.md): nothing yet, Godot's spring solver collides bones with it, the previewer does not
-- [SpringBoneCollisionCapsule3D](../../packages/textscene-core/src/nodes/3d/skeleton/springbonecollisioncapsule3d/comparison.md): nothing yet, Godot's spring solver collides bones with it, the previewer does not
-- [SpringBoneCollisionPlane3D](../../packages/textscene-core/src/nodes/3d/skeleton/springbonecollisionplane3d/comparison.md): nothing yet, Godot's spring solver pushes bones off its plane, the previewer does not
-- [SpringBoneCollisionSphere3D](../../packages/textscene-core/src/nodes/3d/skeleton/springbonecollisionsphere3d/comparison.md): nothing yet, Godot's spring solver collides bones with it, the previewer does not
+- [SpringBoneCollisionCapsule3D](../../packages/textscene-core/src/nodes/3d/skeleton/springbonecollisioncapsule3d/comparison.md): nothing yet of its push on the spring bones, but its editor gizmo on its bone
+- [SpringBoneCollisionPlane3D](../../packages/textscene-core/src/nodes/3d/skeleton/springbonecollisionplane3d/comparison.md): nothing yet of its push on the spring bones, but its editor gizmo on its bone
+- [SpringBoneCollisionSphere3D](../../packages/textscene-core/src/nodes/3d/skeleton/springbonecollisionsphere3d/comparison.md): nothing yet of its push on the spring bones, but its editor gizmo on its bone
 - [SpringBoneSimulator3D](../../packages/textscene-core/src/nodes/3d/skeleton/springbonesimulator3d/comparison.md): nothing yet, Godot wobbles its bone chains each frame, the previewer does not
 - [Sprite3D](../../packages/textscene-core/src/nodes/3d/sprite3d/comparison.md): a textured THREE.Mesh quad
 - [StaticBody3D](../../packages/textscene-core/src/nodes/physics/3d/staticbody3d/comparison.md): a transform-only group

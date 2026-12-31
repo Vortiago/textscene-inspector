@@ -29,6 +29,7 @@ export function Compositor() {
     transparentBackground: root.transparentBackground,
     usesDebanding: root.usesDebanding,
     usesFxaa: root.usesFxaa,
+    drawsEffects: root.debugDraw.drawsEffects,
     name: 'Canvas',
   });
   const render = useMemo<WorldRender>(

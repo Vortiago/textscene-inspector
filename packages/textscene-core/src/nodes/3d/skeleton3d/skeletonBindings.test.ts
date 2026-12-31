@@ -13,24 +13,30 @@ import { describe, expect, it, vi } from 'vitest';
 import { TscnParser } from '../../../parser/TscnParser';
 import type { TscnScene } from '../../../parser/types';
 import { liveTreeOf } from '../../../r3f/liveSceneTree';
+import { NO_PATCHES, type NodePatch, type PatchLookup } from '../../../r3f/nodePatch';
 import { contextOver, runPass, treeSnapshot } from '../../../r3f/liveSceneTree.testkit';
 import { identityTransform3D, multiplyTransform3D, type Transform3D } from '../../../godot/math/transform3d';
 import type { SkinBind } from '../../../resources/skin/types';
 import * as logger from '@textscene/utils/logger';
 import {
   bindMeshesToSkeletons,
+  passPosedSkeletons,
   posedSkeletonOf,
   posedSkeletons,
   type AutomaticSkin,
 } from './skeletonBindings';
 import { BonePoses } from './skeletonPose';
-import { globalPoseAtSimulator } from '../skeleton/physicalbonesimulator3d/simulatorPose';
+import { attachmentBindings } from '../skeleton/boneattachment3d/attachmentBindings';
+import { globalPoseAtModifier } from '../skeleton/shared/poseAtModifier';
 import './index';
 import '../meshinstance3d/index';
 import '../skeleton/copytransformmodifier3d/index';
 import '../skeleton/copytransformmodifier3d/index.r3f';
 import '../skeleton/physicalbonesimulator3d/index';
 import '../skeleton/physicalbonesimulator3d/index.r3f';
+import '../skeleton/springbonecollisionsphere3d/index';
+import '../skeleton/springbonesimulator3d/index';
+import '../skeleton/springbonesimulator3d/index.r3f';
 
 const BONES = `bones/0/name = "b0"
 bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -504,6 +510,40 @@ bone_name = "b0"
     expect(skinOfLoad()).toBe(skinOfLoad());
   });
 
+  it('hands back the same skin where the seats and the relays of one load each move the nodes a modifier reads', () => {
+    const copyBodyAndCollider = `setting_count = 2
+settings/0/apply_bone_name = "b1"
+settings/0/reference_type = 1
+settings/0/reference_node = NodePath("../Body")
+settings/0/copy = 1
+settings/0/relative = false
+settings/1/apply_bone_name = "b2"
+settings/1/reference_type = 1
+settings/1/reference_node = NodePath("../Simulator/Collider")
+settings/1/copy = 1
+settings/1/relative = false
+`;
+    const seatsAndRelays = `[node name="Body" type="PhysicalBone3D" parent="Skeleton3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 9, 9)
+bone_name = "b0"
+[node name="Simulator" type="SpringBoneSimulator3D" parent="Skeleton3D"]
+[node name="Collider" type="SpringBoneCollisionSphere3D" parent="Skeleton3D/Simulator"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 8, 8)
+bone_name = "b0"
+[node name="BodyRelay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
+remote_path = NodePath("../Skeleton3D/Body")
+[node name="ColliderRelay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 0)
+remote_path = NodePath("../Skeleton3D/Simulator/Collider")
+`;
+    const main = parse(modified(copyBodyAndCollider, BONES, seatsAndRelays));
+    const skinOfLoad = () =>
+      runPass(bindMeshesToSkeletons, liveTreeOf(main.nodes, contextOver(main, {}))).get('Root/Mesh');
+
+    expect(skinOfLoad()).toBe(skinOfLoad());
+  });
+
   it('hands back a new skin where a node a modifier reads has moved, though the file pose skins the same', () => {
     // Copying a position the bone already has leaves the file pose as it is, whatever the Target does.
     const copyNodePosition = `setting_count = 1
@@ -778,7 +818,7 @@ ${SIMULATOR}${HELD_BODY}${COPY}`);
     skeleton.children.reverse();
     const below = posedOver(main);
     const simulator = skeleton.children[1]!;
-    expect(globalPoseAtSimulator(below.posesUnder(null), simulator, 1)).toEqual(below.globalPose(1));
+    expect(globalPoseAtModifier(below.posesUnder(null), simulator, 1)).toEqual(below.globalPose(1));
   });
 
   it('reads a global pose from before the modifiers', () => {
@@ -831,5 +871,53 @@ bones/0/name = "alone"
   it('gives a skeleton with no bone an empty rig', () => {
     const posed = posedIn(scene('', ''));
     expect(posed.get('Root/Skeleton3D')!.posesUnder(null).rig.bones).toHaveLength(0);
+  });
+});
+
+describe('passPosedSkeletons', () => {
+  const SKELETON = 'Root/Skeleton3D';
+  const FOLLOW_TARGET = `[node name="Target" type="Node3D" parent="."]
+[node name="Copy" type="CopyTransformModifier3D" parent="Skeleton3D"]
+setting_count = 1
+settings/0/apply_bone_name = "b0"
+settings/0/reference_type = 1
+settings/0/reference_node = NodePath("../../Target")
+settings/0/copy = 1
+settings/0/relative = false
+`;
+  const patchAt = (x: number): NodePatch => ({
+    transform: { ...identityTransform3D(), origin: { x, y: 0, z: 0 } },
+  });
+
+  function passOver(child: string, patches: PatchLookup) {
+    const main = parse(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="Skeleton3D" type="Skeleton3D" parent="."]
+${BONES}
+${child}`);
+    const tree = liveTreeOf(main.nodes, contextOver(main, {}));
+    const posedOf = passPosedSkeletons(tree, patches, () => attachmentBindings(tree, NO_PATCHES));
+    return () => posedOf(tree.at(SKELETON)!);
+  }
+
+  it('poses a skeleton over the seats laid before the first ask', () => {
+    const laid = new Map<string, NodePatch>();
+    const posed = passOver(FOLLOW_TARGET, laid);
+    laid.set('Root/Target', patchAt(4));
+    expectOrigin(posed().globalPose(0), 4, 0, 0);
+  });
+
+  it('keeps that pose for the pass where a later seat moves what a modifier reads', () => {
+    const laid = new Map([['Root/Target', patchAt(4)]]);
+    const posed = passOver(FOLLOW_TARGET, laid);
+    const first = posed();
+    laid.set('Root/Target', patchAt(7));
+    expect(posed()).toBe(first);
+  });
+
+  it('gives the file pose where no modifier edits it (edge case)', () => {
+    const posed = passOver('', NO_PATCHES)();
+    expectOrigin(posed.globalPose(1), 0, 0.3, 0);
+    expect(posed.posesUnder(null).poseRotation(2)).toEqual({ x: 0, y: 0, z: 0.5, w: 0.866025 });
   });
 });

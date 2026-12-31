@@ -18,8 +18,8 @@ export function NodeTree({ node, path, order = [] }: { node: TscnNode; path: str
     <TreeOrderProvider order={order}>
       <NodePathProvider path={path}>
         <VisibilityParentScope node={node} path={path}>
-          <Component node={node}>
-            <ParentTypeProvider value={node.type}>
+          <ParentTypeProvider value={node.type}>
+            <Component node={node}>
               {node.children.map((child, i) => (
                 <NodeTree
                   key={child.name}
@@ -28,8 +28,8 @@ export function NodeTree({ node, path, order = [] }: { node: TscnNode; path: str
                   order={[...order, i]}
                 />
               ))}
-            </ParentTypeProvider>
-          </Component>
+            </Component>
+          </ParentTypeProvider>
         </VisibilityParentScope>
       </NodePathProvider>
     </TreeOrderProvider>

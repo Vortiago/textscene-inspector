@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { FLOATS_PER_SEGMENT } from '../../../godot/math/vector';
 import { bakeCurve3D } from '../../../resources/curves/curve3d/bake';
 import { bankedCurve } from '../../../resources/curves/curve3d/bankedCurve.testkit';
 import { heading } from '../../../parser/testing/parserKit';
 import { computeFollowTransform } from '../pathfollow3d/followTransform';
 import { parsePathFollow3D } from '../pathfollow3d/parser';
 import { pathGizmoSegments } from './pathGizmoSegments';
-
-const FLOATS_PER_SEGMENT = 6;
 
 function curveOf(points: string, tilts = '0, 0', properties: Record<string, string> = {}) {
   const _data = `{"points": PackedVector3Array(${points}), "tilts": PackedFloat32Array(${tilts})}`;

@@ -16,7 +16,6 @@ export interface DebugLookWrite extends OverridePhase {
 export interface CollisionShape3DProperties extends Node3DProperties {
   /** Reference to a collision-shape resource (BoxShape3D, ConvexPolygonShape3D, …). */
   shape?: string;
-  /** When true the shape is inactive in physics; still drawn as a gizmo. */
   disabled?: boolean;
   /** What the node stores itself. A node on the same shape can store another look for both. */
   debugLook: DebugLook;

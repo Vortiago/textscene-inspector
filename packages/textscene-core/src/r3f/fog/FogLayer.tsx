@@ -17,6 +17,7 @@ import { readShadowMaps } from '../../shaders/shadows/shadowPass.js';
 import { TrackedObjects } from '../trackedObjects.js';
 import { isMesh } from '../../shaders/pipeline/drawable.js';
 import { isLight } from '../../shaders/shadows/isLight.js';
+import { rendersUnlit } from '../debugDraw/renderedDebugDraw.js';
 import { renderUnderWay } from '../viewportRender/worldRender.js';
 import { captureFog, finishFog, prepareFog, type FogSettings } from './fogFrame.js';
 import { acquireVolumetricFogPass } from './sharedVolumetricFogPass.js';
@@ -33,6 +34,7 @@ interface FogLayerProps {
 /** Depth fog reads no shadow and draws no FogVolume, so it leaves both untracked. */
 const NO_CASTERS: readonly THREE.Mesh[] = [];
 const NO_VOLUMES: readonly FogVolumeObject[] = [];
+const NO_LIGHTS: readonly THREE.Light[] = [];
 
 export function FogLayer({ depth, volumetric }: FogLayerProps) {
   const gl = useThree((state) => state.gl);
@@ -71,7 +73,7 @@ export function FogLayer({ depth, volumetric }: FogLayerProps) {
       const fog = capture ? captureFog(settings.current, capture.isInterior) : settings.current;
       const isVolumetric = fog.volumetric !== null;
       const objects = {
-        lights: lights.current(),
+        lights: rendersUnlit() ? NO_LIGHTS : lights.current(),
         casters: isVolumetric ? casters.current() : NO_CASTERS,
         volumes: isVolumetric ? volumes.current() : NO_VOLUMES,
         exposure,

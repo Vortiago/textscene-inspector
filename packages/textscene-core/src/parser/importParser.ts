@@ -26,6 +26,7 @@ import {
   unwrapTexelSize,
   NODE_PATH_KEY,
 } from '../godot/import/sceneImport.js';
+import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import type { EnumValue } from '../godot/classdb/enumNames.js';
 import { GiMode } from '../godot/scene/geometryInstance.js';
 import {
@@ -146,6 +147,13 @@ export function parseImportFile(content: string): ParsedImportFile | null {
   storePending();
 
   return sawSection ? { importer, resourceType, params, isValid } : null;
+}
+
+/** The class of the root that `nodes/root_type` names, or null where it names no Node3D class. */
+// resource_importer_scene.cpp:3216-3218
+export function importRootClass(parsed: ParsedImportFile): string | null {
+  const rootType = parsed.params['nodes/root_type'];
+  return rootType && descendsFromClass(rootType, 'Node3D') ? rootType : null;
 }
 
 /**

@@ -9,7 +9,7 @@ import { nodeRegistry } from '../../../../core/NodeRegistry';
 import { nodeComponentRegistry } from '../../../../r3f/NodeComponentRegistry';
 import { parseSkeletonModifier3D } from '../skeletonmodifier3d/parser';
 import { Node3D } from '../../../base/node3d/Component';
-import { readPhysicalBoneSimulator } from './simulatorPose';
+import { readPoseAtModifier } from '../shared/poseAtModifier';
 import './index';
 import './index.r3f';
 
@@ -29,7 +29,7 @@ describe('PhysicalBoneSimulator3D registration', () => {
   });
 
   it('takes its place in the modifier pass of its skeleton', () => {
-    expect(nodeComponentRegistry.poseModifierOf('PhysicalBoneSimulator3D')).toBe(readPhysicalBoneSimulator);
+    expect(nodeComponentRegistry.poseModifierOf('PhysicalBoneSimulator3D')).toBe(readPoseAtModifier);
     expect(nodeComponentRegistry.scenePassTypeNames().has('PhysicalBoneSimulator3D')).toBe(true);
   });
 });

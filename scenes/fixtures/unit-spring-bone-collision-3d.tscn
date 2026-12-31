@@ -1,5 +1,5 @@
 [gd_scene format=3]
-; SpringBoneCollision3D: no visuals, exercises bone, bone_name, position_offset, rotation_offset.
+; SpringBoneCollision3D: exercises bone, bone_name, position_offset, rotation_offset.
 ; Under a SpringBoneSimulator3D, so it is the effective shape Godot would write (an unparented
 ; one is inert, see this slice's linter.ts).
 

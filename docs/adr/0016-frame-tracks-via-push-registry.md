@@ -12,6 +12,6 @@ This is a narrow push for the one property whose demand justifies it, **not** th
 ## Consequences
 
 - The time source is **`playheadOf`** of the **Clip playback**, which stepped earlier in the same frame, not the React-state `transport.time`. The latter lags the `useFrame` closure by a frame inside the advance loop of the test renderer, and is a frame stale at runtime.
-- Sampling is **stepped** (discrete): a `frame` holds until the next keyframe, like Godot's discrete value tracks.
+- A track in the discrete update mode holds a `frame` until the next keyframe. ADR-0017 covers a continuous one.
 - Other discrete properties (`modulate`, `visible`) and `Sprite3D` can ride the same push path. This decision wires only `frame` on `Sprite2D`. ADR-0017 generalises the registry to continuous values.
 - A clip whose only track is `frame` builds an *empty* mixer clip (no transform tracks). The **Clip playback** still moves the playhead of that clip over its length, so the playhead the sampler reads is valid.

@@ -5,10 +5,17 @@ import {
   disposeSpatial,
   drawnMaterialsOf,
   spatialSurfaceOf,
+  type SurfaceOptions,
   surfaceAtlasInputs,
   withGodotSurface,
 } from './spatialSurface';
 import { surfaceShaderOf, type SurfaceShaderSource } from './surfaceShader';
+import {
+  drawnMaterialOf,
+  drawWithDebugSurfaces,
+  type DebugReplacement,
+} from '../../shaders/pipeline/debugSurfaces';
+import { normalRoughnessDrawOf } from '../../shaders/pipeline/normalRoughnessDraws';
 import { DEFAULT_MATERIAL_SHADER } from '../../godot/rendering/materials/defaultMaterial';
 import { projectLightProjectorFilter, projectRoughnessLimiter } from '../../parser/projectSettingsParser';
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
@@ -24,10 +31,13 @@ import { RepeatView } from '../../shaders/pipeline/repeats/surfaceRepeat';
 import { drawPoints } from './pointSurface';
 import { setVisualLayers } from '../visualLayers';
 import { markTopDownUv } from '../../resources/meshes/topDownUv';
+import { compileSpatial } from '../../shaders/spatial/compileSpatial.js';
 import { specialiseSpatial } from '../../shaders/spatial/spatialBindings';
 import { MIN_SAMPLERS } from '../../shaders/template/programLimits.testkit';
 import type { TranspiledSpatial } from '../../shaders/spatial/transpileSpatial';
 import { GODOT_SHADER_QUALITY } from '../../shaders/spatial/packedSpecialisation';
+
+vi.mock('../../shaders/spatial/compileSpatial.js', { spy: true });
 
 vi.mock('../directionalShadow/storedDepthRead.js', () => ({
   decideStoredDepthRead: () => 'fetched',
@@ -119,14 +129,21 @@ describe('drawnMaterialsOf', () => {
 });
 
 // A source of its own: a surface shader warns once, and `surfaceShaderOf` keeps one for each source.
-const freshDefaultSource = (): SurfaceShaderSource => ({
-  defaultMaterial: {
-    code: DEFAULT_MATERIAL_SHADER,
-    file: 'the default 3D material',
-    parameters: {},
-    textures: {},
-  },
+const freshSource = (code: string): SurfaceShaderSource => ({
+  defaultMaterial: { code, file: 'the default 3D material', parameters: {}, textures: {} },
 });
+
+/** The surface that draws the shader `code`. */
+function spatialOf(code: string, options: Partial<SurfaceOptions> = {}): TranspiledSpatial {
+  const surface = spatialSurfaceOf({} as THREE.WebGLRenderer, surfaceShaderOf(freshSource(code)), {
+    roughnessLimiter: projectRoughnessLimiter(null),
+    quality: GODOT_SHADER_QUALITY,
+    projectorFilter: godotTextureFilterState(projectLightProjectorFilter(null)),
+    ...options,
+  });
+  if (!('spatial' in surface)) throw new Error(surface.refusal);
+  return surface.spatial;
+}
 
 describe('spatialSurfaceOf', () => {
   afterEach(() => {
@@ -135,22 +152,72 @@ describe('spatialSurfaceOf', () => {
 
   it('warns of the features that the fit of its program drops', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
-    const surface = spatialSurfaceOf({} as THREE.WebGLRenderer, surfaceShaderOf(freshDefaultSource()), {
-      roughnessLimiter: projectRoughnessLimiter(null),
-      quality: GODOT_SHADER_QUALITY,
-      projectorFilter: godotTextureFilterState(projectLightProjectorFilter(null)),
-    });
-    if (!('spatial' in surface)) throw new Error(surface.refusal);
-    specialiseSpatial(surface.spatial, {
+    const spatial = spatialOf(DEFAULT_MATERIAL_SHADER);
+    specialiseSpatial(spatial, {
       drawsDirectionalSoftShadows: true,
       holdsReflectionProbes: false,
       directionalLights: [],
     });
 
-    surface.spatial.material.onOverTextureUnits?.(MIN_SAMPLERS + 1, MIN_SAMPLERS, () => MIN_SAMPLERS);
-    disposeSpatial(surface.spatial);
+    spatial.material.onOverTextureUnits?.(MIN_SAMPLERS + 1, MIN_SAMPLERS, () => MIN_SAMPLERS);
+    disposeSpatial(spatial);
 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('without directional soft shadows:'));
+  });
+});
+
+describe('the debug replacements of a surface', () => {
+  const replacementOf = (material: THREE.Material, replacement: DebugReplacement) =>
+    drawWithDebugSurfaces(replacement, drawnMaterialOf, material);
+
+  it.each(['lighting', 'shadow-splits'] as const)('draw an opaque surface opaque in %s', (replacement) => {
+    const { material } = spatialOf(DEFAULT_MATERIAL_SHADER);
+    const replaced = replacementOf(material, replacement);
+    expect(replaced).not.toBe(material);
+    expect(replaced.transparent).toBe(false);
+  });
+
+  it('draw every surface with an added blend in overdraw', () => {
+    const { material } = spatialOf(DEFAULT_MATERIAL_SHADER);
+    const { transparent, blendDst } = replacementOf(material, 'overdraw');
+    expect({ transparent, blendDst }).toEqual({ transparent: true, blendDst: THREE.OneFactor });
+  });
+
+  it('draw a surface of the alpha pass in the alpha pass', () => {
+    const { material } = spatialOf('shader_type spatial;\nvoid fragment() { ALPHA = 0.5; }');
+    expect(replacementOf(material, 'lighting').transparent).toBe(true);
+  });
+
+  it('keep the prepass of a surface with a depth pre-pass (render_forward_clustered.cpp:1132)', () => {
+    const { material } = spatialOf(
+      'shader_type spatial;\nrender_mode depth_prepass_alpha;\nvoid fragment() { ALPHA = 0.5; }'
+    );
+    expect(drawWithDebugSurfaces('lighting', normalRoughnessDrawOf, material)).not.toBeNull();
+  });
+
+  it('draw no point (edge case)', () => {
+    const { material } = spatialOf('shader_type spatial;\nvoid vertex() { POINT_SIZE = 8.0; }');
+    expect(replacementOf(material, 'lighting')).toBe(material);
+  });
+
+  it('leave surfaces their own materials, with one warning, where their shader fails (error case)', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const materials = [1, 2].map(() => spatialOf(DEFAULT_MATERIAL_SHADER).material);
+    const failure = { failure: new Error('too many samplers') };
+    vi.mocked(compileSpatial).mockReturnValueOnce(failure).mockReturnValueOnce(failure);
+    expect(materials.map((material) => replacementOf(material, 'lighting') === material)).toEqual([
+      true,
+      true,
+    ]);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it('go with the surface', () => {
+    const spatial = spatialOf(DEFAULT_MATERIAL_SHADER);
+    const dispose = vi.spyOn(replacementOf(spatial.material, 'lighting'), 'dispose');
+    disposeSpatial(spatial);
+    expect(dispose).toHaveBeenCalledOnce();
   });
 });
 

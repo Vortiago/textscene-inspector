@@ -5,4 +5,6 @@ export const EXPORTS_TESTED_ELSEWHERE = [
   'packages/textscene-core/src/shaders/compute/worker/bundledComputeWorker.ts#startComputeWorker',
   // GlbBoneGizmos.test.tsx mounts it through the scene, whose GLB load makes the joints it draws.
   'packages/textscene-core/src/r3f/internal/glb-scene-root/GlbBoneGizmos.tsx#GlbBoneGizmos',
+  // SeatedCollision.test.tsx mounts it through each shape, whose slice gives it the lines.
+  'packages/textscene-core/src/nodes/3d/skeleton/springbonecollision3d/SeatedCollision.tsx#SeatedCollision',
 ];

@@ -4,6 +4,7 @@ import { AREA_LIGHT_3D_DEFAULTS, LIGHT_3D_DEFAULTS } from '../../godot/scene/lig
 import type { PositionalShadowSlot } from '../../godot/rendering/lights/positionalShadowAtlas.js';
 import { searchesForBlockers } from '../../godot/rendering/lights/positionalShadow.js';
 import { MIN_SHADOW_OPACITY } from '../../godot/rendering/lights/softShadowKernel.js';
+import { drawnMaterialOf } from '../pipeline/debugSurfaces.js';
 import { isEngineDraw } from '../pipeline/engineDraw.js';
 import { repeatedDrawOf } from '../pipeline/repeats/repeatedDraw.js';
 import { atlasRead } from '../pipeline/unlitMaterials.js';
@@ -166,7 +167,9 @@ export class AtlasColour {
     for (let index = 0; index < items.length; index++) {
       const { object, material, geometry } = items[index]!;
       const drawsForEngine = isEngineDraw(object);
-      const read = atlasRead(!drawsForEngine && override && material.allowOverride ? override : material);
+      const read = atlasRead(
+        !drawsForEngine && override && material.allowOverride ? override : drawnMaterialOf(material)
+      );
       if (read === 'raw') {
         this.isLit = true;
         this.readsBoth = true;

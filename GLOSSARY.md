@@ -823,8 +823,16 @@ What displays a **sub-viewport**'s render target (a `SubViewportContainer` or a 
 _Avoid_: "viewport container" for the concept. "render target" for the surface.
 
 **Viewport description** (`ViewportDescription` in `r3f/viewportRender/viewportDescription.ts`, ADR-0078):
-What a viewport gives each render it draws: its MSAA, debanding, transparent background, mipmap bias, positional shadow atlas, anisotropic level and fallback Environment, and its rules for the camera, the editor chrome and the preview environment. An adapter builds it from a source: `rootViewportDescription` from the project settings with the editor's rules, `gameViewportDescription` with the game's, and `subViewportDescription` from a SubViewport's properties.
+What a viewport gives each render it draws: its MSAA, debanding, transparent background, mipmap bias, positional shadow atlas, anisotropic level, debug draw rules and fallback Environment, and its rules for the camera, the editor chrome and the preview environment. An adapter builds it from a source: `rootViewportDescription` from the project settings with the editor's rules, `gameViewportDescription` with the game's, and `subViewportDescription` from a SubViewport's properties.
 _Avoid_: "viewport config", "viewport settings" for the value. A `project*` read beside a render.
+
+**Debug draw rules** (`debugDrawRulesOf` in `r3f/debugDraw/debugDrawRules.ts`):
+What a viewport's `debug_draw` changes in its 3D frame: the camera effects, the lists a surface reads, the background, the mesh LODs and the surfaces. A reader takes them from the viewport description of the render under way, and no reader compares a mode number. A mode that the renderer or the previewer lacks has the rules of Disabled.
+_Avoid_: "debug mode flags".
+
+**Debug replacement** (`shaders/pipeline/debugSurfaces.ts`):
+The material that a debug mode draws in place of a surface's own: Godot's default material, the overdraw material or the white shadow split material. It keeps the deforms and the instances of the surface. Shadow maps draw the surface's own material.
+_Avoid_: "override material".
 
 **Embedded window** (`nodes/windows/window/`):
 A visible Window, Popup or PopupPanel that a viewport draws on its own canvas instead of the system's. The window's Controls draw into its target as a **sub-viewport**'s do, rooted at the window itself (ADR-0033).
@@ -905,7 +913,7 @@ A `[sub_resource]` that carries collision geometry (`BoxShape3D`, `ConvexPolygon
 _Avoid_: "collision mesh".
 
 **Collision gizmo**:
-The outline and the faint fill of a CollisionShape3D's collision-shape resource in the 3D viewport, off by default and driven by `show.collisions`. It is part of the scene, so a nearer surface hides it, unlike a gizmo of the Gizmos toggle. Nodes on one shape share its colour and its fill.
+The outline and the faint fill of a CollisionShape3D's collision-shape resource, or of each convex piece of a CollisionPolygon3D, in the 3D viewport. It is off by default and driven by `show.collisions`. It draws as in a running game: a `disabled` node and one with no CollisionObject3D parent draw none, and a hidden node draws one. It is part of the scene, so a nearer surface hides it, unlike a gizmo of the Gizmos toggle. Nodes on one shape share its colour and its fill.
 _Avoid_: "debug shape", "wireframe".
 
 **Shape drawing** (`resources/shapes/shape2d/drawing.ts`):
@@ -955,7 +963,7 @@ A node type whose Godot effect, an own visual or the drive of a **Driver**, is n
 _Avoid_: bare "pending" for a resource load (say "load pending").
 
 **Invisible base**:
-A base component that places a node's transform for its children and draws nothing: Node3D, Node2D, Node and an undrawn GeometryInstance3D.
+A base component that places a node's transform for its children and draws nothing, or only an editor gizmo: Node3D, Node2D, Node, an undrawn GeometryInstance3D and the three SpringBoneCollision3D shapes.
 `NodeComponentRegistry` refuses a **Pending** registration on any other component, and a `draws` registration on an invisible base, so the badge cannot call a drawn node a gap or a gap drawn.
 _Avoid_: "fallback" (that is the dispatcher's `GenericNodeFallback` for an unregistered type).
 
@@ -1309,7 +1317,7 @@ _Avoid_: A second composition for the automatic skin. A bind matched on bone ord
 
 **Pose modifier** (`PoseModifier`, `nodes/3d/skeleton3d/skeletonPose.ts`):
 The edit a SkeletonModifier3D child makes to the bone poses of its Skeleton3D, and its `influence`. The Skeleton3D pass runs the edits in child order on a copy of the file pose, before it makes the **Automatic skin**, as `Skeleton3D::_process_modifiers` does (`skeleton_3d.cpp:1166-1204`). The file pose is kept. A type registers a reader from its node to its edit as `poseModifier`.
-An active PhysicalBoneSimulator3D takes its place in the pass and writes nothing (`readsOnly`). The body it binds on each bone reads the pose at that place (`physical_bone_simulator_3d.cpp:366-380`). Each Skeleton3D also adds its own simulator as its last child (`skeleton_3d.cpp:274-285`). The pass counts that simulator where a PhysicalBone3D stands straight under the skeleton. It runs an edit only while `animate_physical_bones` is on.
+An active PhysicalBoneSimulator3D takes its place in the pass and writes nothing (`readsOnly`). The body it binds on each bone reads the pose at that place (`physical_bone_simulator_3d.cpp:366-380`). Each Skeleton3D also adds its own simulator as its last child (`skeleton_3d.cpp:274-285`). The pass counts that simulator where a PhysicalBone3D stands straight under the skeleton. It runs an edit only while `animate_physical_bones` is on. A SpringBoneSimulator3D reads the pose at its place in the same way, for the SpringBoneCollision3D children that may stand on a bone.
 _Avoid_: A write to the bone table. A modifier that draws.
 
 **Bone pose** (`BonePose`, `AnimatedPose`, `nodes/3d/skeleton3d/skeletonPose.ts`):
@@ -1317,7 +1325,7 @@ The position, rotation and scale of one bone, each part optional. An AnimationPl
 _Avoid_: A write to the bone table. A pose kept in three bones.
 
 **Bone seat** (`BoneSeat`, `nodes/3d/skeleton3d/useSeatedGroup.ts`):
-Where a node stands on a bone of a Skeleton3D. A BoneAttachment3D stands on the bone's global pose. A PhysicalBone3D that does not simulate stands on the skeleton's global transform times the bone's global pose times its `body_offset`, orthonormalised (`physical_bone_3d.cpp:96-106`). Where an active simulator binds it, the pose is the one at the simulator's place among the modifiers. Otherwise it is the pose before any modifier. A **Live scene pass** answers the seat by the node's live path, and a clip's **Bone pose** moves the node in place. The patches lay each PhysicalBone3D seat over its transform on entry, then a RemoteTransform3D push, then the reset of an active simulator.
+Where a node stands on a bone of a Skeleton3D. A BoneAttachment3D stands on the bone's global pose. A PhysicalBone3D that does not simulate stands on the skeleton's global transform times the bone's global pose times its `body_offset`, orthonormalised (`physical_bone_3d.cpp:96-106`). Where an active simulator binds it, the pose is the one at the simulator's place among the modifiers. Otherwise it is the pose before any modifier. A SpringBoneCollision3D with a bone, straight under an active SpringBoneSimulator3D, stands on the bone's pose at that simulator with its two offsets (`spring_bone_collision_3d.cpp:140-151`). A **Live scene pass** answers the seat by the node's live path, and a clip's **Bone pose** moves the node in place. The patches lay each PhysicalBone3D seat over its transform on entry, then each SpringBoneCollision3D seat, then a RemoteTransform3D push, then the reset of an active simulator of either kind.
 _Avoid_: The stored transform of a PhysicalBone3D under a simulator. "Seating", which is the parser's.
 
 **Polygon skin** (`skinnedPoints`, `nodes/2d/polygon2d/polygonSkin.ts`):
@@ -1599,7 +1607,7 @@ _Avoid_: this decision for a driver that plays clips, whose edges the **Clip pla
 
 - A **SceneGraph** holds **Node**s, and its roots feed the **NodeDispatcher**. In 2D **viewport mode**, the **ControlCanvasWalker** draws Control subtrees in the same canvas.
 - A **Node** references **ExtResource**s and **SubResource**s by id, and the **resource event bus** resolves a `.tres`'s own SubResources under a **Sub-resource path** (ADR-0046).
-- A **CollisionShape3D** Node references one **collision-shape resource**, which the **collision gizmo** draws.
+- A **CollisionShape3D** Node references one **collision-shape resource**, which the **collision gizmo** draws. A **CollisionPolygon3D** Node holds its own polygon.
 - The three registries (**NodeRegistry**, **NodeComponentRegistry**, **ControlComponentRegistry**) share `typeName` keys but stay separate to keep the **React-free linter boundary**.
 - A **vertical slice** exposes its behaviour through three **slice entry points**, one per registry domain.
 - **Label3D**, **Label** and **RichTextLabel** share one shaping engine and font, but each run draws as Godot's text server draws it: FreeType's coverage of each outline (ADR-0069).
