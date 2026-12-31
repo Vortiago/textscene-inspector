@@ -17,6 +17,7 @@ import { spreadOfMs } from './gpuSpread.js';
 import { SATURATED_WARMUP_MS } from './saturation.js';
 import { GPU_WAIT_MS, MAX_STALL_MS } from './recordingLimits.js';
 import { replayHooksOf } from '../../shaders/pipeline/passReplay.js';
+import { overlaySeatOf } from '../SpaceAnchoredObject.js';
 
 export interface RecordOptions {
   jobEvents?: boolean;
@@ -488,7 +489,7 @@ export function timeEachDraw(renderer: THREE.WebGLRenderer, brackets: DrawBracke
 }
 
 function nameOf(object: THREE.Object3D): string {
-  for (let named: THREE.Object3D | null = object; named; named = named.parent) {
+  for (let named: THREE.Object3D | null = object; named; named = overlaySeatOf(named) ?? named.parent) {
     if (named.name) return named.name;
   }
   return object.type;

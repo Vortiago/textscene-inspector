@@ -20,6 +20,7 @@ import {
 } from './frameRecording';
 import { replayHooksOf } from '../../shaders/pipeline/passReplay';
 import { JobRecorder, JobView } from './jobRecorder';
+import { OverlaySeat } from '../SpaceAnchoredObject';
 import { createViewStatusStore } from '../viewStatus/viewStatus';
 import { runIssueUrl } from './runIssue/runIssue';
 import {
@@ -1880,6 +1881,19 @@ describe('framebuffer copies', () => {
       blit: { colour: true, depth: false, stencil: false },
     });
     expect(view!.draws!.filter((row) => !row.blit)).toMatchObject([{ object: 'Blit' }]);
+  });
+
+  it('names an overlay draw after the node of its seat', async () => {
+    const renderer = cpuOnlyRenderer();
+    renderer.renderBufferDirect = () => {};
+    const profile = timed(renderer);
+    const seat = new OverlaySeat();
+    named(new THREE.Group(), 'Shape').add(seat);
+    const outline = new THREE.LineSegments();
+    named(new THREE.Object3D(), 'Overlays').add(seat.overlay.add(outline));
+    const recorded = recordFrames({ frames: 2, draws: true });
+    runFrames(profile, 0, 2, () => draw(renderer, outline, new THREE.LineBasicMaterial()));
+    expect((await recorded)[0]!.draws).toMatchObject([{ object: 'Shape' }]);
   });
 
   it('identifies full and partial copies of the same buffer in a performance issue', async () => {
