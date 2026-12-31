@@ -61,12 +61,6 @@ function validateArgs(argv) {
   }
 }
 
-/** `compare states` needs one camera for both states, so the opening fit ends before the first write. */
-export function withOpeningCamera(options) {
-  if (!options.frame || options.hostCalls.length === 0) return options;
-  return { ...options, framesWrites: false, hostCalls: [{ settle: true }, ...options.hostCalls] };
-}
-
 export function evidenceSettings(argv, options, resolvedPath, sceneText) {
   const expected = parseArgs(argv);
   for (const key of [
@@ -228,7 +222,8 @@ async function capture(dir, argv) {
     const inputs = evidenceSettings(argv, options, resolvedPath, sceneText);
     if (options.camera) options.lookAt = inputs.camera.lookAt;
     const fixtureSha256 = sha256(fixture);
-    const take = () => captureOursIn(browser, url, withOpeningCamera(options));
+    // `compare states` compares pictures of one camera, so a write starts no new fit.
+    const take = () => captureOursIn(browser, url, { ...options, framesWrites: false });
     const { bytes, ...camera } = options.camera
       ? await captureWithCamera(browser, targetFixtureUrl(harness, url, options.fixture), sceneText, take)
       : { bytes: await take() };

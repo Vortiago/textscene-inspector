@@ -13,7 +13,6 @@ import {
   evidenceSettings,
   targetFixtureUrl,
   targetOptions,
-  withOpeningCamera,
 } from './evidence.mjs';
 
 const { parseArgs } = currentHarness;
@@ -317,23 +316,4 @@ it('rejects a target that lacks the host call list', async () => {
   expect(() => targetOptions({ ...harness, parseArgs: () => ({}) }, ['scene.tscn'])).toThrow(
     /bd8f735bd.*hostCalls/
   );
-});
-
-describe('withOpeningCamera', () => {
-  const write = { path: 'Box', property: 'position', text: 'Vector3(8, 0, 0)' };
-
-  it('ends the opening fit before the first write and asks for no other', () => {
-    expect(withOpeningCamera({ frame: true, hostCalls: [write] })).toEqual({
-      frame: true,
-      framesWrites: false,
-      hostCalls: [{ settle: true }, write],
-    });
-  });
-
-  it.each([
-    ['no --frame', { frame: false, hostCalls: [write] }],
-    ['no write', { frame: true, hostCalls: [] }],
-  ])('changes nothing with %s', (_, options) => {
-    expect(withOpeningCamera(options)).toEqual(options);
-  });
 });
