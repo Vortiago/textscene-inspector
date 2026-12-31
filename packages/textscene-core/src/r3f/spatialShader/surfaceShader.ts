@@ -45,7 +45,7 @@ export interface SurfaceShader {
   readonly code: string;
   /** The address a fault names. */
   readonly file: string;
-  /** The material whose shader Godot generates, or null for a user's ShaderMaterial. */
+  /** The material or debug mode whose shader Godot generates, or null for a user's ShaderMaterial. */
   readonly generatedFor: GeneratedFor | null;
   readonly textures: Readonly<Record<string, ShaderTextureReference>>;
   /** The value of each parameter, with the textures and the sizes their slots report once they load. */

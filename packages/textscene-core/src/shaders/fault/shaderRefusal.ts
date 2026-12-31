@@ -4,7 +4,7 @@ export interface ShaderRefusal {
   readonly owner?: string;
 }
 
-/** Why a shader draws Godot's default instead: a refusal of its text, or a defect, which is no refusal. */
+/** Why a shader draws its fallback instead: a refusal of its text, or a defect, which is no refusal. */
 export type ShaderUnDrawn = { readonly refusal: ShaderRefusal } | { readonly failure: unknown };
 
 /** What a surface draws in place of the shader Godot generates for `generatedFor`. */
