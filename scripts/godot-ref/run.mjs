@@ -989,10 +989,11 @@ func _apply_host_calls(target: Node) -> void:
 		else:
 			node.callv(entry[2], entry[3].map(func(text): return str_to_var(text)))
 
+var _held_soft_bodies: Array[SoftBody3D] = []
+
 # The editor never resets the transform of the body, which would move its children (soft_body_3d.cpp:285-297).
 func _hold_soft_body(body: SoftBody3D) -> void:
-	var is_held := not body.is_transform_notification_enabled()
-	if is_held:
+	if body in _held_soft_bodies:
 		return
 	var authored := body.transform
 	var is_top_level := body.top_level
@@ -1000,8 +1001,14 @@ func _hold_soft_body(body: SoftBody3D) -> void:
 	body.set_notify_transform(false)
 	body.top_level = is_top_level
 	body.transform = authored
-	RenderingServer.frame_pre_draw.connect(
-		func(): RenderingServer.instance_set_transform(body.get_instance(), body.global_transform))
+	if _held_soft_bodies.is_empty():
+		# A lambda here aborts the engine as it quits.
+		RenderingServer.frame_pre_draw.connect(_draw_held_soft_bodies)
+	_held_soft_bodies.append(body)
+
+func _draw_held_soft_bodies() -> void:
+	for body in _held_soft_bodies:
+		RenderingServer.instance_set_transform(body.get_instance(), body.global_transform)
 
 func _render_kind(target: Node) -> String:
 	if IN_GAME:
