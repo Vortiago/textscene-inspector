@@ -1,7 +1,7 @@
 import { degToRad } from '../../packages/textscene-core/src/godot/math/math.ts';
 import { EDITOR_CAMERA_DIRECTION, EDITOR_FOV, FRAME_MARGIN } from './run.mjs';
 
-/** The `--camera` and `--look-at` that repeat the pose `--frame` gives `bounds` in a picture of this size. */
+/** The `--camera` and `--look-at` that repeat the pose `--frame` gives `bounds`. They must not be a point. */
 export function framedCamera(bounds, { width, height }) {
   const lookAt = bounds.position.map((corner, axis) => corner + bounds.size[axis] / 2);
   const fitTangent = Math.tan(degToRad(EDITOR_FOV / 2)) * Math.min(1, width / height);
