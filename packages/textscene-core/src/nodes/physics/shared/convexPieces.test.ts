@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { warningsOf } from '../../../r3f/testing/logWarnings';
 import { convexPieces } from './convexPieces';
-import { combOf } from './SpentScene.testkit';
+import { combOf, spendWorkOf } from './SpentScene.testkit';
 
 const at = (x: number, y: number) => ({ x, y });
 
@@ -18,24 +18,42 @@ describe('convexPieces', () => {
   });
 
   it('gives no piece, and warns once, for a polygon that takes too long', () => {
-    const comb = combOf();
+    const [comb, scene] = [combOf(), {}];
     const warnings = warningsOf(() => {
-      expect([convexPieces(comb, {}, 'Refused'), convexPieces(comb, {}, 'Refused')]).toEqual([[], []]);
+      expect([convexPieces(comb, scene, 'Refused'), convexPieces(comb, scene, 'Refused')]).toEqual([[], []]);
     });
-    expect(warnings).toEqual([
-      'Refused: the scene has no time left to cut its 8002 points into convex pieces',
-    ]);
+    expect(warnings).toEqual(['Refused: cutting its 8002 points into convex pieces passes a work limit']);
   });
 
-  it('shares the work between the polygons of one scene, and cuts each once', () => {
+  it('leaves work for the other polygons after one that takes too long', () => {
     const scene = {};
-    const first = triangleOf();
-    warningsOf(() => {
-      convexPieces(first, scene, 'Refused');
-      convexPieces(combOf(), scene, 'Refused');
-      expect(convexPieces(first, scene, 'Refused')).toEqual(TRIANGLE_PIECES);
-      expect(convexPieces(triangleOf(), scene, 'Refused')).toEqual([]);
-      expect(convexPieces(triangleOf(), {}, 'Refused')).toEqual(TRIANGLE_PIECES);
-    });
+    warningsOf(() => convexPieces(combOf(), scene, 'Refused'));
+    expect(convexPieces(triangleOf(), scene, 'Refused')).toEqual(TRIANGLE_PIECES);
+  });
+
+  it('shares the work between the polygons of one scene', () => {
+    const scene = {};
+    spendWorkOf(scene);
+    warningsOf(() => expect(convexPieces(triangleOf(), scene, 'Refused')).toEqual([]));
+  });
+
+  it('cuts a polygon that one scene refused in another', () => {
+    const [scene, triangle] = [{}, triangleOf()];
+    spendWorkOf(scene);
+    warningsOf(() => convexPieces(triangle, scene, 'Refused'));
+    expect(convexPieces(triangle, {}, 'Refused')).toEqual(TRIANGLE_PIECES);
+  });
+
+  it('cuts equal polygons of one scene once', () => {
+    const scene = {};
+    const first = convexPieces(triangleOf(), scene, 'Refused');
+    spendWorkOf(scene);
+    expect(convexPieces(triangleOf(), scene, 'Refused')).toBe(first);
+  });
+
+  it('warns of no empty polygon in a scene with no work left', () => {
+    const scene = {};
+    spendWorkOf(scene);
+    expect(warningsOf(() => convexPieces(new Float32Array(), scene, 'Refused'))).toEqual([]);
   });
 });

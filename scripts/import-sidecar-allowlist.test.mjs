@@ -6,6 +6,7 @@ import {
   BMFONT_IMPORTER,
   DYNAMIC_FONT_IMPORTER,
 } from '../packages/textscene-core/src/godot/import/fontImport.ts';
+import { importRootClass } from '../packages/textscene-core/src/parser/importParser.ts';
 import { TEXTURE_IMPORTER } from '../packages/textscene-core/src/godot/import/textureImport.ts';
 import {
   CUBEMAP_IMPORTER,
@@ -24,7 +25,7 @@ const SKIP_DIRS = new Set(['node_modules', '.git', 'games']);
  * the asset's unwrap cache.
  */
 const HONOURED = new Set([
-  // An engine class below Node3D. `namesScriptClass` guards the rest.
+  // An engine class below Node3D. `hasUnreadRootType` guards the rest.
   'nodes/root_type',
   'nodes/root_scale',
   'nodes/apply_root_scale',
@@ -363,8 +364,9 @@ function isListedDeviation(deviations, key, value) {
   return DYNAMIC_FONT_MUST_BE_DEFAULT.has(key) && deviations[key] === value;
 }
 
-/** Whether `nodes/root_type` has the form the editor writes for a script class, `Player (player.gd)`. */
-const namesScriptClass = ({ params }) => params['nodes/root_type']?.includes(' (') ?? false;
+/** Whether `nodes/root_type` names a class that the previewer reads as Node3D, such as a script class. */
+const hasUnreadRootType = (sidecar) =>
+  Boolean(sidecar.params['nodes/root_type']) && !importRootClass(sidecar);
 
 /** Each parameter of a read sidecar that leaves its asserted default, as one line. */
 function defaultFindings(name, { importer, params }, deviations = {}) {
@@ -437,17 +439,18 @@ describe('.import sidecar allowlist (ADR-0028)', () => {
     ).toEqual([]);
   });
 
-  // resource_importer_scene.cpp:1366
-  it('finds no GLB whose root is a script class, which the previewer cannot resolve', () => {
-    expect(sidecars.filter((file) => namesScriptClass(READ.get(file))).map(rel)).toEqual([]);
+  it('finds no GLB whose root type the previewer cannot read', () => {
+    expect(sidecars.filter((file) => hasUnreadRootType(READ.get(file))).map(rel)).toEqual([]);
   });
 
+  // resource_importer_scene.cpp:1366-1376
   it.each([
-    ['StaticBody3D', false],
     ['', false],
+    ['StaticBody3D', false],
+    ['Player', true],
     ['Player (player.gd)', true],
-  ])('reads a root type of "%s" as a script class: %s', (rootType, isScriptClass) => {
-    expect(namesScriptClass({ params: { 'nodes/root_type': rootType } })).toBe(isScriptClass);
+  ])('flags a root type of "%s": %s', (rootType, isFlagged) => {
+    expect(hasUnreadRootType({ params: { 'nodes/root_type': rootType } })).toBe(isFlagged);
   });
 
   it('flags a texture sidecar that changes the channels of its image', () => {

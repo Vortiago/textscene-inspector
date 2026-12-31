@@ -9,8 +9,9 @@ const cornersOf = (prism: Float32Array) =>
 
 const L_SHAPE = flat(-1, -1, 1, -1, 1, 0, 0, 0, 0, 1, -1, 1);
 
-// The corners are what Godot 4.6.3 printed for the shapes of the same polygon.
 const SCENE = {};
+
+// The corners are what Godot 4.6.3 printed for the shapes of the same polygon.
 
 describe('polygonPrisms', () => {
   it.each([
@@ -42,8 +43,8 @@ describe('polygonPrisms', () => {
     expect([prism![2]! + 0, prism![5]! + 0]).toEqual([front, 0 - front]);
   });
 
-  it('cuts one polygon once for each depth', () => {
-    const [first, again, deeper] = [1, 1, 2].map((depth) => polygonPrisms(L_SHAPE, depth, SCENE));
+  it('holds the prisms of equal polygons for each depth', () => {
+    const [first, again, deeper] = [1, 1, 2].map((depth) => polygonPrisms(L_SHAPE.slice(), depth, SCENE));
     expect(again).toBe(first);
     expect(deeper).not.toBe(first);
   });
