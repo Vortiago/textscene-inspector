@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { dropLight, isDropped, restoreDroppedLight } from './droppedLight';
-import { attachSplitSun, splitSunOf } from './splitSun';
+import { attachSplitSun, releaseSplitSun, splitSunOf } from './splitSun';
 
 function castingLightOnLayer(layer: number): THREE.DirectionalLight {
   const light = new THREE.DirectionalLight();
@@ -25,12 +25,17 @@ describe('dropLight', () => {
     expect(light.visible).toBe(true);
   });
 
-  it('releases the light’s split sun and frees its map', () => {
+  it('takes the light’s split sun off every layer', () => {
     const light = castingLightOnLayer(0);
-    attachSplitSun(light);
+    const sun = attachSplitSun(light);
+    dropLight(light);
+    expect([sun.layers.mask, light.layers.mask]).toEqual([0, 0]);
+  });
+
+  it('frees the map of a light with no split sun', () => {
+    const light = castingLightOnLayer(0);
     light.shadow.map = new THREE.WebGLRenderTarget(4, 4);
     dropLight(light);
-    expect(splitSunOf(light)).toBeNull();
     expect(light.shadow.map).toBeNull();
   });
 
@@ -46,12 +51,22 @@ describe('dropLight', () => {
     const light = castingLightOnLayer(3);
     attachSplitSun(light);
     dropLight(light);
+    releaseSplitSun(light);
     restoreDroppedLight(light);
     expect(light.layers.mask).toBe(1 << 3);
   });
 });
 
 describe('restoreDroppedLight', () => {
+  it('hands the split sun its layers back, and keeps the light it shades for hidden', () => {
+    const light = castingLightOnLayer(3);
+    const sun = attachSplitSun(light);
+    dropLight(light);
+    restoreDroppedLight(light);
+    expect(splitSunOf(light)).toBe(sun);
+    expect([sun.layers.mask, light.layers.mask]).toEqual([1 << 3, 0]);
+  });
+
   it('hands a dropped light its own layers back', () => {
     const light = castingLightOnLayer(3);
     dropLight(light);
@@ -67,6 +82,17 @@ describe('restoreDroppedLight', () => {
     dropLight(light);
     parent.remove(light);
     expect(isDropped(light)).toBe(false);
+    expect(light.layers.mask).toBe(1 << 3);
+  });
+
+  it('restores a dropped light with a split sun that leaves its parent (edge case)', () => {
+    const parent = new THREE.Group();
+    const light = castingLightOnLayer(3);
+    parent.add(light);
+    attachSplitSun(light);
+    dropLight(light);
+    parent.remove(light);
+    expect([isDropped(light), splitSunOf(light)]).toEqual([false, null]);
     expect(light.layers.mask).toBe(1 << 3);
   });
 

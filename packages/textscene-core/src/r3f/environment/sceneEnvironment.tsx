@@ -10,6 +10,7 @@ import { createContext, useContext, useLayoutEffect, type ReactNode } from 'reac
 import type * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { perObject } from '@textscene/utils/perObject';
+import type { AuthoredSky } from '../../resources/sky/types';
 import { drawAtExposure, worldExposureOfScene } from '../exposure/sceneExposure';
 
 /** Writes one part of an Environment onto its scene, and answers the call that takes it off. */
@@ -28,6 +29,8 @@ interface SceneEnvironments {
   shown: Environment | null;
   /** The world's own Environment, which a probe captures with. Written only by `useOwnEnvironment`. */
   own: Environment | null;
+  /** The sky a capture with `own` steps, null for none. Written only by `useOwnEnvironment`. */
+  ownSky: AuthoredSky | null;
   /**
    * Grows each time `own` or one of its parts changes, written by `useOwnEnvironment`,
    * `registerEnvironmentPart` and `noteEnvironmentChange`.
@@ -43,6 +46,7 @@ interface SceneEnvironments {
 const environmentsOf = perObject((_scene: THREE.Scene): SceneEnvironments => ({
   shown: null,
   own: null,
+  ownSky: null,
   ownChanges: 0,
   applied: null,
   parts: new Map(),
@@ -176,12 +180,19 @@ export function ownEnvironmentChanges(scene: THREE.Scene): number {
 }
 
 /**
- * Names `environment` the own Environment of the world whose scene the caller draws in, null for
- * none. One world names one on its scene.
+ * Whether a probe capture of `scene` steps `sky`, which a camera's Environment can draw too.
+ * @perFrame
+ */
+export function isOwnSky(scene: THREE.Scene, sky: AuthoredSky): boolean {
+  return environmentsOf(scene).ownSky === sky;
+}
+
+/**
+ * Names the Environment a probe captures the caller's scene with and the sky that steps, null for none.
  *
  * @canonical The Environment and the exposure a draw of a scene takes
  */
-export function useOwnEnvironment(environment: Environment | null): void {
+export function useOwnEnvironment(environment: Environment | null, sky: AuthoredSky | null = null): void {
   const scene = useThree((state) => state.scene);
   useLayoutEffect(() => {
     const environments = environmentsOf(scene);
@@ -193,6 +204,14 @@ export function useOwnEnvironment(environment: Environment | null): void {
       environments.own = null;
     };
   }, [scene, environment]);
+  // The parts of a drawn sky note their own change.
+  useLayoutEffect(() => {
+    const environments = environmentsOf(scene);
+    environments.ownSky = sky;
+    return () => {
+      if (environments.ownSky === sky) environments.ownSky = null;
+    };
+  }, [scene, sky]);
 }
 
 /** The Environment the parts below belong to, null outside one. */

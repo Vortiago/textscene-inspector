@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+; Use the same geometry and materials with the parent project's single depth sample.
+
+[ext_resource type="PackedScene" path="res://msaa-3d/perf-proximity-depth.tscn" id="1_fade"]
+
+[node name="Root" instance=ExtResource("1_fade")]

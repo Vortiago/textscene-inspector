@@ -27,3 +27,12 @@ export const GIZMO_VERTEX_ALPHA = { selected: 0.8, unselected: 0.2 } as const;
 
 // skeleton_3d_editor_plugin.cpp:1883-1884
 export const SKELETON_3D_GIZMO_RING = { along: 0.2, radius: 0.1 } as const;
+
+// spring_bone_3d_gizmo_plugin.cpp:329,353
+export const SPRING_BONE_GIZMO_CIRCLE_STEPS = 16;
+
+// spring_bone_3d_gizmo_plugin.cpp:401-408
+export const SPRING_BONE_PLANE_GIZMO = {
+  arrow: { tip: 0.5, headBase: 0.3, headHalfWidth: 0.1, shaftHalfWidth: 0.05 },
+  rect: { size: 1, steps: 9 },
+} as const;

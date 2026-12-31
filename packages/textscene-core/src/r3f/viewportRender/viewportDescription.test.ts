@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DebugDraw,
   DEFAULT_ANISOTROPIC_FILTERING_LEVEL,
   ScreenSpaceAA,
   SubViewportClearMode,
 } from '../../godot/scene/viewport';
+import { debugDrawRulesOf, NO_DEBUG_DRAW } from '../debugDraw/debugDrawRules';
+import type { Renderer } from '../../shaders/preprocessor/renderingMethod';
+import { heading } from '../../parser/testing/parserKit';
+import { parseSubViewport } from '../../nodes/viewport/subviewport/parser';
 import { parseProjectSettings } from '../../parser/projectSettingsParser';
 import {
   gameViewportDescription,
@@ -31,6 +36,7 @@ describe('rootViewportDescription', () => {
       drawsEditorChrome: true,
       previewsEnvironment: true,
       fallbackEnvironment: null,
+      debugDraw: NO_DEBUG_DRAW,
     });
   });
 
@@ -124,10 +130,11 @@ describe('subViewportDescription', () => {
     positional_shadow_atlas_quad_1: 3,
     positional_shadow_atlas_quad_2: 2,
     positional_shadow_atlas_quad_3: 1,
+    debug_draw: DebugDraw.DISABLED,
   };
 
   it("takes each node property into its field and the game's rules", () => {
-    expect(subViewportDescription(node, root)).toEqual({
+    expect(subViewportDescription(node, root, 'forward_plus')).toEqual({
       msaa2D: 1,
       msaa3D: 3,
       usesDebanding: true,
@@ -144,12 +151,16 @@ describe('subViewportDescription', () => {
       drawsEditorChrome: false,
       previewsEnvironment: false,
       fallbackEnvironment: null,
+      debugDraw: NO_DEBUG_DRAW,
     });
   });
 
   it("takes the root's bias and anisotropic level where the node sets none", () => {
     const unset = { ...node, texture_mipmap_bias: undefined, anisotropic_filtering_level: undefined };
-    expect(subViewportDescription(unset, root)).toMatchObject({ mipmapBias: -0.75, anisotropicLevel: 3 });
+    expect(subViewportDescription(unset, root, 'forward_plus')).toMatchObject({
+      mipmapBias: -0.75,
+      anisotropicLevel: 3,
+    });
   });
 
   it('gives the default SubViewport atlas where the node sets none (edge case)', () => {
@@ -161,20 +172,46 @@ describe('subViewportDescription', () => {
       positional_shadow_atlas_quad_2: undefined,
       positional_shadow_atlas_quad_3: undefined,
     };
-    expect(subViewportDescription(unset, root).positionalShadowAtlas).toEqual({
+    expect(subViewportDescription(unset, root, 'forward_plus').positionalShadowAtlas).toEqual({
       size: 2048,
       quadrantShadows: [4, 4, 16, 64],
     });
   });
 
   it('runs no FXAA under SMAA, which Godot runs after the tone map (edge case)', () => {
-    expect(subViewportDescription({ ...node, screen_space_aa: ScreenSpaceAA.SMAA }, root).usesFxaa).toBe(
-      false
-    );
+    expect(
+      subViewportDescription({ ...node, screen_space_aa: ScreenSpaceAA.SMAA }, root, 'forward_plus').usesFxaa
+    ).toBe(false);
   });
 
   it('drops debanding on an HDR target (edge case)', () => {
-    expect(subViewportDescription({ ...node, use_hdr_2d: true }, root).usesDebanding).toBe(false);
+    expect(subViewportDescription({ ...node, use_hdr_2d: true }, root, 'forward_plus').usesDebanding).toBe(
+      false
+    );
+  });
+});
+
+describe('subViewportDescription of a debug_draw', () => {
+  const root = rootViewportDescription(null);
+  const described = (debug_draw: number, renderer: Renderer = 'forward_plus') =>
+    subViewportDescription(
+      { ...parseSubViewport(heading('SubViewport', { name: 'V' }), {}), debug_draw },
+      root,
+      renderer
+    );
+
+  it("takes the mode's rules", () => {
+    expect(described(DebugDraw.LIGHTING).debugDraw).toBe(
+      debugDrawRulesOf(DebugDraw.LIGHTING, 'forward_plus')
+    );
+  });
+
+  it('draws as Disabled in a mode Compatibility lacks (edge case)', () => {
+    expect(described(DebugDraw.WIREFRAME, 'gl_compatibility').debugDraw).toBe(NO_DEBUG_DRAW);
+  });
+
+  it('draws full meshes under Disable Mesh LOD', () => {
+    expect(described(DebugDraw.DISABLE_LOD).meshLodThreshold).toBe(0);
   });
 });
 
@@ -194,6 +231,11 @@ describe('probeCaptureDescription', () => {
     expect(probeCaptureDescription({ ...root, anisotropicLevel: 4 }).anisotropicLevel).toBe(
       DEFAULT_ANISOTROPIC_FILTERING_LEVEL
     );
+  });
+
+  it('is Disabled in a viewport of a debug mode, as probes draw before it is set (renderer_viewport.cpp:891)', () => {
+    const wireframe = { ...root, debugDraw: debugDrawRulesOf(DebugDraw.WIREFRAME, 'forward_plus') };
+    expect(probeCaptureDescription(wireframe).debugDraw).toBe(NO_DEBUG_DRAW);
   });
 
   it("keeps the root's other facts", () => {

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { UniformNode } from 'three/webgpu';
 import { bindTexture, type BindTexture } from '../../uniforms/passTextures.js';
-import { GODOT_DEFAULT_VISUAL_LAYERS, GODOT_EDITOR_LAYERS_MASK } from '../../../godot/scene/visualLayers.js';
+import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../../godot/scene/visualLayers.js';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
 import type { TemplateUniform } from '../../template/templateUniforms.js';
 import { writeBindings, type Binding, type WriterBinding } from '../../uniforms/bindingTable.js';
@@ -28,6 +28,8 @@ import type { SpecialisedRender } from '../packedSpecialisation.js';
 import { SCENE_DATA } from '../sceneDataBlock.js';
 import type { SpatialOptions, TranspiledSpatial } from '../transpileSpatial.js';
 import { INSTANCE_FLAGS_NON_UNIFORM_SCALE } from '../../../godot/rendering/forwardClustered.js';
+import { cameraVisibleLayersOf } from '../../shadows/shadowPassHooks.js';
+import { ALL_VISUAL_LAYERS } from '../../../godot/scene/visualLayers.js';
 
 const LIGHTS = 'DirectionalLights.directional_lights';
 const RADIANCE_BINDINGS = [RADIANCE_SPECIALISATION] as const;
@@ -78,7 +80,7 @@ const SCENE_BINDINGS: readonly WriterBinding<CompatibilityFrame>[] = [
     uniform: `${SCENE_DATA}.camera_visible_layers`,
     godot: 'rasterizer_scene_gles3.cpp:1516',
     /** @perFrame */
-    value: () => GODOT_EDITOR_LAYERS_MASK,
+    value: ({ camera, shadowCast }) => (shadowCast ? ALL_VISUAL_LAYERS : cameraVisibleLayersOf(camera)),
   },
   {
     uniform: `${SCENE_DATA}.directional_light_count`,

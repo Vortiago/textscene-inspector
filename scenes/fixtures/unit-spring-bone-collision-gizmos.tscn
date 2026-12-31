@@ -1,0 +1,73 @@
+[gd_scene format=3]
+
+; The variables: the gizmo of each SpringBoneCollision3D shape, the colour of an inside collider, and
+; the posed bone and offsets that seat the capsule and the plane. Each stores a transform off its bone.
+; The gizmoLines.test.ts of each shape checks its lines, SeatedCollision.test.tsx the colours, and
+; collisionSeats.test.ts the seats.
+; No other golden: every other scene with a spring bone collider opens with the gizmos off.
+
+[sub_resource type="Environment" id="Clear"]
+background_mode = 1
+background_color = Color(0.3, 0.3, 0.3, 1)
+
+[sub_resource type="StandardMaterial3D" id="Flat"]
+shading_mode = 0
+albedo_color = Color(0.45, 0.4, 0.4, 1)
+
+[sub_resource type="BoxMesh" id="Box"]
+material = SubResource("Flat")
+size = Vector3(0.5, 0.5, 0.5)
+
+[node name="Root" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Clear")
+
+[node name="Box" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 0.4, 0)
+mesh = SubResource("Box")
+
+[node name="Skeleton3D" type="Skeleton3D" parent="."]
+bones/0/name = "Arm"
+bones/0/parent = -1
+bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 0, 0)
+bones/0/enabled = true
+bones/0/position = Vector3(0.6, 0.5, 0)
+bones/0/rotation = Quaternion(0, 0, -0.258819, 0.9659258)
+bones/0/scale = Vector3(1, 1, 1)
+bones/1/name = "Hip"
+bones/1/parent = -1
+bones/1/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0)
+bones/1/enabled = true
+bones/1/position = Vector3(0.5, -0.7, 0.2)
+bones/1/rotation = Quaternion(0.1305262, 0, 0, 0.9914449)
+bones/1/scale = Vector3(1, 1, 1)
+
+[node name="Simulator" type="SpringBoneSimulator3D" parent="Skeleton3D"]
+
+[node name="Sphere" type="SpringBoneCollisionSphere3D" parent="Skeleton3D/Simulator"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 0.5, 0.2)
+radius = 0.4
+
+[node name="InsideSphere" type="SpringBoneCollisionSphere3D" parent="Skeleton3D/Simulator"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, -0.5, 0)
+radius = 0.35
+inside = true
+
+[node name="Capsule" type="SpringBoneCollisionCapsule3D" parent="Skeleton3D/Simulator"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+bone_name = "Arm"
+bone = 0
+position_offset = Vector3(0, 0.2, 0)
+radius = 0.2
+height = 1.0
+
+[node name="Plane" type="SpringBoneCollisionPlane3D" parent="Skeleton3D/Simulator"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+bone_name = "Hip"
+bone = 1
+rotation_offset = Quaternion(0, 0.1950903, 0, 0.9807853)
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(0.8660254, -0.1710101, 0.4698463, 0, 0.9396926, 0.3420201, -0.5, -0.2961981, 0.8137977, 1.24, 0.98, 2.4)
+fov = 60.0

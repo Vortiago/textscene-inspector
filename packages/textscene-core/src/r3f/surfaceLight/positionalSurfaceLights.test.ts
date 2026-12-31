@@ -41,7 +41,7 @@ function rowsOf(...lights: THREE.Light[]) {
   const scene = new THREE.Scene();
   publishScenePositionalLights(
     scene,
-    lights.map((light) => ({ light, isVisible: true }))
+    lights.map((light) => ({ light, isVisible: true, isVisibleInTree: true }))
   );
   return scenePositionalLights(scene);
 }
@@ -70,9 +70,14 @@ describe('scenePositionalLights', () => {
     expect(rowsOf(new THREE.RectAreaLight())).toEqual([]);
   });
 
-  it('leaves out a light the light pass found hidden', () => {
+  it.each([
+    ['in the tree', false],
+    ["by the camera's cull mask alone", true],
+  ])('leaves out a light hidden %s', (_reason, isVisibleInTree) => {
     const scene = new THREE.Scene();
-    publishScenePositionalLights(scene, [{ light: new THREE.PointLight(), isVisible: false }]);
+    publishScenePositionalLights(scene, [
+      { light: new THREE.PointLight(), isVisible: false, isVisibleInTree },
+    ]);
 
     expect(sceneLightPairs(scene).rows).toEqual([]);
   });
@@ -143,7 +148,7 @@ describe('sceneFitsClusterMasks', () => {
       const publish = (extra: THREE.Light[] = []) => {
         publishScenePositionalLights(
           scene,
-          [...lights, ...extra].map((light) => ({ light, isVisible: false }))
+          [...lights, ...extra].map((light) => ({ light, isVisible: false, isVisibleInTree: false }))
         );
       };
       publish();
@@ -165,7 +170,7 @@ describe('sceneHeldLights', () => {
     const heldWith = (...lights: THREE.Light[]) => {
       publishScenePositionalLights(
         scene,
-        lights.map((light) => ({ light, isVisible: true }))
+        lights.map((light) => ({ light, isVisible: true, isVisibleInTree: true }))
       );
       return { ...sceneHeldLights(scene) };
     };
@@ -177,7 +182,9 @@ describe('sceneHeldLights', () => {
 
   it('counts a hidden light, so showing it compiles no program (edge case)', () => {
     const scene = new THREE.Scene();
-    publishScenePositionalLights(scene, [{ light: new THREE.PointLight(), isVisible: false }]);
+    publishScenePositionalLights(scene, [
+      { light: new THREE.PointLight(), isVisible: false, isVisibleInTree: false },
+    ]);
 
     expect(sceneHeldLights(scene)).toEqual({ omni: true, spot: false });
   });
@@ -243,7 +250,9 @@ describe('sceneLightsBefore', () => {
 describe('releaseScenePositionalLights', () => {
   it('clears the lights of a scene whose light pass stops', () => {
     const scene = new THREE.Scene();
-    publishScenePositionalLights(scene, [{ light: new THREE.PointLight(), isVisible: true }]);
+    publishScenePositionalLights(scene, [
+      { light: new THREE.PointLight(), isVisible: true, isVisibleInTree: true },
+    ]);
 
     releaseScenePositionalLights(scene);
 
@@ -255,7 +264,8 @@ describe('sceneLightPairs', () => {
   it('shares rows within a render and snapshots edits on the next pass', () => {
     const scene = new THREE.Scene();
     const light = new THREE.PointLight();
-    const publish = () => publishScenePositionalLights(scene, [{ light, isVisible: true }]);
+    const publish = () =>
+      publishScenePositionalLights(scene, [{ light, isVisible: true, isVisibleInTree: true }]);
     publish();
     const opening = sceneLightPairs(scene).rows;
     expect(scenePositionalLights(scene)).toBe(opening);
@@ -273,7 +283,8 @@ describe('sceneLightPairs', () => {
     const scene = new THREE.Scene();
     const light = new THREE.PointLight(0xffffff, 1, 2);
     const box = new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
-    const publish = () => publishScenePositionalLights(scene, [{ light, isVisible: true }]);
+    const publish = () =>
+      publishScenePositionalLights(scene, [{ light, isVisible: true, isVisibleInTree: true }]);
     const paired = () => (sceneLightPairs(scene).flagsForBox(box, 1) & PAIRED_SOFT_SHADOWS) !== 0;
     publish();
     expect(paired()).toBe(false);
@@ -291,7 +302,7 @@ describe('sceneLightPairs', () => {
     const active = new THREE.Scene();
     const light = new THREE.PointLight();
     Object.assign(light.userData, lightSizeUserData(0.2));
-    publishScenePositionalLights(active, [{ light, isVisible: true }]);
+    publishScenePositionalLights(active, [{ light, isVisible: true, isVisibleInTree: true }]);
     expect(sceneLightPairs(active).hasLayer(1)).toBe(true);
     expect(sceneLightPairs(new THREE.Scene()).hasLayer(1)).toBe(false);
     expect(sceneLightPairs(active).hasLayer(1)).toBe(true);
@@ -301,7 +312,9 @@ describe('sceneLightPairs', () => {
 describe('sortLightPairs', () => {
   it('pairs the rows the first draw then reads, so one render builds them once', () => {
     const scene = new THREE.Scene();
-    publishScenePositionalLights(scene, [{ light: new THREE.SpotLight(), isVisible: true }]);
+    publishScenePositionalLights(scene, [
+      { light: new THREE.SpotLight(), isVisible: true, isVisibleInTree: true },
+    ]);
 
     const [sorted] = sortLightPairs(scene).rows;
 
@@ -313,7 +326,9 @@ describe('sortLightPairs', () => {
     const light = new THREE.SpotLight();
     const shadow = new AtlasSpotShadow();
     light.shadow = shadow;
-    publishScenePositionalLights(scene, [{ light: slottedShadowLight(light), isVisible: true }]);
+    publishScenePositionalLights(scene, [
+      { light: slottedShadowLight(light), isVisible: true, isVisibleInTree: true },
+    ]);
     sortLightPairs(scene);
     shadow.slot = SLOT;
 
@@ -323,7 +338,7 @@ describe('sortLightPairs', () => {
 
   it('pairs the lights of a later publish, and none after a release (edge case)', () => {
     const scene = new THREE.Scene();
-    const published = [{ light: new THREE.SpotLight(), isVisible: true }];
+    const published = [{ light: new THREE.SpotLight(), isVisible: true, isVisibleInTree: true }];
     publishScenePositionalLights(scene, published);
     sortLightPairs(scene);
     publishScenePositionalLights(scene, [...published, ...published]);

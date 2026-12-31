@@ -1,5 +1,5 @@
 [gd_scene format=3]
-; SpringBoneCollisionSphere3D: no visuals, exercises radius and inside, both at
+; SpringBoneCollisionSphere3D: exercises radius and inside, both at
 ; non-default values so the file pins the serialised form rather than the defaults
 ; Godot omits. Parented under a SpringBoneSimulator3D because a collision anywhere
 ; else is inert (SpringBoneCollision3D's linter.ts).

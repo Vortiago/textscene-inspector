@@ -2,9 +2,9 @@
 
 import type { EnumValue } from '../../../godot/classdb/enumNames';
 import type { ShadowmaskMode } from '../../../godot/scene/lightmapGi';
-import type { Node3DProperties } from '../../base/node3d/types';
+import type { VisualInstance3DProperties } from '../visualinstance3d/types';
 
-export interface LightmapGIProperties extends Node3DProperties {
+export interface LightmapGIProperties extends VisualInstance3DProperties {
   /** The `light_data` reference to a LightmapGIData, as written. */
   lightData?: string;
   /** How the bake's shadowmask meets a sun's real-time shadow (`lightmap_gi.h:206`). */

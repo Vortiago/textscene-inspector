@@ -164,7 +164,7 @@ function RenderCameraProvider({ children }: { children: ReactNode }) {
 const PassCameraContext = createContext<WorldCamera | null>(null);
 
 /**
- * Gives the tonemap stage at `path` the attributes of the viewport's current camera, else the world's.
+ * Gives the tonemap stage at `path` the attributes its camera draws with, none without a camera.
  *
  * @canonical The attributes a viewport pass draws with
  */
@@ -173,7 +173,8 @@ export function ViewportPassAttributes({ path, children }: { path: string; child
   const worldAttributes = cameraAttributes.useChosen();
   const currentPath = useCurrentCamera3D(path);
   const camera = useMemo(() => cameraAt(worldCameras, currentPath), [worldCameras, currentPath]);
-  const attributes = drawnAttributes(camera, worldAttributes);
+  // `renderer_scene_cull.cpp:3645`
+  const attributes = camera && drawnAttributes(camera, worldAttributes);
   return (
     <PassCameraContext.Provider value={camera}>
       <CameraAttributesContext.Provider value={attributes}>{children}</CameraAttributesContext.Provider>

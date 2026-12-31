@@ -27,6 +27,7 @@ import {
   parseNonEmptyAabb,
   parseOptionalAabb,
   parseOptionalRect2,
+  rect2Or,
   parseHeadingIndex,
   realOr,
   realVec2Or,
@@ -464,6 +465,34 @@ describe('parseOptionalRect2', () => {
       expect(parseOptionalRect2(bad, 'Rect')).toBeUndefined();
     }
     expect(warnSpy).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe('rect2Or', () => {
+  const FALLBACK = { x: 1, y: 2, w: 3, h: 4 };
+
+  it('reads the rect, with a negative size', () => {
+    expect(rect2Or('Rect2(5, 6, -7, 8)', FALLBACK)).toEqual({ x: 5, y: 6, w: -7, h: 8 });
+  });
+
+  it('stores the rect at single precision', () => {
+    const tenth = Math.fround(0.1);
+    expect(rect2Or('Rect2(0.1, 0.1, 0.1, 0.1)', FALLBACK)).toEqual({
+      x: tenth,
+      y: tenth,
+      w: tenth,
+      h: tenth,
+    });
+  });
+
+  it('gives the fallback silently for an absent value (edge case)', () => {
+    expect(rect2Or(undefined, FALLBACK)).toBe(FALLBACK);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('gives the fallback with a warning that names the property for a malformed value (error case)', () => {
+    expect(rect2Or('Rect2(1, 2, 3)', FALLBACK, 'rect')).toBe(FALLBACK);
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('rect: invalid Rect2'));
   });
 });
 

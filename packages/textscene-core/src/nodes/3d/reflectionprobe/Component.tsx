@@ -13,6 +13,7 @@ import { PluginGizmo } from '../../../r3f/gizmo/PluginGizmo';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { ReflectionProbeObject } from '../../../r3f/reflectionProbe/reflectionProbeObject';
 import { useSceneProbes } from '../../../r3f/reflectionProbe/useSceneProbes';
+import { visualLayersUserData } from '../../../r3f/visualLayers';
 import { Node3D } from '../../base/node3d/Component';
 import { ReflectionProbeGizmo } from './Gizmo';
 import type { ReflectionProbeProperties } from './types';
@@ -27,7 +28,11 @@ export function ReflectionProbe({ node, children }: NodeComponentProps) {
   const aabb = useMemo(() => centredAabb(probe.size), [probe.size]);
   return (
     <Node3D node={node}>
-      <ReflectionProbeElement probe={probe} treeOrder={treeOrder} />
+      <ReflectionProbeElement
+        probe={probe}
+        treeOrder={treeOrder}
+        userData={visualLayersUserData(probe.layers)}
+      />
       <NodeAabb aabb={aabb} />
       <PluginGizmo drawnFor="selected-only">
         <ReflectionProbeGizmo probe={probe} />

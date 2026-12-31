@@ -18,6 +18,7 @@ import { CameraGizmo } from './Gizmo';
 import { adjustCameraTransform } from './godotCameraTransform';
 import { usePublishCamera } from '../../../r3f/environment/worldExposure';
 import { useCameraLens, type SceneCameraLens } from './useCameraLens';
+import { setCameraCullMask } from '../../../r3f/visualLayers';
 import { useRegisterSceneCamera } from '../../../r3f/sceneCameras';
 import { useResolvedEnvironment } from '../worldenvironment/useResolvedEnvironment';
 
@@ -136,7 +137,7 @@ function SceneCamera({
   useLayoutEffect(() => {
     if (cameraRef.current) {
       cameraRef.current.userData.tscnPath = tscnPath;
-      cameraRef.current.userData.cullMask = cullMask;
+      setCameraCullMask(cameraRef.current, cullMask);
     }
   }, [tscnPath, cullMask]);
   // `manual` keeps R3F's resize from refitting the projection to the canvas in pixels. The viewport

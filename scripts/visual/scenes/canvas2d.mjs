@@ -834,4 +834,6 @@ export const CANVAS_2D_SCENES = [
   { name: 'snap-2d-vertices', file: 'snap-2d-vertices/unit-snap-2d-vertices.tscn', mode: '2d' },
   // The variables: the two 2D snap flags of each SubViewport.
   { name: 'subviewport-snap-2d', file: 'unit-subviewport-snap-2d.tscn', mode: '2d' },
+  // The variables: the debug_draw of each SubViewport.
+  { name: 'subviewport-debug-draw', file: 'unit-sub-viewport-debug-draw.tscn', mode: '2d' },
 ];

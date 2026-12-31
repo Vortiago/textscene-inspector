@@ -64,7 +64,7 @@ export const SCREEN_SPACE_AA_MODES: readonly number[] = Object.values(ScreenSpac
  * `Viewport::DebugDraw` (`viewport.h:158-186`). The enum has no `_MAX` sentinel: it ends with
  * INTERNAL_BUFFER in 4.6.3 and with AREA_LIGHT_ATLAS in 4.7.2 (`viewport.h:188-189`).
  */
-const DebugDraw = {
+export const DebugDraw = {
   DISABLED: 0,
   UNSHADED: 1,
   LIGHTING: 2,
@@ -97,6 +97,8 @@ const DebugDraw = {
 } as const;
 
 export const DEBUG_DRAW_NAMES = enumNamesByValue(DebugDraw);
+
+export const DEBUG_DRAW_MODES: readonly number[] = Object.values(DebugDraw);
 
 /** `Viewport::SDFOversize` (`viewport.h:203-209`), without its `_MAX`. */
 const SdfOversize = {

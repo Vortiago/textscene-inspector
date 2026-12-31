@@ -31,7 +31,8 @@ export function applyPhysicalLightUnits(
           ? 'SpotLight3D'
           : null;
     if (!type) continue;
-    const { intensity, userData } = object;
+    const { intensity } = object;
+    const authored: Record<string, unknown> = {};
     const color = object.color.clone();
     const properties = parseLightStrength(raw, godotEnergyOfIntensity(intensity));
     if (raw.light_color) object.color.copy(godotColorToLinear(parseColor(properties.light_color)));
@@ -40,14 +41,15 @@ export function applyPhysicalLightUnits(
     if (type === 'DirectionalLight3D') {
       const lighting = directionalLighting({ ...properties, ...parseDirectionalSky(raw) }, true);
       object.intensity = lighting.intensity;
-      object.userData = { ...userData, ...lighting.userData };
+      for (const key of Object.keys(lighting.userData)) authored[key] = object.userData[key];
+      Object.assign(object.userData, lighting.userData);
     } else {
       object.intensity = lightIntensity(properties, type, true);
     }
     restore.push(() => {
       object.color.copy(color);
       object.intensity = intensity;
-      object.userData = userData;
+      Object.assign(object.userData, authored);
     });
   }
   return () => restore.forEach((reset) => reset());

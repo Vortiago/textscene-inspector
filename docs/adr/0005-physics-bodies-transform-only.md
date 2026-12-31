@@ -4,4 +4,4 @@
 
 A static previewer shows where things are, not how they move. The cost: the viewer never shows motion, gravity or collision response, and a `RigidBody3D` looks identical to a plain Node3D except for its node type in the tree. The omission of physics behaviour is deliberate.
 
-The parsers reuse the Node3D transform parse. Only the collision-shape resources of `CollisionShape3D` (BoxShape3D, ConvexPolygonShape3D, ConcavePolygonShape3D) need new geometry code.
+The parsers reuse the Node3D transform parse. Only the collision-shape resources of `CollisionShape3D` and the polygon of `CollisionPolygon3D` need new geometry code.

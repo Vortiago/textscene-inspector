@@ -6,15 +6,14 @@ import { useLiveScenePass } from '../../../../r3f/liveScenePass';
 import { node3dGroupSpread, transformFromNode3DProperties } from '../../../../r3f/nodeTransform';
 import { useNodeResource } from '../../../../resources/reading';
 import { SHAPE_3D, type Shape3DResource } from '../../../../resources/shapes/shape3d';
-import { useViewShow } from '../../../../r3f/viewShow/ViewShowContext';
 import { sameData } from '../../../../utils/sameData';
+import { CollisionOverlay } from '../../shared/CollisionOverlay';
 import { DEFAULT_COLLISION_DEBUG_COLOR } from '../../shared/debugColor';
 import { CollisionGizmo } from './CollisionGizmo';
 import { debugLooks } from './debugLook';
 
 export function CollisionShape3D({ node, children }: NodeComponentProps) {
   const properties = node.properties as CollisionShape3DProperties;
-  const { collisions: showCollisions } = useViewShow();
 
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
 
@@ -22,7 +21,11 @@ export function CollisionShape3D({ node, children }: NodeComponentProps) {
 
   return (
     <group name={node.name} {...node3dGroupSpread(transform)}>
-      {showCollisions && shape ? <VisibleShape shape={shape} properties={properties} /> : null}
+      {shape && (
+        <CollisionOverlay isDisabled={properties.disabled === true}>
+          <VisibleShape shape={shape} properties={properties} />
+        </CollisionOverlay>
+      )}
       {children}
     </group>
   );
