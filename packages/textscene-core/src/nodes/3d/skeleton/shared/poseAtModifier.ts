@@ -12,8 +12,10 @@ const globalPosesAtModifier = perObject((_: BonePoses) => new Map<TscnNode, read
 export const readPoseAtModifier: PoseModifierReader = (node) => {
   if (!(node.properties as SkeletonModifier3DProperties).active) return null;
   return {
+    // It writes no pose, so no influence blends one.
     influence: 1,
     readsOnly: true,
+    // physical_bone_simulator_3d.cpp:71-90
     edit(poses) {
       globalPosesAtModifier(poses).set(node, poses.globalPoses());
     },

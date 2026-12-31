@@ -5,7 +5,7 @@ status: unimplemented
 fixture: unit-spring-bone-collision-plane-3d.tscn
 # image: unit-spring-bone-collision-plane-3d
 visual: false
-renders_as: nothing yet, Godot's spring solver pushes bones off its plane, the previewer does not
+renders_as: nothing yet of its push on the spring bones, but its editor gizmo on its bone
 ---
 
 # SpringBoneCollisionPlane3D
@@ -24,11 +24,11 @@ Strict parsing format-checks the inherited set (4 inherited from SpringBoneColli
 | `valid-springbonecollision3d-parent` (type-family match) | `springbonecollision3d-outside-springbonesimulator3d` | warning |
 <!-- lint:end -->
 
-SpringBoneCollisionPlane3D binds no property of its own, so it registers the parser of SpringBoneCollision3D, which reads the bone and its offsets. A value that parser cannot read keeps the default, and only strict reports it.
+SpringBoneCollisionPlane3D binds no property of its own, so it registers the parser of SpringBoneCollision3D, which reads the bone and its offsets. A value that parser cannot read keeps the default.
 
 ## The seat
 
-Under an active SpringBoneSimulator3D the plane stands on its bone, as in Godot. `position_offset` turns with the bone and does not scale with it. `rotation_offset` turns the plane on the spot. The pose is the one at the simulator's place among the modifiers, and a clip that moves the bone moves the plane. A plane with no bone, or under an inactive simulator, keeps its own transform.
+Under an active SpringBoneSimulator3D that is its parent, the plane stands on its bone, as in Godot. `position_offset` turns with the bone and does not scale with it. `rotation_offset` turns the plane on the spot. The pose is the one at the simulator's place among the modifiers, and a clip that moves the bone moves the plane. A plane with no bone, or under an inactive simulator, keeps its own transform. A node that reads the plane, such as a RemoteTransform3D beneath it, reads the seat of the file pose.
 
 ## The gizmo
 
@@ -36,4 +36,5 @@ With the Gizmos toggle on, the plane draws the gizmo of Godot's editor, selected
 
 ## Known limitations
 
+- **Editor only** The gizmo draws for every plane when the Gizmos toggle is on, which a capture keeps off.
 - **Needs runtime** Godot's SpringBoneSimulator3D pushes its bones off this plane each frame, but here the bones hold their rest pose.

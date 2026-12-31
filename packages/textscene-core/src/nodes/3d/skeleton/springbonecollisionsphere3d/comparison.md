@@ -5,7 +5,7 @@ status: unimplemented
 fixture: unit-spring-bone-collision-sphere-3d.tscn
 # image: unit-spring-bone-collision-sphere-3d
 visual: false
-renders_as: nothing yet, Godot's spring solver collides bones with it, the previewer does not
+renders_as: nothing yet of its push on the spring bones, but its editor gizmo on its bone
 ---
 
 # SpringBoneCollisionSphere3D
@@ -29,11 +29,11 @@ Strict parsing format-checks these `SpringBoneCollisionSphere3D` properties, plu
 | `valid-springbonecollision3d-parent` (type-family match) | `springbonecollision3d-outside-springbonesimulator3d` | warning |
 <!-- lint:end -->
 
-`parser.ts` reads `radius` and `inside` beside the bone of the base. A `radius = wide` keeps the default, and only strict reports it.
+`parser.ts` reads `radius` and `inside` beside the bone of the base. A `radius = wide` keeps the default.
 
 ## The seat
 
-Under an active SpringBoneSimulator3D the sphere stands on its bone, as in Godot. `position_offset` turns with the bone and does not scale with it. `rotation_offset` turns the sphere on the spot. The pose is the one at the simulator's place among the modifiers, and a clip that moves the bone moves the sphere. A sphere with no bone, or under an inactive simulator, keeps its own transform.
+Under an active SpringBoneSimulator3D that is its parent, the sphere stands on its bone, as in Godot. `position_offset` turns with the bone and does not scale with it. `rotation_offset` turns the sphere on the spot. The pose is the one at the simulator's place among the modifiers, and a clip that moves the bone moves the sphere. A sphere with no bone, or under an inactive simulator, keeps its own transform. A node that reads the sphere, such as a RemoteTransform3D beneath it, reads the seat of the file pose.
 
 ## The gizmo
 
@@ -41,4 +41,5 @@ With the Gizmos toggle on, the sphere draws the gizmo of Godot's editor, selecte
 
 ## Known limitations
 
+- **Editor only** The gizmo draws for every sphere when the Gizmos toggle is on, which a capture keeps off.
 - **Needs runtime** Godot's SpringBoneSimulator3D resolves its bones against this sphere each frame, but here the bones hold their rest pose.

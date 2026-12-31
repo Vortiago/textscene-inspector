@@ -97,12 +97,13 @@ The Skeleton3D bones are a skinned line list, as in Godot (`skeleton_3d_editor_p
 the rest and the bones move them, so a clip or a modifier builds no geometry again.
 
 The SpringBoneCollision3D plugin draws a sphere, a capsule or a plane in vertex colours
-(`spring_bone_3d_gizmo_plugin.cpp:284-290`). An inside collider has a vertex colour of its own. The unselected
+(`spring_bone_3d_gizmo_plugin.cpp:292-326`). An inside collider has a vertex colour of its own. The unselected
 material tints both by the outside colour.
 
-The Skeleton3D and SpringBoneCollision3D plugins use the same two materials, which `vertexColorGizmoLooks` holds.
-They draw through the shader pipeline of the previewer, so they take tone mapping as a node's material does.
-They sit outside `PluginGizmo` and never fade.
+The Skeleton3D and SpringBoneCollision3D plugins make the same two kinds of material.
+`vertexColorGizmoLooks` builds them from the tint of the plugin. They draw through the shader
+pipeline of the previewer, so they take tone mapping as a node's material does. They sit
+outside `PluginGizmo` and never fade.
 
 ### The instantiated look
 

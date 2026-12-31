@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { heading } from '../../../../parser/testing/parserKit';
+import { TscnParser } from '../../../../parser/TscnParser';
+import './index';
 import { parseSpringBoneCollisionCapsule3D } from './parser';
 
 const parse = (properties: Record<string, string>) =>
@@ -22,8 +24,18 @@ describe('parseSpringBoneCollisionCapsule3D', () => {
     ['a height under two default radii', { height: '0.125' }, 0.0625, 0.125],
     ['a height that lowers the radius written before it', { radius: '1.0', height: '1.0' }, 0.5, 1],
     ['a radius that raises the height written before it', { height: '1.0', radius: '1.0' }, 1, 2],
-    ['the height a later height replaces', { radius: '0.5', height: '3.0' }, 0.5, 3],
+    ['a height that replaces the one the radius raised', { radius: '0.5', height: '3.0' }, 0.5, 3],
   ])('applies the setters in file order: %s', (_label, properties, radius, height) => {
     expect(parse(properties)).toMatchObject({ radius, height });
+  });
+
+  it('runs both writes of a property that an override writes again (edge case)', () => {
+    const { nodes } = new TscnParser().parse(`[gd_scene format=3]
+[node name="Capsule" type="SpringBoneCollisionCapsule3D"]
+radius = 1.0
+height = 1.0
+height = 4.0
+`);
+    expect(nodes[0]!.properties).toMatchObject({ radius: 0.5, height: 4 });
   });
 });

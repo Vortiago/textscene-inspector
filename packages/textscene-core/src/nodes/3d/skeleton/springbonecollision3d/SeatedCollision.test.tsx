@@ -105,7 +105,7 @@ describe('the colour of a collider gizmo', () => {
     expect((await drawnGizmo(type, properties)).colors).toEqual(new Set([color]));
   });
 
-  // spring_bone_3d_gizmo_plugin.cpp:284-290
+  // spring_bone_3d_gizmo_plugin.cpp:303
   it('is tinted by the outside colour on both sides while unselected', async () => {
     expect(albedoHex((await drawnGizmo(SPHERE, 'inside = true\n')).material)).toBe('99cce6');
   });
@@ -114,6 +114,11 @@ describe('the colour of a collider gizmo', () => {
     const gizmo = await drawnGizmo(SPHERE, '', { instantiated: true });
     expect(albedoHex(gizmo.material)).toBe('99cce6');
     expect(gizmo.colors).toEqual(new Set([OUTSIDE]));
+  });
+
+  it('draws nothing for a radius past the largest float (edge case)', async () => {
+    const renderer = await mount(SPHERE, 'radius = 1e39\n');
+    expect(renderer.scene.findAllByType('LineSegments')).toHaveLength(0);
   });
 
   it('draws over the scene while selected', async () => {

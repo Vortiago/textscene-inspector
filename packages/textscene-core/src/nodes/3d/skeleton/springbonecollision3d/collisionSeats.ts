@@ -1,3 +1,4 @@
+import { perObject } from '@textscene/utils/perObject';
 import {
   basisFromQuaternion,
   basisGetRotationQuaternion,
@@ -16,53 +17,73 @@ import { passGlobals } from '../../../../r3f/liveGlobalTransform.js';
 import { liveNodePatches, sceneAttachments } from '../../../../r3f/liveNodePatches.js';
 import { liveScenePassResults, type LiveScenePass } from '../../../../r3f/liveScenePass.js';
 import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
-import { layeredPatches, NO_PATCHES } from '../../../../r3f/nodePatch.js';
+import { layeredPatches, NO_PATCHES, type NodePatches } from '../../../../r3f/nodePatch.js';
 import { parentPathOf } from '../../../../utils/nodePath.js';
 import { isSkeleton3D } from '../../skeleton3d/isSkeleton3D.js';
-import { keepSeat } from '../../skeleton3d/placedSeat.js';
+import { keepSeat, withSeatsLaid, type PlacedSeat } from '../../skeleton3d/placedSeat.js';
 import { posedSkeletonOf } from '../../skeleton3d/skeletonBindings.js';
 import type { BoneSeat } from '../../skeleton3d/useSeatedGroup.js';
+import { attachmentBindings } from '../boneattachment3d/attachmentBindings.js';
 import { boneOf } from '../shared/boneOf.js';
 import { globalPoseAtModifier } from '../shared/poseAtModifier.js';
 import type { SkeletonModifier3DProperties } from '../skeletonmodifier3d/types.js';
 import type { SpringBoneCollision3DProperties } from './types.js';
 
-/** `SpringBoneSimulator3D::_process_collisions`, `spring_bone_simulator_3d.cpp:1502-1514` */
+type AttachmentBindings = ReturnType<typeof attachmentBindings>;
+
 export const seatSpringBoneCollisions: LiveScenePass<BoneSeat> = (tree, snapshot) => {
+  const placed = liveScenePassResults(liveNodePatches, tree, snapshot);
   const seats = new Map<string, BoneSeat>();
+  for (const [link, seat] of seatsOver(tree, placed, () => sceneAttachments(tree, snapshot)))
+    seats.set(link.path, keepSeat(link.step.node, link.path, seat));
+  return seats;
+};
+
+/** `placed` with each collider on its seat, over any relay write, as a node beneath it reads it. */
+export const withCollisionSeats = (
+  tree: LiveTree,
+  placed: NodePatches,
+  attachments: () => AttachmentBindings = () => attachmentBindings(tree, placed, placed)
+): NodePatches => withSeatsLaid(placed, seatsOver(tree, placed, attachments));
+
+/** `SpringBoneSimulator3D::_process_collisions`, `spring_bone_simulator_3d.cpp:1502-1514` */
+function seatsOver(
+  tree: LiveTree,
+  placed: NodePatches,
+  attachments: () => AttachmentBindings
+): Map<LiveLink, PlacedSeat> {
+  const seats = new Map<LiveLink, PlacedSeat>();
   const colliders = simulatedCollidersOf(tree);
   if (colliders.length === 0) return seats;
-  const placed = liveScenePassResults(liveNodePatches, tree, snapshot);
-  const attachments = sceneAttachments(tree, snapshot);
-  const globals = passGlobals(tree, layeredPatches(attachments.updates?.seats ?? NO_PATCHES, placed));
+  const bindings = attachments();
+  const globals = passGlobals(tree, layeredPatches(bindings.updates?.seats ?? NO_PATCHES, placed));
   for (const { link, simulator, skeleton } of colliders) {
     const properties = link.step.node.properties as SpringBoneCollision3DProperties;
-    const posed = posedSkeletonOf(skeleton, tree, placed, attachments);
+    const posed = posedSkeletonOf(skeleton, tree, placed, bindings);
     const bone = boneOf(posed.posesUnder(null), properties.boneName, properties.bone);
     if (bone < 0) continue;
     const skeletonGlobal = globals.globalAt(skeleton.path);
     const parentInverse = properties.top_level ? null : globals.inverseGlobalAt(simulator.path);
-    const seat = {
+    seats.set(link, {
       posePath: skeleton.path,
       posed,
       space: parentInverse ? [skeletonGlobal, parentInverse] : [skeletonGlobal],
-      localUnder: (pose: Parameters<BoneSeat['localUnder']>[0]) => {
+      localUnder: (pose) => {
         const bonePose = globalPoseAtModifier(posed.posesUnder(pose), simulator.step.node, bone);
         const global = offsetFrom(multiplyTransform3D(skeletonGlobal, bonePose), properties);
         return parentInverse ? multiplyTransform3D(parentInverse, global) : global;
       },
-    };
-    seats.set(link.path, keepSeat(link.step.node, link.path, seat));
+    });
   }
   return seats;
-};
+}
 
 interface Simulation {
   simulator: LiveLink;
   skeleton: LiveLink;
 }
 
-function simulatedCollidersOf(tree: LiveTree): (Simulation & { link: LiveLink })[] {
+const simulatedCollidersOf = perObject((tree: LiveTree) => {
   const colliders: (Simulation & { link: LiveLink })[] = [];
   tree.fold<Simulation | null, void>(null, (link, simulation, descend) => {
     if (simulation && descendsFromClass(link.step.node.type, 'SpringBoneCollision3D'))
@@ -70,7 +91,7 @@ function simulatedCollidersOf(tree: LiveTree): (Simulation & { link: LiveLink })
     descend(simulationOf(link, tree));
   });
   return colliders;
-}
+});
 
 /** What `link` simulates its direct children on, or null for any node but an active simulator. */
 function simulationOf(link: LiveLink, tree: LiveTree): Simulation | null {

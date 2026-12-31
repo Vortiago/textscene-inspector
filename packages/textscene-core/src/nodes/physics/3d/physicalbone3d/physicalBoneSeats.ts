@@ -11,7 +11,7 @@ import {
   orthonormalizedTransform3D,
   type Transform3D,
 } from '../../../../godot/math/transform3d.js';
-import { keepSeat, type PlacedSeat } from '../../../3d/skeleton3d/placedSeat.js';
+import { keepSeat, withSeatsLaid, type PlacedSeat } from '../../../3d/skeleton3d/placedSeat.js';
 import { posedSkeletonOf, type PosedSkeleton } from '../../../3d/skeleton3d/skeletonBindings.js';
 import type { BoneSample } from '../../../3d/skeleton3d/poseSample.js';
 import type { BoneSeat } from '../../../3d/skeleton3d/useSeatedGroup.js';
@@ -35,11 +35,14 @@ export const seatPhysicalBones: LiveScenePass<BoneSeat> = (tree, snapshot) => {
 
 /** `NOTIFICATION_POST_ENTER_TREE`, `physical_bone_3d.cpp:757-760` */
 export const withPhysicalBoneEntrySeats = (tree: LiveTree, placed: NodePatches): NodePatches =>
-  withSeats(
-    tree,
+  withSeatsLaid(
     placed,
-    () => attachmentBindings(tree, placed, placed),
-    () => true
+    seatsOver(
+      tree,
+      placed,
+      () => attachmentBindings(tree, placed, placed),
+      () => true
+    )
   );
 
 /** `placed` with each body that an active simulator resets back on its seat, over any relay write. */
@@ -47,21 +50,7 @@ export const withPhysicalBoneResets = (
   tree: LiveTree,
   placed: NodePatches,
   sceneBindings: () => AttachmentBindings
-): NodePatches => withSeats(tree, placed, sceneBindings, follows);
-
-function withSeats(
-  tree: LiveTree,
-  placed: NodePatches,
-  attachments: () => AttachmentBindings,
-  laysSeat: (seat: BoneSeat) => boolean
-): NodePatches {
-  const seats = seatsOver(tree, placed, attachments, laysSeat);
-  if (seats.size === 0) return placed;
-  const seated = new Map(placed);
-  for (const [{ path }, seat] of seats)
-    seated.set(path, { ...placed.get(path), transform: seat.localUnder(null) });
-  return seated;
-}
+): NodePatches => withSeatsLaid(placed, seatsOver(tree, placed, sceneBindings, follows));
 
 /** Each PhysicalBone3D of `tree` in tree order, so a body seats before the bodies beneath it. */
 const physicalBonesOf = perObject((tree: LiveTree): readonly LiveLink[] => {

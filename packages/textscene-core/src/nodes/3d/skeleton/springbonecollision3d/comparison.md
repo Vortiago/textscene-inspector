@@ -31,7 +31,7 @@ Strict parsing format-checks these `SpringBoneCollision3D` properties, plus 17 i
 | `valid-springbonecollision3d-parent` (type-family match) | `springbonecollision3d-outside-springbonesimulator3d` | warning |
 <!-- lint:end -->
 
-`parser.ts` reads `bone_name`, `bone`, `position_offset` and `rotation_offset` for the three shapes. A value it cannot read keeps the default, and only strict reports it.
+`parser.ts` reads `bone_name`, `bone`, `position_offset` and `rotation_offset` for the three shapes. A value it cannot read keeps the default.
 
 ## Known limitations
 

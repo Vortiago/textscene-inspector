@@ -1,4 +1,4 @@
-// skeleton_3d_editor_plugin.cpp:1592-1597, spring_bone_3d_gizmo_plugin.cpp:236-241
+// skeleton_3d_editor_plugin.cpp:1592-1597, spring_bone_3d_gizmo_plugin.cpp:234-239
 export const VERTEX_COLOR_GIZMO_UNSELECTED_MATERIAL = {
   shading_mode: '0',
   transparency: '1',
@@ -7,7 +7,7 @@ export const VERTEX_COLOR_GIZMO_UNSELECTED_MATERIAL = {
   disable_fog: 'true',
 } as const;
 
-// skeleton_3d_editor_plugin.cpp:1601-1620, spring_bone_3d_gizmo_plugin.cpp:246-265
+// skeleton_3d_editor_plugin.cpp:1601-1620, spring_bone_3d_gizmo_plugin.cpp:244-263
 export const VERTEX_COLOR_GIZMO_SELECTED_SHADER = `
 shader_type spatial;
 render_mode unshaded, shadows_disabled;

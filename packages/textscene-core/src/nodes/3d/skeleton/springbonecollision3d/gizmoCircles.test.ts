@@ -19,7 +19,8 @@ describe('circleSegments', () => {
       { x: 0, y: 5, z: 0 },
       { x: 0, y: -5, z: 0 },
     ]);
-    expect(segments.map(([, y]) => y)).toEqual([...Array(8).fill(5), ...Array(8).fill(-5)]);
+    const heights = segments.map((segment) => [segment[1], segment[4]]);
+    expect(heights).toEqual([...Array(8).fill([5, 5]), ...Array(8).fill([-5, -5])]);
   });
 
   it('collapses to its centre at radius 0 (edge case)', () => {

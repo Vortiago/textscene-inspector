@@ -5,7 +5,7 @@ status: unimplemented
 fixture: unit-spring-bone-collision-capsule-3d.tscn
 # image: unit-spring-bone-collision-capsule-3d
 visual: false
-renders_as: nothing yet, Godot's spring solver collides bones with it, the previewer does not
+renders_as: nothing yet of its push on the spring bones, but its editor gizmo on its bone
 ---
 
 # SpringBoneCollisionCapsule3D
@@ -35,7 +35,7 @@ Strict parsing format-checks these `SpringBoneCollisionCapsule3D` properties, pl
 
 ## The seat
 
-Under an active SpringBoneSimulator3D the capsule stands on its bone, as in Godot. `position_offset` turns with the bone and does not scale with it. `rotation_offset` turns the capsule on the spot. The pose is the one at the simulator's place among the modifiers, and a clip that moves the bone moves the capsule. A capsule with no bone, or under an inactive simulator, keeps its own transform.
+Under an active SpringBoneSimulator3D that is its parent, the capsule stands on its bone, as in Godot. `position_offset` turns with the bone and does not scale with it. `rotation_offset` turns the capsule on the spot. The pose is the one at the simulator's place among the modifiers, and a clip that moves the bone moves the capsule. A capsule with no bone, or under an inactive simulator, keeps its own transform. A node that reads the capsule, such as a RemoteTransform3D beneath it, reads the seat of the file pose.
 
 ## The gizmo
 
@@ -43,4 +43,5 @@ With the Gizmos toggle on, the capsule draws the gizmo of Godot's editor, select
 
 ## Known limitations
 
+- **Editor only** The gizmo draws for every capsule when the Gizmos toggle is on, which a capture keeps off.
 - **Needs runtime** Godot's SpringBoneSimulator3D resolves its bones against this capsule each frame, but here the bones hold their rest pose.

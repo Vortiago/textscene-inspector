@@ -1,7 +1,7 @@
 [gd_scene format=3]
 ; SpringBoneCollisionPlane3D: an infinite XZ plane whose normal is the rotated +Y
 ; axis. It binds no property of its own, so the inherited position_offset and rotation_offset
-; place it on top of the node transform. It sits under a SpringBoneSimulator3D, the effective
+; place it on its bone. It sits under a SpringBoneSimulator3D, the effective
 ; shape Godot would write, since elsewhere the simulation never consults it.
 
 [node name="Root" type="Node3D"]

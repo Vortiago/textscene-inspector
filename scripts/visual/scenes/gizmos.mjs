@@ -70,7 +70,7 @@ export const GIZMO_SCENES = [
     gizmos: true,
     collisions: true,
   },
-  // The variables: the SpringBoneCollision3D gizmos, the inside colour, and the bones that seat the capsule and the plane.
+  // The variables: the SpringBoneCollision3D gizmos, the inside colour and the seats on the bones.
   { name: 'spring-bone-collision-3d-unselected', file: 'unit-spring-bone-collision-gizmos.tscn', camera: 'Root/Camera3D', gizmos: true },
   // The variables: the same scene, with the selected sphere drawn over the box.
   { name: 'spring-bone-collision-3d-selected', file: 'unit-spring-bone-collision-gizmos.tscn', camera: 'Root/Camera3D', gizmos: true, select: 'Root/Skeleton3D/Simulator/Sphere' },
