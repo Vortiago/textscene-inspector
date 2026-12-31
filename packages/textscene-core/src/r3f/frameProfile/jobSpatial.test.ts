@@ -113,7 +113,7 @@ async function setup(object: THREE.Object3D = new THREE.Mesh(new THREE.PlaneGeom
     fireSceneRender(scene, camera);
     publishScenePositionalLights(
       scene,
-      lights.map((light) => ({ light, isVisible: light.visible }))
+      lights.map((light) => ({ light, isVisible: light.visible, isVisibleInTree: light.visible }))
     );
     const state: SpatialScene = {
       camera,

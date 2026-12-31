@@ -47,18 +47,16 @@ list has a shadow. `lightLists.ts` builds both lists from the visible declared l
   four splits.
 - A light among the eight but outside the shadow list gets no fit and no split sun. Its declarer
   derives `castShadow` from the same declaration, so that is off.
-- A visible light past the eighth leaves three's render through its layers (`droppedLight.ts`), so
-  it neither lights nor casts, as in Godot.
+- A visible light past the eighth, or off the camera's `cull_mask`, leaves three's render through its
+  layers (`droppedLight.ts`), so it neither lights nor casts, as in Godot.
 - A hidden light gets no fit and keeps no split sun, as three renders neither.
 
-Godot builds the lists per camera, from the layers that camera sees (`:3258`). The previewer maps
-neither `cull_mask` nor `layers` onto three's layers, so every camera that renders a scene sees every
-light. The main view, a SubViewport pass and a screenshot all keep three's default layer. Only the 2D
-light accumulation pass changes its camera's layers, and it renders a 2D canvas, which has no fitter.
-So the lists ignore layers, and every render of a steady scene gets the same lists.
+Godot builds the lists per camera, from the lights on the `cull_mask` of that camera (`:3258`), and so
+does the previewer. A light off the mask takes no place among the eight and no share of the atlas. It
+leaves the render through three's layers and keeps its split sun, because another camera can draw it
+in the same frame.
 
-Lists per camera would cost more where two cameras differ. Each render would attach or release a
-split sun and move every share of the atlas.
+A split casts from the instances on both the `cull_mask` and the light's `shadow_caster_mask` (`:3143`).
 
 ## The port
 
@@ -222,8 +220,9 @@ in the shadow list draws its map through two parts, whatever its split count:
 - `SplitSunLight` (`splitSun.ts`), a child of the declared light on the sun path. The fitter
   attaches it with the light's first successful fit, and then hides the declared light from the
   render through its layers. Each fit copies the declared light's colour, intensity and shadow
-  strength onto it. A light that stops casting or leaves the shadow list, and the fitter's
-  unmount, remove it and restore the declared light.
+  strength onto it. A light that casts no shadow, that is hidden in the tree or that leaves
+  the scene, and the fitter's unmount, remove it and restore the declared light. A light that this
+  camera does not draw keeps it with its layers off.
 - `DirectionalSplitShadow` (`splitShadow.ts`), the sun's shadow: one orthographic camera per
   slot, and a world-to-atlas matrix per slot. It draws into the light's share of the atlas, with
   the splits where Godot puts them in that share. A slot past the light's last split draws nothing

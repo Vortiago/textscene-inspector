@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import * as THREE from 'three';
 import { frustumForAspect, inverse } from '../../../godot/math/projection.js';
 import { renderInGodotRows } from '../../pipeline/godotRows.js';
@@ -11,6 +11,8 @@ import {
 } from './fitSceneDirectionalShadows.js';
 import { sceneLights } from './lightLists.js';
 import { splitSunOf } from './splitSun.js';
+import { shadowCameraMask } from '../casterVolume.js';
+import { installMaskHost, withMask } from '../shadowPassHooks.testkit.js';
 
 function perspective() {
   const view = new THREE.PerspectiveCamera(75, 4 / 3, 0.05, 4000);
@@ -32,13 +34,14 @@ function counted() {
   const behind = new THREE.Mesh(box.geometry);
   behind.position.z = 20;
   scene.add(sun, sun.target, box, sphere, behind);
-  function fit(camera: THREE.Camera, mode: number, angle = 0, tighter = true) {
+  function fit(camera: THREE.Camera, mode: number, angle = 0, tighter = true, casterMask?: number) {
     sun.userData = directionalShadowUserData(
       directionalShadowDeclaration(
         {
           shadow_enabled: true,
           directional_shadow_mode: mode,
           light_angular_distance: angle,
+          shadow_caster_mask: casterMask,
         },
         'forward_plus',
         2
@@ -46,7 +49,7 @@ function counted() {
     );
     scene.updateMatrixWorld();
     camera.updateMatrixWorld();
-    fitSceneDirectionalShadows(scene, camera, sceneLights(scene), tighter);
+    fitSceneDirectionalShadows(scene, camera, sceneLights(scene, camera), tighter);
     return splitSunOf(sun)!.shadow;
   }
   return { scene, sun, box, sphere, behind, fit };
@@ -177,6 +180,30 @@ describe("Godot's directional caster planes", () => {
     expect(draws(straight, box)).toBe(1);
     expect(draws(straight, behind)).toBe(0);
     expect(draws(fit(perspective(), 0), box)).toBe(1);
+    releaseSceneLights(scene);
+  });
+});
+
+describe('the casters a directional light draws', () => {
+  it.each([
+    { mode: 0, casterMask: undefined, cullMask: 3, drawn: [true, true, false] },
+    { mode: 0, casterMask: 2, cullMask: 3, drawn: [false, true, false] },
+    { mode: 2, casterMask: 2, cullMask: 3, drawn: [false, true, false] },
+    { mode: 2, casterMask: 6, cullMask: 5, drawn: [false, false, true] },
+    { mode: 1, casterMask: 0, cullMask: 0xffffffff, drawn: [false, false, false] },
+    { mode: 1, casterMask: 0xffffffff, cullMask: 0xffffffff, drawn: [true, true, true] },
+  ])('share a layer with both shadow_caster_mask and the camera mask, case %#', (masks) => {
+    installMaskHost(onTestFinished);
+    const { scene, sun, box, fit } = counted();
+    const shadow = fit(withMask(perspective(), masks.cullMask), masks.mode, 0, true, masks.casterMask);
+    const drawn = [1, 2, 4].map((layers) => {
+      box.userData.layers = layers;
+      shadow.updateMatrices(sun);
+      return draws(shadow, box) > 0;
+    });
+    expect(drawn).toEqual(masks.drawn);
+    const cameraMask = shadowCameraMask(shadow.getCamera(shadow.splitCount - 1));
+    expect([1, 2, 4].map((layers) => (cameraMask & layers) !== 0)).toEqual(masks.drawn);
     releaseSceneLights(scene);
   });
 });

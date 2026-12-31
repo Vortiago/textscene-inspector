@@ -174,6 +174,19 @@ describe('lights in a render', () => {
   });
 });
 
+describe('a render with an override material', () => {
+  it('runs no follower and scales no emission, as a height field draws no sky and no fog', async () => {
+    const { scene } = await mount(2);
+    const follower = vi.fn();
+    const stop = followSceneExposure(scene, follower);
+    scene.overrideMaterial = new THREE.ShaderMaterial();
+    const emission = emissionInRender(scene);
+    scene.overrideMaterial = null;
+    stop();
+    expect([emission, follower.mock.calls.length]).toEqual([1, 0]);
+  });
+});
+
 describe('drawAtExposure', () => {
   /** The emission factor a render fired inside `drawAtExposure` writes. */
   function emissionDrawnAt(scene: THREE.Scene, exposure: number | null): number {

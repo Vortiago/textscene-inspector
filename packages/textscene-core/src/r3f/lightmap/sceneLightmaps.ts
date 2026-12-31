@@ -23,6 +23,7 @@ import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum';
 import { type LightmapSource } from '../../shaders/spatial/lightmaps';
 import { compareReadyOrder, type TreeOrder } from '../contexts/TreeOrderContext';
 import { observeSceneCamera } from '../sceneRenderCamera';
+import { cameraCullMask, isInMask } from '../visualLayers';
 import { MAX_LIGHTMAPS } from '../../godot/rendering/forwardClustered';
 
 /** One LightmapGI as the surfaces it lights read it. Its component writes every field but `isDrawn`. */
@@ -171,7 +172,8 @@ class SceneLightmaps {
 
   private cull(camera: THREE.Camera): void {
     cameraFrustum(camera, frustum);
-    for (const instance of this.instances) instance.isDrawn = isCulledIn(instance);
+    const cullMask = cameraCullMask(camera);
+    for (const instance of this.instances) instance.isDrawn = isCulledIn(instance, cullMask);
     this.shown = this.inReadyOrder()
       .filter((instance) => instance.isDrawn)
       .slice(0, MAX_LIGHTMAPS);
@@ -190,8 +192,8 @@ function animationFrameSeconds(): number {
   return (typeof frameTime === 'number' ? frameTime : performance.now()) / 1000;
 }
 
-function isCulledIn(instance: LightmapInstance): boolean {
-  if (!instance.atlas || !isIndexedLightmap(instance)) return false;
+function isCulledIn(instance: LightmapInstance, cullMask: number): boolean {
+  if (!instance.atlas || !isInMask(instance.object, cullMask) || !isIndexedLightmap(instance)) return false;
   return frustum.intersectsBox(worldBoundsOf(instance, worldBounds));
 }
 

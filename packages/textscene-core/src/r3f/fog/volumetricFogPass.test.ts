@@ -21,6 +21,7 @@ import { AREA_LIGHT_ATLAS_UNIFORM } from '../areaLight/areaTextureFetch';
 import { skyOctmapLayout } from '../../godot/rendering/environment/skyReflection';
 import { hideShownSky, SkyRadiance } from '../sky/skyRadiance';
 import { SKY_LAYERS_UNIFORM, skyLayersSlot } from '../sky/skyRadiance.testkit';
+import { setCameraCullMask } from '../visualLayers';
 
 type VolumetricFogInputs = Parameters<VolumetricFogPass['prepare']>[3];
 
@@ -334,6 +335,21 @@ describe('VolumetricFogPass.prepare', () => {
 
     expect(pass.prepare(renderer.asWebGL, scene, view, fog)).toBe(0);
     expect(renderer.take()).toEqual({ lightDraws: [], copies: 0 });
+  });
+
+  it('draws again for a still view whose camera takes another cull mask', () => {
+    const renderer = new RecordingRenderer();
+    const pass = new VolumetricFogPass();
+    const scene = new THREE.Scene();
+    const view = camera();
+    const fog = inputs();
+    settle(pass, renderer, scene, view, fog);
+    renderer.take();
+    setCameraCullMask(view, 1);
+
+    pass.prepare(renderer.asWebGL, scene, view, fog);
+
+    expect(renderer.take().lightDraws).toHaveLength(PROJECT.volumeDepth);
   });
 
   it('blends a moving view into its history at the reprojection amount, one jitter a frame', () => {

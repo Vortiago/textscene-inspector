@@ -5,11 +5,13 @@ import type { TscnNode } from '../../../parser/types';
 import type { LiveNode } from '../../../resources/liveNode';
 import type { Node3DProperties } from '../../../nodes/base/node3d/types';
 import { resetAuthoredBlendShapes, writeAuthoredBlendShape } from '../../animation/authoredBlendShapes';
+import { perObject } from '@textscene/utils/perObject';
+import { visualLayersOf } from '../../visualLayers';
 import { parseOptionalInt } from '../../../parser/valueParsers';
 import {
-  blendShapeMeshInstance,
   importedBlendShapeIndices,
   meshInstanceSurfaces,
+  importedMeshInstance,
   stampMeshInstanceLayers,
 } from '../../../resources/formats/glb/meshInstances';
 import { importedPlayerPath } from '../../../resources/formats/glb/godotNodes';
@@ -155,28 +157,51 @@ export function applyGlbNodeOverrides(
 ): void {
   applyGlbSkeletonOverrides(root, entries, overrides, scene, worldRoot);
   resetAuthoredBlendShapes(root);
-  const rootMesh = rootProperties && blendShapeMeshInstance(root);
-  if (rootProperties && rootMesh) writeBlendShapes(root, rootMesh, blendShapeWeights(rootProperties));
+  resetToImportedLayers(root, entries);
+  if (rootProperties) writeToInstance(root, root, rootProperties);
   for (const override of overrides) {
     if (!isApplicableGlbOverride(override)) continue;
     if (!findGlbFrame(entries, glbOverridePath(override))) applyToNode(root, entries, override);
   }
 }
 
-function applyToNode(root: THREE.Object3D, entries: readonly GlbObjectEntry[], override: TscnNode): void {
-  const layers = parseOptionalInt(override.rawProperties.layers, 'uint32');
-  const movesNode = (override.properties as Node3DProperties).transform !== undefined;
-  const weights = blendShapeWeights(override.rawProperties);
-  if (layers === undefined && !movesNode && !weights) return;
+/** The layers an object has before the first override writes any. */
+const importedLayersOf = perObject((object: THREE.Object3D) => visualLayersOf(object));
 
-  // The lookup warns of a path that names nothing, so an override that only moves its node asks too.
-  const target = resolveGlbOverrideTarget(entries, override);
-  if (!target) return;
-
-  // An override node has no type, so `layers` lands in `rawProperties`.
-  if (layers !== undefined) stampMeshInstanceLayers(target, layers);
-  if (weights) writeBlendShapes(root, blendShapeMeshInstance(target), weights);
+function resetToImportedLayers(root: THREE.Object3D, entries: readonly GlbObjectEntry[]): void {
+  for (const object of [root, ...entries.map((entry) => entry.object)]) {
+    const imported = importedLayersOf(object);
+    if (visualLayersOf(object) !== imported) stampMeshInstanceLayers(object, imported);
+  }
 }
+
+function applyToNode(root: THREE.Object3D, entries: readonly GlbObjectEntry[], override: TscnNode): void {
+  // The lookup warns of a path that names nothing, so an override that only moves its node asks too.
+  const movesNode = (override.properties as Node3DProperties).transform !== undefined;
+  if (!movesNode && !writesInstance(override.rawProperties)) return;
+  const target = resolveGlbOverrideTarget(entries, override);
+  if (target) writeToInstance(root, target, override.rawProperties);
+}
+
+function writesInstance(properties: Readonly<Record<string, string>>): boolean {
+  return layersIn(properties) !== undefined || blendShapeWeights(properties) !== undefined;
+}
+
+/** Writes the layers and blend shapes of `properties` to the instance that Godot imports `target` as. */
+function writeToInstance(
+  root: THREE.Object3D,
+  target: THREE.Object3D,
+  properties: Readonly<Record<string, string>>
+): void {
+  const mesh = importedMeshInstance(target);
+  const layers = layersIn(properties);
+  if (layers !== undefined) stampMeshInstanceLayers(mesh ?? target, layers);
+  writeBlendShapes(root, mesh, blendShapeWeights(properties));
+}
+
+// An override node has no type, so `layers` lands in `rawProperties`.
+const layersIn = (properties: Readonly<Record<string, string>>) =>
+  parseOptionalInt(properties.layers, 'uint32');
 
 type BlendShapeWeight = readonly [name: string, value: number];
 

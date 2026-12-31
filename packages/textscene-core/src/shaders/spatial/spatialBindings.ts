@@ -40,7 +40,6 @@ import {
 import { GODOT_ROUGHNESS_LIMITER, type RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
 import { bindSkyLayers, SCENE_SKY_BINDINGS, skyFlagsOf, type SceneSky } from './sceneSky.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
-import { GODOT_EDITOR_LAYERS_MASK } from '../../godot/scene/visualLayers.js';
 import { backBufferHintsOf, type LiveTexture } from '../uniforms/backBuffer.js';
 import type { BackBufferHint } from '../language/shaderTree.js';
 import type { ShownDecals } from './decals.js';
@@ -55,6 +54,7 @@ import {
   POSITIONAL_SHADOW_SCENE_BINDINGS,
   type PositionalShadowAtlasTextures,
 } from './positionalShadows.js';
+import { cameraVisibleLayersOf } from '../shadows/shadowPassHooks.js';
 
 /** What decides which lights light an object in Compatibility. Read in a lit colour draw alone. */
 export interface PairedObject {
@@ -300,7 +300,7 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
     uniform: `${SCENE_DATA}.camera_visible_layers`,
     godot: 'render_scene_data_rd.cpp:127',
     /** @perFrame */
-    value: () => GODOT_EDITOR_LAYERS_MASK,
+    value: ({ camera }) => cameraVisibleLayersOf(camera),
   },
   // The opaque pass applies no alpha multiplier without motion vectors (`render_forward_clustered.cpp:2162`).
   /** @perFrame */

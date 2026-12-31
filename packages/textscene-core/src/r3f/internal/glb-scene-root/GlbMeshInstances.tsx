@@ -10,7 +10,6 @@ import {
 import { primitiveBox } from '../../../resources/formats/glb/primitiveBounds';
 import { scaleBox } from '../../bounds';
 import { SkinnedBounds } from '../../sceneCull/skinnedBounds';
-import { parseGeometryInstance3D } from '../../../nodes/3d/geometryinstance3d/parser';
 import type { GeometryInstance3DProperties } from '../../../nodes/3d/geometryinstance3d/types';
 import { parseSurfaceMaterialOverrides } from '../../../nodes/3d/meshinstance3d/parser';
 import {
@@ -32,8 +31,7 @@ import { childOrders, useTreeOrder, type TreeOrder } from '../../contexts/TreeOr
 import { useSceneResources, type SceneResources } from '../../SceneResourcesContext';
 import { nodeMaterial } from '../../materials/materialReference';
 import type { ScopedReference } from '../../../resources/reading';
-import { glbObjectName } from './glbHierarchy';
-import type { GlbNodeLink, GlbRoot } from './glbNodeLinks';
+import { glbGeometryProperties, type GlbNodeLink, type GlbRoot } from './glbNodeLinks';
 import { GlbSurface } from './GlbSurface';
 
 /** A MeshInstance3D of a GLB, with its node data. */
@@ -60,10 +58,7 @@ function glbMeshInstances(
     instances.push({
       object,
       place: { path: root.path, parentPath: root.visibilityParent, order: rootOrder },
-      properties: parseGeometryInstance3D(
-        { type: 'node', attributes: { name: glbObjectName(object) } },
-        root.rawProperties
-      ),
+      properties: glbGeometryProperties(object, root.rawProperties),
       rawProperties: root.rawProperties,
       resources: undefined,
     });

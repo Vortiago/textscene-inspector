@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { RefObject } from 'react';
 import { perObject } from '@textscene/utils/perObject';
-import { GODOT_EDITOR_LAYERS_MASK } from '../../../godot/scene/visualLayers';
 import { ShadowCastingSetting } from '../../../godot/rendering/rendering';
 import type { Rect2Value } from '../../../parser/valueParsers';
 import { observeSceneCull } from '../../../r3f/sceneRenderCamera';
@@ -80,7 +79,6 @@ interface SpatialEmitter {
   readonly view: ParticleView;
   readonly draw: Draw;
   readonly instance: CulledInstance;
-  readonly layers: number;
   readonly castShadow: number;
   readonly emitting: boolean;
 }
@@ -99,8 +97,7 @@ export function observeSpatialEmitter(scene: THREE.Scene, emitter: SpatialEmitte
   views.add(emitter);
   registry.stop ??= observeSceneCull(scene, (camera) => {
     cameraFrustum(camera, frustum);
-    const mask = camera.userData.cullMask ?? GODOT_EDITOR_LAYERS_MASK;
-    views.forEach(cullSpatialEmitter, mask);
+    views.forEach(cullSpatialEmitter);
   });
   return () => {
     views.delete(emitter);
@@ -111,18 +108,15 @@ export function observeSpatialEmitter(scene: THREE.Scene, emitter: SpatialEmitte
 }
 
 /** @perFrame */
-function cullSpatialEmitter(this: number, emitter: SpatialEmitter): void {
+function cullSpatialEmitter(emitter: SpatialEmitter): void {
   const { view, draw } = emitter;
-  if (!view.asleep) requestSpatialEmitter(this, emitter);
+  if (!view.asleep) requestSpatialEmitter(emitter);
   view.deferParent();
   if (draw.current) draw.current.visible = view.drawsPose;
 }
 
 /** @perFrame */
-function requestSpatialEmitter(
-  mask: number,
-  { instance, view, layers, castShadow, emitting }: SpatialEmitter
-): void {
+function requestSpatialEmitter({ instance, view, castShadow, emitting }: SpatialEmitter): void {
   const visible = instance.hasVisibleBase;
   view.observeTreeVisibility(visible, emitting);
   if (
@@ -132,7 +126,7 @@ function requestSpatialEmitter(
     castShadow === ShadowCastingSetting.SHADOWS_ONLY
   )
     return;
-  if (mask & layers && instance.hasIndexableBounds) {
+  if (instance.hasIndexableBounds) {
     instance.worldBox(box);
     if (frustum.intersectsBox(box)) {
       view.request();

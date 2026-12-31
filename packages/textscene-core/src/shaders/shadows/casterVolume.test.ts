@@ -6,6 +6,8 @@ import {
   measuredCasterBox,
   PositionalCasterVolume,
   setCasterBounds,
+  setShadowCameraMask,
+  shadowCameraMask,
 } from './casterVolume.js';
 
 function surface(x = 0) {
@@ -109,5 +111,30 @@ describe('setCasterBounds', () => {
     splits.pass++;
     expect([near.intersectsObject(mesh), far.intersectsObject(mesh)]).toEqual([false, true]);
     expect(worldBox).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the casters a shadow camera draws', () => {
+  it('are on every layer until a pass sets them', () => {
+    expect(shadowCameraMask(new THREE.OrthographicCamera())).toBe(0xffffffff);
+  });
+
+  it('follow the last mask set', () => {
+    const camera = new THREE.PerspectiveCamera();
+    setShadowCameraMask(camera, 6);
+    setShadowCameraMask(camera, 2);
+    expect(shadowCameraMask(camera)).toBe(2);
+  });
+
+  it('are none at a mask of 0 (edge case)', () => {
+    const camera = new THREE.PerspectiveCamera();
+    setShadowCameraMask(camera, 0);
+    expect(shadowCameraMask(camera)).toBe(0);
+  });
+
+  it('leave the layers three tests as they are', () => {
+    const camera = new THREE.PerspectiveCamera();
+    setShadowCameraMask(camera, 2);
+    expect(camera.layers.mask).toBe(1);
   });
 });

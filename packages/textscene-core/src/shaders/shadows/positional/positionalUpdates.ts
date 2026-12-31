@@ -6,7 +6,8 @@ import { MAX_UPDATE_SHADOWS, ShadowUpdates } from '../../../godot/rendering/ligh
 import type { PositionalShadowSlot } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
 import { KeptAtlasColour } from '../atlasColour.js';
 import { CasterPlanes, ShadowView } from '../casterPlanes.js';
-import type { PositionalCasterVolume } from '../casterVolume.js';
+import { drawnCasterMask } from '../shadowPassHooks.js';
+import { setShadowCameraMask, type PositionalCasterVolume } from '../casterVolume.js';
 import { isPointLight, isSpotLight } from '../isLight.js';
 import { DirectionalSplitShadow } from '../directional/splitShadow.js';
 import { AtlasSpotShadow } from './atlasSpotShadow.js';
@@ -92,6 +93,7 @@ class Slot {
   generation = -1;
   version = -1;
   layers = 0;
+  casterMask = 0;
   state: LightState | null = null;
 }
 
@@ -110,9 +112,11 @@ function setPlanes(light: AtlasLight, planes: CasterPlanes | null, mask: number)
   const { shadow } = light;
   const halves = shadow instanceof AtlasOmniShadow && shadow.halfLights;
   for (let index = 0; index < (halves ? halves.length : 1); index++) {
-    const volume = (halves ? halves[index]!.shadow : shadow).getFrustum() as PositionalCasterVolume;
+    const drawn = halves ? halves[index]!.shadow : shadow;
+    const volume = drawn.getFrustum() as PositionalCasterVolume;
     volume.tight = planes;
     volume.mask = mask;
+    setShadowCameraMask(drawn.camera, mask);
   }
 }
 
@@ -242,12 +246,14 @@ export class PositionalUpdates {
     updates.visit(frame);
     const slot = this.slotOf(placement);
     const generation = positionalShadowAtlasGeneration();
+    const casterMask = drawnCasterMask(camera, state.casterMask);
     const current =
       !updates.pending &&
       slot.state === state &&
       slot.version === updates.version &&
       slot.generation === generation &&
-      slot.layers === camera.layers.mask;
+      slot.layers === camera.layers.mask &&
+      slot.casterMask === casterMask;
     if (current && !this.colour.touches(placement, faces === 6)) {
       this.reused++;
       if (state.lastSlot !== slot) restoreLookup(light);
@@ -275,10 +281,11 @@ export class PositionalUpdates {
       this.tight++;
       state.planes.set(this.view, this.position, false);
     }
-    setPlanes(light, tight ? state.planes : null, state.casterMask);
+    setPlanes(light, tight ? state.planes : null, casterMask);
     slot.state = state;
     slot.generation = generation;
     slot.layers = camera.layers.mask;
+    slot.casterMask = casterMask;
     state.lastSlot = slot;
     this.colour.record(placement);
     this.pending.push(slot);
