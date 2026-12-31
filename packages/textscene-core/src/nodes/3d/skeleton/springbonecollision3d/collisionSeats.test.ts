@@ -218,6 +218,29 @@ top_level = true
     expectTransform(patch.transform as Transform3D, QUARTER_Z, [0, 4.5, 3]);
   });
 
+  it('poses a skeleton beneath another collider where that one stands, for a modifier that reads a node', () => {
+    const inner = 'Skeleton3D/Simulator/Collider/Inner';
+    const after = `[node name="Target" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 5, 6)
+[node name="Inner" type="Skeleton3D" parent="Skeleton3D/Simulator/Collider"]
+${BONES}[node name="Copy" type="CopyTransformModifier3D" parent="${inner}"]
+setting_count = 1
+settings/0/apply_bone_name = "b0"
+settings/0/reference_type = 1
+settings/0/reference_node = NodePath("../../../../../Target")
+settings/0/copy = 1
+settings/0/relative = false
+[node name="Simulator" type="SpringBoneSimulator3D" parent="${inner}"]
+[node name="Collider" type="SpringBoneCollisionSphere3D" parent="${inner}/Simulator"]
+bone_name = "b0"
+top_level = true
+`;
+    const path = `Root/${inner}/Simulator/Collider`;
+    const patch = withCollisionSeats(treeOf(scene({ after })), new Map()).get(path)!;
+    // The modifier puts b0 on the Target.
+    expectTransform(patch.transform as Transform3D, QUARTER_Z, [4, 5, 6]);
+  });
+
   it('hands back the same patches where no collider has a seat (edge case)', () => {
     const placed = new Map([[COLLIDER, HIDDEN]]);
     expect(withCollisionSeats(treeOf(scene({ collider: '' })), placed)).toBe(placed);

@@ -955,7 +955,7 @@ A node type whose Godot effect, an own visual or the drive of a **Driver**, is n
 _Avoid_: bare "pending" for a resource load (say "load pending").
 
 **Invisible base**:
-A base component that places a node's transform for its children and draws nothing: Node3D, Node2D, Node and an undrawn GeometryInstance3D.
+A base component that places a node's transform for its children and draws nothing, or only an editor gizmo: Node3D, Node2D, Node, an undrawn GeometryInstance3D and the three SpringBoneCollision3D shapes.
 `NodeComponentRegistry` refuses a **Pending** registration on any other component, and a `draws` registration on an invisible base, so the badge cannot call a drawn node a gap or a gap drawn.
 _Avoid_: "fallback" (that is the dispatcher's `GenericNodeFallback` for an unregistered type).
 

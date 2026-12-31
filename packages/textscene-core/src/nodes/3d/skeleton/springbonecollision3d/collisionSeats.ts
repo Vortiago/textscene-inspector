@@ -21,7 +21,7 @@ import { layeredPatches, NO_PATCHES, type NodePatch, type NodePatches } from '..
 import { parentPathOf } from '../../../../utils/nodePath.js';
 import { isSkeleton3D } from '../../skeleton3d/isSkeleton3D.js';
 import { keepSeat, withSeatsLaid, type PlacedSeat } from '../../skeleton3d/placedSeat.js';
-import { posedSkeletonOf } from '../../skeleton3d/skeletonBindings.js';
+import { passPosedSkeletons } from '../../skeleton3d/skeletonBindings.js';
 import type { BoneSeat } from '../../skeleton3d/useSeatedGroup.js';
 import { attachmentBindings } from '../boneattachment3d/attachmentBindings.js';
 import { boneOf } from '../shared/boneOf.js';
@@ -57,11 +57,12 @@ function seatsOver(
   if (colliders.length === 0) return seats;
   const bindings = attachments();
   const laid = new Map<string, NodePatch>();
-  const patches = layeredPatches(layeredPatches(bindings.updates?.seats ?? NO_PATCHES, placed), laid);
-  const globals = passGlobals(tree, patches);
+  const seated = layeredPatches(placed, laid);
+  const globals = passGlobals(tree, layeredPatches(bindings.updates?.seats ?? NO_PATCHES, seated));
+  const posedOf = passPosedSkeletons(tree, seated, () => bindings);
   for (const { link, simulator, skeleton } of colliders) {
     const properties = link.step.node.properties as SpringBoneCollision3DProperties;
-    const posed = posedSkeletonOf(skeleton, tree, placed, bindings);
+    const posed = posedOf(skeleton);
     const bone = boneOf(posed.posesUnder(null), properties.boneName, properties.bone);
     if (bone < 0) continue;
     const skeletonGlobal = globals.globalAt(skeleton.path);

@@ -40,4 +40,4 @@ With the Gizmos toggle on, the plane draws the gizmo of Godot's editor, selected
 - **Needs runtime** Godot's SpringBoneSimulator3D pushes its bones off this plane each frame, but here the bones hold their rest pose.
 - **Approximated** While a clip plays, a RemoteTransform3D under the plane keeps the push of the file pose.
 - **Approximated** A RemoteTransform3D under the plane keeps its push from where another one put the plane, before the simulator puts it back.
-- **Approximated** The plane does not follow a transform track that moves its simulator, or that moves the plane itself off its bone.
+- **Approximated** A transform track that moves the plane or its simulator takes the plane off its bone, where Godot puts it back.

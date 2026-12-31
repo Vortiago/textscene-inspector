@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { heading } from '../../../../parser/testing/parserKit';
-import { overlayPropertyWrites } from '../../../../parser/overridePropertyWrites';
+import { heading, parsedNode } from '../../../../parser/testing/parserKit';
+import { layerRawOverride } from '../../../../resources/layerRawOverride';
+import './index';
 import { parseSpringBoneCollisionCapsule3D } from './parser';
 
 const parse = (properties: Record<string, string>) =>
@@ -29,8 +30,11 @@ describe('parseSpringBoneCollisionCapsule3D', () => {
   });
 
   it('runs the writes of the scene, then those of its instance (edge case)', () => {
-    const inScene = { height: '1.0', radius: '1.0' };
-    expect(parse(overlayPropertyWrites(inScene, { height: '1.0' }))).toMatchObject({
+    const inScene = parsedNode(
+      { name: 'Capsule', type: 'SpringBoneCollisionCapsule3D' },
+      { height: '1.0', radius: '1.0' }
+    );
+    expect(layerRawOverride(inScene, inScene, { height: '1.0' }).properties).toMatchObject({
       radius: 0.5,
       height: 1,
     });

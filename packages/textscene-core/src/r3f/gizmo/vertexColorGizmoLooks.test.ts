@@ -14,9 +14,9 @@ describe('vertexColorGizmoLooks', () => {
   });
 
   it('draws a selected gizmo with the shader over the scene, and no tint', () => {
-    const { shader } = vertexColorGizmoLooks(TINT).selected;
-    expect(shader?.code).toBe(VERTEX_COLOR_GIZMO_SELECTED_SHADER);
-    expect(shader?.parameters).toEqual({});
+    expect(vertexColorGizmoLooks(TINT).selected).toMatchObject({
+      shader: { code: VERTEX_COLOR_GIZMO_SELECTED_SHADER, parameters: {} },
+    });
   });
 
   it('gives each plugin its own tint (edge case)', () => {

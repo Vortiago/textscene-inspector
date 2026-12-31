@@ -166,11 +166,11 @@ interface KeptPosed {
   posed: PosedSkeleton;
 }
 
-/** Written only by `posedSkeletonOf`, last used first per live path. Clears when nothing holds the node. */
+/** Written only by `posedOver`, last used first per live path. Clears when nothing holds the node. */
 const keptPoses = perObject(() => new Map<string, readonly KeptPosed[]>());
 
-// The entry seats of the bodies, the entry seats of the colliders over them, and the passes after the relays.
-const VIEWS_PER_LOAD = 3;
+// The entry seats of the bodies, those of the colliders, the body resets, and the passes after them.
+const VIEWS_PER_LOAD = 4;
 
 /**
  * The posed skeleton of the Skeleton3D at `skeleton`: the file pose, edited by the modifiers below
@@ -178,11 +178,18 @@ const VIEWS_PER_LOAD = 3;
  * node, the modifier nodes and what they read as they were hands back the same posed skeleton, over
  * which the skin runs the poses it holds.
  */
-export function posedSkeletonOf(
+export const posedSkeletonOf = (
   skeleton: LiveLink,
   tree: LiveTree,
   placed: NodePatches,
   bindings = attachmentBindings(tree, placed)
+): PosedSkeleton => posedOver(skeleton, tree, placed, bindings);
+
+function posedOver(
+  skeleton: LiveLink,
+  tree: LiveTree,
+  placed: PatchLookup,
+  bindings: ReturnType<typeof attachmentBindings>
 ): PosedSkeleton {
   const loaded = bindings.poses.get(skeleton.path);
   const frame = bindings.updates?.frames.get(skeleton.path);
@@ -202,6 +209,20 @@ export function posedSkeletonOf(
   };
   kept.set(skeleton.path, [used, ...views.filter((view) => view !== held)].slice(0, VIEWS_PER_LOAD));
   return used.posed;
+}
+
+/** @canonical The posed skeletons of one seat pass, each posed once over the seats laid by then */
+export function passPosedSkeletons(
+  tree: LiveTree,
+  placed: PatchLookup,
+  bindings: () => ReturnType<typeof attachmentBindings>
+): (skeleton: LiveLink) => PosedSkeleton {
+  const posedByPath = new Map<string, PosedSkeleton>();
+  return (skeleton) => {
+    const posed = posedByPath.get(skeleton.path) ?? posedOver(skeleton, tree, placed, bindings());
+    posedByPath.set(skeleton.path, posed);
+    return posed;
+  };
 }
 
 /** Whether `current` poses the skeleton as `kept` did, over the scene as `placed` leaves it. */

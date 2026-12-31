@@ -12,7 +12,7 @@ import {
   type Transform3D,
 } from '../../../../godot/math/transform3d.js';
 import { keepSeat, withSeatsLaid, type PlacedSeat } from '../../../3d/skeleton3d/placedSeat.js';
-import { posedSkeletonOf, type PosedSkeleton } from '../../../3d/skeleton3d/skeletonBindings.js';
+import { passPosedSkeletons, type PosedSkeleton } from '../../../3d/skeleton3d/skeletonBindings.js';
 import type { BoneSample } from '../../../3d/skeleton3d/poseSample.js';
 import type { BoneSeat } from '../../../3d/skeleton3d/useSeatedGroup.js';
 import { globalPoseAtModifier } from '../../../3d/skeleton/shared/poseAtModifier.js';
@@ -73,19 +73,11 @@ function seatsOver(
   const bodies = physicalBonesOf(tree);
   if (bodies.length === 0) return seats;
   const laid = new Map<string, NodePatch>();
+  const seated = layeredPatches(placed, laid);
   let globals: PassGlobals | undefined;
   const globalsOf = (): PassGlobals =>
-    (globals ??= passGlobals(
-      tree,
-      layeredPatches(layeredPatches(attachments().updates?.seats ?? NO_PATCHES, placed), laid)
-    ));
-  const posedByPath = new Map<string, PosedSkeleton>();
-  const posedOf = (skeleton: LiveLink): PosedSkeleton => {
-    let posed = posedByPath.get(skeleton.path);
-    if (!posed)
-      posedByPath.set(skeleton.path, (posed = posedSkeletonOf(skeleton, tree, placed, attachments())));
-    return posed;
-  };
+    (globals ??= passGlobals(tree, layeredPatches(attachments().updates?.seats ?? NO_PATCHES, seated)));
+  const posedOf = passPosedSkeletons(tree, seated, attachments);
   // `physical_bone_simulator_3d.cpp:138-145`
   const boundBones = new Set<string>();
   const binds = (parentPath: string, bone: number): boolean => {
