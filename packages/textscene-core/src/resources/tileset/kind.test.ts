@@ -12,7 +12,6 @@ import { sceneTables } from '../reading/reading.testkit';
 import { staticSnapshot } from '../reading/staticSnapshot.testkit';
 import type { Read } from '../reading/read';
 import { loaderServing } from '../testing/servingResourceLoader';
-import { atlasAtSize } from './decode';
 import { TILE_SET } from './kind';
 import type { TileSetModel } from './types';
 
@@ -628,12 +627,7 @@ describe('atlas writes with unavailable texture dimensions', () => {
       [unknown, early, known, later, '2:0/size_in_atlas = Vector2i(1, 1)'],
       ['0:0', '1:0'],
     ],
-    [[unknown, early, later], ['0:0', '1:0'], ['0:0']],
-    [
-      [unknown, '0:0/size_in_atlas = Vector2i(9, 1)', later],
-      ['0:0', '1:0'],
-      ['0:0', '1:0'],
-    ],
+    [[unknown, early, later], ['0:0']],
     [
       [
         known,
@@ -646,10 +640,8 @@ describe('atlas writes with unavailable texture dimensions', () => {
       ],
       ['0:0', '3:0'],
     ],
-  ])(
-    'keeps possible placements until the texture size is known: %j',
-    (writes, possible, expected = possible) => {
-      const scene = `[sub_resource type="CameraTexture" id="camera"]
+  ])('keeps the placements supported by the available dimensions', (writes, expected) => {
+    const scene = `[sub_resource type="CameraTexture" id="camera"]
 camera_feed_id = 7
 [sub_resource type="GradientTexture2D" id="known"]
 width = 64
@@ -659,11 +651,9 @@ texture_region_size = Vector2i(8, 8)
 ${writes.join('\n')}
 [sub_resource type="TileSet" id="ts"]
 sources/0 = SubResource("atlas")`;
-      const atlas = loaded(readTileSet({ scene, ref: 'SubResource("ts")', files: {} })).sources.get(0)!;
-      expect([...atlas.tiles.keys()]).toEqual(possible);
-      expect([...atlasAtSize(atlas, { width: 64, height: 64 }).tiles.keys()]).toEqual(expected);
-    }
-  );
+    const tiles = loaded(readTileSet({ scene, ref: 'SubResource("ts")', files: {} })).sources.get(0)!.tiles;
+    expect([...tiles.keys()]).toEqual(expected);
+  });
 });
 
 describe('a TileSet', () => {

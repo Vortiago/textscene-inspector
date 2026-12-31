@@ -87,6 +87,7 @@ export interface TileAnimation {
   columns: number;
   separation: Vector2;
   speed: number;
+  /** Any int of the file: the cast to `TileAnimationMode` checks no range. */
   mode: number;
   /** Long animations store durations sparsely. An unwritten frame lasts one second. */
   durations: readonly number[];

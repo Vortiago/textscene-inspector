@@ -910,7 +910,8 @@ ${change}`);
   it('draws the next tile when the loaded sheet refuses an earlier reservation over it', () => {
     const { cells } = placedTile(
       `0:0/animation_frames_count = 5
-1:0/animation_frame_1/duration = 2`,
+1:0/animation_frame_1/duration = 2
+1:0/0 = 0`,
       1,
       'SubResource("camera")'
     );

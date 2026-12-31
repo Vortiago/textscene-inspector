@@ -275,11 +275,8 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, sizeOf: (
       layout.margins.x + columns * layout.textureRegionSize.x + (columns - 1) * layout.separation.x,
       layout.margins.y + rows * layout.textureRegionSize.y + (rows - 1) * layout.separation.y
     );
-    const resolveAtLoad = fits === null && textureRef !== undefined && textureRef === properties.texture;
-    needsReplay ||= resolveAtLoad;
-    // Keep a new tile available for replay if only an uncertain reservation covers its origin.
-    const confirmedOnly = fits === true || (resolveAtLoad && !current);
-    return fits === false || occupancy.intersects(frames, confirmedOnly, current) ? false : fits;
+    needsReplay ||= fits === null && textureRef !== undefined && textureRef === properties.texture;
+    return fits === false || occupancy.intersects(frames, fits === true, current) ? false : fits;
   };
 
   const tileAt = (x: number, y: number, hasAlternative: boolean): WrittenTile | undefined => {
