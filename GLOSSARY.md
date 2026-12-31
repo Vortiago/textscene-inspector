@@ -905,7 +905,7 @@ A `[sub_resource]` that carries collision geometry (`BoxShape3D`, `ConvexPolygon
 _Avoid_: "collision mesh".
 
 **Collision gizmo**:
-The outline and the faint fill of a CollisionShape3D's collision-shape resource in the 3D viewport, off by default and driven by `show.collisions`. It is part of the scene, so a nearer surface hides it, unlike a gizmo of the Gizmos toggle. Nodes on one shape share its colour and its fill.
+The outline and the faint fill of a CollisionShape3D's collision-shape resource, or of each convex piece of a CollisionPolygon3D, in the 3D viewport. It is off by default and driven by `show.collisions`. It draws as in a running game: a `disabled` node and one with no CollisionObject3D parent draw none, and a hidden node draws one. It is part of the scene, so a nearer surface hides it, unlike a gizmo of the Gizmos toggle. Nodes on one shape share its colour and its fill.
 _Avoid_: "debug shape", "wireframe".
 
 **Shape drawing** (`resources/shapes/shape2d/drawing.ts`):
@@ -1599,7 +1599,7 @@ _Avoid_: this decision for a driver that plays clips, whose edges the **Clip pla
 
 - A **SceneGraph** holds **Node**s, and its roots feed the **NodeDispatcher**. In 2D **viewport mode**, the **ControlCanvasWalker** draws Control subtrees in the same canvas.
 - A **Node** references **ExtResource**s and **SubResource**s by id, and the **resource event bus** resolves a `.tres`'s own SubResources under a **Sub-resource path** (ADR-0046).
-- A **CollisionShape3D** Node references one **collision-shape resource**, which the **collision gizmo** draws.
+- A **CollisionShape3D** Node references one **collision-shape resource**, which the **collision gizmo** draws. A **CollisionPolygon3D** Node holds its own polygon.
 - The three registries (**NodeRegistry**, **NodeComponentRegistry**, **ControlComponentRegistry**) share `typeName` keys but stay separate to keep the **React-free linter boundary**.
 - A **vertical slice** exposes its behaviour through three **slice entry points**, one per registry domain.
 - **Label3D**, **Label** and **RichTextLabel** share one shaping engine and font, but each run draws as Godot's text server draws it: FreeType's coverage of each outline (ADR-0069).

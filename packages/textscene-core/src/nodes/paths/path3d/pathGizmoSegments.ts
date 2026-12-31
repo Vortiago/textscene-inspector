@@ -1,7 +1,13 @@
 import { basisColumnInto } from '../../../godot/math/basis.js';
 import { CMP_EPSILON } from '../../../godot/math/math.js';
 import { storedReal } from '../../../godot/math/real.js';
-import { vector3Add, vector3Scaled, vector3Sub, type Vector3 } from '../../../godot/math/vector.js';
+import {
+  FLOATS_PER_SEGMENT,
+  vector3Add,
+  vector3Scaled,
+  vector3Sub,
+  type Vector3,
+} from '../../../godot/math/vector.js';
 import type { BakedCurve3D, Curve3DPose } from '../../../resources/curves/curve3d/bake';
 import { tiltedFrame } from '../../../resources/curves/curve3d/posture';
 import { setVector3At } from '../../../resources/shapes/packedElements';
@@ -13,7 +19,6 @@ const BONE_LENGTH = storedReal(0.06);
 const BONE_DROP = storedReal(0.3);
 
 const VERTICES_PER_SEGMENT = 2;
-const FLOATS_PER_SEGMENT = VERTICES_PER_SEGMENT * 3;
 const SEGMENTS_PER_BONE = 2;
 
 /** The line segments of the Path3D gizmo: a strip through the samples of `curve`, then its fish bones. */

@@ -121,7 +121,7 @@ ${shapeNode('B', '')}`,
     });
   });
 
-  // packed_scene.cpp:707
+  // packed_scene.cpp:227-231, :261-265, :492
   it.each([
     ['the root of the instance', YELLOW, ''],
     ['a node inside the instance', '', `[node name="Mid" parent="First"]\n${YELLOW}`],
@@ -166,6 +166,7 @@ ${RED}
     expect(looks).toEqual({ 'Root/A': { color: yellow }, 'Root/First': { color: red } });
   });
 
+  // packed_scene.cpp:707
   it('shares a local shape with a node its scene adds below an instance, in each copy of the scene', () => {
     const looks = looksIn(
       `[gd_scene format=3]

@@ -6,6 +6,7 @@ import {
   ANIMATION_CALLBACK_MODE_METHOD_NAMES,
   ANIMATION_CALLBACK_MODE_PROCESS_HINT_NAMES,
   ANIMATION_CALLBACK_MODE_PROCESS_NAMES,
+  castFromBlendwise,
   isBuiltClipKey,
   isLibraryKey,
 } from './animation.js';
@@ -58,5 +59,17 @@ describe('AnimationMixer callback mode names', () => {
       1: 'Recessive',
       2: 'Force Continuous',
     });
+  });
+});
+
+describe('castFromBlendwise', () => {
+  it.each([
+    ['BOOL', 0.49, 0],
+    ['BOOL', 0.5, 1],
+    ['INT', 2.4, 2],
+    ['INT', 2.5, 3],
+    ['INT', -2.5, -3],
+  ] as const)('casts to a %s: %d is %d', (type, blended, cast) => {
+    expect(castFromBlendwise(blended, type)).toBe(cast);
   });
 });

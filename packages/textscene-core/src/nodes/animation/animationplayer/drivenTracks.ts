@@ -5,7 +5,7 @@
  * mixer's clip builder, which warns and drops it.
  */
 
-import { AnimationUpdateMode } from '../../../godot/scene/animation.js';
+import { AnimationUpdateMode, castFromBlendwise } from '../../../godot/scene/animation.js';
 import { sampleCrossedBackward, sampleTupleTrack } from '../../../godot/scene/animationTrackSampler.js';
 import type { GodotAnimation } from './animationResolver';
 import type { PushedClip } from '../../../r3f/animation/usePushedWrites';
@@ -16,13 +16,14 @@ import { boneTracksOf, sampleBonePoses, type BoneTrack, type BoneTrackSource } f
 import type { GodotTrack } from './trackParser';
 import { componentsOf, sampleSetupOf, trackKeyOf } from './trackSampling';
 
-/** Pushed properties (ADR-0016, ADR-0017), by whether they follow the track's `interp`. */
-const VALUE_PUSH_PROPERTIES: Record<string, boolean> = {
-  frame: false,
-  visible: false,
-  modulate: true,
-  self_modulate: true,
-  size: true,
+/** Pushed properties (ADR-0016, ADR-0017), by the type a blend of two keys is cast to. Null needs no cast. */
+const VALUE_PUSH_PROPERTIES: Record<string, 'BOOL' | 'INT' | null> = {
+  frame: 'INT',
+  visible: 'BOOL',
+  disabled: 'BOOL',
+  modulate: null,
+  self_modulate: null,
+  size: null,
 };
 
 /** A property of a node that a clip pushes through the AnimatedValue registry. */
@@ -102,18 +103,18 @@ export function boneCandidatePaths(
 function valueTargetOf(track: GodotTrack, path: string, animation: GodotAnimation): ValueTarget {
   const { property } = track;
   const keys = track.keys.map((key) => trackKeyOf(key, componentsOf));
-  // `frame` and `visible` hold a key until the next one, whatever `interp` says.
   const setup = sampleSetupOf(track, animation);
-  if (!VALUE_PUSH_PROPERTIES[property]) setup.interp = 0;
   const isDiscrete = track.updateMode === AnimationUpdateMode.DISCRETE;
+  const castType = isDiscrete ? null : VALUE_PUSH_PROPERTIES[property]!;
   return {
     path,
     property,
     key: animatedValueKey(path, property),
-    sample: (time, isMovingBack) =>
-      isDiscrete && isMovingBack
-        ? sampleCrossedBackward(keys, time, setup.length)
-        : sampleTupleTrack(keys, time, setup),
+    sample: (time, isMovingBack) => {
+      if (isDiscrete && isMovingBack) return sampleCrossedBackward(keys, time, setup.length);
+      const sampled = sampleTupleTrack(keys, time, setup);
+      return castType && sampled ? sampled.map((value) => castFromBlendwise(value, castType)) : sampled;
+    },
   };
 }
 

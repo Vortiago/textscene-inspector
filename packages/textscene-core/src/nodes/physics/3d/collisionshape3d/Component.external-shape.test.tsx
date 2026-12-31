@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { BodyChild } from '../../shared/BodyChild.testkit';
 import { CollisionShape3D } from './Component';
 import { linePositions } from '../../../../r3f/testing/GizmoScene';
 import { CollisionShape2D } from '../../2d/collisionshape2d/Component';
@@ -50,7 +51,9 @@ async function render3D(shape: string | undefined, tres?: ParsedResource) {
     <ResourceLoaderProvider loader={fake.loader}>
       <ViewShowProvider show={{ collisions: true }}>
         <SceneResourcesProvider internalResources={INLINE_BOX} externalResources={EXTERNALS}>
-          <CollisionShape3D node={node('CollisionShape3D', shape)} />
+          <BodyChild>
+            <CollisionShape3D node={node('CollisionShape3D', shape)} />
+          </BodyChild>
         </SceneResourcesProvider>
       </ViewShowProvider>
     </ResourceLoaderProvider>

@@ -16,7 +16,7 @@ render_priority = -126
 [sub_resource type="QuadMesh" id="Quad"]
 material = SubResource("Glass")
 
-[node name="Root" type="Node3D"]
+[node name="Root" type="StaticBody3D"]
 `;
 
 const nodeAt = (z: number, type: string, line: string) => `

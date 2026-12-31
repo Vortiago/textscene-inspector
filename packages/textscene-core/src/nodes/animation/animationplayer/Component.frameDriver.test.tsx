@@ -25,13 +25,14 @@ const SPRITE_PATH = 'Coin/Sprite2D';
 const AP_PATH = 'Coin/AnimationPlayer';
 const TEX = 'res://coin.png';
 
-// "spin": Sprite2D:frame stepping 0 → 1 → 2 → 3 over 0.4s (no transform tracks).
-// "still": a clip with no frame tracks (to test release on clip switch).
+// "overshoot" blends to frame 7 of a sheet of 4 at 0.2 s.
 const INTERNAL: TscnInternalResource[] = [
   {
     id: 'Lib',
     type: 'AnimationLibrary',
-    data: { _data: '{\n"spin": SubResource("A"),\n"still": SubResource("B")\n}' },
+    data: {
+      _data: '{\n"spin": SubResource("A"),\n"still": SubResource("B"),\n"overshoot": SubResource("C")\n}',
+    },
   },
   {
     id: 'A',
@@ -40,10 +41,22 @@ const INTERNAL: TscnInternalResource[] = [
       length: '0.4',
       'tracks/0/type': '"value"',
       'tracks/0/path': 'NodePath("Sprite2D:frame")',
-      'tracks/0/keys': '{\n"times": PackedFloat32Array(0, 0.1, 0.2, 0.3),\n"values": [0, 1, 2, 3]\n}',
+      'tracks/0/keys':
+        '{\n"times": PackedFloat32Array(0, 0.1, 0.2, 0.3),\n"update": 1,\n"values": [0, 1, 2, 3]\n}',
     },
   },
   { id: 'B', type: 'Animation', data: { length: '0.4' } },
+  {
+    id: 'C',
+    type: 'Animation',
+    data: {
+      length: '0.4',
+      'tracks/0/type': '"value"',
+      'tracks/0/interp': '2',
+      'tracks/0/path': 'NodePath("Sprite2D:frame")',
+      'tracks/0/keys': '{\n"times": PackedFloat32Array(0, 0.05, 0.35, 0.4),\n"values": [0, 3, 3, 0]\n}',
+    },
+  },
 ];
 
 const spriteHeading = { type: 'node', attributes: { type: 'Sprite2D', name: 'Sprite2D' } };
@@ -98,10 +111,14 @@ async function mount() {
   return renderer;
 }
 
-/** The left edge, in texels, of the source rect the sprite draws: 4 texels a frame of a 16-texel sheet. */
-function spriteFrameSourceX(): number {
+/** The source rect the sprite draws, in texels: 4 texels a frame of a 16-texel sheet. */
+function spriteFrameSource() {
   const [command] = onlySlot().commands;
-  return command?.kind === 'rect' ? command.region.source.x : -1;
+  return command?.kind === 'rect' ? command.region.source : null;
+}
+
+function spriteFrameSourceX(): number {
+  return spriteFrameSource()?.x ?? -1;
 }
 
 const settle = () => ReactThreeTestRenderer.act(async () => {});
@@ -121,6 +138,18 @@ describe('AnimationPlayer drives Sprite2D:frame (ADR-0016)', () => {
     await r.advanceFrames(1, 0); // let the frame sampler read the updated playhead
     await settle();
     expect(spriteFrameSourceX()).toBe(8); // stepped frame 2 / 4
+  });
+
+  it('stays on the sheet where a cubic blend leaves it', async () => {
+    const r = await mount();
+    await select(AP_PATH);
+    await ReactThreeTestRenderer.act(async () => transport.selectClip('overshoot'));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    for (const step of [0.05, 0, 0.15, 0]) {
+      await r.advanceFrames(1, step);
+      await settle();
+    }
+    expect(spriteFrameSource()).toMatchObject({ x: 12, y: 0 });
   });
 
   it('releases the sprite to its authored frame on stop', async () => {
