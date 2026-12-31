@@ -89,6 +89,12 @@ export const CANVAS_2D_SCENES = [
   { name: 'canvas-shader-light-shadows', file: 'unit-canvas-shader-light-shadows.tscn' },
   // The variables: instance uniform values and defaults on batched sprites, a child and a Polygon2D.
   { name: 'canvas-shader-instance-uniforms', file: 'unit-canvas-shader-instance-uniforms.tscn' },
+  // The variables: a canvas_item instance source colour, raw in gl_compatibility, and buffer_size=5000.
+  // Godot 4.6.3: 0 px over 2/255.
+  {
+    name: 'canvas-shader-instance-uniforms-compatibility',
+    file: 'compatibility-canvas-uniforms/unit-canvas-shader-instance-uniforms-compatibility.tscn',
+  },
   {
     name: 'canvas-item-translated-materials',
     file: 'unit-canvas-item-translated-materials.tscn',
@@ -665,6 +671,14 @@ export const CANVAS_2D_SCENES = [
   // stored. Godot 4.6.3 `--mode 2d`: (150,150) rgb(54,54,54) grey, (250,150) rgb(127,128,0) the linear
   // blend, (350,150) rgb(255,255,63) a value above 1, and (350,350) rgb(255,160,31) the same at modulate 0.5.
   { name: 'sub-viewport-hdr-2d', file: 'unit-sub-viewport-hdr-2d.tscn', mode: '2d' },
+  // The variables: hdr_2d of the root and of a SubViewport in gl_compatibility, a sampler of its picture,
+  // and colours above 1 from a light, a Label, and items behind and over a 3D world.
+  // Godot 4.6.3: 0 px over 2/255, max 1.
+  {
+    name: 'sub-viewport-hdr-2d-compatibility',
+    file: 'compatibility-hdr-2d/unit-sub-viewport-hdr-2d-compatibility.tscn',
+    mode: '2d',
+  },
   // Each lit pair with `use_hdr_2d` on and off. Godot 4.6.3 through `pnpm ref:diff`: torch (200,150)
   // rgb(135,84,33) on, (600,150) rgb(204,153,102) off; sun (200,450) rgb(73,94,114) on, (600,450)
   // rgb(197,244,255) off; hot (900,150) rgb(146,88,42) on, (900,450) rgb(128,128,112) off. Mean 0.002/255.

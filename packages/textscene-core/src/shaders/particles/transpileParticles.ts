@@ -19,6 +19,7 @@ import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.j
 import { PARTICLES_EMISSION_TEMPLATE, PARTICLES_STEP_TEMPLATE } from '../template/loweredTemplates.js';
 import { readsEmitResult } from './emitResultReads.js';
 import type { GlobalParameters } from '../uniforms/globalParameters.js';
+import { rendererOf } from '../preprocessor/renderingMethod.js';
 
 const particlesTemplate = (template: string): ProgramTemplate => ({
   shaderType: 'particles',
@@ -68,6 +69,7 @@ export interface TranspiledParticles {
   readonly bindCaptureRows: (rows: THREE.Texture) => void;
   /** Whether the shader reads an answer of `emit_subparticle`, so each step needs its capture first. */
   readonly readsEmitResult: boolean;
+  readonly usesLinearColors: boolean;
 }
 
 /** Where `ParticleData` places each member, in words, and the words of one particle. */
@@ -98,11 +100,15 @@ export function transpileParsedParticles(
     sampling = GODOT_SAMPLING,
     roles = NO_ROLES,
     globals,
-  }: Pick<ParticlesOptions, 'sampling' | 'roles' | 'globals'> = {}
+    renderingMethod = 'forward_plus',
+  }: Pick<ParticlesOptions, 'sampling' | 'roles' | 'globals' | 'renderingMethod'> = {}
 ): TranspiledParticles {
+  // drivers/gles3/storage/material_storage.cpp:717 `update_uniform_buffer`
+  const usesLinearColors = rendererOf(renderingMethod) !== 'gl_compatibility';
   const program = linkedProgram(parsed, file, STEP_TEMPLATE, {
     sampling,
     globals,
+    usesLinearColors,
   });
   const stage = withHeldMembers(program.linked('compute'), heldPush(roles));
   const pass = elementPassOf(stage);
@@ -119,6 +125,7 @@ export function transpileParsedParticles(
     emissionCapture: capture,
     bindCaptureRows: capture ? rowBinding(capture, pass.target) : () => undefined,
     readsEmitResult: readsEmitResult(parsed.tree),
+    usesLinearColors,
   };
 }
 

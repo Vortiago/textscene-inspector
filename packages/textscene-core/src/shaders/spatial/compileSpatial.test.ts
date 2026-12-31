@@ -20,6 +20,18 @@ describe('compileSpatial', () => {
     }
   );
 
+  it.each([
+    ['decoded', 'forward_plus', true],
+    ['decoded', 'mobile', true],
+    ['as it is stored', 'gl_compatibility', false],
+  ])('reads a source_color texture %s under %s', (_view, renderingMethod, decodesSrgb) => {
+    const compile = compileSpatial(
+      'shader_type spatial;\nuniform sampler2D paint : source_color;\nvoid fragment() { ALBEDO = texture(paint, UV).rgb; }\n',
+      { renderingMethod }
+    );
+    expect(compile).toMatchObject({ samplers: { paint: { decodesSrgb } } });
+  });
+
   it("gives Godot's refusal of a lit text before its own", () => {
     const compile = compileSpatial('shader_type spatial;\nvoid fragment() { ALBEDO = missing; }\n', {});
     expect(compile).toMatchObject({ refusal: { owner: undefined } });

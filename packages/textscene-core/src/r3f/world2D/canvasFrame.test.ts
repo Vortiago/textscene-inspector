@@ -8,7 +8,7 @@ import { offscreenRendererState } from '../../nodes/viewport/subviewport/offscre
 import { createCanvasFrame } from './canvasFrame';
 import { registerCanvasGroup } from '../canvasGroup/canvasGroupPass';
 import { vertexSnapInjection } from '../vertexSnap';
-import { canvasColorSpaceOf } from '../canvasColorSpace';
+import { canvasColorSpaceOf, SRGB_HALF_FLOAT_CANVAS } from '../canvasColorSpace';
 import { innermostStep } from '../frameProfile/frameProfile';
 import { startFrameProfile } from '../frameProfile/frameProfile.testkit';
 import { profiledRendererMembers } from '../frameProfile/frameProfile.testkit';
@@ -300,6 +300,14 @@ describe('createCanvasFrame', () => {
     expect(frame.texture.type).toBe(THREE.HalfFloatType);
     expect(frame.texture.internalFormat).toBe('RGBA16F');
     expect(frame.texture.colorSpace).toBe(THREE.LinearSRGBColorSpace);
+    frame.dispose();
+  });
+
+  it('blends sRGB numbers and keeps those above 1 in an sRGB half-float canvas', () => {
+    const frame = createCanvasFrame(SRGB_HALF_FLOAT_CANVAS);
+    expect(frame.texture.type).toBe(THREE.HalfFloatType);
+    expect(frame.texture.internalFormat).toBe('RGBA16F');
+    expect(frame.texture.colorSpace).toBe(THREE.SRGBColorSpace);
     frame.dispose();
   });
 });

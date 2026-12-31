@@ -1069,35 +1069,37 @@ func _save_capture(source: Viewport) -> void:
 func _save_project_rect(source: Viewport) -> void:
 	_viewport_image(source).get_region(Rect2i(Vector2i.ZERO, LAYOUT_2D_SIZE.min(CANVAS_2D_SIZE))).save_png(OUT)
 
-# An HDR viewport stores linear half floats, which no screen shows as they are: the blit to the
-# screen converts them to sRGB (renderer_compositor_rd.cpp:98). Converted as floats, since
-# Image.linear_to_srgb only reads 8-bit images and would round before it converts.
+# The 8-bit picture of a viewport, as the screen shows it.
 func _viewport_image(source: Viewport) -> Image:
 	_write_renderer(source)
 	var image := source.get_texture().get_image()
 	if source.use_hdr_2d:
-		_linear_to_srgb_in_place(image)
+		_store_as_screen_does(image)
 	# A window shows an opaque viewport's colour alone, but GLES3 blends a subtracting surface's alpha into it.
 	if not source.transparent_bg:
 		image.convert(Image.FORMAT_RGB8)
 	return image
 
-func _linear_to_srgb_in_place(image: Image) -> void:
+# Converted as floats: Image.linear_to_srgb reads 8-bit images alone and would round before it converts.
+func _store_as_screen_does(image: Image) -> void:
 	image.convert(Image.FORMAT_RGBAF)
+	# rasterizer_gles3.cpp:392, renderer_compositor_rd.cpp:98
+	var is_linear := RenderingServer.get_current_rendering_method() != "gl_compatibility"
 	var values := image.get_data().to_float32_array()
 	for index in values.size():
 		if index % 4 != 3:
-			values[index] = _linear_to_srgb_value(values[index])
+			values[index] = _nearest_step(_linear_to_srgb_value(values[index]) if is_linear else values[index])
 	image.set_data(image.get_width(), image.get_height(), false, Image.FORMAT_RGBAF, values.to_byte_array())
 	image.convert(Image.FORMAT_RGBA8)
 
-# Color.linear_to_srgb for one channel, clamped at 0 as the 8-bit store clamps. Returned on the
-# centre of its 8-bit step, because Image.convert truncates (image.cpp:2584) where the screen blit
-# stores the nearest step (UNORM), so a bare value would read one step low half the time.
+# The centre of the value's 8-bit step: Image.convert truncates, and the screen stores the nearest step.
+func _nearest_step(value: float) -> float:
+	return (roundf(clampf(value, 0.0, 1.0) * 255.0) + 0.5) / 255.0
+
+# Color.linear_to_srgb for one channel, clamped at 0 as the 8-bit store clamps.
 func _linear_to_srgb_value(value: float) -> float:
 	value = maxf(value, 0.0)
-	var srgb := 12.92 * value if value < 0.0031308 else 1.055 * pow(value, 1.0 / 2.4) - 0.055
-	return (roundf(srgb * 255.0) + 0.5) / 255.0
+	return 12.92 * value if value < 0.0031308 else 1.055 * pow(value, 1.0 / 2.4) - 0.055
 
 # A 2D scene has nothing to point a camera at: Godot draws it through the
 # canvas transform, and a Control resolves its anchors against the PROJECT

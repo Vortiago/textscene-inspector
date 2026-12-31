@@ -14,7 +14,7 @@ export function compileParticles(code: string, options: ParticlesOptions): Parti
   try {
     const particles = transpileParticles(code, options);
     const declarations = [...particles.parameters.values()].map((parameter) => parameter.declaration);
-    return { particles, samplers: shaderSamplers(declarations) };
+    return { particles, samplers: shaderSamplers(declarations, particles) };
   } catch (error) {
     return error instanceof ShadingLanguageError ? { refusal: error } : { failure: error };
   }

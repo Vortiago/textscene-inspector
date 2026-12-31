@@ -88,8 +88,8 @@ export function useShaderTextures(
     [mounted, states]
   );
   if (!mounted) return [NO_TEXTURES, null, NO_SLOT_STATES];
-  const slots = mounted.map(({ key, reportKey, Slot, reference, isColor }) => (
-    <Slot key={key} name={reportKey} reference={reference} isColor={isColor} onState={report} />
+  const slots = mounted.map(({ key, reportKey, Slot, reference, decodesSrgb }) => (
+    <Slot key={key} name={reportKey} reference={reference} decodesSrgb={decodesSrgb} onState={report} />
   ));
   return [textures, slots, slotStates];
 }
@@ -99,7 +99,7 @@ interface MountedSlot {
   readonly reportKey: string;
   readonly Slot: ComponentType<ShaderTextureSlotProps>;
   readonly reference: ScopedReference;
-  readonly isColor: boolean;
+  readonly decodesSrgb: boolean;
 }
 
 /** A slot for each texture a declared sampler reads: Godot ignores a value no sampler declares. */
@@ -111,8 +111,8 @@ function mountedSlots({ references, samplers }: ShaderTextures): MountedSlot[] {
     return elementsOf(name, reference).flatMap(([key, element]) => {
       if (!element) return [];
       // A new owner reuses the hook but must never see the previous owner's report.
-      const reportKey = JSON.stringify([key, sampler.kind, sampler.isColor, ...samplerOwner(element)]);
-      return [{ key, reportKey, Slot, reference: element, isColor: sampler.isColor }];
+      const reportKey = JSON.stringify([key, sampler.kind, sampler.decodesSrgb, ...samplerOwner(element)]);
+      return [{ key, reportKey, Slot, reference: element, decodesSrgb: sampler.decodesSrgb }];
     });
   });
 }
@@ -126,16 +126,16 @@ function loadedTextures(states: ReadonlyMap<string, SlotState>): ReadonlyMap<str
 interface ShaderTextureSlotProps {
   name: string;
   reference: ScopedReference;
-  /** `source_color`, which samples a ViewportTexture through its decoding view. */
-  isColor: boolean;
+  /** Samples a ViewportTexture through its decoding view. */
+  decodesSrgb: boolean;
   onState: SlotReport;
 }
 
 /** A shader samples a texture by RID, so an AtlasTexture names its whole sheet (`atlas_texture.cpp:55`). */
-function FlatTextureSlot({ name, reference, isColor, onState }: ShaderTextureSlotProps): null {
+function FlatTextureSlot({ name, reference, decodesSrgb, onState }: ShaderTextureSlotProps): null {
   const { texture, isArriving, missing, reportedSize } = useTexture2DRid(
     reference,
-    isColor ? 'decoding' : 'plain'
+    decodesSrgb ? 'decoding' : 'plain'
   );
   const drawn = texture && topDownTexture(texture);
   const state = useMemo(

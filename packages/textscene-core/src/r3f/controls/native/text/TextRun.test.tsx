@@ -17,7 +17,11 @@ import { OPEN_SANS_FONT_METRICS } from './openSansFontMetrics';
 import type { SfntOutlines } from './sfntOutlines';
 import { TRIANGLE_OUTLINES } from '../testing/triangleOutlines';
 import { AutowrapMode } from '../../../../godot/text/textServerEnums';
-import { canvasColorSpaceOf, CanvasColorSpaceProvider } from '../../../canvasColorSpace';
+import {
+  canvasColorSpaceOf,
+  CanvasColorSpaceProvider,
+  SRGB_HALF_FLOAT_CANVAS,
+} from '../../../canvasColorSpace';
 import { OwnCanvasModulateProvider } from '../../../canvasItemModulate';
 
 const LINEAR_CANVAS = canvasColorSpaceOf(true);
@@ -332,7 +336,17 @@ describe('<TextRun> over a canvas face', () => {
     expect(mat.color.r).toBeCloseTo(0.214041 * 0.214041, 6);
   });
 
-  it('keeps the material white outside a linear canvas, where the raster carries the tint', async () => {
+  it('carries a tint above 1 on the material in an sRGB half-float canvas', async () => {
+    const renderer = await ReactThreeTestRenderer.create(
+      <CanvasColorSpaceProvider value={SRGB_HALF_FLOAT_CANVAS}>
+        <TextRun layout={canvasLayoutFor('Hi')} fontSizePx={16} tint={{ r: 3, g: 1, b: 1, a: 1 }} />
+      </CanvasColorSpaceProvider>
+    );
+    const { material } = renderer.scene.findByType('Mesh').instance as THREE.Mesh;
+    expect((material as THREE.MeshBasicMaterial).color.r).toBeGreaterThan(1);
+  });
+
+  it('keeps the material white in an 8-bit canvas, where the raster carries the tint', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <TextRun layout={canvasLayoutFor('Hi')} fontSizePx={16} tint={GREY} />
     );
