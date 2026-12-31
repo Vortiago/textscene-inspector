@@ -12,3 +12,8 @@ export function rendererOf(method: RenderingMethod): Renderer {
   if (method === 'mobile') return 'mobile';
   return method === 'gl_compatibility' ? 'gl_compatibility' : 'forward_plus';
 }
+
+// renderer_scene_render_rd.cpp:1662, render_forward_mobile.cpp:3391, rasterizer_scene_gles3.cpp:1147
+export function drawsVolumetricFog(renderer: Renderer): boolean {
+  return renderer === 'forward_plus';
+}
