@@ -152,6 +152,7 @@ export interface BufferTextures {
 
 /** A frame's back buffers, and what their clamped anisotropic reads bind: the buffers when left out. */
 export interface BackBufferTextures extends BufferTextures {
+  readonly liveNormalRoughness?: LiveTexture;
   readonly clamped?: Readonly<Record<keyof BufferTextures, LiveTexture>>;
 }
 
@@ -179,6 +180,8 @@ export function bindBackBuffers(
     const buffer = BACK_BUFFER_OF[parameter.hint];
     if (parameter.clampsStoredSampler && buffers.clamped)
       parameter.bindEachRender(buffers.clamped[buffer], bind);
+    else if (buffer === 'normalRoughness' && buffers.liveNormalRoughness)
+      parameter.bindEachRender(buffers.liveNormalRoughness, bind);
     else parameter.bindTexture(buffers[buffer], bind);
   }
 }

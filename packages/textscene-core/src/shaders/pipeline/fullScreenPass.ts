@@ -1,8 +1,3 @@
-/**
- * A full-screen pass: a fragment shader drawn as one quad over a render target, each fragment
- * working out its own texel as Godot's compute passes do from the invocation ID.
- */
-
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 
@@ -73,10 +68,11 @@ export function multipleTargetPass(pass: THREE.ShaderMaterial): THREE.ShaderMate
 
 /** Sets each uniform `values` names on `pass`, and throws for a name the pass does not declare. */
 function setUniforms(pass: THREE.ShaderMaterial, values: Record<string, unknown>): void {
-  for (const [name, value] of Object.entries(values)) {
+  for (const name in values) {
+    if (!Object.hasOwn(values, name)) continue;
     const uniform = pass.uniforms[name];
     if (!uniform) throw new Error(`expected a uniform of the pass, got ${name}`);
-    uniform.value = value;
+    uniform.value = values[name];
   }
 }
 
@@ -97,7 +93,9 @@ export function drawPass(
 
 /** Lets go of the textures `pass` reads, as a pass outlives the targets a draw set. */
 function releaseTextures(pass: THREE.ShaderMaterial): void {
-  for (const uniform of Object.values(pass.uniforms)) {
+  for (const name in pass.uniforms) {
+    if (!Object.hasOwn(pass.uniforms, name)) continue;
+    const uniform = pass.uniforms[name]!;
     if (uniform.value instanceof THREE.Texture) uniform.value = null;
   }
 }

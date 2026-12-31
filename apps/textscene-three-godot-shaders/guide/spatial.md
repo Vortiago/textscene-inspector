@@ -8321,6 +8321,73 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-prepass-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-prepass-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `spatial-normal-roughness-alpha-scissor`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_normal_roughness_texture, filter_nearest;
+uniform sampler2D depth : hint_depth_texture, filter_nearest;
+
+void fragment() {
+	vec4 surface = texture(buffer, SCREEN_UV);
+    ALBEDO = vec3(texture(depth, SCREEN_UV).r * 24.0, surface.a, surface.b);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+  ALPHA = step(0.5, fract(UV.x * 5.0));
+  ALPHA_SCISSOR_THRESHOLD = 0.5;
+  ROUGHNESS = 0.75;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-normal-roughness-alpha-scissor-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-alpha-scissor-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-normal-roughness-depth-prepass-alpha`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_normal_roughness_texture, filter_nearest;
+uniform sampler2D depth : hint_depth_texture, filter_nearest;
+
+void fragment() {
+	vec4 surface = texture(buffer, SCREEN_UV);
+    ALBEDO = vec3(texture(depth, SCREEN_UV).r * 24.0, surface.a, surface.b);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded, depth_prepass_alpha;
+
+void fragment() {
+  ALPHA = step(0.5, fract(UV.x * 5.0));
+  ROUGHNESS = 0.75;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-normal-roughness-depth-prepass-alpha-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-depth-prepass-alpha-three.png" width="256" alt="Transpilation"> |
+
 ## Showcase `spatial-normal-roughness-texture`
 
 Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
@@ -8637,6 +8704,44 @@ void fragment() {
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-light-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-light-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-normal-roughness-msaa-coverage`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+
+uniform sampler2D buffer : hint_normal_roughness_texture, filter_nearest;
+
+void vertex() {
+	POSITION = vec4(UV * 2.0 - 1.0, 0.75, 1.0);
+}
+
+void fragment() {
+	ALBEDO = vec3(texture(buffer, SCREEN_UV).a);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+
+void vertex() {
+  POSITION = vec4(UV * (1.0 + 0.25 / 32.0) - 1.0, 0.25, 1.0);
+}
+
+void fragment() {
+  ROUGHNESS = 0.8;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-normal-roughness-msaa-coverage-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-msaa-coverage-three.png" width="256" alt="Transpilation"> |
 
 ## Showcase `spatial-screen-texture-msaa`
 

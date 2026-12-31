@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import { COLOUR_DEPTH_SCOPE } from './colourDepth.js';
 import { DEPTH_ONLY_SCOPE } from './depthPrepass.js';
+import { PREPASS_SCOPE } from './prepassView.js';
 import { installDrawnRange } from './drawnRange.js';
 import { scopeToDraw } from './drawScope.js';
 import { OUTSIDE_LIST_SCOPE } from './opaqueSurfaces.js';
@@ -13,6 +14,7 @@ import { CASTER_SCOPE } from './shadowCasters.js';
  */
 export function installDrawScopes(renderer: THREE.WebGLRenderer): void {
   installDrawnRange(renderer);
+  scopeToDraw(renderer, PREPASS_SCOPE);
   scopeToDraw(renderer, DEPTH_ONLY_SCOPE);
   scopeToDraw(renderer, COLOUR_DEPTH_SCOPE);
   scopeToDraw(renderer, CASTER_SCOPE);

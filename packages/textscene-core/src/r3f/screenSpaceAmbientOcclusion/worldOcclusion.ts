@@ -9,7 +9,7 @@ import type { ScreenSpaceAmbientOcclusion } from '../../resources/environment/ty
 import type { SsaoProjectSettings } from '../../godot/rendering/environment/screenSpaceAmbientOcclusion.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
 import { leaveSlot } from '../sharedTexture.js';
-import type { PrepassBuffers } from '../screenSpaceEffects/prepassBuffers.js';
+import type { PrepassBuffers } from '../../shaders/pipeline/prepassBuffers.js';
 import { FittedBuffers } from '../screenSpaceEffects/fittedBuffers.js';
 import type { OcclusionBuffers, OcclusionShape } from '../../shaders/effects/occlusion/occlusionBuffers.js';
 import type { ScreenSpaceDepthBuffers } from '../../shaders/effects/screenSpaceDepth/screenSpaceDepthBuffers.js';

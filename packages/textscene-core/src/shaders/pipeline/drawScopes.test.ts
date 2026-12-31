@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { COLOUR_DEPTH_SCOPE } from './colourDepth';
 import { DEPTH_ONLY_SCOPE } from './depthPrepass';
 import { restoreDrawnRange, skipDraw } from './drawnRange';
+import { PREPASS_SCOPE } from './prepassView.js';
 import { installDrawScopes } from './drawScopes';
 import { OUTSIDE_LIST_SCOPE } from './opaqueSurfaces';
 import { CASTER_SCOPE, passCastNow, setPassCast } from './shadowCasters';
@@ -50,7 +51,7 @@ describe('installDrawScopes', () => {
   });
 
   it('installs each scope, and only once when a renderer installs its scopes twice (edge case)', () => {
-    const scopes = [DEPTH_ONLY_SCOPE, COLOUR_DEPTH_SCOPE, CASTER_SCOPE, OUTSIDE_LIST_SCOPE];
+    const scopes = [PREPASS_SCOPE, DEPTH_ONLY_SCOPE, COLOUR_DEPTH_SCOPE, CASTER_SCOPE, OUTSIDE_LIST_SCOPE];
     const leaves = scopes.map((scope) => vi.spyOn(scope, 'leaveDraw'));
     const { renderer, render } = drawInPass();
     installDrawScopes(renderer);

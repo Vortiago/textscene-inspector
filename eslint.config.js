@@ -135,6 +135,19 @@ const SHADER_MODULE_IMPORTS = {
     'The shader module imports only three.js, godot/, @textscene/utils/{byKey,perObject,truncate,logger} and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
 };
 
+// The effects and the shader's back buffer each used to draw every opaque surface again.
+const SHARED_NORMAL_ROUGHNESS = {
+  group: [
+    '**/pipeline/normalRoughnessDraws',
+    '**/pipeline/normalRoughnessDraws.js',
+    '**/pipeline/normalRoughnessPrepass',
+    '**/pipeline/normalRoughnessPrepass.js',
+  ],
+  importNames: ['normalRoughnessDrawOf', 'NormalRoughnessPrepass'],
+  message:
+    'Read prepassView().buffers from the shader pipeline. Drawing the normals again repeats the opaque list (ADR-0099).',
+};
+
 /** The CPU evaluator builds or copies a typed value only through meteredValues.ts, which spends its lanes. */
 const UNMETERED_VALUES = {
   group: ['./values.js', '**/cpu/values.js'],
@@ -694,7 +707,7 @@ export default [
     ignores: ['**/*.test.ts'],
     rules: {
       'no-restricted-imports': restrictedImports(
-        [SHADER_MODULE_IMPORTS, ...NODE_ONLY_PATTERNS],
+        [SHADER_MODULE_IMPORTS, SHARED_NORMAL_ROUGHNESS, ...NODE_ONLY_PATTERNS],
         NODE_BUILTIN_PATHS
       ),
     },
@@ -705,7 +718,7 @@ export default [
     ignores: ['**/*.test.ts', 'packages/textscene-core/src/shaders/compute/cpu/meteredValues.ts'],
     rules: {
       'no-restricted-imports': restrictedImports(
-        [SHADER_MODULE_IMPORTS, UNMETERED_VALUES, ...NODE_ONLY_PATTERNS],
+        [SHADER_MODULE_IMPORTS, SHARED_NORMAL_ROUGHNESS, UNMETERED_VALUES, ...NODE_ONLY_PATTERNS],
         NODE_BUILTIN_PATHS
       ),
     },
@@ -965,6 +978,7 @@ export default [
       'no-restricted-imports': restrictedImports(
         [
           ...NODE_ONLY_PATTERNS,
+          SHARED_NORMAL_ROUGHNESS,
           {
             group: [
               '**/pipeline/godotRows',

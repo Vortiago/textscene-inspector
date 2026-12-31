@@ -365,8 +365,12 @@ export const SCENARIOS = [
     measure: ({ page, worker }) =>
       `pixel ratio  page=${page.width}x${page.height} worker=${worker.width}x${worker.height}`,
   },
-  ...[FIXTURE_3D, 'unit-spatial-shader-omni-spot.tscn'].map((fixture) => ({
-    name: fixture === FIXTURE_3D ? 'context restore' : 'shadow context restore',
+  ...[
+    ['context restore', FIXTURE_3D],
+    ['shadow context restore', 'unit-spatial-shader-omni-spot.tscn'],
+    ['prepass context restore', 'unit-environment-ssao-normals.tscn'],
+  ].map(([name, fixture]) => ({
+    name,
     title: `context restore: ${fixture} drawn by the page and by the render worker`,
     seconds: 20,
     run: (browser, baseUrl) => runContextRestoreScenario(browser, baseUrl, fixture),

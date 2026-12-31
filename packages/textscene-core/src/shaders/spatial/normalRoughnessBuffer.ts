@@ -1,13 +1,8 @@
 import * as THREE from 'three';
-import { clearToZero } from '../pipeline/clearToZero.js';
-import { filledBestFitNormals } from './bestFitNormals.js';
-import { drawOffscreen } from '../pipeline/drawOffscreen.js';
-import { nextScenePass } from '../pipeline/scenePass.js';
-import { drawPrepass, type PrepassDraw, type PrepassDrawOf } from '../pipeline/depthPrepass.js';
-import { normalRoughnessDrawOf } from '../pipeline/normalRoughnessDraws.js';
-import { visibleSurfaces } from '../pipeline/opaqueSurfaces.js';
 import { withMipLevels } from '../pipeline/mipLevels.js';
+import { copyTexels } from '../pipeline/copyTexels.js';
 import { ClampedTwin } from './clampedTwin.js';
+import type { LiveTexture } from '../uniforms/backBuffer.js';
 import {
   ANISOTROPIC_SAMPLER,
   isSameSampler,
@@ -16,53 +11,60 @@ import {
   type StoredSampler,
 } from './storedSampler.js';
 
-/** Godot's R8G8B8A8_UNORM normal and roughness, over a depth of its own. */
 const NORMAL_ROUGHNESS = {
-  // One level, as three gives anisotropy only to a mipmap filter (r187 `WebGLTextures.js:757`).
   ...ANISOTROPIC_SAMPLER,
   type: THREE.UnsignedByteType,
-  depthBuffer: true,
+  depthBuffer: false,
 };
 
-/** The normal-roughness prepass over a depth of its own, as a node material draws to one target. */
-export class NormalRoughnessBuffer {
-  readonly target = withMipLevels(new THREE.WebGLRenderTarget(1, 1, NORMAL_ROUGHNESS), 1);
-  readonly clamped = new ClampedTwin(this.target);
+export class NormalRoughnessBuffer implements LiveTexture {
+  // WebGLTextures.js:757
+  private readonly filtered = withMipLevels(new THREE.WebGLRenderTarget(1, 1, NORMAL_ROUGHNESS), 1);
+  private readonly twin = new ClampedTwin(this.filtered);
   private sampler = PLAIN_SAMPLER;
+  texture: THREE.Texture | null = null;
+  readonly clamped: { texture: THREE.Texture | null } = { texture: null };
 
-  constructor(private readonly unset: PrepassDrawOf = () => null) {}
-
-  private drawOf(material: THREE.Material): PrepassDraw | null {
-    return normalRoughnessDrawOf(material) ?? this.unset(material);
+  /**
+   * Binds the prepass itself unless a different sampler needs a copy. Returns the source of that copy.
+   * @perFrame
+   */
+  prepare(source: THREE.Texture | null, sampler: StoredSampler): THREE.Texture | null {
+    if (!source || isSameSampler(sampler, PLAIN_SAMPLER)) {
+      this.release();
+      this.texture = this.clamped.texture = source;
+      return null;
+    }
+    const { width, height } = source.image as { width: number; height: number };
+    this.fit(width, height, sampler);
+    this.texture = this.filtered.texture;
+    this.clamped.texture = this.twin.texture;
+    return source;
   }
 
-  /** Sizes the buffer, freeing its storage for a new sampler, which three sets as it makes the target. */
-  fit(width: number, height: number, sampler: StoredSampler): void {
+  /** @perFrame */
+  copy(renderer: THREE.WebGLRenderer, source: THREE.Texture): void {
+    copyTexels(renderer, source, this.filtered);
+    this.twin.copy(renderer, source);
+  }
+
+  /** @perFrame */
+  private fit(width: number, height: number, sampler: StoredSampler): void {
     if (!isSameSampler(this.sampler, sampler)) {
       this.sampler = sampler;
-      this.target.dispose();
-      Object.assign(this.target.texture, storedSamplerState(sampler));
+      this.filtered.dispose();
+      Object.assign(this.filtered.texture, storedSamplerState(sampler));
     }
-    this.target.setSize(width, height);
-    this.clamped.fit(sampler);
+    this.filtered.setSize(width, height);
+    this.twin.fit(sampler);
   }
 
-  /** Draws the surfaces `camera` sees, over a clear to zero (render_forward_clustered.cpp:1916). */
-  draw(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
-    const surfaces = visibleSurfaces(scene, camera, (material) => this.drawOf(material) !== null);
-    filledBestFitNormals(renderer);
-    drawOffscreen(renderer, () => {
-      renderer.setRenderTarget(this.target);
-      clearToZero(renderer);
-      nextScenePass(renderer);
-      for (const surface of surfaces)
-        drawPrepass(renderer, scene, camera, surface, this.drawOf(surface.material)!);
-      this.clamped.copy(renderer);
-    });
-  }
-
-  dispose(): void {
-    this.target.dispose();
-    this.clamped.dispose();
+  /** @perFrame */
+  release(): void {
+    this.texture = this.clamped.texture = null;
+    if (this.sampler === PLAIN_SAMPLER) return;
+    this.sampler = PLAIN_SAMPLER;
+    this.twin.release();
+    this.filtered.dispose();
   }
 }

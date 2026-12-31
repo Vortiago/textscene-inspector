@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
+import { FIRST_OPAQUE_STEP, LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
 import { WebGLRenderList } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import { describe, expect, it } from 'vitest';
 import { createFirstOpaqueSentinel, createLastOpaqueSentinel } from './opaqueSentinel';
@@ -41,7 +41,7 @@ const surface = () => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStan
 
 /** The sentinels and the order three sorts them in among a surface below them and one above. */
 function sortedAround(belowGroupOrder: number, aboveGroupOrder: number) {
-  const first = createFirstOpaqueSentinel('First', () => {});
+  const first = createFirstOpaqueSentinel('First', FIRST_OPAQUE_STEP.depthPrepass, () => {});
   const last = createLastOpaqueSentinel('Last', LAST_OPAQUE_STEP.backBufferCopy, () => {});
   const below = surface();
   const above = surface();
@@ -62,7 +62,7 @@ describe('the opaque sentinels', () => {
   });
 
   it('are never culled, take no pick and leave no mark of their own (edge case)', () => {
-    const { mesh } = createFirstOpaqueSentinel('First', () => {});
+    const { mesh } = createFirstOpaqueSentinel('First', FIRST_OPAQUE_STEP.depthPrepass, () => {});
     const hits: THREE.Intersection[] = [];
     mesh.raycast(new THREE.Raycaster(), hits);
     expect(hits).toEqual([]);

@@ -1,105 +1,82 @@
 import * as THREE from 'three';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { drawPrepass } from '../pipeline/depthPrepass.js';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { testRenderer } from '../../testing/recordingWebGL.js';
 import { NormalRoughnessBuffer } from './normalRoughnessBuffer.js';
+import { PLAIN_SAMPLER, type StoredSampler } from './storedSampler.js';
 
-vi.mock('./bestFitNormals.js', () => ({ filledBestFitNormals: vi.fn() }));
-vi.mock('../pipeline/clearToZero.js', () => ({ clearToZero: vi.fn() }));
-vi.mock('../pipeline/drawOffscreen.js', () => ({
-  drawOffscreen: (_renderer: unknown, draw: () => void) => draw(),
-}));
-vi.mock('../pipeline/depthPrepass.js', () => ({ drawPrepass: vi.fn() }));
+const REPEATING = { anisotropy: 4, repeats: true, clamps: false };
+const BOTH = { ...REPEATING, clamps: true };
 
-const renderer = { setRenderTarget: vi.fn() } as unknown as THREE.WebGLRenderer;
-
-function camera(): THREE.PerspectiveCamera {
-  const view = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
-  view.position.set(0, 0, 5);
-  view.updateMatrixWorld();
-  return view;
+async function frame() {
+  const { renderer } = await testRenderer();
+  const target = new THREE.WebGLRenderTarget(64, 32);
+  renderer.setRenderTarget(target);
+  const buffer = new NormalRoughnessBuffer();
+  onTestFinished(() => {
+    buffer.release();
+    target.dispose();
+  });
+  function read(source: THREE.Texture | null, sampler: StoredSampler) {
+    const copy = buffer.prepare(source, sampler);
+    if (copy) buffer.copy(renderer, copy);
+    return copy;
+  }
+  return { renderer, target, buffer, read };
 }
 
-function sceneOf(...meshes: THREE.Mesh[]): THREE.Scene {
-  const scene = new THREE.Scene().add(...meshes);
-  scene.updateMatrixWorld();
-  return scene;
-}
-
-const meshOf = (material: THREE.Material) => new THREE.Mesh(new THREE.BoxGeometry(), material);
-
-describe('the normal-roughness buffer', () => {
-  beforeEach(() => vi.mocked(drawPrepass).mockClear());
-
-  it('draws each surface the camera sees with the draw its material has', () => {
-    const read = new THREE.MeshBasicMaterial();
-    const draw = { material: new THREE.MeshBasicMaterial() };
-    const buffer = new NormalRoughnessBuffer((material) => (material === read ? draw : null));
-    const scene = sceneOf(meshOf(read));
-
-    buffer.draw(renderer, scene, camera());
-
-    expect(vi.mocked(drawPrepass).mock.calls.map((call) => call[4])).toEqual([draw]);
+describe('the normal-roughness sampler', () => {
+  it('uses the prepass texture directly when a read fetches texels', async () => {
+    const { target, buffer, read } = await frame();
+    expect(read(target.texture, PLAIN_SAMPLER)).toBeNull();
+    expect(buffer.texture).toBe(target.texture);
+    expect(buffer.clamped.texture).toBe(target.texture);
   });
 
-  it('leaves out a surface whose material has no draw (edge case)', () => {
-    const buffer = new NormalRoughnessBuffer(() => null);
-
-    buffer.draw(renderer, sceneOf(meshOf(new THREE.MeshBasicMaterial())), camera());
-
-    expect(drawPrepass).not.toHaveBeenCalled();
+  it('keeps the sampler of the texture shared with the effects', async () => {
+    const { target, buffer, read } = await frame();
+    expect(read(target.texture, REPEATING)).toBe(target.texture);
+    expect(buffer.texture).not.toBe(target.texture);
+    expect(buffer.texture).toMatchObject({
+      image: { width: 64, height: 32 },
+      anisotropy: 4,
+      wrapS: THREE.RepeatWrapping,
+      wrapT: THREE.RepeatWrapping,
+    });
+    expect(target.texture.wrapS).toBe(THREE.ClampToEdgeWrapping);
+    expect(target.texture.anisotropy).toBe(1);
+    const first = buffer.texture;
+    expect(read(target.texture, REPEATING)).toBe(target.texture);
+    expect(buffer.texture).toBe(first);
+    expect(buffer.clamped.texture).toBe(first);
   });
 
-  it('draws into its own target', () => {
-    const buffer = new NormalRoughnessBuffer();
-
-    buffer.draw(renderer, sceneOf(), camera());
-
-    expect(renderer.setRenderTarget).toHaveBeenCalledWith(buffer.target);
-  });
-});
-
-describe("the normal-roughness buffer's fit", () => {
-  it('takes the frame size', () => {
-    const buffer = new NormalRoughnessBuffer();
-
-    buffer.fit(64, 32, { anisotropy: 1, repeats: false, clamps: false });
-
-    expect([buffer.target.width, buffer.target.height]).toEqual([64, 32]);
+  it('only keeps a second copy while an anisotropic read needs both wraps', async () => {
+    const { target, buffer, read } = await frame();
+    read(target.texture, BOTH);
+    expect(buffer.texture).not.toBe(buffer.clamped.texture);
+    expect(buffer.clamped.texture).toMatchObject({ wrapS: THREE.ClampToEdgeWrapping, anisotropy: 4 });
+    expect(buffer.texture?.wrapS).toBe(THREE.RepeatWrapping);
+    expect(read(target.texture, REPEATING)).toBe(target.texture);
+    expect(buffer.clamped.texture).toBe(buffer.texture);
   });
 
-  it('keeps its storage for the same sampler', () => {
-    const buffer = new NormalRoughnessBuffer();
-    buffer.fit(64, 32, { anisotropy: 1, repeats: false, clamps: false });
-    const freed = vi.spyOn(buffer.target, 'dispose');
-
-    buffer.fit(64, 32, { anisotropy: 1, repeats: false, clamps: false });
-
-    expect(freed).not.toHaveBeenCalled();
-  });
-
-  it('frees its storage for a new sampler, which three then makes (edge case)', () => {
-    const buffer = new NormalRoughnessBuffer();
-    buffer.fit(64, 32, { anisotropy: 1, repeats: false, clamps: false });
-    const freed = vi.spyOn(buffer.target, 'dispose');
-
-    buffer.fit(64, 32, { anisotropy: 16, repeats: true, clamps: false });
-
-    expect(freed).toHaveBeenCalledOnce();
-  });
-
-  it('gives clamped reads a twin of its own while the frame reads both wraps', () => {
-    const buffer = new NormalRoughnessBuffer();
-
-    buffer.fit(64, 32, { anisotropy: 4, repeats: true, clamps: true });
-
-    expect(buffer.clamped.texture).not.toBe(buffer.target.texture);
-  });
-
-  it('gives clamped reads the buffer itself while the frame reads one wrap', () => {
-    const buffer = new NormalRoughnessBuffer();
-
-    buffer.fit(64, 32, { anisotropy: 4, repeats: false, clamps: true });
-
-    expect(buffer.clamped.texture).toBe(buffer.target.texture);
+  it('follows a resize then frees both copies for a frame without a prepass', async () => {
+    const { renderer, target, buffer, read } = await frame();
+    read(target.texture, BOTH);
+    target.setSize(23, 18);
+    renderer.setRenderTarget(target);
+    read(target.texture, BOTH);
+    const copies = [buffer.texture!, buffer.clamped.texture!];
+    const freed = new Set<THREE.Texture>();
+    for (const texture of copies) {
+      expect(texture.image).toMatchObject({ width: 23, height: 18 });
+      texture.renderTarget!.addEventListener('dispose', () => freed.add(texture));
+    }
+    read(null, BOTH);
+    expect(buffer.texture).toBeNull();
+    expect(buffer.clamped.texture).toBeNull();
+    expect(freed).toEqual(new Set(copies));
+    buffer.release();
+    expect(target.texture.renderTarget).toBe(target);
   });
 });

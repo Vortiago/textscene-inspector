@@ -1,0 +1,45 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { PrepassBuffers } from './prepassBuffers.js';
+
+const shape = { width: 64, height: 32, samples: 0 };
+
+describe('the buffers of one prepass', () => {
+  it('borrows the world depth and exposes both outputs without a resolve', () => {
+    const world = new THREE.WebGLRenderTarget(shape.width, shape.height);
+    world.depthTexture = new THREE.DepthTexture(shape.width, shape.height, THREE.FloatType);
+    const buffers = new PrepassBuffers(shape, world.depthTexture);
+    expect(buffers.resolved).toBeNull();
+    expect(buffers.frameDepth).toBe(world.depthTexture);
+    expect(buffers.frameNormalRoughness).toBe(buffers.samplePrepasses[0]!.texture);
+    buffers.dispose();
+    expect(world.depthTexture.renderTarget).toBe(world);
+    world.dispose();
+  });
+
+  it('can still draw without a depth texture on a host target', () => {
+    const buffers = new PrepassBuffers(shape, null);
+    expect(buffers.frameDepth.renderTarget).toBe(buffers.samplePrepasses[0]);
+    expect(buffers.frameDepth.type).toBe(THREE.FloatType);
+    buffers.dispose();
+  });
+
+  it.each([2, 4, 8])('resolves %i independent sample pairs into one pair of textures', (samples) => {
+    const buffers = new PrepassBuffers({ ...shape, samples }, null);
+    const targets = buffers.samplePrepasses;
+    expect(new Set(targets.map((target) => target.depthTexture)).size).toBe(samples);
+    expect(new Set(targets.map((target) => target.texture)).size).toBe(samples);
+    expect(buffers.frameDepth).toMatchObject({ type: THREE.FloatType, format: THREE.RedFormat });
+    expect(buffers.frameNormalRoughness).toMatchObject({
+      type: THREE.UnsignedByteType,
+      format: THREE.RGBAFormat,
+    });
+    expect(buffers.resolved?.textures).toEqual([buffers.frameNormalRoughness, buffers.frameDepth]);
+    const freed: THREE.WebGLRenderTarget[] = [];
+    for (const target of [...targets, buffers.resolved!])
+      target.addEventListener('dispose', () => freed.push(target));
+    buffers.dispose();
+    expect(freed).toHaveLength(samples + 1);
+    expect(new Set(freed)).toEqual(new Set([...targets, buffers.resolved]));
+  });
+});

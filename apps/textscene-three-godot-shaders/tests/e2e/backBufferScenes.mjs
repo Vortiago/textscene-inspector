@@ -260,8 +260,43 @@ void fragment() {
 `,
 };
 
+// Red shows the depth silhouette, green and blue the roughness and normal at that texel.
+function cutoutScene(name, mode, cut, row) {
+  const scene = normalRoughnessScene(name, {
+    settings: ['filter_nearest'],
+    functions: 'uniform sampler2D depth : hint_depth_texture, filter_nearest;',
+    fragment: `vec4 surface = texture(buffer, SCREEN_UV);
+    ALBEDO = vec3(texture(depth, SCREEN_UV).r * 24.0, surface.a, surface.b);`,
+    rows: ['hint_depth_texture', 'spatial.fragment.ALPHA', 'spatial.fragment.ROUGHNESS', row],
+    backdrop: {
+      object: BACKDROP.object,
+      source: `shader_type spatial;
+render_mode unshaded${mode};
+
+void fragment() {
+  ALPHA = step(0.5, fract(UV.x * 5.0));
+  ${cut && cut + '\n  '}ROUGHNESS = 0.75;
+}
+`,
+    },
+  });
+  return { ...scene, sharedDepth: true };
+}
+
 /** The prepass's normal and roughness, decoded as Godot reads them. */
 const NORMAL_ROUGHNESS_SCENES = [
+  cutoutScene(
+    'spatial-normal-roughness-alpha-scissor',
+    '',
+    'ALPHA_SCISSOR_THRESHOLD = 0.5;',
+    'spatial.fragment.ALPHA_SCISSOR_THRESHOLD'
+  ),
+  cutoutScene(
+    'spatial-normal-roughness-depth-prepass-alpha',
+    ', depth_prepass_alpha',
+    '',
+    'spatial render_mode depth_prepass_alpha'
+  ),
   normalRoughnessScene('spatial-normal-roughness-texture', {
     fragment: 'ALBEDO = texture(buffer, SCREEN_UV).xyz * 0.5 + 0.5;',
   }),
@@ -346,6 +381,31 @@ void light() {
 
 /** The copies of a multisampled frame, which resolve as they copy. */
 const MULTISAMPLED_SCENES = [
+  {
+    ...normalRoughnessScene('spatial-normal-roughness-msaa-coverage', {
+      settings: ['filter_nearest'],
+      renderModes: ['cull_disabled'],
+      vertex: 'POSITION = vec4(UV * 2.0 - 1.0, 0.75, 1.0);',
+      fragment: 'ALBEDO = vec3(texture(buffer, SCREEN_UV).a);',
+      rows: ['spatial.vertex.POSITION', 'spatial.vertex.UV', 'spatial.fragment.ROUGHNESS'],
+      // Each far edge covers one of four samples but misses the pixel centre.
+      backdrop: {
+        object: BACKDROP.object,
+        source: `shader_type spatial;
+render_mode unshaded, cull_disabled;
+
+void vertex() {
+  POSITION = vec4(UV * (1.0 + 0.25 / 32.0) - 1.0, 0.25, 1.0);
+}
+
+void fragment() {
+  ROUGHNESS = 0.8;
+}
+`,
+      },
+    }),
+    msaa: 4,
+  },
   {
     ...screenScene('spatial-screen-texture-msaa', {
       settings: ['filter_linear_mipmap'],

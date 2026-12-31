@@ -8,8 +8,10 @@ interface ExternalFramebuffers {
 
 type Layered = Map<readonly number[], Map<number, THREE.WebGLRenderTarget>>;
 
-/** Each array target's layered targets by layers and level, built on its first draw. */
-const layeredTargetsOf = perObject((_target: THREE.WebGLRenderTarget): Layered => new Map());
+/** A framebuffer attaches the layer storage of just one renderer. */
+const layeredTargetsOf = perObject((_renderer: THREE.WebGLRenderer) =>
+  perObject((_target: THREE.WebGLRenderTarget): Layered => new Map())
+);
 
 /**
  * Colour `k` is layer `layers[k]` of `target`, keyed by the identity of `layers`, which the caller keeps.
@@ -21,8 +23,11 @@ export function layeredTarget(
   level: number,
   layers: readonly number[]
 ): THREE.WebGLRenderTarget {
-  const held = layeredTargetsOf(target);
-  return held.get(layers)?.get(level) ?? newLayered(renderer, target, level, layers, held);
+  const held = layeredTargetsOf(renderer)(target);
+  const layered = held.get(layers)?.get(level);
+  // Three drops the framebuffer and the array's storage on context restore.
+  if (layered && renderer.properties.has(layered)) return layered;
+  return newLayered(renderer, target, level, layers, held);
 }
 
 /** @notPerFrame a target's layers at a level are attached once, at their first draw */
@@ -34,7 +39,13 @@ function newLayered(
   held: Layered
 ): THREE.WebGLRenderTarget {
   const layered = attachedLayers(renderer, target, level, layers);
-  if (held.size === 0) target.addEventListener('dispose', () => disposeLayered(renderer, held));
+  if (held.size === 0) {
+    const release = () => {
+      target.removeEventListener('dispose', release);
+      disposeLayered(renderer, held);
+    };
+    target.addEventListener('dispose', release);
+  }
   let byLevel = held.get(layers);
   if (!byLevel) held.set(layers, (byLevel = new Map()));
   byLevel.set(level, layered);
@@ -74,6 +85,7 @@ function disposeLayered(renderer: THREE.WebGLRenderer, held: Layered): void {
   const gl = renderer.getContext();
   for (const byLevel of held.values()) {
     for (const layered of byLevel.values()) {
+      if (!renderer.properties.has(layered)) continue;
       // eslint-disable-next-line no-restricted-syntax -- a restore replaces the properties, so this is never a lost one's
       gl.deleteFramebuffer(
         (renderer.properties.get(layered) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer

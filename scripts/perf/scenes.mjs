@@ -30,6 +30,7 @@ export const BUDGET_SCENES = [
   { name: 'glow', file: 'unit-glow-strength.tscn' },
   { name: 'reflection-probe', file: 'unit-reflection-probe.tscn' },
   { name: 'ssao', file: 'unit-environment-ssao.tscn' },
+  { name: 'ssao-normals', file: 'unit-environment-ssao-normals.tscn' },
   { name: 'ssao-high', file: 'ssao-high/unit-environment-ssao-high.tscn' },
   { name: 'ssao-ultra', file: 'ssao-ultra/unit-environment-ssao-ultra.tscn' },
   // Copying the previous frame or the depth can submit one point per pixel without changing the draws.

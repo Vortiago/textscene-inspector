@@ -7,7 +7,7 @@ import {
   setBestFitNormalsFill,
 } from './bestFitNormalsTable';
 
-const renderer = () => ({}) as THREE.WebGLRenderer;
+const renderer = () => ({ state: {} }) as THREE.WebGLRenderer;
 
 describe('filledBestFitNormalsTable', () => {
   it('fills the one table for a renderer on its first call', () => {

@@ -1,0 +1,329 @@
+import * as THREE from 'three';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { testRenderer } from '../../testing/recordingWebGL.js';
+import {
+  SSAO_ENVIRONMENT_DEFAULTS,
+  SSAO_PROJECT_DEFAULTS,
+} from '../../godot/rendering/environment/screenSpaceAmbientOcclusion.js';
+import {
+  SSIL_ENVIRONMENT_DEFAULTS,
+  SSIL_PROJECT_DEFAULTS,
+} from '../../godot/rendering/environment/screenSpaceIndirectLighting.js';
+import { createBackBuffers } from '../../shaders/spatial/backBuffers.js';
+import { setBuffersRead } from '../../shaders/spatial/buffersRead.js';
+import { PLAIN_SAMPLERS } from '../../shaders/spatial/storedSampler.js';
+import {
+  createDepthPrepass,
+  setPrepassDraw,
+  type DepthPrepassOptions,
+} from '../../shaders/pipeline/depthPrepass.js';
+import { setNormalRoughnessDraw } from '../../shaders/pipeline/normalRoughnessDraws.js';
+import { installEffectStageReader } from '../../shaders/effects/effectStageReader.js';
+import { installGodotShading } from '../../shaders/godotShading.js';
+import { loadOcclusionDraw } from '../screenSpaceAmbientOcclusion/occlusionDraw.js';
+import { loadIndirectLightDraw } from '../screenSpaceIndirectLighting/indirectLightDraw.js';
+import { loadReflectionDraw } from '../screenSpaceReflection/reflectionDraw.js';
+import { loadDepthDraw } from '../screenSpaceEffects/depthDraw.js';
+import { loadLastFrameDraw } from '../screenSpaceEffects/lastFrameDraw.js';
+import {
+  SceneScreenSpaceEffects,
+  type ScreenSpaceSettings,
+} from '../screenSpaceEffects/sceneScreenSpaceEffects.js';
+
+type Effect = 'ssao' | 'ssil' | 'ssr';
+
+async function settingsFor(effect: Effect, drawsDepthPrepass: boolean): Promise<ScreenSpaceSettings> {
+  return {
+    reflection:
+      effect === 'ssr'
+        ? {
+            ssr: { maxSteps: 64, fadeIn: 0.15, fadeOut: 2, depthTolerance: 0.2 },
+            isHalfSize: true,
+            draw: await loadReflectionDraw(),
+          }
+        : null,
+    occlusion:
+      effect === 'ssao'
+        ? {
+            ssao: SSAO_ENVIRONMENT_DEFAULTS,
+            project: SSAO_PROJECT_DEFAULTS,
+            draw: await loadOcclusionDraw(),
+          }
+        : null,
+    indirectLight:
+      effect === 'ssil'
+        ? {
+            ssil: SSIL_ENVIRONMENT_DEFAULTS,
+            project: SSIL_PROJECT_DEFAULTS,
+            draw: await loadIndirectLightDraw(),
+          }
+        : null,
+    depth: { project: SSAO_PROJECT_DEFAULTS, draw: await loadDepthDraw() },
+    lastFrame: { isSsrHalfSize: true, draw: await loadLastFrameDraw() },
+    drawsDepthPrepass,
+    scattering: null,
+  };
+}
+
+function worldBuffer(samples = 0) {
+  const target = new THREE.WebGLRenderTarget(32, 32, { samples });
+  if (!samples) target.depthTexture = new THREE.DepthTexture(32, 32, THREE.FloatType);
+  onTestFinished(() => target.dispose());
+  return target;
+}
+
+interface View {
+  options?: DepthPrepassOptions;
+  effect?: Effect;
+  shader?: boolean;
+  stencil?: boolean;
+}
+
+async function view({ options = {}, effect, shader = true, stencil = false }: View = {}) {
+  const { renderer } = await testRenderer();
+  installGodotShading(renderer, { renderingMethod: options.renderingMethod });
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.z = 4;
+  const scene = new THREE.Scene();
+  if (effect) {
+    const settings = await settingsFor(effect, options.isEnabled ?? true);
+    const effects = new SceneScreenSpaceEffects(
+      renderer,
+      () => settings,
+      () => {}
+    );
+    scene.add(effects.lastSentinel, effects.firstSentinel);
+    scene.onBeforeRender = (gl) => effects.begin(gl.getRenderTarget());
+    scene.onAfterRender = effects.end;
+    onTestFinished(() => effects.dispose());
+  }
+  const depth = createDepthPrepass(options);
+  const back = createBackBuffers();
+  const surface = new THREE.Mesh(
+    new THREE.BoxGeometry(),
+    new THREE.MeshBasicMaterial({ stencilWrite: stencil })
+  );
+  const reader = new THREE.Mesh(surface.geometry, new THREE.MeshBasicMaterial({ transparent: true }));
+  reader.visible = shader;
+  setBuffersRead(reader.material, {
+    hints: new Set(['hint_normal_roughness_texture']),
+    samplers: PLAIN_SAMPLERS,
+  });
+  const plain = new THREE.MeshDepthMaterial({ colorWrite: false });
+  const normals = new THREE.MeshNormalMaterial();
+  setPrepassDraw(surface.material, { material: plain });
+  setNormalRoughnessDraw(surface.material, { material: normals });
+  const draws: string[] = [];
+  const normalTargets: THREE.WebGLRenderTarget[] = [];
+  plain.onBeforeRender = () => {
+    draws.push('depth');
+  };
+  normals.onBeforeRender = (gl) => {
+    normalTargets.push(gl.getRenderTarget()!);
+    draws.push('normal');
+  };
+  surface.material.onBeforeRender = () => {
+    draws.push('colour');
+  };
+  scene.add(depth.first, depth.last, back.first, back.last, surface, reader);
+  onTestFinished(() => {
+    depth.dispose();
+    back.dispose();
+    surface.geometry.dispose();
+    for (const material of [surface.material, reader.material, plain, normals]) material.dispose();
+  });
+  function draw(target: THREE.WebGLRenderTarget) {
+    draws.length = 0;
+    normalTargets.length = 0;
+    // The test context advertises a render-to-texture extension it lacks. Select WebGL 2's renderbuffers.
+    if (target.samples)
+      Object.assign(renderer.properties.get(target) as object, { __useRenderToTexture: false });
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    return draws;
+  }
+  return { surface, reader, draw, normalTargets, back, scene, depth, renderer, camera };
+}
+
+const CASES: (View & { name: string; pass: 'depth' | 'normal' | 'none' })[] = [
+  { name: 'SSAO', effect: 'ssao', shader: false, pass: 'normal' },
+  { name: 'SSIL', effect: 'ssil', shader: false, pass: 'normal' },
+  { name: 'SSR', effect: 'ssr', shader: false, pass: 'normal' },
+  { name: 'shader', pass: 'normal' },
+  { name: 'shader with SSAO', effect: 'ssao', pass: 'normal' },
+  { name: 'no reader', shader: false, pass: 'depth' },
+  { name: 'probe capture', effect: 'ssao', options: { isProbeCapture: () => true }, pass: 'depth' },
+  { name: 'prepass disabled', effect: 'ssao', options: { isEnabled: false }, pass: 'none' },
+  { name: 'forced by stencil', effect: 'ssao', options: { isEnabled: false }, stencil: true, pass: 'normal' },
+  { name: 'Mobile', options: { renderingMethod: 'mobile' }, pass: 'none' },
+  { name: 'Compatibility', options: { renderingMethod: 'gl_compatibility' }, pass: 'depth' },
+];
+
+describe.each([0, 4])('opaque surface at WebGL samples=%i', (samples) => {
+  it.each(CASES)('$name', async ({ pass, ...inputs }) => {
+    const { draw, normalTargets, back } = await view(inputs);
+    const stages: THREE.Texture[] = [];
+    const readbacks: string[] = [];
+    onTestFinished(
+      installEffectStageReader((_gl, name, target) => {
+        readbacks.push(name);
+        if (name === 'normal-roughness' && 'texture' in target) stages.push(target.texture);
+      })
+    );
+    const target = worldBuffer(samples);
+    const normalDraws = pass === 'normal' ? Array<string>(samples || 1).fill('normal') : [];
+    const depthDraws = pass === 'depth' || (pass === 'normal' && samples) ? ['depth'] : [];
+    expect(draw(target)).toEqual([...normalDraws, ...depthDraws, 'colour']);
+    expect(stages).toHaveLength(pass === 'normal' ? 1 : 0);
+    if (inputs.effect === 'ssao') {
+      expect(readbacks).toEqual(pass === 'normal' ? ['normal-roughness', 'screen-space depth', 'ssao'] : []);
+    }
+    if (inputs.shader !== false) expect(back.textures.normalRoughness).toBe(stages[0] ?? null);
+    if (pass !== 'normal' || inputs.shader === false) {
+      expect(back.textures.normalRoughness).toBeNull();
+    } else if (samples) {
+      expect(back.textures.normalRoughness).toBeInstanceOf(THREE.Texture);
+      expect(normalTargets.map((t) => t.texture)).not.toContain(back.textures.normalRoughness);
+    } else {
+      expect(back.textures.normalRoughness).toBe(normalTargets[0]!.texture);
+    }
+  });
+});
+
+describe('prepass targets', () => {
+  it('shares a depth attachment only within one view, even for cameras on one scene', async () => {
+    const { draw, normalTargets } = await view();
+    const root = worldBuffer();
+    const sub = worldBuffer();
+    draw(root);
+    const before = normalTargets[0]!;
+    expect(before.depthTexture).toBe(root.depthTexture);
+    draw(sub);
+    expect(normalTargets[0]!.texture).not.toBe(before.texture);
+    expect(normalTargets[0]!.depthTexture).toBe(sub.depthTexture);
+    draw(root);
+    expect(normalTargets[0]).toBe(before);
+  });
+
+  it('releases both successive attachments on resize and a stencil edit without owning the world depth', async () => {
+    const { draw, normalTargets, depth } = await view();
+    const world = worldBuffer();
+    const freed: THREE.WebGLRenderTarget[] = [];
+    const freedDepths: THREE.DepthTexture[] = [];
+    function observe() {
+      draw(world);
+      const target = normalTargets[0]!;
+      expect(target.depthTexture).toBe(world.depthTexture);
+      expect([target.width, target.height]).toEqual([world.width, world.height]);
+      target.addEventListener('dispose', () => freed.push(target));
+      const borrowed = target.depthTexture!;
+      borrowed.addEventListener('dispose', () => freedDepths.push(borrowed));
+      return target;
+    }
+    const original = observe();
+    world.setSize(80, 64);
+    expect(freed).toEqual([original]);
+    const resized = observe();
+    world.dispose();
+    world.stencilBuffer = true;
+    world.depthTexture = new THREE.DepthTexture(world.width, world.height, THREE.FloatType);
+    world.depthTexture.format = THREE.DepthStencilFormat;
+    const packed = observe();
+    expect(packed.stencilBuffer).toBe(true);
+    depth.dispose();
+    expect(freed).toEqual([original, resized, packed]);
+    expect(freedDepths).toHaveLength(0);
+  });
+
+  it('lets a classic material fill depth while leaving normal writes disabled', async () => {
+    const { scene, draw } = await view();
+    const world = worldBuffer();
+    const classic = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    const writes: boolean[] = [];
+    classic.material.onBeforeRender = (gl) => {
+      if (gl.getRenderTarget() !== world) writes.push(classic.material.colorWrite);
+    };
+    scene.add(classic);
+    draw(world);
+    expect(writes).toEqual([false]);
+    expect(classic.material.colorWrite).toBe(true);
+    classic.geometry.dispose();
+    classic.material.dispose();
+  });
+
+  it('never attaches an external renderbuffer as a texture', async () => {
+    const { draw, normalTargets } = await view();
+    const external = new THREE.WebGLRenderTarget(32, 32);
+    onTestFinished(() => external.dispose());
+    expect(draw(external)).toEqual(['normal', 'depth', 'colour']);
+    expect(normalTargets[0]!.depthTexture).toBeInstanceOf(THREE.DepthTexture);
+    expect(external.depthTexture).toBeNull();
+  });
+
+  it('supports a shader host that installs just the back buffers', async () => {
+    const { draw, back, depth, scene, normalTargets } = await view();
+    scene.remove(depth.first, depth.last);
+    const world = worldBuffer();
+    expect(draw(world)).toEqual(['colour', 'normal']);
+    expect(back.textures.normalRoughness).toBe(normalTargets[0]!.texture);
+    expect(normalTargets[0]!.depthTexture).not.toBe(world.depthTexture);
+  });
+
+  it('restores the shader binding when a nested probe finishes in the alpha pass', async () => {
+    let capturing = false;
+    const { draw, reader, back, normalTargets, scene, camera } = await view({
+      options: { isProbeCapture: () => capturing },
+    });
+    const world = worldBuffer();
+    const probe = worldBuffer();
+    const reads: (THREE.Texture | null)[] = [];
+    const textures = back.textures;
+    reader.material.onBeforeRender = (gl) => {
+      reads.push(textures.normalRoughness);
+      if (capturing) return;
+      capturing = true;
+      try {
+        gl.setRenderTarget(probe);
+        gl.render(scene, camera);
+      } finally {
+        gl.setRenderTarget(world);
+        capturing = false;
+      }
+      reads.push(textures.normalRoughness);
+    };
+    expect(draw(world)).toEqual(['normal', 'colour', 'depth', 'colour']);
+    const outer = normalTargets[0]!.texture;
+    expect(reads).toEqual([outer, null, outer]);
+  });
+
+  it('retains exactly one depth image through a context restore', async () => {
+    const { renderer, draw, normalTargets, depth } = await view();
+    const world = worldBuffer();
+    draw(world);
+    const before = renderer.info.memory.textures;
+    const first = normalTargets[0]!;
+    const context = renderer.domElement;
+    context.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+    context.dispatchEvent(new Event('webglcontextrestored'));
+    expect(draw(world)).toEqual(['normal', 'colour']);
+    expect(normalTargets[0]).toBe(first);
+    expect(first.depthTexture).toBe(world.depthTexture);
+    expect(renderer.info.memory.textures).toBe(before);
+    depth.dispose();
+    expect(renderer.info.memory.textures).toBe(before - 1);
+    world.dispose();
+    expect(renderer.info.memory.textures).toBe(before - 3);
+  });
+
+  it('stops requesting normals when the reader leaves the view and resumes on return', async () => {
+    const { draw, reader, back } = await view();
+    const target = worldBuffer();
+    expect(draw(target)).toEqual(['normal', 'colour']);
+    reader.position.x = 100;
+    expect(draw(target)).toEqual(['depth', 'colour']);
+    expect(back.textures.normalRoughness).toBeNull();
+    reader.position.x = 0;
+    expect(draw(target)).toEqual(['normal', 'colour']);
+    expect(back.textures.normalRoughness).toBeInstanceOf(THREE.Texture);
+  });
+});

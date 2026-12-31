@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import type { UniformNode } from 'three/webgpu';
+import { builtProgram } from '../generatedShader.testkit.js';
+import { normalRoughnessDrawOf } from '../pipeline/normalRoughnessDraws.js';
 import { createDepthPrepass } from '../pipeline/depthPrepass.js';
 import { transpileSpatial } from './transpileSpatial.js';
 
@@ -67,6 +69,26 @@ function prepassDrawOf(material: THREE.Material): PrepassDrawn {
   expect(drawn).toHaveLength(1);
   return drawn[0]!;
 }
+
+describe.each([
+  { name: 'alpha scissor', modes: [], cut: 'ALPHA_SCISSOR_THRESHOLD = 0.5;' },
+  { name: 'depth prepass alpha', modes: ['depth_prepass_alpha'], cut: '' },
+])('the $name silhouette', ({ modes, cut }) => {
+  it('discards fragments before writing depth and normal-roughness together or depth alone', () => {
+    const { material } = spatialOf(
+      `void fragment() { ALPHA = step(0.5, UV.x); ${cut} ROUGHNESS = 0.75; }`,
+      ...modes
+    );
+    const depth = prepassDrawOf(material).material;
+    const combined = normalRoughnessDrawOf(material)!.material;
+    expect(combined).toMatchObject({ depthWrite: true, colorWrite: true });
+    expect(depth).toMatchObject({ depthWrite: true, colorWrite: false });
+    for (const variant of [depth, combined]) {
+      expect(builtProgram(variant).fragmentShader).toMatch(/\bdiscard\b/);
+    }
+    material.dispose();
+  });
+});
 
 describe('spatialPrepassDraw', () => {
   it('draws a shared surface with a vertex stage of its own, back faces culled and no colour', () => {

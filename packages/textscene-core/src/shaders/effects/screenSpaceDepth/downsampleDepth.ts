@@ -13,6 +13,7 @@ import {
 import type { StoredImage } from '../../template/compute/tiledDispatch.js';
 import { groupsOf } from '../dispatchShapes.js';
 import { effectDispatch } from '../effectDispatch.js';
+import { effectStageReader } from '../effectStageReader.js';
 import { drawGodotDepth } from '../godotDepth.js';
 import type { ScreenSpaceDepthBuffers } from './screenSpaceDepthBuffers.js';
 
@@ -47,6 +48,7 @@ export function downsampleDepth(
   const dispatch = DOWNSAMPLES[mode][isHalfSize ? 'halfSize' : 'fullSize'](gl);
   const { width, height } = buffers.shape;
   drawGodotDepth(gl, depth, buffers.frameDepth);
+  effectStageReader()?.(gl, 'screen-space depth', buffers.frameDepth);
   const { z_near, z_far, isOrthogonal } = ssaoDepthLinearize(projection.elements);
   const values = {
     source_depth: buffers.frameDepth.texture,

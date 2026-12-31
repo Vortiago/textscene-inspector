@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { LIGHT_PASS_LAYER, SEED_RENDER_ORDER } from './lightPassLayers.js';
-import { FULL_SCREEN_VERTEX, multipleTargetPass } from '../fullScreenPass.js';
+import { FULL_SCREEN_VERTEX, multipleTargetPass } from '../../shaders/pipeline/fullScreenPass.js';
 import { FullScreenQuad } from './fullScreenQuad.js';
 
 /**

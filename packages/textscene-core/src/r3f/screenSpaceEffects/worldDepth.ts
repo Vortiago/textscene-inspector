@@ -8,7 +8,7 @@ import type {
 import { withFrameStep } from '../frameProfile/frameProfile.js';
 import type { DepthDraw } from './depthDraw.js';
 import { FittedBuffers } from './fittedBuffers.js';
-import type { PrepassBuffers } from './prepassBuffers.js';
+import type { PrepassBuffers } from '../../shaders/pipeline/prepassBuffers.js';
 
 /** Written only by the draw, which hands it on at once. */
 const projection = new THREE.Matrix4();

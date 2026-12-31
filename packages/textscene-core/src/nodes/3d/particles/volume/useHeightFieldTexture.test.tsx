@@ -10,6 +10,7 @@ import type { HeightFieldProperties } from './types';
 import { useHeightFieldTexture } from './useHeightFieldTexture';
 import '../../../../parser/TscnParser';
 import { readsLight } from '../../../../shaders/pipeline/unlitMaterials';
+import { FIRST_OPAQUE_STEP } from '../../../../godot/rendering/forwardClustered.js';
 import { createFirstOpaqueSentinel } from '../../../../shaders/pipeline/opaqueSentinel';
 
 const TYPE = 'GPUParticlesCollisionHeightField3D';
@@ -106,7 +107,9 @@ describe('useHeightFieldTexture', () => {
     await advance(renderer, 2);
 
     await ReactThreeTestRenderer.act(async () => {
-      renderer.scene.instance.add(createFirstOpaqueSentinel('Pass', () => {}));
+      renderer.scene.instance.add(
+        createFirstOpaqueSentinel('Pass', FIRST_OPAQUE_STEP.depthPrepass, () => {})
+      );
     });
     await advance(renderer, 2);
 

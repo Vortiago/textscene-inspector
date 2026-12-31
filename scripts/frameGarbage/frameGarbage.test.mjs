@@ -987,7 +987,7 @@ describe('direct world draws', () => {
   it('allows the owner, canvas draws, full-screen geometry and the viewport wrapper', async () => {
     for (const file of ['r3f/sceneCull/renderScene3D.ts', 'r3f/world2D/canvasFrame.ts'])
       expect(await reports('gl.render(scene, camera);', file)).toEqual([]);
-    expect(await reports('renderer.render(mesh, quadCamera);', 'r3f/fullScreenPass.ts')).toEqual([]);
+    expect(await reports('renderer.render(mesh, quadCamera);', 'r3f/anotherPass.ts')).toEqual([]);
     expect(await reports('frame.render(gl, scene, camera, transfer);', 'r3f/example.ts')).toEqual([]);
   });
 });

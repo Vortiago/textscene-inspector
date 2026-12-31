@@ -434,6 +434,81 @@ pnpm perf:edits "$run/plan.json" --host web --out "$run/web"
 pnpm perf:edits "$run/plan.json" --host vscode --out "$run/vscode"
 ```
 
+### Measure the depth and normal-roughness passes
+
+Use the first 64 rooms of the mesh LOD demo. Keep its geometry, lights and camera. Enable
+SSAO and disable occlusion culling so both builds submit the same rooms. Run this once in a
+clean worktree for each build. The two copies have MSAA off and 4× MSAA.
+
+```sh
+pnpm vendor:demos
+(
+  set -eu
+  demo=scenes/demos/3d/occlusion_culling_mesh_lod
+  for mode in 0 2; do
+    dir=scenes/demos/3d/perf_prepass_$mode
+    mkdir "$dir"
+    cp -R "$demo"/* "$dir"
+    awk '
+      /^\[/ { skip = /^\[node .* parent="Rooms"/ && ++rooms > 64 }
+      /^fog_enabled = true/ { print "ssao_enabled = true" }
+      !skip
+      END { if (rooms != 1024) exit 1 }
+    ' "$demo/node_3d.tscn" > "$dir/node_3d.tscn"
+    sed -e "s|anti_aliasing/quality/msaa_3d=2|anti_aliasing/quality/msaa_3d=$mode|" \
+      -e 's|occlusion_culling/use_occlusion_culling=true|occlusion_culling/use_occlusion_culling=false|' \
+      "$demo/project.godot" > "$dir/project.godot"
+  done
+)
+```
+
+Pick a new output directory per run. Use the same canvas and camera on both builds and in Godot.
+
+```sh
+run=$(mktemp -d)
+echo "$run"
+for mode in 0 2; do
+  file=demos/3d/perf_prepass_$mode/node_3d.tscn
+  pnpm ref:ours "$file" --canvas 1152x648 --gpu-time 120 --report "$run/preview-$mode.json" \
+    --opening "$run/opening-$mode.png"
+  pnpm ref:godot "scenes/$file" --width 1152 --height 648 --gpu-time 120 --report "$run/godot-$mode.json"
+done
+```
+
+Compare the two preview reports for each mode with `pnpm perf:compare --frame-only`. The step
+lists differ when the depth draw goes away. Compare the combined draws and mean GPU time of
+**Depth prepass** and **Normal-roughness prepass** with Godot's **Render Depth Pre-Pass**.
+
+```sh
+jq '.recording as $frame | $frame.timings.steps
+  | map(select(.step == "Depth prepass" or .step == "Normal-roughness prepass"))
+  | {draws: map(.drawCallsPerFrame) | add, cpuMs: map(.cpuMs) | add,
+     gpuMs: map(.gpuMs) | add, targetBytes: $frame.resources.targetBytes}' "$run"/preview-*.json
+```
+
+Use `targetBytes` for total render target storage. It counts the shared depth texture once.
+The two target rows both include the attachment. Adding those rows would double-count depth.
+
+Without MSAA the shared draw counts under **Normal-roughness prepass** alone. With MSAA, WebGL 2
+still draws the depth and each sample separately. Run `pnpm test:perf --scene ssao-normals`
+to catch a second draw for a shader that reads the same result as SSAO.
+
+### Replay changes to the depth prepass
+
+The project starts with SSAO and a shader that reads normal and roughness. The replay removes
+the shader read, turns off SSAO, restores the shader, changes the floor roughness and restores
+the scene. Each saved frame must match a fresh open. Build the extension first.
+
+```sh
+pnpm --filter textscene-inspector build
+run=$(mktemp -d)
+node scripts/perf/prepassPlan.mjs "$run/prepass"
+pnpm perf:edits "$run/prepass/plan.json" --host web --out "$run/web"
+pnpm perf:edits "$run/prepass/plan.json" --host vscode --out "$run/vscode"
+```
+
+Run the same plan on both builds. Compare each host's pair of `edits.json` files with `pnpm perf:compare`.
+
 ### Replay changes to proximity fade
 
 The seven saves move a quad, show a shader that reads depth elsewhere and change its sample position.
@@ -524,7 +599,10 @@ view records its canvas and camera, the browser version, Godot's actual renderer
 engine version, warnings and both frame sizes. Compare the `rgbaSha256` values for
 the same view and dimensions across builds. These hash decoded RGBA pixels, so PNG
 compression and metadata can differ. The separate `openingSha256` in a GPU recording
-hashes the original PNG bytes.
+hashes the original PNG bytes. To inspect a mismatch between timed builds, add
+`--opening start.png` to `pnpm ref:ours --gpu-time`. It saves the exact frame behind the
+hash after timing has finished. The PNG comes from the timed device. Use `pnpm ref:diff`
+for the comparison with Godot on the same rasterizer.
 
 Run the same capture on both builds with a different report path for each.
 
@@ -552,6 +630,7 @@ Capture the preview's intermediate render targets separately from timings. A rea
 for the GPU. The same scene and camera can be used in each command.
 
 ```sh
+pnpm ref:ours unit-environment-ssao-normals.tscn --canvas 319x237 --effect-stages /tmp/normals
 pnpm ref:ours unit-environment-ssr.tscn --canvas 319x237 --effect-stages /tmp/reflections
 pnpm ref:ours unit-spatial-shader-back-buffers.tscn --canvas 319x237 --effect-stages /tmp/copies
 pnpm ref:ours unit-environment-ssil.tscn --canvas 319x237 --effect-stages /tmp/indirect
@@ -564,7 +643,11 @@ name, level and size during two frames after settling. It uses the comparison br
 The timing command runs on the host GPU. Compare each with another run of the same
 command on the same driver.
 
-The targets come from TextScene. A spatial shader reading the screen or depth exposes
+The targets come from TextScene. `normal-roughness` holds the packed RGBA8 texels shared by
+SSAO, SSIL, SSR and shaders with `hint_normal_roughness_texture`. With MSAA this captures
+the resolved texels before any sampler copies. SSAO and SSIL expose `screen-space depth`
+in Godot's depth range before downsampling. `ssao` holds the final occlusion before lighting.
+A spatial shader reading the screen or depth exposes
 `screen copy` or `depth copy`. Screen captures read the stored mip levels. Reflections
 and indirect lighting expose `last frame`, the colour saved for the next frame.
 Reflections also expose the depth pyramid, trace, mip selection and any resolve.

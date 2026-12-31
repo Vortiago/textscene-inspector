@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { afterEach, describe, expect, it } from 'vitest';
+import { testRenderer } from '../../testing/recordingWebGL.js';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { OpaqueSentinel } from '../../shaders/pipeline/opaqueSentinel';
 import {
   SSAO_ENVIRONMENT_DEFAULTS,
@@ -29,9 +30,11 @@ const SETTINGS: ScreenSpaceSettings = {
 };
 
 /** A render of one world buffer at `settings`, begun but not yet at its opaque list. */
-function begunRender(settings: ScreenSpaceSettings) {
+async function begunRender(settings: ScreenSpaceSettings) {
   const target = new THREE.WebGLRenderTarget(4, 4);
-  const renderer = {} as unknown as THREE.WebGLRenderer;
+  const { renderer } = await testRenderer();
+  renderer.setRenderTarget(target);
+  onTestFinished(() => target.dispose());
   const effects = new SceneScreenSpaceEffects(
     renderer,
     () => settings,
@@ -39,6 +42,7 @@ function begunRender(settings: ScreenSpaceSettings) {
   );
   const camera = new THREE.PerspectiveCamera();
   effects.begin(target);
+  onTestFinished(() => effects.dispose());
   return { renderer, effects, camera };
 }
 
@@ -53,8 +57,8 @@ afterEach(() => {
 });
 
 describe('SceneScreenSpaceEffects', () => {
-  it("shows no effect after the opaque list, as Godot's alpha pass reads none", () => {
-    const { renderer, effects, camera } = begunRender(SETTINGS);
+  it("shows no effect after the opaque list, as Godot's alpha pass reads none", async () => {
+    const { renderer, effects, camera } = await begunRender(SETTINGS);
     screenSpaceState[SCREEN_SPACE_STATE.showsReflection] = 1;
     screenSpaceState[SCREEN_SPACE_STATE.showsOcclusion] = 1;
     screenSpaceState[SCREEN_SPACE_STATE.showsIndirectLight] = 1;
@@ -66,13 +70,13 @@ describe('SceneScreenSpaceEffects', () => {
     expect(screenSpaceState[SCREEN_SPACE_STATE.showsIndirectLight]).toBe(0);
   });
 
-  it('draws its last sentinel after every other surface of the opaque list', () => {
-    const { effects } = begunRender(SETTINGS);
+  it('draws its last sentinel after every other surface of the opaque list', async () => {
+    const { effects } = await begunRender(SETTINGS);
 
     expect(effects.lastSentinel.renderOrder).toBe(Number.MAX_SAFE_INTEGER);
   });
 
-  it("folds Godot's black default in, drawing nothing, where the project turns the depth prepass off", () => {
+  it("folds Godot's black default in, drawing nothing, where the project turns the depth prepass off", async () => {
     // `render_forward_clustered.cpp:2081-2086`, `:3529-3530`.
     const settings = {
       reflection: null,
@@ -84,7 +88,7 @@ describe('SceneScreenSpaceEffects', () => {
       drawsDepthPrepass: false,
       scattering: null,
     };
-    const { renderer, effects, camera } = begunRender(settings);
+    const { renderer, effects, camera } = await begunRender(settings);
 
     reach(effects.firstSentinel, renderer, camera);
 
@@ -92,23 +96,23 @@ describe('SceneScreenSpaceEffects', () => {
     expect(Array.from(occlusionFold)).toEqual([0.25, 0.5, 0]);
   });
 
-  it('traces no reflection where the project turns the depth prepass off, as Godot draws none', () => {
+  it('traces no reflection where the project turns the depth prepass off, as Godot draws none', async () => {
     // Godot's trace reads the prepass's normal and roughness (`render_forward_clustered.cpp:1609-1610`).
-    const { renderer, effects, camera } = begunRender({ ...SETTINGS, drawsDepthPrepass: false });
+    const { renderer, effects, camera } = await begunRender({ ...SETTINGS, drawsDepthPrepass: false });
 
     reach(effects.firstSentinel, renderer, camera);
 
     expect(screenSpaceState[SCREEN_SPACE_STATE.showsReflection]).toBe(0);
   });
 
-  it('folds no occlusion in while its depth module still loads, so no frame goes black', () => {
+  it('folds no occlusion in while its depth module still loads, so no frame goes black', async () => {
     const settings = {
       ...SETTINGS,
       reflection: null,
       occlusion: { ssao: SSAO, project: SSAO_PROJECT_DEFAULTS, draw: {} as OcclusionDraw },
       depth: null,
     };
-    const { renderer, effects, camera } = begunRender(settings);
+    const { renderer, effects, camera } = await begunRender(settings);
 
     reach(effects.firstSentinel, renderer, camera);
 

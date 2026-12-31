@@ -24,6 +24,7 @@ import {
 } from '../../template/compute/texelNames.js';
 import { drawOffscreen } from '../../pipeline/drawOffscreen.js';
 import { setAtlasRead } from '../../pipeline/unlitMaterials.js';
+import { FIRST_OPAQUE_STEP } from '../../../godot/rendering/forwardClustered.js';
 import { createFirstOpaqueSentinel, type OpaqueSentinel } from '../../pipeline/opaqueSentinel.js';
 import type { SkyVolumetricFog } from '../../sky/skyBindings.js';
 import type { SpatialScene } from '../../spatial/spatialBindings.js';
@@ -218,7 +219,7 @@ export class VolumetricFogProcess {
 
   /** A sentinel first in each opaque list, after the shadow atlases, that runs the fog for `frameOf`. */
   createPass(frameOf: () => VolumetricFogFrame): OpaqueSentinel {
-    const pass = createFirstOpaqueSentinel('VolumetricFog', (renderer) => {
+    const pass = createFirstOpaqueSentinel('VolumetricFog', FIRST_OPAQUE_STEP.volumetricFog, (renderer) => {
       this.run(renderer, frameOf());
     });
     // The density pass reads both atlas colours in bindDensityScene, even with no lit surfaces.

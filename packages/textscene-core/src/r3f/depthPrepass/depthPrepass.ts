@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { renderUnderWay } from '../viewportRender/worldRender.js';
 import { withFrameStep } from '../frameProfile/frameProfile';
 import {
   createDepthPrepass,
@@ -10,7 +11,12 @@ import {
 export function createSceneDepthPrepass(
   options: Pick<DepthPrepassOptions, 'renderingMethod' | 'isEnabled' | 'disabledVendors'> = {}
 ): DepthPrepass {
-  return createDepthPrepass({ ...options, timed });
+  return createDepthPrepass({
+    ...options,
+    timed,
+    timedNormals: (renderer, draw) => withFrameStep(renderer, 'Normal-roughness prepass', draw),
+    isProbeCapture: () => !!renderUnderWay()?.probeCapture,
+  });
 }
 
 /** @perFrame */

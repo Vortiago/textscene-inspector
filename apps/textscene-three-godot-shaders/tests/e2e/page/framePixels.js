@@ -6,9 +6,13 @@ export function framePixels(
   renderer,
   scene,
   camera,
-  { width, height, colorSpace = THREE.NoColorSpace, samples = 0 }
+  { width, height, colorSpace = THREE.NoColorSpace, samples = 0, sharedDepth = false }
 ) {
   const target = new THREE.WebGLRenderTarget(width, height, { samples, stencilBuffer: true });
+  if (sharedDepth) {
+    target.depthTexture = new THREE.DepthTexture(width, height, THREE.FloatType);
+    target.depthTexture.format = THREE.DepthStencilFormat;
+  }
   target.texture.colorSpace = colorSpace;
   renderer.setRenderTarget(target);
   renderer.render(scene, camera);

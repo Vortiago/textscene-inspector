@@ -644,7 +644,7 @@ The **back buffer** of one 2D canvas: a copy of the canvas target with Godot's b
 _Avoid_: "screen grab", "backbuffer texture".
 
 **Frame copies** (`createBackBuffers`, `shaders/spatial/backBuffers.ts`):
-The **back buffers** of a spatial render. At the end of three's opaque list, after the sky, the render copies the screen with its mip levels and the depth. Before the list, the **normal-roughness prepass** draws the normal and roughness. Each runs only while a surface the camera sees reads its buffer.
+The **back buffers** of a spatial render. At the end of three's opaque list, after the sky, the render copies the screen with its mip levels and the depth for the visible readers of each. A shader reads normals and roughness from the same **normal-roughness prepass** as the screen-space effects.
 _Avoid_: "screen grab", "G-buffer".
 
 **Frame AABB** (`FrameAabb`, `r3f/components/NodeAabb.tsx`):
@@ -1072,8 +1072,8 @@ _Avoid_: "SSR pass", "mirror reflection", which a planar mirror or a **Reflectio
 The finished colour of a world buffer's last render, which the next **screen-space reflection** reads, so a still scene shows its reflection from the second frame on.
 _Avoid_: "previous frame", "frame before", "history buffer".
 
-**Normal-roughness prepass** (`r3f/screenSpaceEffects/normalRoughnessPrepass.ts`, `shaders/spatial/normalRoughnessBuffer.ts`):
-The draw of each opaque surface's depth, view normal and roughness before the colour pass, which every **screen-space effect** and every `hint_normal_roughness_texture` read of a render reads, as Godot's depth prepass writes them. A translated surface draws the depth variant of its template that writes the buffer.
+**Normal-roughness prepass** (`shaders/pipeline/normalRoughnessPrepass.ts`, `shaders/pipeline/prepassBuffers.ts`):
+The Forward+ depth prepass that writes view normals and roughness alongside depth for **screen-space effects** and visible shaders with `hint_normal_roughness_texture`. A single-sample view shares its depth texture with the colour pass. With MSAA, the effects and shaders share the resolved texture and WebGL 2 draws the world's depth separately.
 _Avoid_: "G-buffer", "normal pass".
 
 **Shadow pass hooks** (`shaders/shadows/shadowPassHooks.ts`, `r3f/previewerShadowPass.ts`):
@@ -1081,7 +1081,7 @@ What the previewer adds to the shader package's shadow pass: the frame profile's
 _Avoid_: "shadow plugin", "shadow callbacks".
 
 **Screen-space effect**:
-A pass that reads the **normal-roughness prepass** of a render and shows its result to that render's opaque surfaces: the **screen-space reflection** and the **screen-space ambient occlusion**.
+A pass that reads the **normal-roughness prepass** of a render and shows its result on that render's opaque surfaces. Screen-space reflection, ambient occlusion and indirect lighting use this pass.
 _Avoid_: "post effect", which runs on the finished frame.
 
 **Screen-space ambient occlusion**:

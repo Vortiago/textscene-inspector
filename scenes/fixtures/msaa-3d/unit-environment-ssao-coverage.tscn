@@ -1,0 +1,99 @@
+; The variables: SSAO and a shader read from a step with a partially covered edge at four samples.
+; sharedPrepass.test.ts checks which draws feed both readers at one and four samples.
+; No other golden: the left edge distinguishes a resolved roughness from a pixel-centre read.
+[gd_scene format=3]
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+ambient_light_source = 2
+ambient_light_color = Color(1, 1, 1, 1)
+ssao_enabled = true
+
+[sub_resource type="Shader" id="Slab"]
+code = "shader_type spatial;
+render_mode cull_disabled;
+
+uniform vec2 extent = vec2(1.0);
+uniform float z = 0.025;
+uniform float finish = 1.0;
+
+void vertex() {
+    vec2 size = floor(VIEWPORT_SIZE * extent) + 0.25;
+    vec2 origin = floor((VIEWPORT_SIZE - size) * 0.5);
+    POSITION = vec4((origin + UV * size) * 2.0 / VIEWPORT_SIZE - 1.0, z, 1.0);
+}
+
+void fragment() {
+    ALBEDO = vec3(0.22, 0.44, 0.7);
+    ROUGHNESS = finish;
+    NORMAL = vec3(0.0, 0.0, 1.0);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Back"]
+shader = SubResource("Slab")
+shader_parameter/extent = Vector2(1.1, 1.1)
+
+[sub_resource type="ShaderMaterial" id="Middle"]
+shader = SubResource("Slab")
+shader_parameter/extent = Vector2(0.68, 0.7)
+shader_parameter/z = 0.028
+shader_parameter/finish = 0.5
+
+[sub_resource type="ShaderMaterial" id="Front"]
+shader = SubResource("Slab")
+shader_parameter/extent = Vector2(0.3, 0.36)
+shader_parameter/z = 0.032
+shader_parameter/finish = 0.0
+
+[sub_resource type="Shader" id="Reader"]
+code = "shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled;
+
+uniform sampler2D normals : hint_normal_roughness_texture, filter_nearest;
+
+void vertex() {
+    POSITION = vec4(VERTEX.xy, 1.0, 1.0);
+}
+
+void fragment() {
+    if (SCREEN_UV.x >= 0.5) {
+        discard;
+    }
+    ALBEDO = vec3(texture(normals, SCREEN_UV).a);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Inspect"]
+shader = SubResource("Reader")
+
+[sub_resource type="QuadMesh" id="Quad"]
+size = Vector2(2, 2)
+
+[node name="Steps" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+light_energy = 0.0
+
+[node name="Back" type="MeshInstance3D" parent="."]
+extra_cull_margin = 16384.0
+material_override = SubResource("Back")
+mesh = SubResource("Quad")
+
+[node name="Middle" type="MeshInstance3D" parent="."]
+extra_cull_margin = 16384.0
+material_override = SubResource("Middle")
+mesh = SubResource("Quad")
+
+[node name="Front" type="MeshInstance3D" parent="."]
+extra_cull_margin = 16384.0
+material_override = SubResource("Front")
+mesh = SubResource("Quad")
+
+[node name="ReadRoughness" type="MeshInstance3D" parent="."]
+extra_cull_margin = 16384.0
+material_override = SubResource("Inspect")
+mesh = SubResource("Quad")

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
+import { FIRST_OPAQUE_STEP, LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
 import { drawDepthCopy, drawMipmap } from '../effects/imageCopy.js';
 import { perObject } from '@textscene/utils/perObject';
 import { DepthResolveProbe } from './depthResolveProbe.js';
@@ -12,7 +12,10 @@ import {
   createLastOpaqueSentinel,
   type OpaqueSentinel,
 } from '../pipeline/opaqueSentinel.js';
-import { buffersRead, readScratch, type BuffersRead, type ReadScratch } from './buffersRead.js';
+import { buffersRead, readScratch, type BuffersRead } from './buffersRead.js';
+import { nestedRenderDepth } from '../pipeline/nodeFrameScope.js';
+import { prepassView, type PrepassTimer } from '../pipeline/prepassView.js';
+import { StandalonePrepass } from '../pipeline/standalonePrepass.js';
 import { NormalRoughnessBuffer } from './normalRoughnessBuffer.js';
 import {
   ANISOTROPIC_SAMPLER,
@@ -33,11 +36,9 @@ import { drawsGodotRows } from '../pipeline/godotRows.js';
 
 /** The buffers a frame fills for its alpha pass, through a sentinel at each end of the opaque list. */
 export interface BackBuffers {
-  /** Draws the normal-roughness prepass, before three's opaque list. */
   readonly first: OpaqueSentinel;
   /** Copies the screen and depth, at the end of three's opaque list. */
   readonly last: OpaqueSentinel;
-  /** What the spatial bindings read: the same textures at every render, filled by the latest copy. */
   readonly textures: BackBufferTextures;
   /** Whether a render has reached the first sentinel, so a later reader in it finds filled copies. */
   readonly hasStarted: boolean;
@@ -223,27 +224,40 @@ class FrameCopies {
 }
 
 /** What one set of back buffers keeps between its two sentinels, and the pass in progress. */
-interface BackBufferState {
-  readonly copies: FrameCopies;
-  readonly normalRoughness: NormalRoughnessBuffer;
-  readonly timed: NonNullable<BackBufferOptions['timed']>;
-  readonly read: ReadScratch;
-  /** The draws `timed` runs: each reads the pass in progress below. */
-  readonly drawNormalRoughness: () => void;
-  readonly drawCopy: () => void;
-  readonly copyBuffers: () => void;
-  /** Written only by the first sentinel, once a main pass reaches it. */
-  hasStarted: boolean;
-  /** Written by the first sentinel, so the last one of the same render reuses its walk of the scene. */
-  lastScene: THREE.Scene | null;
-  lastCamera: THREE.Camera | null;
-  lastRead: BuffersRead | null;
-  renderer: THREE.WebGLRenderer | null;
-  scene: THREE.Scene | null;
-  camera: THREE.Camera | null;
-  readsScreen: boolean;
-  readsDepth: boolean;
-  depthRegions: BuffersRead['depthRegions'];
+class BackBufferState {
+  readonly copies = new FrameCopies();
+  readonly normalRoughness = new NormalRoughnessBuffer();
+  readonly clamped = {
+    color: this.copies.clampedScreen,
+    depth: this.copies.clampedDepth,
+    normalRoughness: this.normalRoughness.clamped,
+  };
+  readonly read = readScratch();
+  standalone?: StandalonePrepass;
+  readonly timeNormals: PrepassTimer = (renderer, draw) => this.timed(renderer, 'normal-roughness', draw);
+  readonly drawCopy = () => drawOffscreen(this.renderer!, this.copyBuffers);
+  private readonly copyBuffers = () => copyBuffersOf(this);
+  hasStarted = false;
+  lastScene: THREE.Scene | null = null;
+  lastCamera: THREE.Camera | null = null;
+  lastRead: BuffersRead | null = null;
+  renderer: THREE.WebGLRenderer | null = null;
+  camera: THREE.Camera | null = null;
+  normalSource: THREE.Texture | null = null;
+  readsScreen = false;
+  readsDepth = false;
+  depthRegions: BuffersRead['depthRegions'] = null;
+
+  constructor(
+    readonly unset: PrepassDrawOf | undefined,
+    readonly timed: NonNullable<BackBufferOptions['timed']>
+  ) {}
+
+  dispose(): void {
+    this.copies.dispose();
+    this.normalRoughness.release();
+    this.standalone?.dispose();
+  }
 }
 
 /** @perFrame */
@@ -261,55 +275,48 @@ export function createBackBuffers({
   unsetNormalRoughness,
   timed = runUntimed,
 }: BackBufferOptions = {}): BackBuffers {
-  const copies = new FrameCopies();
-  const normalRoughness = new NormalRoughnessBuffer(unsetNormalRoughness);
+  const levels: BackBufferState[] = [];
+  /** @notPerFrame the first render at this depth */
+  const makeLevel = () => new BackBufferState(unsetNormalRoughness, timed);
+  /** @perFrame */
+  const state = () => (levels[nestedRenderDepth()] ??= makeLevel());
+  // Hosts can keep the same bindings while a probe or another viewport renders this scene inside a draw.
   const textures: BackBufferTextures = {
-    color: copies.screen.texture,
-    depth: copies.depthValues.texture,
-    normalRoughness: normalRoughness.target.texture,
-    clamped: {
-      color: copies.clampedScreen,
-      depth: copies.clampedDepth,
-      normalRoughness: normalRoughness.clamped,
+    get color() {
+      return state().copies.screen.texture;
+    },
+    get depth() {
+      return state().copies.depthValues.texture;
+    },
+    get normalRoughness() {
+      return state().normalRoughness.texture;
+    },
+    get liveNormalRoughness() {
+      return state().normalRoughness;
+    },
+    get clamped() {
+      return state().clamped;
     },
   };
-  const state: BackBufferState = {
-    copies,
-    normalRoughness,
-    timed,
-    read: readScratch(),
-    drawNormalRoughness: () => state.normalRoughness.draw(state.renderer!, state.scene!, state.camera!),
-    drawCopy: () => drawOffscreen(state.renderer!, state.copyBuffers),
-    copyBuffers: () => copyBuffersOf(state),
-    hasStarted: false,
-    lastScene: null,
-    lastCamera: null,
-    lastRead: null,
-    renderer: null,
-    scene: null,
-    camera: null,
-    readsScreen: false,
-    readsDepth: false,
-    depthRegions: null,
-  };
-  const first = createFirstOpaqueSentinel('BackBuffersNormalRoughness', (renderer, scene, camera) =>
-    drawNormalRoughnessOf(state, renderer, scene, camera)
+  const first = createFirstOpaqueSentinel(
+    'BackBuffersNormalRoughness',
+    FIRST_OPAQUE_STEP.backBufferReads,
+    (renderer, scene, camera) => collectReads(state(), renderer, scene, camera)
   );
   const last = createLastOpaqueSentinel(
     'BackBuffers',
     LAST_OPAQUE_STEP.backBufferCopy,
-    (renderer, scene, camera) => copyFrameOf(state, renderer, scene, camera)
+    (renderer, scene, camera) => copyFrameOf(state(), renderer, scene, camera)
   );
   return {
     first,
     last,
     textures,
     get hasStarted() {
-      return state.hasStarted;
+      return state().hasStarted;
     },
     dispose() {
-      copies.dispose();
-      normalRoughness.dispose();
+      for (const level of levels) level?.dispose();
       first.dispose();
       last.dispose();
     },
@@ -320,7 +327,7 @@ export function createBackBuffers({
  * Godot's prepass writes the buffer when a surface reads it (render_forward_clustered.cpp:1893-1905).
  * @perFrame
  */
-function drawNormalRoughnessOf(
+function collectReads(
   state: BackBufferState,
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
@@ -332,13 +339,8 @@ function drawNormalRoughnessOf(
   state.lastScene = scene;
   state.lastCamera = camera;
   state.lastRead = read;
-  if (!read.hints.has('hint_normal_roughness_texture')) return state.normalRoughness.clamped.release();
-  const { width, height } = frameShapeOf(renderer);
-  state.normalRoughness.fit(width, height, read.samplers.hint_normal_roughness_texture);
-  state.renderer = renderer;
-  state.scene = scene;
-  state.camera = camera;
-  state.timed(renderer, 'normal-roughness', state.drawNormalRoughness);
+  const view = prepassView();
+  view.reader = read.hints.has('hint_normal_roughness_texture') ? state : null;
 }
 
 /** @perFrame */
@@ -354,19 +356,30 @@ function copyFrameOf(
     ? state.lastRead!
     : buffersRead(scene, camera, state.read, renderer.getRenderTarget());
   state.lastRead = null;
+  const view = prepassView();
+  if (view.reader === state && !view.hasDepthPass) {
+    state.standalone ??= new StandalonePrepass(state.unset);
+    state.standalone.draw(renderer, scene, camera, state.timeNormals);
+  } else state.standalone?.releaseUnused(renderer);
+  const normal = view.reader === state ? view.buffers?.frameNormalRoughness : null;
+  const normalSource = state.normalRoughness.prepare(normal ?? null, samplers.hint_normal_roughness_texture);
   state.readsScreen = hints.has('hint_screen_texture');
   state.readsDepth = hints.has('hint_depth_texture');
-  if (!state.readsScreen && !state.readsDepth) return state.copies.releaseTwins();
-  // Even a clipped draw can bind the texture. Keep it fitted, but only copy what a fragment or stage reads.
-  state.copies.fit(copyShapeOf(renderer, samplers));
-  state.depthRegions = depthRegions && !effectStageReader() ? depthRegions : null;
-  if (state.depthRegions?.length === 0) {
-    state.readsDepth = false;
-    if (!state.readsScreen) return;
-  }
+  if (state.readsScreen || state.readsDepth) {
+    // Even a clipped draw can bind the texture. Only copy what a fragment or stage reads.
+    state.copies.fit(copyShapeOf(renderer, samplers));
+    state.depthRegions = depthRegions && !effectStageReader() ? depthRegions : null;
+    if (state.depthRegions?.length === 0) state.readsDepth = false;
+  } else state.copies.releaseTwins();
+  if (!state.readsScreen && !state.readsDepth && !normalSource) return;
+  state.normalSource = normalSource;
   state.renderer = renderer;
   state.camera = camera;
-  state.timed(renderer, 'copy', state.drawCopy);
+  try {
+    state.timed(renderer, 'copy', state.drawCopy);
+  } finally {
+    state.renderer = state.camera = state.normalSource = null;
+  }
 }
 
 // three replaces its state when the GL context returns.
@@ -380,10 +393,16 @@ function copyBuffersOf({
   depthRegions,
   readsScreen,
   readsDepth,
+  normalRoughness,
+  normalSource,
 }: BackBufferState): void {
-  const regions =
-    readsDepth && depthRegions && depthProbeOf(renderer!.state).allows(renderer!) ? depthRegions : null;
-  const source = frameSourceOf(renderer!);
-  if (readsScreen) copies.copyScreen(renderer!, source, camera!);
-  if (readsDepth) copies.copyDepth(renderer!, source, regions);
+  if (readsScreen || readsDepth) {
+    const regions =
+      readsDepth && depthRegions && depthProbeOf(renderer!.state).allows(renderer!) ? depthRegions : null;
+    const source = frameSourceOf(renderer!);
+    if (readsScreen) copies.copyScreen(renderer!, source, camera!);
+    if (readsDepth) copies.copyDepth(renderer!, source, regions);
+  }
+  // initRenderTarget can change the framebuffer. Keep this copy inside drawOffscreen too.
+  if (normalSource) normalRoughness.copy(renderer!, normalSource);
 }
