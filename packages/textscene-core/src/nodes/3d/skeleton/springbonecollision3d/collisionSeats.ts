@@ -12,6 +12,7 @@ import {
 } from '../../../../godot/math/transform3d.js';
 import { vector3Add } from '../../../../godot/math/vector.js';
 import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
+import type { TscnNode } from '../../../../parser/types.js';
 import { quaternionXform } from '../../../../godot/variant/operators/matrices.js';
 import { passGlobals } from '../../../../r3f/liveGlobalTransform.js';
 import { liveNodePatches, sceneAttachments } from '../../../../r3f/liveNodePatches.js';
@@ -91,12 +92,17 @@ interface Simulation {
 const simulatedCollidersOf = perObject((tree: LiveTree) => {
   const colliders: (Simulation & { link: LiveLink })[] = [];
   tree.fold<Simulation | null, void>(null, (link, simulation, descend) => {
-    if (simulation && descendsFromClass(link.step.node.type, 'SpringBoneCollision3D'))
-      colliders.push({ link, ...simulation });
+    if (simulation && namesBone(link.step.node)) colliders.push({ link, ...simulation });
     descend(simulationOf(link, tree));
   });
   return colliders;
 });
+
+function namesBone({ type, properties }: TscnNode): boolean {
+  if (!descendsFromClass(type, 'SpringBoneCollision3D')) return false;
+  const { boneName, bone } = properties as SpringBoneCollision3DProperties;
+  return boneName !== '' || bone >= 0;
+}
 
 /** What `link` simulates its direct children on, or null for any node but an active simulator. */
 function simulationOf(link: LiveLink, tree: LiveTree): Simulation | null {

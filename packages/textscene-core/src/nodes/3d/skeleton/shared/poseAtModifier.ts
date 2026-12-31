@@ -15,7 +15,7 @@ export const readPoseAtModifier: PoseModifierReader = (node) => {
     // It writes no pose, so no influence blends one.
     influence: 1,
     readsOnly: true,
-    // physical_bone_simulator_3d.cpp:71-90
+    // physical_bone_simulator_3d.cpp:71-90, spring_bone_simulator_3d.cpp:1502-1514
     edit(poses) {
       globalPosesAtModifier(poses).set(node, poses.globalPoses());
     },

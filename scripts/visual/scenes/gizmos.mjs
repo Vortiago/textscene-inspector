@@ -1,9 +1,3 @@
-/**
- * Gizmos, both halves of each pair: the unselected render, and the selected one that adds the helper.
- * `gizmos: true` opens a scene with the Gizmos toggle on, which every other capture keeps off.
- * ADR-0056 says which gizmos draw for an unselected node, and which of them draw faint.
- */
-
 export const GIZMO_SCENES = [
   // Select the node, capture the gizmo. These pin the real tree-click → selection → gizmo path for
   // every gizmo node type. Thin AA gizmo lines and the selection box are AA-sensitive.

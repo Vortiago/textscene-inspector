@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { identityTransform3D, type Transform3D } from '../../../../godot/math/transform3d';
+import { TscnParser } from '../../../../parser/TscnParser';
 import { liveNodePatches } from '../../../../r3f/liveNodePatches';
-import { runPass, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
+import { liveTreeOf } from '../../../../r3f/liveSceneTree';
+import { contextOver, runPass, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
 import { placedPropertiesOf } from '../../../../r3f/placedProperty';
 import {
   BONES,
@@ -16,6 +18,8 @@ import { animatedPose } from '../../testing/animatedPose.testkit';
 import type { BoneSeat } from '../../skeleton3d/useSeatedGroup';
 import { seatSpringBoneCollisions, withCollisionSeats } from './collisionSeats';
 import '../../../../r3f/nodes/index';
+
+const parseScene = (text: string) => new TscnParser().parse(text);
 
 const COLLIDER = 'Root/Skeleton3D/Simulator/Collider';
 const B1 = 'bone_name = "b1"\n';
@@ -98,6 +102,11 @@ describe('the seat of a collider under an active SpringBoneSimulator3D', () => {
     expectTransform(seatOf({ collider: 'bone = 0\n' })!.localUnder(null), IDENTITY, [0, 1.5, 0]);
   });
 
+  // spring_bone_collision_3d.cpp:61-69, 185-192
+  it('takes the bone of its name where the stored index is stale', () => {
+    expectTransform(seatOf({ collider: `${B1}bone = 0\n` })!.localUnder(null), QUARTER_Z, [0.5, 2.5, 0]);
+  });
+
   it('cancels the transform of its simulator', () => {
     const seat = seatOf({ simulator: 'transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5)\n' })!;
     expectTransform(seat.localUnder(null), QUARTER_Z, [0.5, 2.5, -5]);
@@ -114,6 +123,25 @@ describe('the seat of a collider under an active SpringBoneSimulator3D', () => {
 
   it('reads the pose before the modifiers after the simulator', () => {
     expectTransform(seatOf({ laterModifier: COPY })!.localUnder(null), QUARTER_Z, [0.5, 2.5, 0]);
+  });
+
+  it.each([
+    ['an inheriting scene', '[node name="Root" instance=ExtResource("1")]\n', '', 'Root'],
+    [
+      'a scene that edits its instance',
+      '[node name="Main" type="Node3D"]\n[node name="Rig" parent="." instance=ExtResource("1")]\n',
+      'Rig/',
+      'Main/Rig',
+    ],
+  ])('reads the pose at its simulator where %s names the bone', (_label, instance, parent, root) => {
+    const base = parseScene(scene({ collider: '', laterModifier: COPY }));
+    const over = parseScene(`[gd_scene load_steps=2 format=3]
+[ext_resource type="PackedScene" path="res://base.tscn" id="1"]
+${instance}[node name="Collider" parent="${parent}Skeleton3D/Simulator" index="1"]
+${B1}`);
+    const tree = liveTreeOf(over.nodes, contextOver(over, { 'res://base.tscn': base }));
+    const seat = runPass(seatSpringBoneCollisions, tree).get(`${root}/Skeleton3D/Simulator/Collider`)!;
+    expectTransform(seat.localUnder(null), QUARTER_Z, [0.5, 2.5, 0]);
   });
 
   // skeleton_modifier_3d.cpp:119-121
