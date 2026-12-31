@@ -1,37 +1,15 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import {
-  useRootCanvasColorSpace,
-  useSubViewportCanvasColorSpace,
-  viewportCanvasColorSpace,
-} from './viewportCanvasColorSpace';
+import { useRootCanvasColorSpace, useSubViewportCanvasColorSpace } from './viewportCanvasColorSpace';
 import { canvasColorSpaceOf, SRGB_HALF_FLOAT_CANVAS } from '../canvasColorSpace';
-import { withProject } from '../testing/ProjectFixture';
+import { withProject, withSettledProject } from '../testing/ProjectFixture';
 
 const LINEAR_CANVAS = canvasColorSpaceOf(true);
 const SRGB_CANVAS = canvasColorSpaceOf(false);
 
 const project = (method: string, usesHdr2D: boolean) =>
   withProject(`[rendering]\n\nrenderer/rendering_method="${method}"\nviewport/hdr_2d=${usesHdr2D}\n`);
-
-describe('viewportCanvasColorSpace', () => {
-  it.each([
-    ['forward_plus', true, LINEAR_CANVAS],
-    ['mobile', true, LINEAR_CANVAS],
-    ['gl_compatibility', true, SRGB_HALF_FLOAT_CANVAS],
-    ['forward_plus', false, SRGB_CANVAS],
-    ['gl_compatibility', false, SRGB_CANVAS],
-  ])('under %s with use_hdr_2d %s', (method, usesHdr2D, space) => {
-    expect(viewportCanvasColorSpace(usesHdr2D, { 'rendering/renderer/rendering_method': method })).toBe(
-      space
-    );
-  });
-
-  it('is linear for an HDR viewport of a scene with no project, which Forward+ draws', () => {
-    expect(viewportCanvasColorSpace(true, null)).toBe(LINEAR_CANVAS);
-  });
-});
 
 describe('useRootCanvasColorSpace', () => {
   it('is linear when a forward_plus project sets hdr_2d', async () => {
@@ -62,11 +40,21 @@ describe('useSubViewportCanvasColorSpace', () => {
     expect(result.current).toBe(LINEAR_CANVAS);
   });
 
-  it('keeps sRGB numbers in half floats for use_hdr_2d in a gl_compatibility project', async () => {
-    const { result } = renderHook(() => useSubViewportCanvasColorSpace(HDR), {
-      wrapper: project('gl_compatibility', false),
+  it.each([
+    ['forward_plus', true, LINEAR_CANVAS],
+    ['mobile', true, LINEAR_CANVAS],
+    ['gl_compatibility', true, SRGB_HALF_FLOAT_CANVAS],
+    ['forward_plus', false, SRGB_CANVAS],
+    ['gl_compatibility', false, SRGB_CANVAS],
+  ])('follows a %s project with use_hdr_2d %s', async (method, usesHdr2D, space) => {
+    const { ProjectFixture, untilSettled } = withSettledProject(
+      `[rendering]\n\nrenderer/rendering_method="${method}"\n`
+    );
+    const { result } = renderHook(() => useSubViewportCanvasColorSpace({ use_hdr_2d: usesHdr2D }), {
+      wrapper: ProjectFixture,
     });
-    await waitFor(() => expect(result.current).toBe(SRGB_HALF_FLOAT_CANVAS));
+    await untilSettled();
+    expect(result.current).toBe(space);
   });
 
   it("ignores the root's hdr_2d (edge case)", async () => {

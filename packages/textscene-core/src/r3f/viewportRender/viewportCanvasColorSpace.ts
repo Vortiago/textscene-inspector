@@ -8,10 +8,7 @@ import { canvasColorSpaceOf, SRGB_HALF_FLOAT_CANVAS, type CanvasColorSpace } fro
 import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 
 /** The space of a viewport's canvas, over its 3D world too, as both write one target. */
-export function viewportCanvasColorSpace(
-  usesHdr2D: boolean,
-  settings: ProjectSettings | null
-): CanvasColorSpace {
+function viewportCanvasColorSpace(usesHdr2D: boolean, settings: ProjectSettings | null): CanvasColorSpace {
   // rasterizer_gles3.cpp:392
   if (usesHdr2D && projectRenderingMethod(settings) === 'gl_compatibility') return SRGB_HALF_FLOAT_CANVAS;
   return canvasColorSpaceOf(usesHdr2D);
