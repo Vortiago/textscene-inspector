@@ -302,7 +302,14 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9)
     expect(Math.min(...centre.rgb)).toBeGreaterThan(150);
   });
 
-  it('frames a mesh below a SoftBody3D at its authored place', async () => {
+  it.each([
+    ['at its authored place', [], 9.5],
+    [
+      'where a host write puts it after a settle',
+      [{ settle: true }, { path: 'Cloth', property: 'position', text: 'Vector3(20, 0, 0)' }],
+      19.5,
+    ],
+  ])('draws a SoftBody3D and the mesh below it %s', async (_, hostCalls, left) => {
     const scene = await writeScene(`[gd_scene format=3]
 
 [sub_resource type="BoxMesh" id="Box"]
@@ -311,28 +318,35 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9)
 shading_mode = 0
 albedo_color = Color(1, 0.4, 0, 1)
 
+[sub_resource type="StandardMaterial3D" id="Green"]
+shading_mode = 0
+albedo_color = Color(0, 1, 0, 1)
+
 [node name="Root" type="Node3D"]
 
 [node name="Cloth" type="SoftBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, 0)
 mesh = SubResource("Box")
+surface_material_override/0 = SubResource("Orange")
 
 [node name="Child" type="MeshInstance3D" parent="Cloth"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
 mesh = SubResource("Box")
-surface_material_override/0 = SubResource("Orange")
+surface_material_override/0 = SubResource("Green")
 `);
     const { framed, delta } = await renderFramedPair(scene, {
-      bounds: { position: [9.5, -0.5, -0.5], size: [3, 1, 1] },
+      hostCalls,
+      bounds: { position: [left, -0.5, -0.5], size: [3, 1, 1] },
     });
     await expectContent(framed, isOrange);
+    await expectContent(framed, isGreen);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
 
   it.each([
-    ['at its authored place after a settle', { hostCalls: [{ settle: true }] }],
-    ['where the running game draws it', { previews: false }],
-  ])('reports the bounds of a SoftBody3D %s', async (_, options) => {
+    ['after a settle', { hostCalls: [{ settle: true }] }],
+    ['in a running game', { previews: false }],
+  ])('reports the authored bounds of a SoftBody3D %s', async (_, options) => {
     const dir = await scratchDir();
     const boundsOut = join(dir, 'shot.bounds.json');
     await renderReference({
@@ -344,7 +358,7 @@ surface_material_override/0 = SubResource("Orange")
       ...options,
     });
     const bounds = JSON.parse(await readFile(boundsOut, 'utf8'));
-    expect(bounds.position[1]).toBeCloseTo(2, 1);
+    expect(bounds.position[1]).toBeCloseTo(2, 3);
   });
 
   /** A box face of a KEEP_ACTIVE SoftBody3D keeps one flat shade: the reason is in `_freeze_game_logic`. */

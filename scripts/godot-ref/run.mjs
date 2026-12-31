@@ -989,14 +989,11 @@ func _apply_host_calls(target: Node) -> void:
 		else:
 			node.callv(entry[2], entry[3].map(func(text): return str_to_var(text)))
 
-func _hold_soft_bodies(node: Node) -> void:
-	if node is SoftBody3D:
-		_hold_soft_body(node)
-	for child in node.get_children():
-		_hold_soft_bodies(child)
-
 # The editor never resets the transform of the body, which would move its children (soft_body_3d.cpp:285-297).
 func _hold_soft_body(body: SoftBody3D) -> void:
+	var is_held := not body.is_transform_notification_enabled()
+	if is_held:
+		return
 	var authored := body.transform
 	var is_top_level := body.top_level
 	body.force_update_transform()
@@ -1021,8 +1018,6 @@ func _render_3d(target: Node) -> void:
 	# the paused tree runs no internal process to spend it later.
 	_advance_particles(target)
 	add_child(target)
-	if PREVIEWS:
-		_hold_soft_bodies(target)
 	await _apply_host_calls(target)
 ${restoreNodes}	if PREVIEWS:
 		_freeze_game_logic(target)
@@ -1031,6 +1026,8 @@ ${restoreNodes}	if PREVIEWS:
 	# A refusal must not reach _place_camera: rendering nothing is the whole point.
 	if not _build_csg(target):
 		return
+	if not PREVIEWS:
+		_keep_soft_body_boxes(target)
 	_place_camera(target)
 ${restoreCamera}${beforeWait}	for size in RESIZES:
 		await _converge(get_viewport())
@@ -1263,6 +1260,7 @@ func _freeze_game_logic(node: Node, modes: Dictionary = {}) -> void:
 		# REMOVE first: KEEP_ACTIVE keeps the disabled node in the physics space, where Jolt
 		# rewrites its normals each frame, which the editor never does (soft_body_3d.cpp:459-478).
 		(node as SoftBody3D).disable_mode = SoftBody3D.DISABLE_MODE_REMOVE
+		_hold_soft_body(node)
 		_override_process_mode(node, Node.PROCESS_MODE_DISABLED, modes)
 	if node is Skeleton2D:
 		_keep_stack_running(node as Skeleton2D, modes)
@@ -1709,13 +1707,16 @@ func _scene_bounds(node: Node, box_of: Callable) -> AABB:
 		return any
 	return AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
 
+# The running game resets the transform of each SoftBody3D in its first flush (soft_body_3d.cpp:284-297).
+var _authored_soft_body_boxes := {}
+
+func _keep_soft_body_boxes(target: Node) -> void:
+	for visual in _visuals(target, true):
+		if visual is SoftBody3D:
+			_authored_soft_body_boxes[visual] = _drawn_box(visual)
+
 func _drawn_box(visual: VisualInstance3D) -> AABB:
-	if visual is SoftBody3D:
-		# The running game writes the points in world space (soft_body_3d.cpp:442-445).
-		var simulated := RenderingServer.mesh_get_custom_aabb((visual as SoftBody3D).mesh.get_rid())
-		if simulated != AABB():
-			return simulated
-	return visual.global_transform * visual.get_aabb()
+	return _authored_soft_body_boxes.get(visual, visual.global_transform * visual.get_aabb())
 
 # frameSceneBounds.ts frames a Label3D as a point too.
 func _framed_box(visual: VisualInstance3D) -> AABB:
