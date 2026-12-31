@@ -61,7 +61,9 @@ describe('projectGlobalShaderBuffer globals', () => {
     expect(projectShaderGlobals(parseProjectSettings('[application]\n\nconfig/name="x"\n'))).toEqual([]);
     expect(projectShaderGlobals(null)).toEqual([]);
   });
+});
 
+describe('projectGlobalShaderBuffer instance colours', () => {
   it.each([
     ['gl_compatibility', false],
     ['mobile', true],
