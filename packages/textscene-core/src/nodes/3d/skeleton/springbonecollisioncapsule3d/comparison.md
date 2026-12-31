@@ -45,3 +45,6 @@ With the Gizmos toggle on, the capsule draws the gizmo of Godot's editor, select
 
 - **Editor only** The gizmo draws for every capsule when the Gizmos toggle is on, which a capture keeps off.
 - **Needs runtime** Godot's SpringBoneSimulator3D resolves its bones against this capsule each frame, but here the bones hold their rest pose.
+- **Approximated** While a clip plays, a RemoteTransform3D under the capsule keeps the push of the file pose.
+- **Approximated** A RemoteTransform3D under the capsule keeps its push from where another one put the capsule, before the simulator puts it back.
+- **Approximated** The capsule does not follow a transform track that moves its simulator, or that moves the capsule itself off its bone.

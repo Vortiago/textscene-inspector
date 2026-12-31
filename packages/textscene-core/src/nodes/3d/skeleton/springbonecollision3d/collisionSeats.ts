@@ -17,7 +17,7 @@ import { passGlobals } from '../../../../r3f/liveGlobalTransform.js';
 import { liveNodePatches, sceneAttachments } from '../../../../r3f/liveNodePatches.js';
 import { liveScenePassResults, type LiveScenePass } from '../../../../r3f/liveScenePass.js';
 import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
-import { layeredPatches, NO_PATCHES, type NodePatches } from '../../../../r3f/nodePatch.js';
+import { layeredPatches, NO_PATCHES, type NodePatch, type NodePatches } from '../../../../r3f/nodePatch.js';
 import { parentPathOf } from '../../../../utils/nodePath.js';
 import { isSkeleton3D } from '../../skeleton3d/isSkeleton3D.js';
 import { keepSeat, withSeatsLaid, type PlacedSeat } from '../../skeleton3d/placedSeat.js';
@@ -56,7 +56,9 @@ function seatsOver(
   const colliders = simulatedCollidersOf(tree);
   if (colliders.length === 0) return seats;
   const bindings = attachments();
-  const globals = passGlobals(tree, layeredPatches(bindings.updates?.seats ?? NO_PATCHES, placed));
+  const laid = new Map<string, NodePatch>();
+  const patches = layeredPatches(layeredPatches(bindings.updates?.seats ?? NO_PATCHES, placed), laid);
+  const globals = passGlobals(tree, patches);
   for (const { link, simulator, skeleton } of colliders) {
     const properties = link.step.node.properties as SpringBoneCollision3DProperties;
     const posed = posedSkeletonOf(skeleton, tree, placed, bindings);
@@ -64,7 +66,7 @@ function seatsOver(
     if (bone < 0) continue;
     const skeletonGlobal = globals.globalAt(skeleton.path);
     const parentInverse = properties.top_level ? null : globals.inverseGlobalAt(simulator.path);
-    seats.set(link, {
+    const seat: PlacedSeat = {
       posePath: skeleton.path,
       posed,
       space: parentInverse ? [skeletonGlobal, parentInverse] : [skeletonGlobal],
@@ -73,7 +75,9 @@ function seatsOver(
         const global = offsetFrom(multiplyTransform3D(skeletonGlobal, bonePose), properties);
         return parentInverse ? multiplyTransform3D(parentInverse, global) : global;
       },
-    });
+    };
+    laid.set(link.path, { ...placed.get(link.path), transform: seat.localUnder(null) });
+    seats.set(link, seat);
   }
   return seats;
 }

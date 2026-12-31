@@ -205,6 +205,19 @@ describe('withCollisionSeats', () => {
     expectTransform(patch.transform as Transform3D, QUARTER_Z, [7.5, 2.5, 0]);
   });
 
+  it('seats on a skeleton beneath another collider where that one stands', () => {
+    const inner = 'Root/Skeleton3D/Simulator/Collider/Inner';
+    const after = `[node name="Inner" type="Skeleton3D" parent="Skeleton3D/Simulator/Collider"]
+${BONES}[node name="Simulator" type="SpringBoneSimulator3D" parent="Skeleton3D/Simulator/Collider/Inner"]
+[node name="Collider" type="SpringBoneCollisionSphere3D" parent="Skeleton3D/Simulator/Collider/Inner/Simulator"]
+bone_name = "b0"
+top_level = true
+`;
+    const patch = withCollisionSeats(treeOf(scene({ after })), new Map()).get(`${inner}/Simulator/Collider`)!;
+    // The outer collider at (1.5, 4.5, 3) turns b0 at (0, 1.5, 0) a quarter about Z.
+    expectTransform(patch.transform as Transform3D, QUARTER_Z, [0, 4.5, 3]);
+  });
+
   it('hands back the same patches where no collider has a seat (edge case)', () => {
     const placed = new Map([[COLLIDER, HIDDEN]]);
     expect(withCollisionSeats(treeOf(scene({ collider: '' })), placed)).toBe(placed);

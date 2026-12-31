@@ -169,8 +169,8 @@ interface KeptPosed {
 /** Written only by `posedSkeletonOf`, last used first per live path. Clears when nothing holds the node. */
 const keptPoses = perObject(() => new Map<string, readonly KeptPosed[]>());
 
-// A PhysicalBone3D entry seat reads the scene before any relay and the later passes after it.
-const VIEWS_PER_LOAD = 2;
+// The entry seats of the bodies, the entry seats of the colliders over them, and the passes after the relays.
+const VIEWS_PER_LOAD = 3;
 
 /**
  * The posed skeleton of the Skeleton3D at `skeleton`: the file pose, edited by the modifiers below

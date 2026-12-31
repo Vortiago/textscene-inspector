@@ -13,7 +13,7 @@ const mayStandOnBone = ({ type, instance, properties }: TscnNode): boolean => {
   return boneName !== '' || bone >= 0;
 };
 
-// A reader makes a glTF clip pose its bones in script each frame, so it runs only for a collider that reads.
+// A reader makes a glTF clip pose its bones in script each frame, so it runs only where a collider may read.
 const readSpringBoneSimulator: PoseModifierReader = (node, world) =>
   node.children.some(mayStandOnBone) ? readPoseAtModifier(node, world) : null;
 readSpringBoneSimulator.readsOnly = true;

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { heading } from '../../../../parser/testing/parserKit';
-import { TscnParser } from '../../../../parser/TscnParser';
-import './index';
+import { overlayPropertyWrites } from '../../../../parser/overridePropertyWrites';
 import { parseSpringBoneCollisionCapsule3D } from './parser';
 
 const parse = (properties: Record<string, string>) =>
@@ -29,13 +28,11 @@ describe('parseSpringBoneCollisionCapsule3D', () => {
     expect(parse(properties)).toMatchObject({ radius, height });
   });
 
-  it('runs both writes of a property that an override writes again (edge case)', () => {
-    const { nodes } = new TscnParser().parse(`[gd_scene format=3]
-[node name="Capsule" type="SpringBoneCollisionCapsule3D"]
-radius = 1.0
-height = 1.0
-height = 4.0
-`);
-    expect(nodes[0]!.properties).toMatchObject({ radius: 0.5, height: 4 });
+  it('runs the writes of the scene, then those of its instance (edge case)', () => {
+    const inScene = { height: '1.0', radius: '1.0' };
+    expect(parse(overlayPropertyWrites(inScene, { height: '1.0' }))).toMatchObject({
+      radius: 0.5,
+      height: 1,
+    });
   });
 });

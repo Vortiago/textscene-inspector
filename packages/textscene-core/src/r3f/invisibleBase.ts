@@ -1,9 +1,3 @@
-/**
- * The base components a slice mounts while it draws nothing of its own: they place the node's
- * transform for its children, and nothing else. `NodeComponentRegistry` holds a declared render
- * intent to this.
- */
-
 import type { NodeComponent } from './NodeComponentRegistry';
 
 /** Written only by `invisibleBase`, once for each base component it marks. Never cleared. */

@@ -43,3 +43,6 @@ With the Gizmos toggle on, the sphere draws the gizmo of Godot's editor, selecte
 
 - **Editor only** The gizmo draws for every sphere when the Gizmos toggle is on, which a capture keeps off.
 - **Needs runtime** Godot's SpringBoneSimulator3D resolves its bones against this sphere each frame, but here the bones hold their rest pose.
+- **Approximated** While a clip plays, a RemoteTransform3D under the sphere keeps the push of the file pose.
+- **Approximated** A RemoteTransform3D under the sphere keeps its push from where another one put the sphere, before the simulator puts it back.
+- **Approximated** The sphere does not follow a transform track that moves its simulator, or that moves the sphere itself off its bone.

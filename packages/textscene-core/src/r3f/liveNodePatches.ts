@@ -156,10 +156,9 @@ const relayPoses: LiveTreeDerivation<
     (solvedBones ??= files ? liveScenePassResults(solveSkeleton2DBones, tree, files) : NO_PATCHES);
   const inventory = relayInventory(tree);
   // `NOTIFICATION_POST_ENTER_TREE`, `physical_bone_3d.cpp:757-760`
-  const followers = withCollisionSeats(
-    tree,
-    withPhysicalBoneEntrySeats(tree, followersOf(inventory, snapshot))
-  );
+  const entered = withPhysicalBoneEntrySeats(tree, followersOf(inventory, snapshot));
+  // Seated before the relays run, so a relay beneath a collider pushes from its bone.
+  const followers = withCollisionSeats(tree, entered);
   const mixed = sharesAttachmentTransforms(tree)
     ? loadAttachments(tree, followers, (listeners) => relayRun(tree, solved, listeners, followers), followers)
     : undefined;
