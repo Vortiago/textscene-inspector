@@ -1,4 +1,4 @@
-import { isDeepStrictEqual } from 'node:util';
+import { inspect, isDeepStrictEqual } from 'node:util';
 
 /** Cells: step, CPU ms, GPU ms, draws, runs. A row with no runs holds only a late GPU result, so it goes. */
 export function parseWorkCounts({ drawCalls, sceneRenders, programs, rows, geometry }, pointSteps = []) {
@@ -58,25 +58,100 @@ export function atlasMismatch(views, frames, { depth, colour }) {
   });
 }
 
+function validSize({ width, height }) {
+  return [width, height].every((value) => Number.isSafeInteger(value) && value > 0);
+}
+
+function validBlit(blit, callsPerFrame) {
+  if (!blit || !Number.isFinite(callsPerFrame) || callsPerFrame <= 0) return false;
+  const { colour, depth, stencil } = blit;
+  return (
+    validSize(blit) &&
+    [colour, depth, stencil].every((value) => typeof value === 'boolean') &&
+    (colour || depth || stencil)
+  );
+}
+
 // A depth resolve can share the colour blit without adding a call.
+/** @canonical Count WebGL blits and the pixels requested for each attachment per frame */
+export function blitWork(draws, problem = Error) {
+  const work = {
+    blitCallsPerFrame: 0,
+    colourBlitPixelsPerFrame: 0,
+    depthBlitPixelsPerFrame: 0,
+    stencilBlitPixelsPerFrame: 0,
+  };
+  for (const draw of draws) {
+    if (!draw || typeof draw !== 'object' || Array.isArray(draw))
+      throw problem(`expected a draw row object, got ${inspect(draw)}`);
+    const { blit, callsPerFrame } = draw;
+    if (blit === undefined) continue;
+    if (!validBlit(blit, callsPerFrame))
+      throw problem(
+        `expected a blit with positive integer dimensions, attachment flags and positive callsPerFrame, got ${inspect(draw)}`
+      );
+    const pixels = blit.width * blit.height * callsPerFrame;
+    work.blitCallsPerFrame += callsPerFrame;
+    if (blit.colour) work.colourBlitPixelsPerFrame += pixels;
+    if (blit.depth) work.depthBlitPixelsPerFrame += pixels;
+    if (blit.stencil) work.stencilBlitPixelsPerFrame += pixels;
+  }
+  return work;
+}
+
 export function blitMismatch(views, frames, expected) {
   const mismatch = countMismatch(views, frames, 'blit', {});
   if (mismatch) return mismatch;
+  for (const { step, regions } of expected) {
+    if (regions === undefined) continue;
+    const { maxCalls, maxFraction } = regions ?? {};
+    if (
+      !Number.isSafeInteger(maxCalls) ||
+      maxCalls <= 0 ||
+      !Number.isFinite(maxFraction) ||
+      maxFraction <= 0 ||
+      maxFraction > 1
+    )
+      return `invalid blit budget in ${step}`;
+  }
   for (const [index, { draws, device }] of views.entries()) {
-    if (!draws || !device?.canvas) return 'incomplete blit recording';
+    if (!Array.isArray(draws) || !device?.canvas || !validSize(device.canvas))
+      return 'incomplete blit recording';
     const { width, height } = device.canvas;
-    const missing = [...expected];
-    for (const { blit, callsPerFrame, step } of draws) {
-      if (!blit) continue;
-      const match = missing.findIndex(
-        ({ step: pass, ...buffers }) =>
-          pass === step && isDeepStrictEqual(blit, { width, height, ...buffers })
+    const budgets = expected.map(({ step, regions, ...buffers }) => ({
+      step,
+      regions,
+      buffers,
+      calls: 0,
+      pixels: 0,
+    }));
+    for (const row of draws) {
+      if (!row || typeof row !== 'object' || row.blit === null) return 'incomplete blit recording';
+      const { blit, callsPerFrame, step } = row;
+      if (blit === undefined) continue;
+      const { width: w, height: h, ...attachments } = blit;
+      const budget = budgets.find(
+        (entry) => entry.step === step && isDeepStrictEqual(attachments, entry.buffers)
       );
-      if (match < 0 || callsPerFrame !== 1)
+      if (
+        !budget ||
+        !validBlit(blit, callsPerFrame) ||
+        w > width ||
+        h > height ||
+        (!budget.regions && (w !== width || h !== height || callsPerFrame !== 1))
+      )
         return `view ${index + 1} unexpected blit in ${step}: ${JSON.stringify(blit)}, ${callsPerFrame} calls/frame`;
-      missing.splice(match, 1);
+      // A moving region can have a different size on each frame, with a fraction of a call in each row.
+      budget.calls += callsPerFrame;
+      budget.pixels += w * h * callsPerFrame;
     }
-    if (missing.length) return `view ${index + 1} missing full-frame blits: ${JSON.stringify(missing)}`;
+    for (const { step, regions, calls, pixels } of budgets) {
+      if (!calls) return `view ${index + 1} missing blit in ${step}`;
+      const { maxCalls, maxFraction } = regions ?? { maxCalls: 1, maxFraction: 1 };
+      const maxPixels = Math.floor(width * height * maxFraction);
+      if (calls > maxCalls || pixels > maxPixels)
+        return `view ${index + 1} blit in ${step}: ${calls}/${maxCalls} calls, ${pixels}/${maxPixels} pixels`;
+    }
   }
   return null;
 }

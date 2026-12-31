@@ -289,7 +289,7 @@ export class Recording {
       displayTicks: this.displayTicks,
       device,
       ...(this.drawsOnly && { drawsOnly: true as const }),
-      ...(this.timesDraws && { draws: this.drawStats() }),
+      ...(this.timesDraws && { blitsRecorded: true as const, draws: this.drawStats() }),
       ...(this.stall && { stall: this.stall }),
     });
   }

@@ -38,6 +38,7 @@ import {
   nodeBuildMismatch,
   atlasMismatch,
   blitMismatch,
+  blitWork,
   parseWorkCounts,
   particleWorkMismatch,
   positionalShadowMismatch,
@@ -211,7 +212,10 @@ async function measureScene({ page, diagnostics }, baseUrl, scene, renderThread)
     const views = await record(DRAW_CHECK_FRAMES, { draws: 'only' });
     const mismatch = blitMismatch(views, DRAW_CHECK_FRAMES, scene.blits);
     if (mismatch) return { work: null, reason: mismatch };
-    console.log('[perf]   Full-frame blits per frame', scene.blits);
+    console.log(
+      '[perf]   Blits per frame',
+      views.map(({ draws }) => blitWork(draws))
+    );
   }
   if (scene.staticBoxes) {
     const views = await record(STEADY_FRAMES);

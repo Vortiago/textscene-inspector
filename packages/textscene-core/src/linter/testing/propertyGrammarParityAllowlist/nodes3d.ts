@@ -315,4 +315,9 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
     linterOnly: ['margin'],
     reason: 'The margin feeds the physics solver, and the debug mesh of a convex shape leaves it out.',
   },
+  RootMotionView: {
+    linterOnly: ['animation_path', 'zero_y'],
+    reason:
+      'They steer how root motion moves the grid (root_motion_view.cpp:104-128). The grid draws at rest.',
+  },
 };
