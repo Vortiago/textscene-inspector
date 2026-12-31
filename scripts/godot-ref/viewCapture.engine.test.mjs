@@ -3,14 +3,8 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { REPO_ROOT } from '../repoRoot.mjs';
-import { degToRad } from '../../packages/textscene-core/src/godot/math/math.ts';
-import {
-  EDITOR_CAMERA_DIRECTION,
-  EDITOR_FOV,
-  FRAME_MARGIN,
-  renderReference,
-  RENDER_BUDGET_MS,
-} from './run.mjs';
+import { framedCamera } from './framedCamera.mjs';
+import { renderReference, RENDER_BUDGET_MS } from './run.mjs';
 import { readCapture } from './viewCapture.mjs';
 import { floatLanes } from './viewManifest.mjs';
 import { restoreReference } from './replay.mjs';
@@ -97,16 +91,12 @@ describe('Forward+ view capture (real Godot)', { timeout }, () => {
     );
     expect(updated).not.toBe(source);
     await writeFile(scene, updated);
-    const options = { scene, width: 160, height: 120, frame: true };
+    const size = { width: 160, height: 120 };
+    const options = { scene, ...size, frame: true };
     const ordinary = join(dir, 'ordinary.png');
     const boundsOut = join(dir, 'ordinary.bounds.json');
     await renderReference({ ...options, out: ordinary, boundsOut });
-    const bounds = JSON.parse(await readFile(boundsOut, 'utf8'));
-    const span = Math.max(...bounds.size);
-    const fitTangent = Math.tan(degToRad(EDITOR_FOV / 2)) * Math.min(1, 160 / 120);
-    const distance = (span / 2 / fitTangent) * FRAME_MARGIN;
-    const focus = bounds.position.map((p, i) => p + bounds.size[i] / 2);
-    const expectedCamera = focus.map((f, i) => f + EDITOR_CAMERA_DIRECTION[i] * distance);
+    const expected = framedCamera(JSON.parse(await readFile(boundsOut, 'utf8')), size);
     const captureDir = join(dir, 'view');
     await renderReference({
       ...options,
@@ -119,7 +109,7 @@ describe('Forward+ view capture (real Godot)', { timeout }, () => {
     const target = floatLanes(manifest.nodes[0].global, 12, 'target').slice(-3);
     expect(target[0]).toBeCloseTo(12, 5);
     const camera = floatLanes(manifest.draw.camera, 12, 'camera').slice(-3);
-    camera.forEach((value, axis) => expect(value).toBeCloseTo(expectedCamera[axis], 4));
+    camera.forEach((value, axis) => expect(value).toBeCloseTo(expected.camera[axis], 4));
   });
 
   it('replays the full basis of an authored camera, including roll and camera offsets', async ({

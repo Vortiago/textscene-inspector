@@ -10,19 +10,17 @@ import { copyFile, readFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { PNG } from 'pngjs';
-import { degToRad } from '../../packages/textscene-core/src/godot/math/math.ts';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { printedField, runGodotScriptToExit } from '../godot-probes/godotRun.mjs';
 import { CANVAS_2D_CAPTURE } from '../visual/preview/appContract.mjs';
 import { compareImages } from '../visual/imageDelta.mjs';
+import { framedCamera } from './framedCamera.mjs';
 import { GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import {
   bootstrapScript,
-  EDITOR_CAMERA_DIRECTION,
   EDITOR_FOV,
   PARTICLES_SETTLE,
   RENDER_BUDGET_MS,
-  FRAME_MARGIN,
   probePixels,
   renderArgv,
   renderReference,
@@ -63,29 +61,26 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
     await Promise.all(scratch.map((dir) => rm(dir, { recursive: true, force: true })));
   });
 
-  async function renderFramedPair(scene, expectedBounds = null, hostCalls = []) {
+  const FRAMED_SIZE = { width: 160, height: 120 };
+
+  /** `bounds` places the expected camera where the picture's own bounds, once settled, do not. */
+  async function renderFramedPair(scene, { bounds, ...options } = {}) {
     const dir = await scratchDir();
     const framed = join(dir, 'framed.png');
     const boundsOut = join(dir, 'framed.bounds.json');
-    await renderReference({ scene, out: framed, boundsOut, width: 160, height: 120, frame: true, hostCalls });
+    await renderReference({ scene, out: framed, boundsOut, ...FRAMED_SIZE, frame: true, ...options });
 
-    const b = expectedBounds ?? JSON.parse(await readFile(boundsOut, 'utf8'));
-    const span = Math.max(...b.size);
-    const fitTangent = Math.tan(degToRad(EDITOR_FOV / 2)) * Math.min(1, 160 / 120);
-    const distance = (span / 2 / fitTangent) * FRAME_MARGIN;
-    const focus = b.position.map((p, i) => p + b.size[i] / 2);
+    const settledBounds = JSON.parse(await readFile(boundsOut, 'utf8'));
     const derived = join(dir, 'derived.png');
     await renderReference({
       scene,
       out: derived,
-      width: 160,
-      height: 120,
-      camera: focus.map((f, i) => f + EDITOR_CAMERA_DIRECTION[i] * distance),
-      lookAt: focus,
-      hostCalls,
+      ...FRAMED_SIZE,
+      ...framedCamera(bounds ?? settledBounds, FRAMED_SIZE),
+      ...options,
     });
 
-    return { framed, delta: await worstChannelDelta(framed, derived), bounds: b };
+    return { framed, delta: await worstChannelDelta(framed, derived), settledBounds };
   }
 
   const writeFixtureVariant = async (fixture, update) => {
@@ -98,12 +93,13 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
     return scene;
   };
 
-  const writeSiblingScene = async () => {
-    const dir = await scratchDir();
-    const scene = join(dir, 'siblings.tscn');
-    await writeFile(
-      scene,
-      `[gd_scene load_steps=2 format=3]
+  const writeScene = async (text) => {
+    const scene = join(await scratchDir(), 'main.tscn');
+    await writeFile(scene, text);
+    return scene;
+  };
+
+  const SIBLING_RELAYS = `[gd_scene format=3]
 
 [sub_resource type="BoxMesh" id="BoxMesh_box"]
 size = Vector3(1, 1, 1)
@@ -120,10 +116,36 @@ remote_path = NodePath("../Target")
 [node name="RelayB" type="RemoteTransform3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
 remote_path = NodePath("../Target")
-`
-    );
-    return scene;
-  };
+`;
+
+  const MOVED_BOX = `[gd_scene format=3]
+
+[sub_resource type="BoxMesh" id="BoxMesh_box"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_origin"]
+shading_mode = 0
+albedo_color = Color(1, 0, 0, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_moved"]
+shading_mode = 0
+albedo_color = Color(0, 1, 0, 1)
+
+[node name="Root" type="Node3D"]
+
+[node name="OriginBox" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_box")
+surface_material_override/0 = SubResource("StandardMaterial3D_origin")
+
+[node name="MovedBox" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_box")
+surface_material_override/0 = SubResource("StandardMaterial3D_moved")
+
+[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, 0)
+remote_path = NodePath("../MovedBox")
+`;
+  const isMovedBox = (r, g, b) => r < 80 && g > 200 && b < 80;
 
   const scene = join(import.meta.dirname, 'scenes', 'preview-lighting.tscn');
   const SKY = [200, 8];
@@ -298,85 +320,36 @@ remote_path = NodePath("../Target")
    * the union of their origins.
    */
   it('places --frame’s camera from the same bounds --emit-bounds reports, for CSG', async () => {
-    const dir = await scratchDir();
-    const scene = join(REPO_ROOT, 'scenes/fixtures/unit-csg-transparency.tscn');
-    const framed = join(dir, 'framed.png');
-    const boundsOut = join(dir, 'framed.bounds.json');
-    await renderReference({ scene, out: framed, boundsOut, width: 160, height: 120, frame: true });
+    const { delta } = await renderFramedPair(join(REPO_ROOT, 'scenes/fixtures/unit-csg-transparency.tscn'));
+    expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
+  });
 
-    // The same derivation `_place_camera` performs, from the emitted bounds.
-    const b = JSON.parse(await readFile(boundsOut, 'utf8'));
-    const span = Math.max(...b.size);
-    const distance = (span / 2 / Math.tan(degToRad(EDITOR_FOV / 2))) * FRAME_MARGIN;
-    const focus = b.position.map((p, i) => p + b.size[i] / 2);
-    const derived = join(dir, 'derived.png');
-    await renderReference({
-      scene,
-      out: derived,
-      width: 160,
-      height: 120,
-      camera: focus.map((f, i) => f + EDITOR_CAMERA_DIRECTION[i] * distance),
-      lookAt: focus,
+  it.each([
+    ['the preview', {}],
+    ['--scene-camera in a scene with no Camera3D', { sceneCamera: true }],
+    ['--no-previews', { previews: false }],
+  ])('frames a RemoteTransform3D target where the relay puts it, with %s', async (_, options) => {
+    const { framed, delta } = await renderFramedPair(await writeScene(MOVED_BOX), options);
+    await expectContent(framed, isMovedBox);
+    expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
+  });
+
+  it('frames the target of two sibling relays where the first one leaves it', async () => {
+    const { delta, settledBounds } = await renderFramedPair(await writeScene(SIBLING_RELAYS));
+    expect(settledBounds.position[0]).toBeCloseTo(0.5, 5);
+    expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
+  });
+
+  it('frames the target of two sibling relays where the last host write leaves it', async () => {
+    const { delta, settledBounds } = await renderFramedPair(await writeScene(SIBLING_RELAYS), {
+      hostCalls: [
+        { settle: true },
+        { path: 'RelayB', property: 'position', text: 'Vector3(5, 0, 0)' },
+        { path: 'RelayA', property: 'position', text: 'Vector3(3, 0, 0)' },
+      ],
     });
-
-    expect(await worstChannelDelta(framed, derived)).toBeLessThanOrEqual(ROUNDING_FLOOR);
-  });
-
-  it('frames a RemoteTransform3D target after its transform notification', async () => {
-    const dir = await scratchDir();
-    const scene = join(dir, 'relay.tscn');
-    await writeFile(
-      scene,
-      `[gd_scene load_steps=4 format=3]
-
-[sub_resource type="BoxMesh" id="BoxMesh_box"]
-size = Vector3(1, 1, 1)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_origin"]
-shading_mode = 0
-albedo_color = Color(1, 0, 0, 1)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_moved"]
-shading_mode = 0
-albedo_color = Color(0, 1, 0, 1)
-
-[node name="Root" type="Node3D"]
-
-[node name="OriginBox" type="MeshInstance3D" parent="."]
-mesh = SubResource("BoxMesh_box")
-surface_material_override/0 = SubResource("StandardMaterial3D_origin")
-
-[node name="MovedBox" type="MeshInstance3D" parent="."]
-mesh = SubResource("BoxMesh_box")
-surface_material_override/0 = SubResource("StandardMaterial3D_moved")
-
-[node name="Relay" type="RemoteTransform3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, 0)
-remote_path = NodePath("../MovedBox")
-`
-    );
-
-    const { framed, delta } = await renderFramedPair(scene);
-    await expectContent(framed, (r, g, b) => r < 80 && g > 200 && b < 80);
+    expect(settledBounds.position[0]).toBeCloseTo(4.5, 5);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
-  });
-
-  it('preserves Godot’s relay order for siblings', async () => {
-    const scene = await writeSiblingScene();
-    const { framed, delta } = await renderFramedPair(scene);
-    await expectContent(framed, (r, g, b) => r > 220 && g > 220 && b > 220);
-    expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
-  });
-
-  it('preserves Godot’s relay order after host writes', async () => {
-    const scene = await writeSiblingScene();
-    const hosted = await renderFramedPair(scene, null, [
-      { settle: true },
-      { path: 'RelayB', property: 'position', text: 'Vector3(5, 0, 0)' },
-      { path: 'RelayA', property: 'position', text: 'Vector3(3, 0, 0)' },
-    ]);
-    expect(hosted.bounds.position[0]).toBeCloseTo(4.5, 5);
-    expect(hosted.delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
 
   it('frames a relay chain after transform notifications', async () => {
@@ -424,8 +397,7 @@ remote_path = NodePath("../Skeleton3D/Driver")
   it('keeps the Label3D camera on unit-torus-mesh.tscn', async () => {
     const scene = join(REPO_ROOT, 'scenes/fixtures/unit-torus-mesh.tscn');
     const { framed, delta } = await renderFramedPair(scene, {
-      position: [-1.5, -2, -1.5],
-      size: [3, 4, 3],
+      bounds: { position: [-1.5, -2, -1.5], size: [3, 4, 3] },
     });
     await expectContent(framed, (r, g, b) => r > 150 && g > 50 && g < 200 && b < 120);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
@@ -442,8 +414,7 @@ remote_path = NodePath("../Torus")
 `
     );
     const { framed, delta } = await renderFramedPair(scene, {
-      position: [0, -2, -1.5],
-      size: [5.5, 4, 3],
+      bounds: { position: [0, -2, -1.5], size: [5.5, 4, 3] },
     });
     await expectContent(framed, (r, g, b) => r > 150 && g > 50 && g < 200 && b < 120);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
@@ -515,12 +486,7 @@ mesh = SubResource("PlaneMesh_ground")
       await renderReference({ scene, out: editor, width: 160, height: 120 });
 
       // Two empty skies would also be equal, so the frame must hold the content itself.
-      const { data } = PNG.sync.read(await readFile(framed));
-      let contentPixels = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        if (isContent(data[i], data[i + 1], data[i + 2])) contentPixels++;
-      }
-      expect(contentPixels).toBeGreaterThan(0);
+      await expectContent(framed, isContent);
       expect(await worstChannelDelta(framed, editor)).toBeLessThanOrEqual(ROUNDING_FLOOR);
     }
   );
@@ -862,6 +828,68 @@ func _ready() -> void:
     expect(printedField(stdout, 'DISPLAY ')).not.toBe('headless');
   });
 
+  async function runCaptureScript(scene, probe, mode, options = {}) {
+    const gpuTimeFrames = mode === 'in-game' ? 0 : 16;
+    const capture = bootstrapScript({
+      scenePath: 'res://clock.tscn',
+      previews: true,
+      mode,
+      out: 'res://opening.png',
+      modeOut: 'res://mode.txt',
+      fov: EDITOR_FOV,
+      canvas2DSize: { width: 64, height: 64 },
+      ...options,
+      gpuTimeFrames,
+      gpuTimeOut: 'res://gpu.json',
+    });
+    const { status, stdout, stderr } = await runGodotScriptToExit(
+      probe,
+      { 'capture.gd': capture, 'clock.tscn': scene },
+      { arguments: renderArgv(null, { ...options, gpuTimeFrames }) }
+    );
+    // xvfb-run can redirect Godot's errors to standard output.
+    const log = `${stdout}\n${stderr}`;
+    expect(status, log).toBe(0);
+    expect(log).not.toContain('ERROR:');
+    return stdout;
+  }
+
+  describe('when --frame places its camera', () => {
+    it('places the --frame camera at once in a scene where no node moves another', async () => {
+      const scene = sceneOf({
+        nodes: `[node name="Body" type="StaticBody3D" parent="."]
+
+[node name="Skeleton" type="Skeleton3D" parent="."]
+
+[node name="Attachment" type="BoneAttachment3D" parent="Skeleton"]`,
+      });
+      const probe = `extends Node
+
+func _ready() -> void:
+    add_child(preload("res://capture.gd").new())
+    print("PLACED ", get_viewport().get_camera_3d() != null)
+`;
+      const output = await runCaptureScript(scene, probe, '3d', { frame: true });
+      expect(printedField(output, 'PLACED ')).toBe('true');
+    });
+
+    it('draws the first frame of a deferred --frame camera from where it stands', async () => {
+      const probe = `extends Node
+
+func _ready() -> void:
+    add_child(preload("res://capture.gd").new())
+    while get_viewport().get_camera_3d() == null:
+        await RenderingServer.frame_post_draw
+    get_viewport().get_texture().get_image().save_png("res://first.png")
+    print("FIRST ", Marshalls.raw_to_base64(FileAccess.get_file_as_bytes("res://first.png")))
+`;
+      const output = await runCaptureScript(MOVED_BOX, probe, '3d', { frame: true });
+      const first = join(await scratchDir(), 'first.png');
+      await writeFile(first, Buffer.from(printedField(output, 'FIRST '), 'base64'));
+      await expectContent(first, isMovedBox);
+    });
+  });
+
   describe('shader TIME', () => {
     const clockScene = (unitsPerSecond, { resources = '', nodes = '' } = {}) =>
       sceneOf({
@@ -937,32 +965,6 @@ process_material = SubResource("Move")
       );
       expect(at([32, 32])).toEqual(GREEN);
     });
-
-    async function runCaptureScript(scene, probe, mode, options = {}) {
-      const gpuTimeFrames = mode === 'in-game' ? 0 : 16;
-      const capture = bootstrapScript({
-        scenePath: 'res://clock.tscn',
-        previews: true,
-        mode,
-        out: 'res://opening.png',
-        modeOut: 'res://mode.txt',
-        fov: EDITOR_FOV,
-        canvas2DSize: { width: 64, height: 64 },
-        ...options,
-        gpuTimeFrames,
-        gpuTimeOut: 'res://gpu.json',
-      });
-      const { status, stdout, stderr } = await runGodotScriptToExit(
-        probe,
-        { 'capture.gd': capture, 'clock.tscn': scene },
-        { arguments: renderArgv(null, { ...options, gpuTimeFrames }) }
-      );
-      // xvfb-run can redirect Godot's errors to standard output.
-      const log = `${stdout}\n${stderr}`;
-      expect(status, log).toBe(0);
-      expect(log).not.toContain('ERROR:');
-      return stdout;
-    }
 
     describe('process modes during capture', () => {
       const scene = sceneOf({

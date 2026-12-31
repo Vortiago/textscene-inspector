@@ -79,9 +79,7 @@ export const FOG_HISTORY_MAX_CYCLES = 48;
 export const RENDER_QUIET_FRAMES = 150;
 export const RENDER_QUIET_MSEC = 2000;
 
-/**
- * Process frames before the render wait, including the deferred camera frame spent by `_render_3d`.
- */
+/** Process frames before the render wait. A `--frame` camera placed after a flush uses up one of them. */
 export const CONVERGENCE_FRAMES = 6;
 
 /** The longest fog convergence, then the quiet window: the frames the render wait allows. */
@@ -894,7 +892,7 @@ ${ROOT_ONLY_VIEWPORT_PROPERTIES.map(({ property }) => `\t"${property}",`).join('
 ]
 const MODE := "${mode}"
 const SCENE_CAMERA := ${sceneCamera ? 'true' : 'false'}
-const DEFER_FRAME_CAMERA := ${previews && frame && !camera && !sceneCamera ? 'true' : 'false'}
+const FRAMES_BOUNDS := ${frame && !camera ? 'true' : 'false'}
 const SCENE_CAMERA_PATH := ${gdString(sceneCameraPath ?? '')}
 const FOV := ${fov}
 const PARTICLES_PROCESS := ${particles === PARTICLES_SETTLE ? 0 : particles}
@@ -919,10 +917,8 @@ ${gpuTimeScript({ frames: gpuTimeFrames, out: gpuTimeOut })}${viewCapture ? VIEW
 # exit code. A mid-walk quit() would be reset to 0 by that same call.
 var _refused := false
 var _capture_frame := NEVER_SETTLES_CAPTURE_FRAME
-# _render_3d sets these; _converge spends the deferred frame once.
-var _camera_target: Node = null
-var _label_bounds: Dictionary = {}
-var _deferred_camera_frame := false
+# Set when the camera used up a frame. The next _converge clears it.
+var _camera_spent_frame := false
 
 func _ready() -> void:
 	# A fixed seed, because a GPUParticles3D without use_fixed_seed takes its seed from
@@ -1019,20 +1015,11 @@ ${restoreNodes}	if PREVIEWS:
 	# A refusal must not reach _place_camera: rendering nothing is the whole point.
 	if not _build_csg(target):
 		return
-	if DEFER_FRAME_CAMERA and _has_transform_drivers(target):
-		_camera_target = target
-		_label_bounds = _snapshot_label_bounds(target)
+	if _frames_moved_nodes(target):
+		await _place_camera_after_flush(target)
 	else:
 		_place_camera(target)
-	if _camera_target != null:
-		# Use Godot's real flush before the first capture draw, with pre-shape Label3D bounds.
-		await get_tree().process_frame
-		await RenderingServer.frame_pre_draw
-		_place_camera(_camera_target, _label_bounds)
-		_camera_target = null
-		_label_bounds.clear()
-		_deferred_camera_frame = true
-${viewCapture ? '\tif _deferred_camera_frame:\n\t\tawait RenderingServer.frame_post_draw\n' : ''}${restoreCamera}${beforeWait}	for size in RESIZES:
+${restoreCamera}${beforeWait}	for size in RESIZES:
 		await _converge(get_viewport())
 		get_window().size = size
 	await _converge(get_viewport())
@@ -1407,9 +1394,9 @@ func _take_preview_seed(emitter: Node) -> void:
 # byte-identical.
 func _converge(source: Viewport) -> void:
 	var frames := CONVERGENCE_FRAMES
-	if _deferred_camera_frame:
+	if _camera_spent_frame:
 		frames -= 1
-		_deferred_camera_frame = false
+		_camera_spent_frame = false
 	for _i in frames:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -1482,21 +1469,6 @@ func _global_transforms(nodes: Array[Node]) -> Array:
 	for node in nodes:
 		transforms.append(node.global_transform if node is Node3D else (node as CanvasItem).get_global_transform())
 	return transforms
-
-func _has_transform_drivers(node: Node) -> bool:
-	if node is Node3D and not node is VisualInstance3D and node.is_transform_notification_enabled():
-		return true
-	for child in node.get_children():
-		if _has_transform_drivers(child):
-			return true
-	return false
-
-func _snapshot_label_bounds(target: Node) -> Dictionary:
-	var bounds := {}
-	for visual in _visuals(target, false):
-		if visual is Label3D:
-			bounds[visual.get_instance_id()] = visual.get_aabb()
-	return bounds
 
 # What the renderer has queued or allocated, which changes while work is still pending.
 func _pending_work() -> Array[int]:
@@ -1579,11 +1551,7 @@ func _write_mode(kind: String) -> void:
 	file.store_string(kind)
 	file.close()
 
-# _write_bounds reads live bounds after _converge, not necessarily the camera's bounds.
-# Deferred framing saves Label3D's pre-shape AABBs; this call keeps live shaped values.
-# unit-torus-mesh.tscn measures [3,4,3] before shaping and [4.938,7.445,4.938] after.
-# nodes/3d/label3d/Component.tsx documents the Label3D bounds rule.
-# Do not move this call earlier: it changes --emit-bounds for every other scene.
+# The boxes as drawn. --frame uses the smaller box a Label3D has before its text shapes.
 func _write_bounds(target: Node) -> void:
 	if BOUNDS_OUT == "":
 		return
@@ -1619,6 +1587,36 @@ func _build_csg(node: Node) -> bool:
 	return true
 
 ${PREVIEW_LIGHTING_GD}
+
+func _frames_moved_nodes(target: Node) -> bool:
+	if not FRAMES_BOUNDS or (SCENE_CAMERA and _find_camera(target) != null):
+		return false
+	return _has_transform_driver(target)
+
+# remote_transform_3d.cpp:118, bone_attachment_3d.cpp:282
+func _has_transform_driver(node: Node) -> bool:
+	if (node is RemoteTransform3D or node is BoneAttachment3D) and node.is_transform_notification_enabled():
+		return true
+	return node.get_children().any(_has_transform_driver)
+
+func _place_camera_after_flush(target: Node) -> void:
+	var label_bounds := _label_bounds(target)
+	await get_tree().process_frame
+	await RenderingServer.frame_pre_draw
+	_place_camera(target, label_bounds)
+	# This frame draws after its last flush, so the camera's own notification would wait for the next one.
+	get_viewport().get_camera_3d().force_update_transform()
+	# A view capture that starts inside a draw sees half of it.
+	await RenderingServer.frame_post_draw
+	_camera_spent_frame = true
+
+# label_3d.cpp:241
+func _label_bounds(target: Node) -> Dictionary:
+	var bounds := {}
+	for visual in _visuals(target, true):
+		if visual is Label3D:
+			bounds[visual] = visual.get_aabb()
+	return bounds
 
 func _place_camera(target: Node, label_bounds: Dictionary = {}) -> void:
 ${
@@ -1716,10 +1714,7 @@ func _union(visuals: Array, label_bounds: Dictionary = {}) -> Variant:
 	var bounds := AABB()
 	var seeded := false
 	for visual: VisualInstance3D in visuals:
-		var local: AABB = visual.get_aabb()
-		if visual is Label3D and label_bounds.has(visual.get_instance_id()):
-			local = label_bounds[visual.get_instance_id()]
-		var world: AABB = visual.global_transform * local
+		var world: AABB = visual.global_transform * label_bounds.get(visual, visual.get_aabb())
 		if seeded:
 			bounds = bounds.merge(world)
 		else:
