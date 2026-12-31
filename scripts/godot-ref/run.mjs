@@ -1037,7 +1037,8 @@ func _save_project_rect(source: Viewport) -> void:
 func _viewport_image(source: Viewport) -> Image:
 	_write_renderer(source)
 	var image := source.get_texture().get_image()
-	if source.use_hdr_2d:
+	# rasterizer_gles3.cpp:392
+	if source.use_hdr_2d and RenderingServer.get_current_rendering_method() != "gl_compatibility":
 		_linear_to_srgb_in_place(image)
 	# A window shows an opaque viewport's colour alone, but GLES3 blends a subtracting surface's alpha into it.
 	if not source.transparent_bg:
