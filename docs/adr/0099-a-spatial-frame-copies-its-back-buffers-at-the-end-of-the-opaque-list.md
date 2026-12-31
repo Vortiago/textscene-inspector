@@ -46,10 +46,10 @@ The previewer also blits the full frame if projection exceeds its budget or the 
 
 Before the first partial multisample resolve, the previewer reads three rows of a depth ramp from the GPU.
 A full blit fills all three rows. The previewer clears the last two rows.
-A partial blit must restore the slope in columns 3 through 11 of the middle row.
+The depth values in the first row must increase within the expected range.
+A partial blit must match the first row exactly in columns 3 through 11 of the middle row.
 Both sides of the rectangle and the last row must stay clear.
-The first two rows must have identical depth values that increase inside the expected range.
-Otherwise it uses full blits for that depth format and sample count.
+If any check fails, the previewer uses full blits for that depth format and sample count.
 The result lasts until the WebGL context changes.
 
 ## Consequences
