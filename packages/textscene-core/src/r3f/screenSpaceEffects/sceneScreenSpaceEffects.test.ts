@@ -32,6 +32,7 @@ const SETTINGS: ScreenSpaceSettings = {
     isSsrHalfSize: true,
     draw: {} as LastFrameDraw,
     revision: 0,
+    transforms: 0,
     work: null,
     quality: DEFAULT_QUALITY,
   },

@@ -22,12 +22,18 @@ class HistoryRequests {
   private frame = -1;
   private requested = -1;
   private input = -1;
+  private jumps = 0;
+  private playing = false;
 
-  /** The last frame drawn for a reason outside the history passes. @perFrame */
-  inputFrame(frame: number): number {
+  /** A change to shader playback can share a frame with a requested redraw. @perFrame */
+  inputFrame(renderer: THREE.WebGLRenderer): number {
+    const { frame, step, jumps } = canvasShaderTime(renderer);
     if (frame !== this.frame) {
+      const playing = step !== 0;
+      if (frame !== this.requested || jumps !== this.jumps || playing !== this.playing) this.input = frame;
       this.frame = frame;
-      if (frame !== this.requested) this.input = frame;
+      this.jumps = jumps;
+      this.playing = playing;
     }
     return this.input;
   }
@@ -67,7 +73,7 @@ export class WorldLastFrame {
       this.frames = new FollowUpFrames(readsLight);
       this.context = renderer.state;
     }
-    this.frames.begin(camera, settings, requestsOf(renderer).inputFrame(canvasShaderTime(renderer).frame));
+    this.frames.begin(camera, settings, requestsOf(renderer).inputFrame(renderer));
     return buffers;
   }
 

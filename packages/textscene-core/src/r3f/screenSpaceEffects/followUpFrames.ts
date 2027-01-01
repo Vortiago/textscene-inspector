@@ -9,6 +9,7 @@ const INDIRECT_LIGHT_FRAMES = 4;
 /** Inputs that change what a still view draws into its last frame. */
 export interface FrameInputs {
   readonly revision: number;
+  readonly transforms: number;
   /** The view provider keeps this object while the settings have the same values. */
   readonly quality: ViewQuality;
   readonly work: ViewWork | null;
@@ -19,6 +20,7 @@ export class FollowUpFrames {
   private readonly world = new THREE.Matrix4();
   private readonly projection = new THREE.Matrix4();
   private inputFrame = -1;
+  private transforms = -1;
   private revision: number | null = null;
   private quality: ViewQuality | null = null;
   private between: WorkBetweenFrames | null = null;
@@ -29,12 +31,17 @@ export class FollowUpFrames {
   constructor(private readonly readsLight: boolean) {}
 
   /** @perFrame */
-  begin(camera: THREE.Camera, { revision, quality, work }: FrameInputs, inputFrame: number): void {
+  begin(
+    camera: THREE.Camera,
+    { revision, transforms, quality, work }: FrameInputs,
+    inputFrame: number
+  ): void {
     const hasWork = isViewWorking(work);
     if (
       this.work === work &&
       !this.between?.takeBegun() &&
       this.inputFrame === inputFrame &&
+      this.transforms === transforms &&
       this.revision === revision &&
       this.quality === quality &&
       this.hadWork === hasWork &&
@@ -50,6 +57,7 @@ export class FollowUpFrames {
     this.projection.copy(camera.projectionMatrix);
     this.quality = quality;
     this.inputFrame = inputFrame;
+    this.transforms = transforms;
     this.revision = revision;
     this.hadWork = hasWork;
     this.remaining = this.readsLight ? INDIRECT_LIGHT_FRAMES : 1;

@@ -24,6 +24,7 @@ import {
 } from '../../shaders/pipeline/depthPrepass.js';
 import { createSceneDepthPrepass } from './depthPrepass.js';
 import { drawWithDebugSurfaces, setDebugReplacements } from '../../shaders/pipeline/debugSurfaces.js';
+import { renderScene3D, sceneTransformRevision } from '../sceneCull/renderScene3D.js';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { timeEachDraw } from '../frameProfile/frameRecording.js';
 import { setNormalRoughnessDraw } from '../../shaders/pipeline/normalRoughnessDraws.js';
@@ -41,7 +42,11 @@ import {
 
 type Effect = 'ssao' | 'ssil' | 'ssr';
 
-async function settingsFor(effect: Effect, drawsDepthPrepass: boolean): Promise<ScreenSpaceSettings> {
+async function settingsFor(
+  effect: Effect,
+  drawsDepthPrepass: boolean,
+  scene?: THREE.Scene
+): Promise<ScreenSpaceSettings> {
   return {
     reflection:
       effect === 'ssr'
@@ -72,6 +77,9 @@ async function settingsFor(effect: Effect, drawsDepthPrepass: boolean): Promise<
       isSsrHalfSize: true,
       draw: await loadLastFrameDraw(),
       revision: 0,
+      get transforms() {
+        return scene ? sceneTransformRevision(scene) : 0;
+      },
       work: null,
       quality: DEFAULT_QUALITY,
     },
@@ -112,7 +120,7 @@ async function view(
   const camera = new THREE.PerspectiveCamera();
   camera.position.z = 4;
   const scene = new THREE.Scene();
-  const settings = effect ? await settingsFor(effect, options.isEnabled ?? true) : null;
+  const settings = effect ? await settingsFor(effect, options.isEnabled ?? true, scene) : null;
   if (settings) {
     const effects = new SceneScreenSpaceEffects(renderer, () => settings, requestFrame);
     scene.add(effects.lastSentinel, effects.firstSentinel);
@@ -384,8 +392,33 @@ describe('prepass targets', () => {
     }
   );
 
-  it('lets a reflection rest while a second viewport finishes gathering light', async () => {
-    const { renderer, draw, settings } = await view({ effect: 'ssr' });
+  it('restarts an indirect light gather when shader time jumps or stops during a redraw', async () => {
+    const { renderer, draw } = await view({ effect: 'ssil' });
+    const clock = canvasShaderTime(renderer);
+    const world = worldBuffer();
+    function frame() {
+      draw(world);
+      return takeFramesToConverge(renderer);
+    }
+    clock.set(1, 0, 3600);
+    const gathers = frame();
+    expect(gathers).toBeGreaterThan(1);
+    clock.set(2, 1, 3600);
+    expect(frame()).toBe(gathers);
+    clock.set(3, 1, 3600);
+    expect(frame()).toBe(gathers - 1);
+    clock.advance(4, 0.1, 3600);
+    expect(frame()).toBe(gathers);
+    clock.advance(5, 0, 3600);
+    expect(frame()).toBe(gathers);
+    for (let left = gathers - 1; left >= 0; left--) {
+      clock.advance(5 + gathers - left, 0, 3600);
+      expect(frame()).toBe(left);
+    }
+  });
+
+  it('restarts both histories when a mesh moves on the last gather of a second viewport', async () => {
+    const { renderer, scene, camera, surface, settings } = await view({ effect: 'ssr' });
     const reflection = worldBuffer();
     const bounce = worldBuffer();
     const light = (await settingsFor('ssil', true)).indirectLight;
@@ -393,15 +426,20 @@ describe('prepass targets', () => {
     function frame() {
       canvasShaderTime(renderer).advance(++tick, 0, 3600);
       settings!.indirectLight = null;
-      draw(reflection);
+      renderer.setRenderTarget(reflection);
+      renderScene3D(renderer, scene, camera);
       const trace = takeFramesToConverge(renderer);
       settings!.indirectLight = light;
-      draw(bounce);
+      renderer.setRenderTarget(bounce);
+      renderScene3D(renderer, scene, camera);
       return [trace, takeFramesToConverge(renderer)] as const;
     }
     const [trace, gathers] = frame();
     expect(trace).toBe(1);
     expect(gathers).toBeGreaterThan(1);
+    for (let left = gathers - 1; left > 0; left--) expect(frame()).toEqual([0, left]);
+    surface.position.x += 0.25;
+    expect(frame()).toEqual([trace, gathers]);
     for (let left = gathers - 1; left >= 0; left--) expect(frame()).toEqual([0, left]);
     expect(frame()).toEqual([trace, gathers]);
   });

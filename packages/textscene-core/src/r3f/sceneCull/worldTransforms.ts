@@ -40,7 +40,6 @@ class Pose {
     const o = this.object;
     if (
       this.isDirty ||
-      o.matrixWorldNeedsUpdate ||
       o.matrixAutoUpdate !== this.updatesLocalMatrix ||
       o.updateMatrix !== this.localMethod ||
       o.skew !== this.skew
@@ -103,6 +102,12 @@ export class WorldTransforms {
   private readonly skins: { frame: Pose; branch: Pose }[] = [];
   private hasLateSpace = false;
   private version = -1;
+  private changes = 0;
+
+  /** A repeated matrix write alone leaves the pose unchanged. */
+  get revision(): number {
+    return this.changes;
+  }
 
   get drawables(): readonly Drawable[] | null {
     return this.version === this.tree.version ? this.surfaces : null;
@@ -181,6 +186,7 @@ export class WorldTransforms {
     truncate(this.poses, this.place(this.scene, null, null, 0));
     if (this.hasLateSpace) this.orderBySpace();
     this.version = this.tree.version;
+    this.changes++;
   }
 
   /** @perFrame */
@@ -188,7 +194,8 @@ export class WorldTransforms {
     const { poses, tree } = this;
     tree.current();
     if (this.version !== tree.version) this.rebuild();
-    let hasChanges = false;
+    let needsUpdate = false;
+    let moved = false;
     // three exposes mutable local components, including writes without a React commit.
     for (let i = 0; i < poses.length; i++) {
       const pose = poses[i]!;
@@ -197,12 +204,15 @@ export class WorldTransforms {
         i = -1;
         continue;
       }
-      if (pose.hasChanged()) {
+      const changed = pose.hasChanged();
+      if (changed || pose.object.matrixWorldNeedsUpdate) {
         (pose.branch ?? pose).isDirty = true;
-        hasChanges = true;
+        needsUpdate = true;
+        if (changed) moved = true;
       }
     }
-    if (!hasChanges) return 0;
+    if (!needsUpdate) return 0;
+    if (moved) this.changes++;
     if (this.skins.length) this.markSkins();
     let writes = 0;
     for (let i = 0; i < poses.length; i++) {

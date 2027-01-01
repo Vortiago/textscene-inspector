@@ -11,6 +11,7 @@ import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
 import { useViewWork } from '../../resources/ResourceLoaderContext.js';
 import { useViewQuality } from '../viewShow/ViewShowContext.js';
+import { sceneTransformRevision } from '../sceneCull/renderScene3D.js';
 import { observeSceneCamera, observeSceneRenderEnd } from '../sceneRenderCamera.js';
 import { registerEnvironmentPart, type Environment } from '../environment/sceneEnvironment.js';
 import type {
@@ -79,6 +80,9 @@ export function ScreenSpaceEffectsLayer({ ssr, ssao, ssil, environment }: Screen
       draw: lastFrameDraw,
       get revision() {
         return host?.revision() ?? 0;
+      },
+      get transforms() {
+        return sceneTransformRevision(scene);
       },
       quality,
       work,
