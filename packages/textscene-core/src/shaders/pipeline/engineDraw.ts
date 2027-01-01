@@ -3,7 +3,11 @@ import type * as THREE from 'three';
 /** The userData flag of a mesh that draws for the engine, such as the sky: no object of Godot's. */
 export const ENGINE_DRAW_FLAG = 'tscnEngineDraw';
 
-/** The sky and pass sentinels in the scene tree. Its root can be a host's mesh. @perFrame */
+/**
+ * @canonical Whether a mesh in the scene tree draws for the engine
+ * A host can draw its own mesh as the root.
+ * @perFrame
+ */
 export function isEngineMesh(object: THREE.Object3D): boolean {
   return object.userData[ENGINE_DRAW_FLAG] === true;
 }
