@@ -78,6 +78,7 @@ async function settingsFor(
     depth: { project: SSAO_PROJECT_DEFAULTS, draw: await loadDepthDraw() },
     lastFrame: {
       isSsrHalfSize: true,
+      drawsContinuously: false,
       draw: await loadLastFrameDraw(),
       revision: 0,
       get transforms() {
@@ -370,6 +371,39 @@ describe('prepass targets', () => {
     world.setSize(48, 48);
     expect(frame()).toBe(initial);
   });
+
+  it.each(['ssr', 'ssil'] as const)(
+    'keeps a still %s view settled across continuous preview frames and follows the next edit',
+    async (effect) => {
+      let requests = 0;
+      const { renderer, scene, camera, settings, surface } = await view({
+        effect,
+        requestFrame: () => requests++,
+      });
+      settings!.lastFrame!.drawsContinuously = true;
+      const world = worldBuffer();
+      let tick = 0;
+      function frame() {
+        requests = 0;
+        canvasShaderTime(renderer).advance(++tick, 0, 3600);
+        renderer.setRenderTarget(world);
+        renderScene3D(renderer, scene, camera);
+        const left = takeFramesToConverge(renderer);
+        expect(requests).toBe(left > 0 ? 1 : 0);
+        return left;
+      }
+      const initial = frame();
+      expect(initial).toBeGreaterThan(0);
+      for (let left = initial - 1; left >= 0; left--) expect(frame()).toBe(left);
+      for (let idle = 0; idle <= initial; idle++) expect(frame()).toBe(0);
+      surface.position.x += 0.25;
+      expect(frame()).toBe(initial);
+      for (let left = initial - 1; left >= 0; left--) expect(frame()).toBe(left);
+      expect(frame()).toBe(0);
+      settings!.lastFrame!.drawsContinuously = false;
+      expect(frame()).toBe(initial);
+    }
+  );
 
   it.each(['ssr', 'ssil'] as const)(
     'settles %s after a host moves a surface without a scene edit',

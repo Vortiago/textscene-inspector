@@ -14,6 +14,8 @@ import type { LastFrameDraw } from './lastFrameDraw.js';
 export interface LastFrameSettings extends FrameInputs {
   /** The project's `screen_space_reflection/half_size`. */
   isSsrHalfSize: boolean;
+  /** Only a host drawing on demand signals a change by requesting another frame. */
+  drawsContinuously: boolean;
   draw: LastFrameDraw;
 }
 
@@ -26,11 +28,16 @@ class HistoryRequests {
   private playing = false;
 
   /** A change to shader playback can share a frame with a requested redraw. @perFrame */
-  inputFrame(renderer: THREE.WebGLRenderer): number {
+  inputFrame(renderer: THREE.WebGLRenderer, drawsContinuously: boolean): number {
     const { frame, step, jumps } = canvasShaderTime(renderer);
     if (frame !== this.frame) {
       const playing = step !== 0;
-      if (frame !== this.requested || jumps !== this.jumps || playing !== this.playing) this.input = frame;
+      if (
+        (!drawsContinuously && frame !== this.requested) ||
+        jumps !== this.jumps ||
+        playing !== this.playing
+      )
+        this.input = frame;
       this.frame = frame;
       this.jumps = jumps;
       this.playing = playing;
@@ -73,7 +80,8 @@ export class WorldLastFrame {
       this.frames = new FollowUpFrames(readsLight);
       this.context = renderer.state;
     }
-    this.frames.begin(camera, settings, requestsOf(renderer).inputFrame(renderer));
+    const input = requestsOf(renderer).inputFrame(renderer, settings.drawsContinuously);
+    this.frames.begin(camera, settings, input);
     return buffers;
   }
 

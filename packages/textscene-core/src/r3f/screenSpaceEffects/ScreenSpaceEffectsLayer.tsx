@@ -44,6 +44,7 @@ export function ScreenSpaceEffectsLayer({ ssr, ssao, ssil, environment }: Screen
   const work = useViewWork();
   const quality = useViewQuality();
   const invalidate = useThree((state) => state.invalidate);
+  const drawsContinuously = useThree((state) => state.frameloop === 'always');
   const { settings: projectSettings } = useProjectSettings();
   const isHalfSizeReflection = useMemo(
     () => projectTracesHalfSizeReflections(projectSettings),
@@ -77,6 +78,7 @@ export function ScreenSpaceEffectsLayer({ ssr, ssao, ssil, environment }: Screen
     depth: depthDraw && { project: ssaoProject, draw: depthDraw },
     lastFrame: lastFrameDraw && {
       isSsrHalfSize: isHalfSizeReflection,
+      drawsContinuously,
       draw: lastFrameDraw,
       get revision() {
         return host?.revision() ?? 0;
