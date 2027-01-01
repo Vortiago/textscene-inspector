@@ -8,7 +8,7 @@ import {
   ANISOTROPIC_SAMPLER,
   isSameSampler,
   PLAIN_SAMPLER,
-  storedSamplerState,
+  applyStoredSampler,
   type StoredSampler,
 } from './storedSampler.js';
 
@@ -69,7 +69,7 @@ export class NormalRoughnessBuffer implements LiveTexture {
     if (!this.sampler || !isSameSampler(this.sampler, sampler)) {
       if (this.sampler) this.filtered.dispose();
       this.sampler = sampler;
-      Object.assign(this.filtered.texture, storedSamplerState(sampler));
+      applyStoredSampler(this.filtered.texture, sampler);
     }
     this.filtered.setSize(width, height);
     this.twin.fit(sampler);

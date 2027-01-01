@@ -21,7 +21,7 @@ import {
   ANISOTROPIC_SAMPLER,
   isSameSampler,
   PLAIN_SAMPLER,
-  storedSamplerState,
+  applyStoredSampler,
   type BufferSamplers,
   type StoredSampler,
 } from './storedSampler.js';
@@ -154,7 +154,9 @@ class FrameCopies {
     const { width, height, colorType, colorSpace, screenSampler, depthSampler } = shape;
     const levels = backBufferLevelCount(width, height);
     this.screen.dispose();
-    Object.assign(this.screen.texture, { type: colorType, colorSpace, ...storedSamplerState(screenSampler) });
+    this.screen.texture.type = colorType;
+    this.screen.texture.colorSpace = colorSpace;
+    applyStoredSampler(this.screen.texture, screenSampler);
     withMipLevels(this.screen, levels).setSize(width, height);
     this.resolved.dispose();
     Object.assign(this.resolved.texture, { type: colorType, colorSpace });
@@ -175,7 +177,8 @@ class FrameCopies {
     this.depth.setSize(width, height);
     this.depthValues.dispose();
     const filters = shape.filtersFloats ? ANISOTROPIC_SAMPLER : STORED_NEAREST;
-    Object.assign(this.depthValues.texture, filters, storedSamplerState(depthSampler));
+    Object.assign(this.depthValues.texture, filters);
+    applyStoredSampler(this.depthValues.texture, depthSampler);
     this.depthValues.setSize(width, height);
   }
 

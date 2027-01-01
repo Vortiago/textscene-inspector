@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { canvasItemFacing } from '../canvasItemFacing.js';
 import { FRAGMENT, SHADOWED_FRAGMENT, VERTEX } from './lightQuadShaders.js';
 import { POLAR_SHADOW_VERTEX, shadowedLightUniforms } from './shadowMap/shadowShader.js';
-import { multipleTargetPass } from '../../shaders/pipeline/fullScreenPass.js';
+import { multipleTargetPass } from '../fullScreenPass.js';
 import { shadowSamplingParameters, type ShadowSampling } from './shadowMap/shadowSampling.js';
 import type { Rgba } from '../../godot/math/math.js';
 import { Light2DBlendMode, Light2DShadowFilter } from '../../godot/scene/light2d.js';

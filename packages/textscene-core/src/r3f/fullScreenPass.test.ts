@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import {
-  drawFullScreen,
-  FULL_SCREEN_VERTEX,
-  fullScreenPass,
-  drawPass,
-  namedUniformPass,
-} from './fullScreenPass';
-import { testRenderer } from '../../testing/recordingWebGL';
+import { drawFullScreen, FULL_SCREEN_VERTEX, fullScreenPass } from './fullScreenPass';
+import { testRenderer } from '../testing/recordingWebGL';
 
 const FRAGMENT = 'void main() { gl_FragColor = vec4(1.0); }';
 
@@ -114,66 +108,3 @@ async function quadDrawnBy(): Promise<THREE.Mesh> {
   expect(draws).toHaveLength(1);
   return draws[0]!;
 }
-
-describe('namedUniformPass', () => {
-  it('declares each named uniform, empty until a draw sets it', () => {
-    const pass = namedUniformPass('Pass', FRAGMENT, ['source', 'size']);
-
-    expect(Object.keys(pass.uniforms)).toEqual(['source', 'size']);
-    expect(pass.uniforms.size!.value).toBeNull();
-  });
-});
-
-describe('drawPass', () => {
-  /** The uniform values `pass` held at its draw. */
-  function valuesAtDraw(pass: THREE.ShaderMaterial): Record<string, unknown> {
-    const values: Record<string, unknown> = {};
-    pass.onBeforeRender = () => {
-      for (const [name, uniform] of Object.entries(pass.uniforms)) values[name] = uniform.value;
-    };
-    return values;
-  }
-
-  it('draws with each named uniform set', async () => {
-    const { renderer } = await testRenderer();
-    const pass = namedUniformPass('Pass', FRAGMENT, ['size', 'borderSize']);
-    const atDraw = valuesAtDraw(pass);
-
-    drawPass(renderer, pass, { size: 640, borderSize: 0.8 }, new THREE.WebGLRenderTarget(4, 4));
-
-    expect(atDraw).toEqual({ size: 640, borderSize: 0.8 });
-  });
-
-  it('refuses a name the pass does not declare (error case)', async () => {
-    const { renderer } = await testRenderer();
-    const pass = namedUniformPass('Pass', FRAGMENT, ['size']);
-
-    expect(() => drawPass(renderer, pass, { sise: 640 }, new THREE.WebGLRenderTarget(4, 4))).toThrow(
-      'expected a uniform of the pass, got sise'
-    );
-  });
-
-  it('lets go of a texture it set before it refused a name (error case)', async () => {
-    const { renderer } = await testRenderer();
-    const pass = namedUniformPass('Pass', FRAGMENT, ['source']);
-
-    expect(() =>
-      drawPass(renderer, pass, { source: new THREE.Texture(), sise: 640 }, new THREE.WebGLRenderTarget(4, 4))
-    ).toThrow('got sise');
-    expect(pass.uniforms.source!.value).toBeNull();
-  });
-
-  it('lets go of each texture it read after the draw, render targets too, and keeps the rest', async () => {
-    const { renderer } = await testRenderer();
-    const pass = namedUniformPass('Pass', FRAGMENT, ['source', 'chain', 'size']);
-    const values = {
-      source: new THREE.Texture(),
-      chain: new THREE.WebGLRenderTarget(4, 4).texture,
-      size: 640,
-    };
-
-    drawPass(renderer, pass, values, new THREE.WebGLRenderTarget(4, 4));
-
-    expect(Object.values(pass.uniforms).map((uniform) => uniform.value)).toEqual([null, null, 640]);
-  });
-});

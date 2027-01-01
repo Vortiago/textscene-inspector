@@ -35,6 +35,7 @@ export function bothSamplers(a: StoredSampler, b: StoredSampler): StoredSampler 
   };
 }
 
+/** @perFrame */
 export const isSameSampler = (a: StoredSampler, b: StoredSampler) =>
   a.anisotropy === b.anisotropy && a.repeats === b.repeats && a.clamps === b.clamps;
 
@@ -47,8 +48,11 @@ export const ANISOTROPIC_SAMPLER = {
   magFilter: THREE.LinearFilter,
 } as const;
 
-/** The texture properties three makes `sampler` from. */
-export function storedSamplerState({ anisotropy, repeats }: StoredSampler) {
-  const wrap = repeats ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
-  return { anisotropy, wrapS: wrap, wrapT: wrap };
+/**
+ * @canonical Apply the stored sampler of a back buffer
+ * @perFrame
+ */
+export function applyStoredSampler(texture: THREE.Texture, { anisotropy, repeats }: StoredSampler): void {
+  texture.anisotropy = anisotropy;
+  texture.wrapS = texture.wrapT = repeats ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
 }

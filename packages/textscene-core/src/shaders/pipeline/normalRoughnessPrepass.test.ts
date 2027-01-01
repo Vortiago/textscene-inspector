@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { testRenderer } from '../../testing/recordingWebGL.js';
+import { nodeTestRenderer } from '../../testing/nodeTestRenderer.js';
 import { installDrawRegions } from './drawOffscreen.js';
 import { NormalRoughnessPrepass } from './normalRoughnessPrepass.js';
 import { PREPASS_SCOPE, prepassView, type PrepassTimer } from './prepassView.js';
@@ -8,7 +8,7 @@ import { PREPASS_SCOPE, prepassView, type PrepassTimer } from './prepassView.js'
 const run: PrepassTimer = (_renderer, draw) => draw();
 
 async function setup() {
-  const { renderer } = await testRenderer();
+  const { renderer } = await nodeTestRenderer();
   installDrawRegions(renderer);
   const camera = new THREE.PerspectiveCamera();
   const prepass = new NormalRoughnessPrepass();

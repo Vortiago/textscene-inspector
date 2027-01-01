@@ -50,54 +50,10 @@ export function fullScreenPass(
   });
 }
 
-/** A full-screen pass whose uniforms are `uniformNames`, each empty until a draw sets it. */
-export function namedUniformPass(
-  name: string,
-  fragmentShader: string,
-  uniformNames: readonly string[]
-): THREE.ShaderMaterial {
-  const uniforms = Object.fromEntries(uniformNames.map((uniform) => [uniform, { value: null }]));
-  return fullScreenPass(name, fragmentShader, uniforms);
-}
-
 /** `pass`, made to declare its own outputs, one per attachment of a multiple-target draw. */
 export function multipleTargetPass(pass: THREE.ShaderMaterial): THREE.ShaderMaterial {
   pass.glslVersion = THREE.GLSL3;
   return pass;
-}
-
-/** Sets each uniform `values` names on `pass`, and throws for a name the pass does not declare. */
-function setUniforms(pass: THREE.ShaderMaterial, values: Record<string, unknown>): void {
-  for (const name in values) {
-    if (!Object.hasOwn(values, name)) continue;
-    const uniform = pass.uniforms[name];
-    if (!uniform) throw new Error(`expected a uniform of the pass, got ${name}`);
-    uniform.value = values[name];
-  }
-}
-
-/** Draws `pass` into `target`, reading `values`, after which the pass holds none of the textures it read. */
-export function drawPass(
-  renderer: THREE.WebGLRenderer,
-  pass: THREE.ShaderMaterial,
-  values: Record<string, unknown>,
-  target: THREE.WebGLRenderTarget
-): void {
-  try {
-    setUniforms(pass, values);
-    drawFullScreen(renderer, pass, target);
-  } finally {
-    releaseTextures(pass);
-  }
-}
-
-/** Lets go of the textures `pass` reads, as a pass outlives the targets a draw set. */
-function releaseTextures(pass: THREE.ShaderMaterial): void {
-  for (const name in pass.uniforms) {
-    if (!Object.hasOwn(pass.uniforms, name)) continue;
-    const uniform = pass.uniforms[name]!;
-    if (uniform.value instanceof THREE.Texture) uniform.value = null;
-  }
 }
 
 /**
