@@ -330,13 +330,25 @@ const KEEPS_STORAGE = new Set([
   'reverse',
   'sort',
   'subarray',
+  'valueOf',
   'values',
 ]);
 
-function readsSeparateValue(member, type) {
+function memberKey(member, sourceCode) {
+  if (!member.computed) return member.property.name;
+  let key = unwrapped(member.property);
+  if (key.type === 'Identifier') {
+    const def = findVariable(sourceCode, key)?.defs[0];
+    if (def?.type === 'Variable' && def.parent.kind === 'const' && def.node.id.type === 'Identifier')
+      key = unwrapped(def.node.init);
+  }
+  return key?.value;
+}
+
+function readsSeparateValue(member, { type, sourceCode }) {
   const call = member.parent;
   const method = call.type === 'CallExpression' && call.callee === member;
-  const name = member.computed ? member.property.value : member.property.name;
+  const name = memberKey(member, sourceCode);
   if (type === 'storage') {
     if (!method) return name !== 'buffer';
     return typeof name === 'string' && !KEEPS_STORAGE.has(name);
@@ -344,35 +356,34 @@ function readsSeparateValue(member, type) {
   return !method || MATH_READS.has(name) || (type === 'Vector2' && name === 'cross');
 }
 
-function forwardsValue(parent, value, valueType) {
+function forwardsValue(parent, value, flow) {
   if (parent.type === 'ConditionalExpression') return parent.test !== value;
   if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') return true;
   if (parent.type === 'TSSatisfiesExpression' || parent.type === 'TSTypeAssertion') return true;
-  if (!valueType) return false;
+  if (!flow) return false;
   if (parent.type === 'ChainExpression') return true;
   if (parent.type === 'LogicalExpression') return parent.operator !== '&&' || parent.right === value;
-  if (parent.type === 'MemberExpression')
-    return parent.object === value && !readsSeparateValue(parent, valueType);
+  if (parent.type === 'MemberExpression') return parent.object === value && !readsSeparateValue(parent, flow);
   if (parent.type !== 'CallExpression') return false;
   const { callee } = parent;
   return (
     callee === value ||
-    (valueType !== 'storage' &&
+    (flow.type !== 'storage' &&
       parent.arguments.length === 1 &&
       parent.arguments[0] === value &&
       callee.type === 'MemberExpression' &&
-      RENDERER_TARGETS.has(callee.computed ? callee.property.value : callee.property.name))
+      RENDERER_TARGETS.has(memberKey(callee, flow.sourceCode)))
   );
 }
 
 // Stop at a component read, or follow the value to its local binding.
-function localUse(node, valueType) {
+function localUse(node, flow) {
   for (let value = node; value.parent; value = value.parent) {
     const parent = value.parent;
     if (parent.type === 'VariableDeclarator') return parent.init === value ? parent.id : null;
-    if (forwardsValue(parent, value, valueType)) continue;
+    if (forwardsValue(parent, value, flow)) continue;
     if (parent.type === 'MemberExpression' && parent.object === value) {
-      if (valueType) return parent;
+      if (flow) return parent;
       continue;
     }
     if (parent.type === 'CallExpression' && parent.callee === value) continue;
@@ -382,24 +393,25 @@ function localUse(node, valueType) {
 }
 
 // A caller can keep a returned value across frames, even as a field of a snapshot.
-function retainedValue({ identifier, init }, valueType) {
+function retainedValue({ identifier, init }, flow) {
   if (init) return false;
   for (let value = identifier; value.parent; value = value.parent) {
     const parent = value.parent;
     if (parent.type === 'ReturnStatement' || parent.type === 'ArrayExpression') return true;
     if (parent.type === 'Property' && parent.value === value) return true;
     if (parent.type === 'AssignmentExpression' && parent.right === value) return true;
-    if (forwardsValue(parent, value, valueType)) continue;
+    if (forwardsValue(parent, value, flow)) continue;
     return false;
   }
   return false;
 }
 
-function localTemporary(node, sourceCode, valueType = 'storage') {
-  const use = localUse(node, valueType);
+function localTemporary(node, sourceCode, type = 'storage') {
+  const flow = { type, sourceCode };
+  const use = localUse(node, flow);
   if (!use) return false;
   if (use.type !== 'Identifier') return true;
-  return !findVariable(sourceCode, use)?.references.some((ref) => retainedValue(ref, valueType));
+  return !findVariable(sourceCode, use)?.references.some((ref) => retainedValue(ref, flow));
 }
 
 const COLLECTIONS = new Set(['Map', 'Set', 'Array', 'WeakMap', 'WeakSet']);

@@ -740,6 +740,28 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual([]);
   });
 
+  it('keeps a snapshot through valueOf and a constant backing buffer key but flags index reads', () => {
+    expect(
+      reportedOn(
+        "const key = 'buffer' as const;",
+        PER_FRAME,
+        'function draw(input) {',
+        '  const first = new Uint8Array(input).valueOf();',
+        '  return { first, second: new Uint8Array(input)[key] };',
+        '}'
+      )
+    ).toEqual([]);
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(input, index) {',
+        '  const first = new Uint8Array(input).valueOf()[index];',
+        '  return { first, second: new Uint8Array(input)[index] };',
+        '}'
+      )
+    ).toEqual(['newStorage', 'newStorage']);
+  });
+
   it('permits retained views, stored values and unrelated names', () => {
     expect(
       reportedOn(
