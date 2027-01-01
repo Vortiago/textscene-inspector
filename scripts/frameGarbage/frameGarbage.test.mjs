@@ -560,6 +560,27 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual(['recreatedList', 'recreatedList']);
   });
 
+  it('pairs computed set and clear calls only on the same known receiver', () => {
+    expect(
+      reportedOn(
+        "const write = 'set' as const;",
+        "const reset = 'clear' as const;",
+        PER_FRAME,
+        'function collect(items, other, groups, key, current, next) {',
+        '  items.clear();',
+        '  items[write](key, []);',
+        '  other[write](key, []);',
+        '  other[reset]();',
+        '  other.set(key, []);',
+        "  groups['visible'][reset]();",
+        '  groups.visible[write](key, []);',
+        '  groups[current].clear();',
+        '  groups[next][write](key, []);',
+        '}'
+      )
+    ).toEqual(['recreatedList', 'recreatedList', 'recreatedList']);
+  });
+
   it('leaves retained lists alone across receivers, scopes and conditional clears', () => {
     expect(
       reportedOn(

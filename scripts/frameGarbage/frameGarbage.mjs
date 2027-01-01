@@ -469,11 +469,12 @@ function sameReceiver(a, b, sourceCode) {
   if (a.type === 'ThisExpression') return true;
   if (a.type === 'Identifier')
     return a.name === b.name && findVariable(sourceCode, a) === findVariable(sourceCode, b);
+  if (a.type !== 'MemberExpression') return false;
+  const key = memberKey(a, sourceCode);
   return (
-    a.type === 'MemberExpression' &&
-    !a.computed &&
-    !b.computed &&
-    nameOf(a) === nameOf(b) &&
+    (typeof key === 'string' || typeof key === 'number') &&
+    (a.property.type === 'PrivateIdentifier') === (b.property.type === 'PrivateIdentifier') &&
+    key === memberKey(b, sourceCode) &&
     sameReceiver(a.object, b.object, sourceCode)
   );
 }
@@ -547,7 +548,7 @@ function reinsertedKey(call, sourceCode) {
 
 // Look for an unconditional clear before the write, including one outside its loop.
 function clearedBefore(call, sourceCode) {
-  if (call.callee.type !== 'MemberExpression' || call.callee.computed) return false;
+  if (call.callee.type !== 'MemberExpression') return false;
   for (let child = call; child.parent && !isFunction(child.parent); child = child.parent) {
     if (child.parent.type !== 'BlockStatement') continue;
     for (const statement of child.parent.body) {
@@ -557,8 +558,7 @@ function clearedBefore(call, sourceCode) {
       const { callee } = expression;
       if (
         callee.type === 'MemberExpression' &&
-        !callee.computed &&
-        nameOf(callee) === 'clear' &&
+        memberKey(callee, sourceCode) === 'clear' &&
         sameReceiver(callee.object, call.callee.object, sourceCode)
       )
         return true;
