@@ -222,7 +222,8 @@ async function capture(dir, argv) {
     const inputs = evidenceSettings(argv, options, resolvedPath, sceneText);
     if (options.camera) options.lookAt = inputs.camera.lookAt;
     const fixtureSha256 = sha256(fixture);
-    const take = () => captureOursIn(browser, url, options);
+    // `compare states` compares pictures of one camera, so a write starts no new fit.
+    const take = () => captureOursIn(browser, url, { ...options, framesWrites: false });
     const { bytes, ...camera } = options.camera
       ? await captureWithCamera(browser, targetFixtureUrl(harness, url, options.fixture), sceneText, take)
       : { bytes: await take() };

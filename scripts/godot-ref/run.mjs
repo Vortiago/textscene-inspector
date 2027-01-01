@@ -80,10 +80,7 @@ export const FOG_HISTORY_MAX_CYCLES = 48;
 export const RENDER_QUIET_FRAMES = 150;
 export const RENDER_QUIET_MSEC = 2000;
 
-/**
- * Process frames `_converge` draws before the render wait, so an import lands, the first draw
- * completes and shaped text measures. The tree is paused, so they carry no simulated time.
- */
+/** Process frames before the render wait, in which an import lands and shaped text measures. */
 export const CONVERGENCE_FRAMES = 6;
 
 /** The longest fog convergence, then the quiet window: the frames the render wait allows. */
@@ -1014,6 +1011,8 @@ func _apply_host_calls(target: Node) -> void:
 			var modes := {}
 			if PREVIEWS:
 				_freeze_game_logic(target, modes)
+			else:
+				_keep_soft_body_boxes(target)
 			await _converge(target.get_viewport())
 			# The next edit can change an ancestor's mode. Restore inheritance before applying it.
 			for changed in modes:
@@ -1029,6 +1028,27 @@ func _apply_host_calls(target: Node) -> void:
 			node.set(entry[2], str_to_var(entry[3]))
 		else:
 			node.callv(entry[2], entry[3].map(func(text): return str_to_var(text)))
+
+var _held_soft_bodies := []
+
+# The editor never resets the transform of the body, which would move its children (soft_body_3d.cpp:285-297).
+func _hold_soft_body(body: SoftBody3D) -> void:
+	if body in _held_soft_bodies:
+		return
+	var authored := body.transform
+	var is_top_level := body.top_level
+	body.force_update_transform()
+	body.set_notify_transform(false)
+	body.top_level = is_top_level
+	body.transform = authored
+	if _held_soft_bodies.is_empty():
+		# A lambda here aborts the engine as it quits.
+		RenderingServer.frame_pre_draw.connect(_draw_held_soft_bodies)
+	_held_soft_bodies.append(body)
+
+func _draw_held_soft_bodies() -> void:
+	for body in _held_soft_bodies.filter(is_instance_valid):
+		RenderingServer.instance_set_transform(body.get_instance(), body.global_transform)
 
 func _render_kind(target: Node) -> String:
 	if IN_GAME:
@@ -1053,6 +1073,8 @@ ${restoreNodes}	if PREVIEWS:
 	# A refusal must not reach _place_camera: rendering nothing is the whole point.
 	if not _build_csg(target):
 		return
+	if not PREVIEWS:
+		_keep_soft_body_boxes(target)
 	_place_camera(target)
 ${restoreCamera}${beforeWait}	for size in RESIZES:
 		await _converge(get_viewport())
@@ -1279,6 +1301,7 @@ func _freeze_game_logic(node: Node, modes: Dictionary = {}) -> void:
 		# REMOVE first: KEEP_ACTIVE keeps the disabled node in the physics space, where Jolt
 		# rewrites its normals each frame, which the editor never does (soft_body_3d.cpp:459-478).
 		(node as SoftBody3D).disable_mode = SoftBody3D.DISABLE_MODE_REMOVE
+		_hold_soft_body(node)
 		_override_process_mode(node, Node.PROCESS_MODE_DISABLED, modes)
 	if node is Skeleton2D:
 		_keep_stack_running(node as Skeleton2D, modes)
@@ -1576,21 +1599,6 @@ func _write_mode(kind: String) -> void:
 	file.store_string(kind)
 	file.close()
 
-# The scene's world-space AABB — a true read of the FINAL scene bounds, but
-# NOT necessarily the number that placed --frame's camera: this runs AFTER
-# _converge() (six process frames, then the render wait), while _place_camera runs
-# synchronously right after add_child(), before any frame has settled. For a
-# scene holding a Label3D the two calls can disagree, because a fresh
-# Label3D's shaped-text AABB is not available synchronously on add_child()
-# despite NOTIFICATION_ENTER_TREE requesting an update — measured on
-# unit-torus-mesh.tscn: pre-settle _scene_bounds() returns [3,4,3] (each
-# Label3D contributing only its bare position, no extent); this
-# post-settle call returns [4.938,7.445,4.938] once the labels have actually
-# shaped. Rendering the pre-settle box's derived camera reproduces --frame's
-# own picture pixel-for-pixel; this (later, larger) box's camera does not.
-# nodes/3d/label3d/Component.tsx's own doc has the full citation — do not
-# move this call earlier to "fix" the mismatch, since that would change what
-# --emit-bounds reports for every OTHER scene too.
 func _write_bounds(target: Node) -> void:
 	if BOUNDS_OUT == "":
 		return
@@ -1627,6 +1635,33 @@ func _build_csg(node: Node) -> bool:
 
 ${PREVIEW_LIGHTING_GD}
 
+var _framed_camera: Camera3D
+var _framed_target: Node
+var _framed_bounds: AABB
+# Null until the first frame.
+var _last_bounds: Variant = null
+
+func _frame_target(cam: Camera3D, target: Node) -> void:
+	_framed_camera = cam
+	_framed_target = target
+	_fit_framed_camera(_scene_bounds(target))
+	# frame_pre_draw follows the last transform flush of its frame (scene_tree.cpp:721).
+	RenderingServer.frame_pre_draw.connect(_follow_framed_target)
+
+func _follow_framed_target() -> void:
+	var bounds := _scene_bounds(_framed_target)
+	# A chain of relays can settle in a later frame. A cycle has no settled bounds to fit.
+	var is_settled: bool = _last_bounds == null or bounds == _last_bounds
+	_last_bounds = bounds
+	if is_settled and bounds != _framed_bounds:
+		_fit_framed_camera(bounds)
+
+func _fit_framed_camera(bounds: AABB) -> void:
+	_framed_bounds = bounds
+	_fit_bounds(_framed_camera, bounds)
+	# The next flush is a frame away, and this frame draws now.
+	_framed_camera.force_update_transform()
+
 func _place_camera(target: Node) -> void:
 ${
   camera
@@ -1661,12 +1696,18 @@ ${
       }	var cam := Camera3D.new()
 	add_child(cam)
 	cam.fov = FOV
-	var distance := float(${EDITOR_CAMERA_DISTANCE})
 ${
   frame
-    ? `	var bounds := _scene_bounds(target)
+    ? '\t_frame_target(cam, target)'
+    : `\t_look_from_editor_side(cam, Vector3.ZERO, ${EDITOR_CAMERA_DISTANCE})`
+}
+	cam.make_current()`
+}
+
+func _fit_bounds(cam: Camera3D, bounds: AABB) -> void:
+	var distance := float(${EDITOR_CAMERA_DISTANCE})
 	var span: float = maxf(maxf(bounds.size.x, bounds.size.y), bounds.size.z)
-	# A point (an empty particle AABB, a Label3D before its text shapes) has no span to fit, and a
+	# A point (an empty particle AABB, a lone Label3D) has no span to fit, and a
 	# distance of 0 puts the camera inside it. frameSceneBounds.ts keeps the camera's own distance,
 	# which is the editor distance on open.
 	# The narrower half angle, as fitTangent in frameSceneBounds.ts: FOV is vertical (KEEP_HEIGHT).
@@ -1674,13 +1715,11 @@ ${
 	var fit_tangent := tan(deg_to_rad(FOV) / 2.0) * minf(1.0, view_size.x / view_size.y)
 	if span > 0.0:
 		distance = (span / 2.0 / fit_tangent) * ${FRAME_MARGIN}
-	var focus := bounds.get_center()`
-    : `	var focus := Vector3.ZERO`
-}
+	_look_from_editor_side(cam, bounds.get_center(), distance)
+
+func _look_from_editor_side(cam: Camera3D, focus: Vector3, distance: float) -> void:
 	cam.global_position = focus + ${gdVec3(EDITOR_CAMERA_DIRECTION)} * distance
 	cam.look_at(focus, Vector3.UP)
-	cam.make_current()`
-}
 
 func _find_camera(node: Node) -> Camera3D:
 	if SCENE_CAMERA_PATH != "":
@@ -1719,11 +1758,30 @@ func _scene_bounds(node: Node) -> AABB:
 		return any
 	return AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
 
+# The running game resets the transform of each SoftBody3D in its first flush (soft_body_3d.cpp:285-297).
+# Keyed by the body and its mesh, because the game builds a new mesh at the origin.
+var _authored_soft_body_boxes := {}
+
+func _keep_soft_body_boxes(target: Node) -> void:
+	for visual in _visuals(target, true):
+		if visual is SoftBody3D and not _is_reset(visual):
+			_authored_soft_body_boxes[[visual, visual.mesh]] = visual.global_transform * visual.get_aabb()
+
+func _is_reset(body: SoftBody3D) -> bool:
+	return body.top_level and body.transform == Transform3D.IDENTITY
+
+# A Label3D is a point here and in frameSceneBounds.ts, so no camera depends on when its text shapes.
+func _framed_box(visual: VisualInstance3D) -> AABB:
+	if visual is Label3D:
+		return AABB(visual.global_position, Vector3.ZERO)
+	var box := visual.global_transform * visual.get_aabb()
+	return _authored_soft_body_boxes.get([visual, visual.mesh], box) if visual is SoftBody3D else box
+
 func _union(visuals: Array) -> Variant:
 	var bounds := AABB()
 	var seeded := false
 	for visual: VisualInstance3D in visuals:
-		var world: AABB = visual.global_transform * visual.get_aabb()
+		var world := _framed_box(visual)
 		if seeded:
 			bounds = bounds.merge(world)
 		else:

@@ -30,6 +30,7 @@ import {
   settledFrame,
   withPreviewBrowser,
 } from '../visual/previewServer.mjs';
+import { awaitWorkerAnswer } from '../visual/preview/workerFrames.mjs';
 
 // Cross-revision evidence observes the exact fixture URL that this harness opens.
 export { fixtureFileUrl };
@@ -298,6 +299,7 @@ async function withSettledScene(
     inGameFrame = null,
     shaderTime,
     hostCalls = [],
+    framesWrites = framesWritesOf({ frame, canvas2D, hostCalls }),
     showPerformance = false,
     renderThread = undefined,
   },
@@ -305,7 +307,7 @@ async function withSettledScene(
 ) {
   // The editor orbit on both sides (ADR-0025), so a probe at (x, y) hits one point. `--frame` fits both.
   const context = await createCaptureContext(browser, {
-    frameOnOpen: frame,
+    frameOnOpen: frame && !framesWrites,
     viewport: windowForCanvas(canvas),
     canvas2D,
     canvas2DFrame,
@@ -331,12 +333,26 @@ async function withSettledScene(
     });
     if (!target) throw new Error(targetReason);
     await applySceneWrites(page, hostCalls, () => settledFrame(page, target));
+    if (framesWrites) await frameWrittenScene(page, target);
     const collisionsReason = showCollisions ? await showDisplayOverlay(page, 'Collisions') : null;
     if (collisionsReason) throw new Error(collisionsReason);
     return await read(page, await settledFrame(page, target));
   } finally {
     await context.close();
   }
+}
+
+export function framesWritesOf({ frame = false, canvas2D = false, hostCalls = [] }) {
+  return frame && !canvas2D && hostCalls.some((call) => !call.settle);
+}
+
+/** With no opening fit, a scene that the writes leave as one point is seen from the editor's distance. */
+async function frameWrittenScene(page, target) {
+  await settledFrame(page, target);
+  await target.hover();
+  await page.keyboard.press('f');
+  await awaitWorkerAnswer(page);
+  await page.mouse.move(0, 0);
 }
 
 /**

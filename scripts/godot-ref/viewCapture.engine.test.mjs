@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { REPO_ROOT } from '../repoRoot.mjs';
+import { framedCamera } from './framedCamera.mjs';
 import { renderReference, RENDER_BUDGET_MS } from './run.mjs';
 import { readCapture } from './viewCapture.mjs';
 import { floatLanes } from './viewManifest.mjs';
@@ -79,6 +80,35 @@ describe('Forward+ view capture (real Godot)', { timeout }, () => {
       expect((await readCapture(captureDir)).manifest.settings.hostCalls).toEqual(options.hostCalls);
     }
   );
+
+  it('captures a framed relay with its derived camera', async ({ onTestFinished }) => {
+    const dir = await scratch(onTestFinished);
+    const scene = join(REPO_ROOT, 'scenes/fixtures/unit-remote-transform-3d.tscn');
+    const size = { width: 160, height: 120 };
+    const options = {
+      scene,
+      ...size,
+      frame: true,
+      hostCalls: [{ path: 'Relay', property: 'position', text: 'Vector3(12, 0, 0)' }],
+    };
+    const ordinary = join(dir, 'ordinary.png');
+    const boundsOut = join(dir, 'ordinary.bounds.json');
+    await renderReference({ ...options, out: ordinary, boundsOut });
+    const expected = framedCamera(JSON.parse(await readFile(boundsOut, 'utf8')), size);
+    const captureDir = join(dir, 'view');
+    await renderReference({
+      ...options,
+      out: join(dir, 'probe.png'),
+      captureDir,
+      captureNodes: ['TargetCube'],
+    });
+    const { manifest, png } = await readCapture(captureDir, { scene });
+    expect(png.equals(await readFile(ordinary))).toBe(true);
+    const target = floatLanes(manifest.nodes[0].global, 12, 'target').slice(-3);
+    expect(target[0]).toBeCloseTo(12, 5);
+    const camera = floatLanes(manifest.draw.camera, 12, 'camera').slice(-3);
+    camera.forEach((value, axis) => expect(value).toBeCloseTo(expected.camera[axis], 4));
+  });
 
   it('replays the full basis of an authored camera, including roll and camera offsets', async ({
     onTestFinished,

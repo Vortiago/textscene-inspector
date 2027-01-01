@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { onlyRecording, parseArgs, profileCanvas, timedCapture, timeOursIn } from './capture-ours.mjs';
+import {
+  framesWritesOf,
+  onlyRecording,
+  parseArgs,
+  profileCanvas,
+  timedCapture,
+  timeOursIn,
+} from './capture-ours.mjs';
 import { GPU_TIME_DEFAULT_FRAMES, GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import { formatFrameCpu } from '../perf/frameCpu.mjs';
 
@@ -39,6 +46,20 @@ describe('ref:ours --effect-stages', () => {
     ['out', '--probe', '2,6'],
   ])('rejects ignored options and missing output paths, extra args %s', (...extra) => {
     expect(() => parseArgs(['fixture.tscn', '--effect-stages', ...extra])).toThrow('--effect-stages');
+  });
+});
+
+describe('framesWritesOf', () => {
+  const settle = { settle: true };
+  const write = { path: 'Box', property: 'position', text: 'Vector3(8, 0, 0)' };
+  it.each([
+    ['a write to a framed scene', { frame: true, hostCalls: [settle, write] }, true],
+    ['a settle alone', { frame: true, hostCalls: [settle] }, false],
+    ['no host call', { frame: true }, false],
+    ['a 2D scene', { frame: true, canvas2D: true, hostCalls: [write] }, false],
+    ['no --frame', { hostCalls: [write] }, false],
+  ])('decides the fit after the writes for %s', (_, capture, isAsked) => {
+    expect(framesWritesOf(capture)).toBe(isAsked);
   });
 });
 
