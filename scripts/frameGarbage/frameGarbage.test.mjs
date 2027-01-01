@@ -785,6 +785,46 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual([]);
   });
 
+  it('recognises an upload through a constant method key even in a returned expression', () => {
+    expect(
+      reportedOn(
+        "const write = 'set' as const;",
+        PER_FRAME,
+        'function draw(target: Uint8Array) { return target[write](Uint8Array.of(1).fill(0)); }'
+      )
+    ).toEqual(['newStorage']);
+  });
+
+  it('allows lists, sets and maps to keep a typed array', () => {
+    expect(
+      reportedOn(
+        "const append = 'push' as const;",
+        'const records = new Map<Uint8Array, number>();',
+        'const alias = records;',
+        'const snapshots = new Set<Uint8Array>();',
+        PER_FRAME,
+        'function draw(items: Uint8Array[], cache: WeakMap<Uint8Array, number>) {',
+        '  items[append](Uint8Array.of(1).fill(0));',
+        '  snapshots.add(Uint8Array.of(1).fill(0));',
+        '  records.set(Uint8Array.of(1).fill(0), 0);',
+        '  alias.set(Uint8Array.of(1).fill(0), 0);',
+        '  cache.set(Uint8Array.of(1).fill(0), 1);',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
+  it('does not exempt a typed array constructor named Map by its caller', () => {
+    expect(
+      reportedOn(
+        'const Map = Uint8Array;',
+        'const target = new Map(64);',
+        PER_FRAME,
+        'function draw() { target.set(Uint8Array.of(1).fill(0), 0); }'
+      )
+    ).toEqual(['newStorage']);
+  });
+
   it('permits retained views, stored values and unrelated names', () => {
     expect(
       reportedOn(

@@ -334,14 +334,22 @@ const KEEPS_STORAGE = new Set([
   'values',
 ]);
 
+function throughConstants(expression, sourceCode) {
+  let value = unwrapped(expression);
+  if (value.type !== 'Identifier') return value;
+  const seen = new Set();
+  while (value.type === 'Identifier' && !seen.has(value)) {
+    seen.add(value);
+    const next = constValue(findVariable(sourceCode, value));
+    if (!next) break;
+    value = unwrapped(next);
+  }
+  return value;
+}
+
 function memberKey(member, sourceCode) {
   if (!member.computed) return member.property.name;
-  let key = unwrapped(member.property);
-  const seen = new Set();
-  while (key?.type === 'Identifier' && !seen.has(key)) {
-    seen.add(key);
-    key = unwrapped(constValue(findVariable(sourceCode, key)));
-  }
+  const key = throughConstants(member.property, sourceCode);
   if (key?.type === 'TemplateLiteral' && !key.expressions.length) return key.quasis[0].value.cooked;
   return key?.value;
 }
@@ -415,7 +423,8 @@ function localTemporary(node, sourceCode, type = 'storage') {
   return !findVariable(sourceCode, use)?.references.some((ref) => retainedValue(ref, flow));
 }
 
-const COLLECTIONS = new Set(['Map', 'Set', 'Array', 'WeakMap', 'WeakSet']);
+const KEY_COLLECTIONS = new Set(['Map', 'Set', 'WeakMap', 'WeakSet']);
+const COLLECTIONS = new Set([...KEY_COLLECTIONS, 'Array']);
 const BUFFER_VIEW =
   /^(?:DataView|(?:Uint8Clamped|(?:Int|Uint)(?:8|16|32)|Big(?:Int|Uint)64|Float(?:16|32|64))Array)$/;
 
@@ -587,13 +596,37 @@ function arrayGarbage(node, sourceCode) {
   return isLocalList(node, sourceCode) ? 'localList' : argumentGarbage(node, sourceCode);
 }
 
+// A map or set retains a key by identity. A typed array's set copies its input instead.
+function storesKey(callee, sourceCode) {
+  if (callee.type !== 'MemberExpression') return false;
+  const receiver = throughConstants(callee.object, sourceCode);
+  const declaration = receiver.type === 'Identifier' ? receiver : unwrapped(callee.object);
+  const binding = declaration.type === 'Identifier' ? findVariable(sourceCode, declaration)?.defs[0] : null;
+  const type =
+    receiver.type === 'NewExpression'
+      ? throughConstants(receiver.callee, sourceCode)
+      : binding?.name?.typeAnnotation?.typeAnnotation?.typeName;
+  return (
+    type?.type === 'Identifier' &&
+    KEY_COLLECTIONS.has(type.name) &&
+    !findVariable(sourceCode, type)?.defs.length
+  );
+}
+
 // When the call returns a value it may own the array, as in copyInto([], input).
 function argumentGarbage(node, sourceCode) {
   for (let value = node; value.parent; value = value.parent) {
     const parent = value.parent;
     if (parent.type === 'CallExpression') {
       if (!parent.arguments.includes(value)) return null;
-      const name = nameOf(parent.callee);
+      const { callee } = parent;
+      const name = callee.type === 'MemberExpression' ? memberKey(callee, sourceCode) : nameOf(callee);
+      if (
+        (name === 'set' || name === 'add') &&
+        parent.arguments[0] === value &&
+        storesKey(callee, sourceCode)
+      )
+        return null;
       if (name === 'set') {
         if (parent.arguments[0] === value) return 'temporaryArray';
         return parent.arguments[1] === value && clearedBefore(parent, sourceCode) ? 'recreatedList' : null;
