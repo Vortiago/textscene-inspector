@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PrepassBuffers } from '../../packages/textscene-core/src/shaders/pipeline/prepassBuffers.ts';
 import { installNodesHandler } from '../../packages/textscene-core/src/shaders/nodesHandler.ts';
 import { drawGlowLevel } from '../../packages/textscene-core/src/shaders/effects/gaussianGlow.ts';
 import {
@@ -97,7 +98,67 @@ function luminanceSample() {
   };
 }
 
+// resolve.glsl:114-183
+const RESOLVE_ROWS = [
+  [
+    [[4, 12], 0],
+    [[12, 4], 1],
+    [[8, 8], 0],
+  ],
+  [
+    [[4, 8, 4, 8], 0],
+    [[8, 4, 8, 8], 1],
+    [[8, 8, 4, 8], 2],
+    [[8, 8, 8, 4], 3],
+  ],
+  [
+    [[4, 4, 4, 4, 4, 4, 4, 4], 0],
+    [[8, 4, 8, 8, 2, 8, 8, 8], 1],
+    [[8, 8, 4, 4, 8, 8, 8, 2], 2],
+    [[8, 8, 8, 4, 2, 8, 8, 8], 3],
+    [[2, 8, 8, 8, 4, 4, 4, 4], 4],
+    [[2, 8, 8, 8, 8, 4, 8, 4], 5],
+    [[2, 8, 8, 8, 8, 8, 4, 4], 6],
+    [[2, 8, 4, 8, 8, 8, 8, 4], 7],
+  ],
+];
+
+function resolveSamples(rows) {
+  const samples = rows[0][0].length;
+  const height = rows.length;
+  const buffers = new PrepassBuffers({ width: 1, height, samples }, null);
+  const gl = renderer.getContext();
+  const normals = new Uint8Array(height * 4);
+  const depths = new Float32Array(height * 4);
+  try {
+    renderer.state.buffers.depth.setMask(true);
+    buffers.samplePrepasses.forEach((target, index) => {
+      target.scissorTest = true;
+      rows.forEach(([values], row) => {
+        target.scissor.set(0, row, 1, 1);
+        renderer.setRenderTarget(target);
+        gl.clearBufferfv(
+          gl.COLOR,
+          0,
+          [index + 1, row + 1, samples, 240 - index].map((n) => n / 255)
+        );
+        gl.clearBufferfv(gl.DEPTH, 0, [values[index] / 16]);
+      });
+    });
+    buffers.resolve(renderer);
+    gl.readPixels(0, 0, 1, height, gl.RGBA, gl.UNSIGNED_BYTE, normals);
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    gl.readPixels(0, 0, 1, height, gl.RGBA, gl.FLOAT, depths);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    return { rows, samples, normals: Array.from(normals), depths: Array.from(depths) };
+  } finally {
+    renderer.setRenderTarget(null);
+    buffers.dispose();
+  }
+}
+
 window.postProcessSamples = () => ({
+  resolves: RESOLVE_ROWS.map(resolveSamples),
   glowFirst: glowSample(hdrImage(37, 23), [19, 12], FIRST_PASS),
   glowLater: glowSample(hdrImage(19, 12), [10, 6], undefined),
   luminance: luminanceSample(),

@@ -6,7 +6,7 @@ import { sampleResolveOf } from './sampleResolve.js';
 
 describe('the sample resolve', () => {
   it.each([2, 4, 8])(
-    'reads each of %i depth and normal pairs at the same index, only during the draw',
+    'binds each of %i depth and normal pairs at the same index, only during the draw',
     async (samples) => {
       const { renderer } = await nodeTestRenderer();
       const buffers = new PrepassBuffers({ width: 64, height: 32, samples }, null);

@@ -6,12 +6,14 @@ describe('the stored sampler of a back buffer', () => {
   it('uses the requested anisotropy for a repeating texture without changing its filters', () => {
     const texture = new THREE.Texture();
     texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestMipmapLinearFilter;
     applyStoredSampler(texture, { anisotropy: 8, repeats: true, clamps: false });
     expect(texture).toMatchObject({
       wrapS: THREE.RepeatWrapping,
       wrapT: THREE.RepeatWrapping,
       anisotropy: 8,
       magFilter: THREE.NearestFilter,
+      minFilter: THREE.NearestMipmapLinearFilter,
     });
   });
 
