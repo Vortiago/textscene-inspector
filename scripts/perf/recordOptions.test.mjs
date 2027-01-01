@@ -14,6 +14,12 @@ describe('recordOptions', () => {
     expect(() => recordOptions(['game.tscn', '--frames', '120', '--from', from])).toThrow('--from');
   });
 
+  it('opts into the CPU time of each frame during a camera gesture', () => {
+    const args = ['a.tscn', '--frames', '60', '--gesture', 'pan-3d'];
+    expect(recordOptions(args).cpuFrames).toBeUndefined();
+    expect(recordOptions([...args, '--cpu-frames'])).toMatchObject({ cpuFrames: true, gesture: 'pan-3d' });
+  });
+
   it('replays a desktop view and asks for draw timings on the same backend', () => {
     const args = ['a.tscn', '--frames', '120', '--viewport', '2013x1008', '--pixel-ratio', '1.9'];
     expect(recordOptions([...args, '--angle', 'gl-egl', '--draws'])).toMatchObject({
@@ -39,6 +45,7 @@ describe('recordOptions', () => {
     for (const option of [
       ['--from', 'start.tscn'],
       ['--draws'],
+      ['--cpu-frames'],
       ['--pixel-ratio', '2'],
       ['--viewport', '1200x720'],
       ['--angle', 'gl-egl'],

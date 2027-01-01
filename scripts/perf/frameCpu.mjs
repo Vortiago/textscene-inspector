@@ -1,20 +1,26 @@
 import { batchTimes } from './batchTimes.mjs';
 import { CPU_INTERVAL_US, startTaskProfile } from './taskProfile.mjs';
 
+/** @canonical Check CPU start times and durations for each frame of a recorded view */
+export function checkedCpuFrames({ frames, cpuFrames }) {
+  const { startMs, durationMs } = cpuFrames ?? {};
+  const validTimes = (values) =>
+    Array.isArray(values) && values.length === frames && values.every((t) => Number.isFinite(t) && t >= 0);
+  if (!validTimes(startMs) || !validTimes(durationMs))
+    throw new Error('Expected CPU times for every recorded frame');
+  for (let i = 1; i < frames; i++) {
+    if (startMs[i] - startMs[i - 1] < durationMs[i - 1]) throw new Error('Overlapping CPU frames');
+  }
+  return cpuFrames;
+}
+
 /** Use the renderer's frame boundaries. The browser can still be drawing while GPU queries drain. */
 export async function profileFrameCpu(page, record) {
   const finish = await startTaskProfile(page);
   let recording;
   try {
     recording = await record();
-    const times = recording.cpuFrames;
-    if (
-      !Array.isArray(times?.startMs) ||
-      !Array.isArray(times?.durationMs) ||
-      times.startMs.length !== recording.frames ||
-      times.durationMs.length !== recording.frames
-    )
-      throw new Error('Expected CPU times for every recorded frame');
+    checkedCpuFrames(recording);
   } catch (error) {
     await finish().catch(() => {});
     throw error;

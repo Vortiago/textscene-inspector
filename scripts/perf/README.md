@@ -497,7 +497,7 @@ To check frame delivery while the camera moves, use the same rooms with the work
 
 ```sh
 pnpm perf:record demos/3d/perf_prepass_0/node_3d.tscn --from unit-plane-mesh.tscn \
-  --viewport 1600x900 --pixel-ratio 1 --angle vulkan --gesture pan-3d --frames 240 --out "$run/pan.json"
+  --viewport 1600x900 --pixel-ratio 1 --angle vulkan --gesture pan-3d --frames 240 --cpu-frames --out "$run/pan.json"
 ```
 
 Omit `--gesture pan-3d` for a still camera. Repeat both with `--render-thread page` for a
@@ -819,6 +819,17 @@ one pixel each display frame, alternating left and right. A render worker can
 receive several events between draws. The report records the input, so
 `perf:compare` rejects a different gesture or a stationary run. Record both
 builds with the same command. In-game has no editor camera.
+
+Add `--cpu-frames` to both `--frames` runs to keep the CPU start and duration of each
+drawn frame in `views[].cpuFrames`. In the console, use
+`await textscene.profile({ frames: 240, cpuFrames: true, waitForGpu: true })`.
+The timestamps belong to the recording thread's clock. Compare differences within a view.
+
+`perf:compare` reports the median and 90th percentile across adjacent frames.
+`frameIntervalMedianMs` and `frameIntervalP90Ms` measure the time from one CPU start to the next.
+`cpuGapMedianMs` and `cpuGapP90Ms` measure from the previous CPU draw's end to the next start.
+That gap includes waiting for a refresh and other work outside the draw. It cannot tell
+you which one caused a delay. Check a browser trace when it grows while draw times fall.
 
 `--viewport` sets the whole browser viewport in CSS pixels. `--pixel-ratio` sets the device
 scale factor. The editor panels take part of the viewport. Before comparing recordings,

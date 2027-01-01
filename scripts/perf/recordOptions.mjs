@@ -21,6 +21,7 @@ export function recordOptions(argv) {
       allocations: { type: 'boolean' },
       uploads: { type: 'boolean' },
       cpu: { type: 'boolean' },
+      'cpu-frames': { type: 'boolean' },
       frames: { type: 'string' },
       from: { type: 'string' },
       viewport: { type: 'string' },
@@ -47,7 +48,9 @@ export function recordOptions(argv) {
   }
   const replay = replayOptions(values, fixture);
   if (!profile && Object.keys(replay).length)
-    throw new Error('--from, --viewport, --pixel-ratio, --angle and --draws need a --frames profile');
+    throw new Error(
+      '--from, --viewport, --pixel-ratio, --angle, --cpu-frames and --draws need a --frames profile'
+    );
   if (values['in-game'] && (!profile || values['play-shaders']))
     throw new Error('--in-game needs a --frames profile and already plays shaders');
   if (values['play-shaders'] && !values.allocations && !profile)
@@ -84,7 +87,10 @@ export function recordOptions(argv) {
   };
 }
 
-function replayOptions({ viewport, 'pixel-ratio': ratio, angle, draws, from }, fixture) {
+function replayOptions(
+  { viewport, 'pixel-ratio': ratio, angle, draws, from, 'cpu-frames': cpuFrames },
+  fixture
+) {
   const options = {};
   if (from !== undefined) {
     if (!from.trim() || from === fixture) throw new Error('--from needs a different opening fixture');
@@ -101,5 +107,6 @@ function replayOptions({ viewport, 'pixel-ratio': ratio, angle, draws, from }, f
     options.angle = angle;
   }
   if (draws) options.draws = true;
+  if (cpuFrames) options.cpuFrames = true;
   return options;
 }

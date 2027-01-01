@@ -115,7 +115,11 @@ describe('recordFrameProfile', () => {
   });
 
   it('records the draws after the frame window at the requested size', async () => {
-    const views = [{ frames, fps: 60 }];
+    const cpuFrames = {
+      startMs: Array.from({ length: frames }, (_, i) => 16 * i),
+      durationMs: Array(frames).fill(10),
+    };
+    const views = [{ frames, fps: 60, cpuFrames }];
     const { profile } = preview(views);
     const drawViews = [{ frames, fps: 42, draws: [{ step: 'Shadows' }] }];
     profile.mockResolvedValueOnce(views).mockResolvedValueOnce(drawViews);
@@ -126,6 +130,7 @@ describe('recordFrameProfile', () => {
       inGame: false,
       viewport,
       deviceScaleFactor: 1.9,
+      cpuFrames: true,
       draws: true,
     });
     expect(openTimedFixture).toHaveBeenCalledWith(
@@ -136,7 +141,7 @@ describe('recordFrameProfile', () => {
         deviceScaleFactor: 1.9,
       })
     );
-    expect(profile).toHaveBeenNthCalledWith(2, { frames, waitForGpu: true });
+    expect(profile).toHaveBeenNthCalledWith(2, { frames, cpuFrames: true, waitForGpu: true });
     expect(profile).toHaveBeenLastCalledWith({ frames, draws: 'only', waitForGpu: true });
     expect(result).toMatchObject({ views, drawViews });
   });
