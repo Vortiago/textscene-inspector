@@ -237,12 +237,13 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
         PER_FRAME,
         'function draw(renderer) {',
         '  const { x, y } = renderer.getDrawingBufferSize(new THREE.Vector2());',
+        '  const { width } = renderer.getRenderTarget() ?? renderer.getDrawingBufferSize(new THREE.Vector2());',
         "  const viewport = renderer['getViewport'](new Bounds());",
         '  const scissor = renderer.getScissor(new Bounds()).z;',
-        '  const { width } = renderer.getCurrentViewport(new Bounds());',
+        '  const { height } = renderer.getCurrentViewport(new Bounds());',
         '}'
       )
-    ).toEqual(Array(4).fill('newMathValue'));
+    ).toEqual(Array(5).fill('newMathValue'));
   });
 
   it('allows reused or retained renderer targets and arguments of unrelated calls', () => {
@@ -253,9 +254,10 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
         PER_FRAME,
         'function draw(renderer) {',
         '  const { x, y } = renderer.getDrawingBufferSize(size);',
+        '  const { width } = renderer.getRenderTarget() ?? renderer.getDrawingBufferSize(size);',
         '  const owned = renderer.getDrawingBufferSize(new T.Vector2());',
         '  const handle = renderer.register(new T.Vector2());',
-        '  return owned;',
+        '  return renderer.getRenderTarget() ?? owned;',
         '}',
         PER_FRAME,
         'function other(renderer, T) { const { width } = renderer.getDrawingBufferSize(new T.Vector2()); }'

@@ -310,6 +310,7 @@ function localBinding(node) {
     }
     if (parent.type === 'ChainExpression') continue;
     if (parent.type === 'ConditionalExpression' && parent.test !== value) continue;
+    if (parent.type === 'LogicalExpression' && parent.right === value) continue;
     if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') continue;
     if (parent.type === 'TSSatisfiesExpression' || parent.type === 'TSTypeAssertion') continue;
     return null;
@@ -326,6 +327,7 @@ function retainedValue({ identifier, init }) {
     if (parent.type === 'Property' && parent.value === value) return true;
     if (parent.type === 'AssignmentExpression' && parent.right === value) return true;
     if (parent.type === 'ConditionalExpression' && parent.test !== value) continue;
+    if (parent.type === 'LogicalExpression' && parent.right === value) continue;
     if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') continue;
     return false;
   }
