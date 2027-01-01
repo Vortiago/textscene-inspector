@@ -337,11 +337,12 @@ const KEEPS_STORAGE = new Set([
 function memberKey(member, sourceCode) {
   if (!member.computed) return member.property.name;
   let key = unwrapped(member.property);
-  if (key.type === 'Identifier') {
-    const def = findVariable(sourceCode, key)?.defs[0];
-    if (def?.type === 'Variable' && def.parent.kind === 'const' && def.node.id.type === 'Identifier')
-      key = unwrapped(def.node.init);
+  const seen = new Set();
+  while (key?.type === 'Identifier' && !seen.has(key)) {
+    seen.add(key);
+    key = unwrapped(constValue(findVariable(sourceCode, key)));
   }
+  if (key?.type === 'TemplateLiteral' && !key.expressions.length) return key.quasis[0].value.cooked;
   return key?.value;
 }
 
@@ -419,7 +420,9 @@ const BUFFER_VIEW =
   /^(?:DataView|(?:Uint8Clamped|(?:Int|Uint)(?:8|16|32)|Big(?:Int|Uint)64|Float(?:16|32|64))Array)$/;
 
 function temporaryView(node, sourceCode, binding) {
-  const value = node.parent.type === 'ChainExpression' ? node.parent : node;
+  const flow = { type: 'storage', sourceCode };
+  let value = node;
+  while (value.parent && forwardsValue(value.parent, value, flow)) value = value.parent;
   const use = binding ? binding(value, sourceCode) : localUse(value);
   return use || argumentGarbage(value, sourceCode) === 'temporaryArray';
 }
