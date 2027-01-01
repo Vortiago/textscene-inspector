@@ -246,6 +246,33 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual(Array(5).fill('newMathValue'));
   });
 
+  it('follows a temporary renderer target through optional draws and chained fallbacks', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function draw(renderer, target, spare) {',
+        '  const { width } = target ?? renderer?.getDrawingBufferSize(new T.Vector2()) ?? spare;',
+        '  const { height } = target || renderer?.getDrawingBufferSize(new T.Vector2()) || spare;',
+        '}'
+      )
+    ).toEqual(['newMathValue', 'newMathValue']);
+  });
+
+  it('keeps a vector that can reach the caller through a chained fallback', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function draw(renderer, target, spare) {',
+        '  const { width } = target ?? renderer?.getDrawingBufferSize(spare) ?? spare;',
+        '  const owned = target ?? renderer?.getDrawingBufferSize(new T.Vector2());',
+        '  return owned ?? spare;',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
   it('allows reused or retained renderer targets and arguments of unrelated calls', () => {
     expect(
       reportedOn(

@@ -291,6 +291,18 @@ const useBoxTransform = {
 // These renderer queries fill their argument and return the same vector.
 const RENDERER_TARGETS = new Set(['getDrawingBufferSize', 'getCurrentViewport', 'getViewport', 'getScissor']);
 
+function forwardsValue(parent, value) {
+  if (parent.type === 'ConditionalExpression') return parent.test !== value;
+  if (parent.type === 'LogicalExpression') return parent.operator !== '&&' || parent.right === value;
+  return (
+    parent.type === 'ChainExpression' ||
+    parent.type === 'TSAsExpression' ||
+    parent.type === 'TSNonNullExpression' ||
+    parent.type === 'TSSatisfiesExpression' ||
+    parent.type === 'TSTypeAssertion'
+  );
+}
+
 // Follow chained methods and alternate values to the variable they initialise.
 function localBinding(node) {
   for (let value = node; value.parent; value = value.parent) {
@@ -308,11 +320,7 @@ function localBinding(node) {
       )
         continue;
     }
-    if (parent.type === 'ChainExpression') continue;
-    if (parent.type === 'ConditionalExpression' && parent.test !== value) continue;
-    if (parent.type === 'LogicalExpression' && parent.right === value) continue;
-    if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') continue;
-    if (parent.type === 'TSSatisfiesExpression' || parent.type === 'TSTypeAssertion') continue;
+    if (forwardsValue(parent, value)) continue;
     return null;
   }
   return null;
@@ -326,9 +334,7 @@ function retainedValue({ identifier, init }) {
     if (parent.type === 'ReturnStatement' || parent.type === 'ArrayExpression') return true;
     if (parent.type === 'Property' && parent.value === value) return true;
     if (parent.type === 'AssignmentExpression' && parent.right === value) return true;
-    if (parent.type === 'ConditionalExpression' && parent.test !== value) continue;
-    if (parent.type === 'LogicalExpression' && parent.right === value) continue;
-    if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') continue;
+    if (forwardsValue(parent, value)) continue;
     return false;
   }
   return false;

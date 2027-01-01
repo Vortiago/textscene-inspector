@@ -343,42 +343,47 @@ function watchHistory(renderer: THREE.WebGLRenderer) {
 }
 
 describe('prepass targets', () => {
-  it('chooses the host normal material once across surfaces and samples, then reads it again next frame', async () => {
-    const first = new THREE.MeshNormalMaterial();
-    const next = new THREE.MeshNormalMaterial();
-    onTestFinished(() => {
-      first.dispose();
-      next.dispose();
-    });
-    let chosen = first;
-    let requests = 0;
-    const { surface, scene, draw } = await view({
-      backOptions: {
-        unsetNormalRoughness: () => {
-          requests++;
-          return { material: chosen };
+  it.each(['shared', 'standalone'])(
+    'chooses the host normal material once per %s prepass across surfaces and samples',
+    async (path) => {
+      const first = new THREE.MeshNormalMaterial();
+      const next = new THREE.MeshNormalMaterial();
+      onTestFinished(() => {
+        first.dispose();
+        next.dispose();
+      });
+      let chosen = first;
+      let requests = 0;
+      const { surface, scene, draw, depth } = await view({
+        backOptions: {
+          unsetNormalRoughness: (material) => {
+            if (material.transparent) return null;
+            requests++;
+            return { material: chosen };
+          },
         },
-      },
-    });
-    setNormalRoughnessDraw(surface.material, null);
-    scene.add(new THREE.Mesh(surface.geometry, surface.material));
-    const painted: string[] = [];
-    first.onBeforeRender = () => {
-      painted.push('first');
-      chosen = next;
-    };
-    next.onBeforeRender = () => {
-      painted.push('next');
-    };
-    const world = worldBuffer(4);
-    draw(world);
-    expect(painted).toEqual(Array(8).fill('first'));
-    expect(requests).toBe(1);
-    painted.length = 0;
-    draw(world);
-    expect(painted).toEqual(Array(8).fill('next'));
-    expect(requests).toBe(2);
-  });
+      });
+      if (path === 'standalone') scene.remove(depth.first, depth.last);
+      setNormalRoughnessDraw(surface.material, null);
+      scene.add(new THREE.Mesh(surface.geometry, surface.material));
+      const painted: string[] = [];
+      first.onBeforeRender = () => {
+        painted.push('first');
+        chosen = next;
+      };
+      next.onBeforeRender = () => {
+        painted.push('next');
+      };
+      const world = worldBuffer(4);
+      draw(world);
+      expect(painted).toEqual(Array(8).fill('first'));
+      expect(requests).toBe(1);
+      painted.length = 0;
+      draw(world);
+      expect(painted).toEqual(Array(8).fill('next'));
+      expect(requests).toBe(2);
+    }
+  );
 
   it('fits reserved normals to the canvas drawing buffer after resize and pixel ratio changes', async () => {
     const { renderer, scene, camera, back } = await view({ options: { isEnabled: false } });
