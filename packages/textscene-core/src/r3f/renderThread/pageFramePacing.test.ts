@@ -35,6 +35,88 @@ describe('pacePageFrames', () => {
     expect(drawn).not.toHaveBeenCalled();
   });
 
+  it('draws on consecutive refreshes when the page and worker have the same refresh rate', () => {
+    const page = manualFrames();
+    const worker = manualFrames();
+    let replied = false;
+    const frames = servePageFrames(page, () => {
+      replied = true;
+    });
+    const paced = pacePageFrames(worker, frames.ask);
+    const drawn: number[] = [];
+    function draw(time: number) {
+      drawn.push(time);
+      if (drawn.length < 3) paced.requestAnimationFrame(draw);
+    }
+    paced.requestAnimationFrame(draw);
+    for (let time = 0; time <= 80; time += 16) {
+      page.run(time);
+      worker.run(time);
+      // The message lands after both threads have taken this refresh's callbacks.
+      if (replied) paced.pageFrame();
+      replied = false;
+    }
+    expect(drawn).toEqual([16, 32, 48]);
+    expect(page.pending()).toBe(0);
+    expect(worker.pending()).toBe(0);
+  });
+
+  it('waits for a fresh page frame after an idle spell, even if the page answered early', () => {
+    const worker = manualFrames();
+    const paced = pacePageFrames(worker, () => {});
+    const drawn: number[] = [];
+    const draw = (time: number) => drawn.push(time);
+    paced.requestAnimationFrame(draw);
+    paced.pageFrame();
+    paced.pageFrame();
+    worker.run(16);
+    paced.requestAnimationFrame(draw);
+    worker.run(48);
+    expect(drawn).toEqual([16]);
+    paced.pageFrame();
+    worker.run(64);
+    expect(drawn).toEqual([16, 64]);
+  });
+
+  it('keeps one page reply for a slow worker without accumulating frames', () => {
+    const page = manualFrames();
+    const worker = manualFrames();
+    const frames = servePageFrames(page, () => paced.pageFrame());
+    const paced = pacePageFrames(worker, frames.ask);
+    const drawn: number[] = [];
+    function draw(time: number) {
+      drawn.push(time);
+      paced.requestAnimationFrame(draw);
+    }
+    paced.requestAnimationFrame(draw);
+    page.run(0);
+    page.run(16);
+    expect(page.pending()).toBe(0);
+    worker.run(32);
+    worker.run(48);
+    worker.run(64);
+    expect(drawn).toEqual([32, 48]);
+    expect(page.pending()).toBe(1);
+  });
+
+  it('drops the scheduled worker callback and any early page reply on cancellation', () => {
+    const worker = manualFrames();
+    const paced = pacePageFrames(worker, () => {});
+    const drawn: number[] = [];
+    const draw = (time: number) => drawn.push(time);
+    const id = paced.requestAnimationFrame(draw);
+    paced.pageFrame();
+    paced.pageFrame();
+    paced.cancelAnimationFrame(id);
+    expect(worker.pending()).toBe(0);
+    paced.requestAnimationFrame(draw);
+    worker.run(16);
+    expect(drawn).toEqual([]);
+    paced.pageFrame();
+    worker.run(32);
+    expect(drawn).toEqual([32]);
+  });
+
   it('runs the waiting callbacks on the worker’s next frame after a page frame', () => {
     const worker = manualFrames();
     const paced = pacePageFrames(worker, () => {});

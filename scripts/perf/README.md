@@ -493,6 +493,18 @@ Without MSAA the shared draw counts under **Normal-roughness prepass** alone. Wi
 still draws the depth and each sample separately. Run `pnpm test:perf --scene ssao-normals`
 to catch a second draw for a shader that reads the same result as SSAO.
 
+To check frame delivery while the camera moves, use the same rooms with the worker enabled.
+
+```sh
+pnpm perf:record demos/3d/perf_prepass_0/node_3d.tscn --from unit-plane-mesh.tscn \
+  --viewport 1600x900 --pixel-ratio 1 --angle vulkan --gesture pan-3d --frames 240 --out "$run/pan.json"
+```
+
+Omit `--gesture pan-3d` for a still camera. Repeat both with `--render-thread page` for a
+control. Alternate builds and compare `frameMs` as well as `cpuMs` and `gpuBusyShare`.
+A frame can spend a whole refresh waiting for the next page or worker callback even when
+drawing it costs less than one refresh.
+
 ### Replay changes to the depth prepass
 
 The project starts with SSAO and a shader that reads normal and roughness. The replay removes

@@ -239,17 +239,24 @@ const fastClock = (onSleep = () => {}) => {
 };
 
 describe('workerFrameGate', () => {
-  it('waits for two frames the worker draws after the last shot, so two shots never show one frame', async () => {
+  it('waits past the two requests a worker can send before its first draw after a shot', async () => {
     let asks = 5;
+    let drew = false;
     const gate = workerFrameGate(
       pageAsking(() => asks),
-      fastClock(() => (asks += 1))
+      fastClock(() => {
+        if (asks === 5) asks += 2;
+        else {
+          drew = true;
+          asks++;
+        }
+      })
     );
     await gate.markShot();
 
     await gate.awaitFrames();
 
-    expect(asks).toBe(7);
+    expect(drew).toBe(true);
   });
 
   it('waits for nothing on a page with no render worker', async () => {
@@ -282,7 +289,7 @@ describe('workerFrameGate', () => {
 });
 
 describe('awaitWorkerAnswer', () => {
-  it('waits for two frames the worker asks after an input, so its answer has reached the page', async () => {
+  it('waits past a frame and its advance request before reading the answer to an input', async () => {
     let asks = 5;
 
     await awaitWorkerAnswer(
@@ -290,7 +297,7 @@ describe('awaitWorkerAnswer', () => {
       fastClock(() => (asks += 1))
     );
 
-    expect(asks).toBe(7);
+    expect(asks).toBe(8);
   });
 
   it('waits for nothing on a page with no render worker', async () => {

@@ -5,8 +5,8 @@ import { WORKER_FRAME_ASK } from './appContract.mjs';
 const COUNTER = '__textsceneWorkerFrames';
 export const OPENING = '__textsceneWorkerOpening';
 
-/** Two asks: the frame drawing at the mark may end after it, so the second is wholly after. */
-const FRAMES_AFTER_MARK = 2;
+/** The worker can ask twice before drawing, once for the queued frame and once for the next. */
+const ASKS_AFTER_MARK = 3;
 /** Longer than one software frame on CI (2.8 s), so a worker that asks nothing in it is idle. */
 const FRAME_WAIT_MS = 3000;
 const POLL_MS = 50;
@@ -144,11 +144,11 @@ const browserClock = {
 /** The frames the worker has asked for, 0 on a page with no render worker. */
 export const askedFrames = (page) => page.evaluate((counter) => window[counter] ?? 0, COUNTER);
 
-/** The count once the worker asks two frames after `mark`, or what it reached in one wait. */
+/** A paused worker may stop asking before a full frame has passed. */
 async function framesAfter(page, mark, clock) {
   const deadline = clock.now() + FRAME_WAIT_MS;
   let count = mark;
-  while (count < mark + FRAMES_AFTER_MARK && clock.now() < deadline) {
+  while (count < mark + ASKS_AFTER_MARK && clock.now() < deadline) {
     await clock.sleep(POLL_MS);
     count = await askedFrames(page);
   }
