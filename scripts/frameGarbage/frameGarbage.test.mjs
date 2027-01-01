@@ -259,6 +259,70 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual(['newMathValue', 'newMathValue']);
   });
 
+  it('flags a temporary when only its scalar result reaches the caller', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function draw(renderer, matrix, point, axis) {',
+        '  const length = new T.Vector3().copy(point).length();',
+        '  const depth = new T.Vector3().setFromMatrixPosition(matrix).z;',
+        "  const width = renderer.getDrawingBufferSize(new T.Vector2())['width'];",
+        '  const area = new T.Vector2().cross(axis);',
+        '  return { length: length || 1, depth: depth ?? 0, width, area };',
+        '}'
+      )
+    ).toEqual(Array(4).fill('newMathValue'));
+  });
+
+  it('allows returned vectors after methods that write into them', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function draw(renderer, point, axis) {',
+        '  const normal = new T.Vector3().copy(point).cross(axis).normalize();',
+        '  const dimensions = renderer?.getDrawingBufferSize(new T.Vector2())?.round();',
+        '  return { normal: normal || axis, dimensions: dimensions ?? point };',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
+  it('tracks a named target through renderer queries and chained methods', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function draw(renderer) {',
+        '  const size = new T.Vector2();',
+        '  const viewport = renderer.getViewport(new T.Vector4());',
+        '  return { size: renderer.getDrawingBufferSize(size), viewport: viewport.round() };',
+        '}'
+      )
+    ).toEqual([]);
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function draw(renderer) {',
+        '  const size = new T.Vector2();',
+        '  const viewport = renderer.getViewport(new T.Vector4());',
+        '  return { width: renderer.getDrawingBufferSize(size).x, length: viewport.round().length() };',
+        '}'
+      )
+    ).toEqual(['newMathValue', 'newMathValue']);
+  });
+
+  it('still reports temporary storage when a scalar taken from it has a fallback', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(input) { const size = new Float32Array(input).length; return size || 1; }'
+      )
+    ).toEqual(['newStorage']);
+  });
+
   it('keeps a vector that can reach the caller through a chained fallback', () => {
     expect(
       reportedOn(
