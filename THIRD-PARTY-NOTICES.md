@@ -61,6 +61,7 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/shaders/effects/gaussianGlow.ts` | `servers/rendering/renderer_rd/effects/copy_effects.cpp` (`gaussian_glow`: the first pass and the level passes) |
 | `packages/textscene-core/src/shaders/effects/gaussianTaps.ts` | `servers/rendering/renderer_rd/shaders/effects/copy.glsl` (the cache pairs and the kernel sums) |
 | `packages/textscene-core/src/shaders/effects/postProcess.ts` | `servers/rendering/renderer_rd/renderer_scene_render_rd.cpp` (`_render_buffers_post_process`: the order of depth of field, auto exposure, glow and the tone map) |
+| `packages/textscene-core/src/shaders/pipeline/sampleResolve.ts` | `servers/rendering/renderer_rd/shaders/effects/resolve.glsl` (the depth and normal-roughness sample selection) |
 | `packages/textscene-core/src/shaders/effects/occlusion/generateOcclusion.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (`generate_ssao`: the SSAO passes, their sizes and push constants) |
 | `packages/textscene-core/src/shaders/effects/screenSpaceDepth/downsampleDepth.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (`downsample_depth`: the linear depth SSAO and SSIL read) |
 | `packages/textscene-core/src/shaders/effects/indirectLight/generateIndirectLight.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (`screen_space_indirect_lighting`: the SSIL passes, their sizes and push constants) |
