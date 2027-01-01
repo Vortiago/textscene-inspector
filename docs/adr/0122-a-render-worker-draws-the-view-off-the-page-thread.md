@@ -86,7 +86,9 @@ page's own canvas.**
   and draws at most one frame for each page frame, on its own next animation frame. When the
   worker queues that draw it also asks for the next page frame. Waiting until the draw starts
   can miss a refresh when the two clocks tick together. The worker keeps at most one early
-  reply and drops it when the last callback runs or is cancelled. The `frame pacing` gate
+  reply. A callback can use that reply to queue its next draw, then cancel it. The worker
+  waits for the callbacks to finish before requesting another page frame and discards any
+  unused reply when idle. The `frame pacing` gate
   scenario slows the page's frames and checks the worker's.
 - **A lint rule guards the worker.** View code names no bare DOM global and makes no three image
   loader. It reads `globalThis.<name>` where the global may be missing.

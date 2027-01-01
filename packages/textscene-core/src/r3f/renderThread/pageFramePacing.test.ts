@@ -99,6 +99,41 @@ describe('pacePageFrames', () => {
     expect(page.pending()).toBe(1);
   });
 
+  it('finishes drawing before asking again when the page has answered early', () => {
+    const worker = manualFrames();
+    const drawsAtRequest: number[] = [];
+    let drawn = 0;
+    const paced = pacePageFrames(worker, () => drawsAtRequest.push(drawn));
+    // R3F queues its next loop before rendering the roots.
+    function draw() {
+      paced.requestAnimationFrame(draw);
+      drawn++;
+    }
+    paced.requestAnimationFrame(draw);
+    paced.pageFrame();
+    paced.pageFrame();
+    worker.run(32);
+    expect(drawsAtRequest).toEqual([0, 0, 1]);
+    worker.run(48);
+    expect(drawn).toBe(2);
+  });
+
+  it('sends no further request when the draw cancels its own next frame', () => {
+    const page = manualFrames();
+    const worker = manualFrames();
+    const frames = servePageFrames(page, () => paced.pageFrame());
+    const paced = pacePageFrames(worker, frames.ask);
+    paced.requestAnimationFrame(() => {
+      const next = paced.requestAnimationFrame(() => {});
+      paced.cancelAnimationFrame(next);
+    });
+    page.run(0);
+    page.run(16);
+    worker.run(32);
+    expect(page.pending()).toBe(0);
+    expect(worker.pending()).toBe(0);
+  });
+
   it('drops the scheduled worker callback and any early page reply on cancellation', () => {
     const worker = manualFrames();
     const paced = pacePageFrames(worker, () => {});

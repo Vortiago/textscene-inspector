@@ -5,7 +5,7 @@ import { WORKER_FRAME_ASK } from './appContract.mjs';
 const COUNTER = '__textsceneWorkerFrames';
 export const OPENING = '__textsceneWorkerOpening';
 
-/** The worker can ask twice before drawing, once for the queued frame and once for the next. */
+/** A worker can ask twice before drawing. The next request waits until its callbacks return. */
 const ASKS_AFTER_MARK = 3;
 /** Longer than one software frame on CI (2.8 s), so a worker that asks nothing in it is idle. */
 const FRAME_WAIT_MS = 3000;

@@ -26,8 +26,8 @@ export function pacePageFrames(worker: AnimationFrames, askForFrame: () => void)
       hasPageFrame = false;
       scheduled = worker.requestAnimationFrame(run);
     }
-    // Asking only at the next worker callback would miss the page's refresh on the same tick.
-    if (!hasPageFrame && !isAsking) {
+    // R3F queues its next frame before drawing and can still cancel it before returning.
+    if (!hasPageFrame && !isAsking && running === null) {
       isAsking = true;
       askForFrame();
     }
@@ -46,8 +46,8 @@ export function pacePageFrames(worker: AnimationFrames, askForFrame: () => void)
       due.clear();
       spare = due;
       if (waiting.size === 0) hasPageFrame = false;
+      else schedule();
     }
-    schedule();
   }
 
   return {
