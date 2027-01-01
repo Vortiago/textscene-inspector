@@ -31,12 +31,14 @@ const steps = { steps: true };
 describe('CPU frame intervals in a live view', () => {
   function recording(slowInterval = 32) {
     const run = live([scene]);
-    const startMs = Array.from(
-      { length: run.frames },
-      (_, i) => 2000 + Math.min(i, 50) * 16 + Math.max(i - 50, 0) * slowInterval
-    );
-    const durationMs = startMs.map((_, i) => (i < 50 ? 4 : 12));
-    durationMs[run.frames - 1] = 100;
+    const startMs = [];
+    const durationMs = [];
+    let start = 2000;
+    for (let i = 0; i < run.frames; i++) {
+      startMs.push(start);
+      durationMs.push(i % 2 === 0 ? 4 : 12);
+      start += i % 2 === 0 ? 16 : slowInterval;
+    }
     run.views[0].cpuFrames = { startMs, durationMs };
     return run;
   }
@@ -57,7 +59,7 @@ describe('CPU frame intervals in a live view', () => {
   it.each([
     ['missing start', (times) => times.startMs.pop()],
     ['missing duration', (times) => times.durationMs.pop()],
-    ['overlap', (times) => (times.durationMs[1] = 17)],
+    ['overlap', ({ startMs, durationMs }) => (durationMs[0] = startMs[1] - startMs[0] + 1)],
     ['nonfinite start', (times) => (times.startMs[0] = NaN)],
     ['negative final duration', (times) => (times.durationMs[times.durationMs.length - 1] = -1)],
   ])('rejects a CPU window with %s', (_, damage) => {
