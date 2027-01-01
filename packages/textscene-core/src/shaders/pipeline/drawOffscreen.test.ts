@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { testRenderer } from '../../testing/recordingWebGL.js';
-import { drawOffscreen, installDrawRegions } from './drawOffscreen.js';
+import { copyDrawRegion, drawOffscreen, installDrawRegions } from './drawOffscreen.js';
 
 async function scene() {
   const { renderer } = await testRenderer();
@@ -17,9 +17,44 @@ async function scene() {
 }
 
 describe('drawOffscreen', () => {
-  it('restores the target, layer, mip level and auto clear even when the draw throws', async () => {
+  it('copies the active crop after a bind and keeps the copy when the host changes it', async () => {
+    const { renderer, world, pass } = await scene();
+    const viewport = new THREE.Vector4(16, 0, 40, 32);
+    const scissor = new THREE.Vector4(20, 4, 12, 9);
+    renderer.setViewport(viewport);
+    renderer.setScissor(scissor);
+    renderer.setScissorTest(true);
+    copyDrawRegion(renderer, pass);
+    renderer.setRenderTarget(world);
+    expect(pass.viewport).toEqual(viewport);
+    expect(pass.scissor).toEqual(scissor);
+    expect(pass.scissorTest).toBe(true);
+    copyDrawRegion(renderer, pass);
+    expect(pass.viewport).toEqual(world.viewport);
+    expect(pass.scissor).toEqual(world.scissor);
+    expect(pass.scissorTest).toBe(false);
+  });
+
+  it('copies a canvas crop in drawing-buffer pixels at a pixel ratio of two', async () => {
+    const { renderer, pass } = await scene();
+    renderer.setRenderTarget(null);
+    renderer.setPixelRatio(2);
+    renderer.setSize(64, 32, false);
+    renderer.setViewport(2, 3, 23, 12);
+    renderer.setScissor(5, 6, 14, 7);
+    renderer.setScissorTest(true);
+    copyDrawRegion(renderer, pass);
+    expect(pass.viewport).toEqual(new THREE.Vector4(4, 6, 46, 24));
+    expect(pass.scissor).toEqual(new THREE.Vector4(10, 12, 28, 14));
+    expect(pass.scissorTest).toBe(true);
+  });
+
+  it('restores the target, crop, layer, mip level and auto clear even when the draw throws', async () => {
     const { renderer, world, pass } = await scene();
     renderer.autoClear = true;
+    const crop = new THREE.Vector4(5, 1, 12, 8);
+    renderer.setScissor(crop);
+    renderer.setScissorTest(true);
     const draw = () => {
       expect(renderer.autoClear).toBe(false);
       renderer.setRenderTarget(pass);
@@ -30,6 +65,9 @@ describe('drawOffscreen', () => {
     expect(renderer.getRenderTarget()).toBe(world);
     expect(renderer.getActiveCubeFace()).toBe(3);
     expect(renderer.getActiveMipmapLevel()).toBe(1);
+    copyDrawRegion(renderer, pass);
+    expect(pass.scissor).toEqual(crop);
+    expect(pass.scissorTest).toBe(true);
   });
 
   it('returns to each ArrayCamera view on the canvas without changing the canvas viewport', async () => {
@@ -77,11 +115,15 @@ describe('drawOffscreen', () => {
       drawOffscreen(renderer, () => renderer.setRenderTarget(null));
       expect(renderer.getRenderTarget()).toBe(pass);
       expect(renderer.getCurrentViewport(seen)).toEqual(inner);
+      copyDrawRegion(renderer, pass);
+      expect(pass.viewport).toEqual(inner);
       return pass.texture;
     });
     expect(result).toBe(pass.texture);
     expect(renderer.getRenderTarget()).toBe(world);
     expect(renderer.getCurrentViewport(seen)).toEqual(outer);
+    copyDrawRegion(renderer, pass);
+    expect(pass.viewport).toEqual(outer);
     expect(renderer.autoClear).toBe(false);
   });
 });
