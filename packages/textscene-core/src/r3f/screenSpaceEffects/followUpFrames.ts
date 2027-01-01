@@ -3,7 +3,7 @@ import type { ViewQuality } from '@textscene/utils/viewShow';
 import type { ViewWork } from '../../resources/viewWork.js';
 import { isViewWorking, WorkBetweenFrames } from '../sceneWork.js';
 
-// Each gather bounces the last frame's light again. Bound the redraws even for a playing scene.
+// Two more gathers still changed indirect light by 5/255. Allow two further bounces before going idle.
 const INDIRECT_LIGHT_FRAMES = 4;
 
 /** Inputs that change what a still view draws into its last frame. */

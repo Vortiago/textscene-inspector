@@ -265,14 +265,14 @@ export function createDepthPrepass({
       drawsReplacedDepth: false,
       timedNormals,
       isProbeCapture,
-      drawNormals: (camera) => drawPrepassSurfaces(state, camera, true),
+      drawNormals: (camera) => drawPrepassSurfaces(state, camera, normalDrawIn),
       colourDepthFunc: colourDepthFuncAfter(renderer),
       isEnabled,
       disabledVendors,
       unset,
       timed,
       draws: new Map(),
-      drawSurfaces: () => drawPrepassSurfaces(state, state.camera!, false),
+      drawSurfaces: () => drawPrepassSurfaces(state, state.camera!, prepassDrawIn),
       repeats: new PrepassRepeats(),
       webgl: null,
       scene: null,
@@ -391,16 +391,21 @@ function drawPrepassOf(
 }
 
 /** @perFrame */
-function drawPrepassSurfaces(state: PrepassState, camera: THREE.Camera, drawsNormals: boolean): void {
+function normalDrawIn(state: PrepassState, material: THREE.Material): PrepassDraw | null {
+  return (
+    normalRoughnessDrawOf(material) ??
+    prepassView().reader?.unset?.(material) ??
+    prepassDrawIn(state, material)
+  );
+}
+
+/** @perFrame */
+function drawPrepassSurfaces(state: PrepassState, camera: THREE.Camera, drawIn: typeof prepassDrawIn): void {
   const { webgl, scene, surfaces } = state;
-  const unset = prepassView().reader?.unset;
   nextScenePass(webgl!);
   for (let index = 0; index < surfaces.length; index++) {
     const surface = surfaces[index]!;
-    const normal = drawsNormals
-      ? (normalRoughnessDrawOf(surface.material) ?? unset?.(surface.material))
-      : null;
-    drawPrepass(webgl!, scene!, camera, surface, normal ?? prepassDrawIn(state, surface.material)!);
+    drawPrepass(webgl!, scene!, camera, surface, drawIn(state, surface.material)!);
   }
 }
 

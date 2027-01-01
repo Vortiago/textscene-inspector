@@ -38,7 +38,8 @@ export class NormalRoughnessBuffer implements LiveTexture {
       return null;
     }
     const { width, height } = source.image as { width: number; height: number };
-    this.fit(width, height, sampler, false);
+    if (this.unwritten) this.release();
+    this.fit(width, height, sampler);
     return source;
   }
 
@@ -47,7 +48,9 @@ export class NormalRoughnessBuffer implements LiveTexture {
    * @perFrame
    */
   reserve(renderer: THREE.WebGLRenderer, width: number, height: number, sampler: StoredSampler): void {
-    this.fit(width, height, sampler, true);
+    if (!this.unwritten) this.release();
+    this.unwritten = true;
+    this.fit(width, height, sampler);
     drawOffscreen(renderer, this.allocate, renderer);
   }
 
@@ -63,9 +66,7 @@ export class NormalRoughnessBuffer implements LiveTexture {
   }
 
   /** @perFrame */
-  private fit(width: number, height: number, sampler: StoredSampler, unwritten: boolean): void {
-    if (this.unwritten !== unwritten) this.release();
-    this.unwritten = unwritten;
+  private fit(width: number, height: number, sampler: StoredSampler): void {
     if (!this.sampler || !isSameSampler(this.sampler, sampler)) {
       if (this.sampler) this.filtered.dispose();
       this.sampler = sampler;

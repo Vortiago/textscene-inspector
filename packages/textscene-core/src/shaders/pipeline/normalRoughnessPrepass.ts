@@ -23,6 +23,12 @@ class SampleDraw {
   };
 }
 
+/** @perFrame */
+function shareableDepth(world: THREE.WebGLRenderTarget): THREE.DepthTexture | null {
+  return !world.samples && world.depthBuffer ? world.depthTexture : null;
+}
+
+/** Canvas dimensions overwritten by fit when the canvas is the draw target. */
 const size = new THREE.Vector2();
 
 export class NormalRoughnessPrepass {
@@ -30,16 +36,12 @@ export class NormalRoughnessPrepass {
   private canvas: PrepassBuffers | null = null;
   private readonly draws = new StatePerRender(() => new SampleDraw());
 
+  constructor(private readonly depthOf = shareableDepth) {}
+
   /** @perFrame */
-  draw(
-    renderer: THREE.WebGLRenderer,
-    camera: THREE.Camera,
-    draw: DrawSample,
-    timed: PrepassTimer,
-    sharesDepth = true
-  ): boolean {
+  draw(renderer: THREE.WebGLRenderer, camera: THREE.Camera, draw: DrawSample, timed: PrepassTimer): boolean {
     const world = renderer.getRenderTarget();
-    const buffers = this.fit(renderer, world, sharesDepth);
+    const buffers = this.fit(renderer, world);
     matchView(renderer, buffers);
     const sample = this.draws.now();
     sample.renderer = renderer;
@@ -68,16 +70,12 @@ export class NormalRoughnessPrepass {
   }
 
   /** @perFrame */
-  private fit(
-    renderer: THREE.WebGLRenderer,
-    world: THREE.WebGLRenderTarget | null,
-    sharesDepth: boolean
-  ): PrepassBuffers {
+  private fit(renderer: THREE.WebGLRenderer, world: THREE.WebGLRenderTarget | null): PrepassBuffers {
     if (!world) renderer.getDrawingBufferSize(size);
     const width = world?.width ?? size.x;
     const height = world?.height ?? size.y;
     const samples = world?.samples ?? 0;
-    const shared = sharesDepth && !samples && world?.depthBuffer ? world.depthTexture : null;
+    const shared = world ? this.depthOf(world) : null;
     const held = world ? this.worlds.get(world) : this.canvas;
     if (
       held &&
