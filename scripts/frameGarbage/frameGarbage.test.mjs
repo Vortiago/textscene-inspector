@@ -229,6 +229,40 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual(Array(6).fill('newMathValue'));
   });
 
+  it('finds temporary three.js vectors passed to renderer size and viewport queries', () => {
+    expect(
+      reportedOn(
+        "import * as THREE from 'three';",
+        "import { Vector4 as Bounds } from 'three';",
+        PER_FRAME,
+        'function draw(renderer) {',
+        '  const { x, y } = renderer.getDrawingBufferSize(new THREE.Vector2());',
+        "  const viewport = renderer['getViewport'](new Bounds());",
+        '  const scissor = renderer.getScissor(new Bounds()).z;',
+        '  const { width } = renderer.getCurrentViewport(new Bounds());',
+        '}'
+      )
+    ).toEqual(Array(4).fill('newMathValue'));
+  });
+
+  it('allows reused or retained renderer targets and arguments of unrelated calls', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        'const size = new T.Vector2();',
+        PER_FRAME,
+        'function draw(renderer) {',
+        '  const { x, y } = renderer.getDrawingBufferSize(size);',
+        '  const owned = renderer.getDrawingBufferSize(new T.Vector2());',
+        '  const handle = renderer.register(new T.Vector2());',
+        '  return owned;',
+        '}',
+        PER_FRAME,
+        'function other(renderer, T) { const { width } = renderer.getDrawingBufferSize(new T.Vector2()); }'
+      )
+    ).toEqual([]);
+  });
+
   it('allows owned targets, returned values and constructors outside three.js', () => {
     expect(
       reportedOn(

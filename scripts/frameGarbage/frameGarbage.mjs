@@ -288,13 +288,27 @@ const useBoxTransform = {
   },
 };
 
+// These renderer queries fill their argument and return the same vector.
+const RENDERER_TARGETS = new Set(['getDrawingBufferSize', 'getCurrentViewport', 'getViewport', 'getScissor']);
+
 // Follow chained methods and alternate values to the variable they initialise.
 function localBinding(node) {
   for (let value = node; value.parent; value = value.parent) {
     const parent = value.parent;
     if (parent.type === 'VariableDeclarator') return parent.init === value ? parent.id : null;
     if (parent.type === 'MemberExpression' && parent.object === value) continue;
-    if (parent.type === 'CallExpression' && parent.callee === value) continue;
+    if (parent.type === 'CallExpression') {
+      if (parent.callee === value) continue;
+      const { callee } = parent;
+      if (
+        parent.arguments.length === 1 &&
+        parent.arguments[0] === value &&
+        callee.type === 'MemberExpression' &&
+        RENDERER_TARGETS.has(callee.computed ? callee.property.value : callee.property.name)
+      )
+        continue;
+    }
+    if (parent.type === 'ChainExpression') continue;
     if (parent.type === 'ConditionalExpression' && parent.test !== value) continue;
     if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') continue;
     if (parent.type === 'TSSatisfiesExpression' || parent.type === 'TSTypeAssertion') continue;

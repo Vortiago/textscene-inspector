@@ -56,50 +56,40 @@ export interface BackBufferOptions {
   readonly timed?: (renderer: THREE.WebGLRenderer, pass: BackBufferPass, draw: () => void) => void;
 }
 
-/** The size, colour type and depth format of the target three draws the frame into. */
-interface FrameShape {
+/** A frame's shape and its copies' samplers, which three sets as it makes each copy. */
+interface CopyShape {
   readonly width: number;
   readonly height: number;
   readonly colorType: THREE.TextureDataType;
   readonly colorSpace: string;
   readonly depth: DepthFormat;
-}
-
-/** A frame's shape and its copies' samplers, which three sets as it makes each copy. */
-interface CopyShape extends FrameShape {
   readonly screenSampler: StoredSampler;
   readonly depthSampler: StoredSampler;
   /** Whether the GPU filters a float texture, without which a linear filter leaves the depth copy unread. */
   readonly filtersFloats: boolean;
 }
 
-/** @perFrame */
-function frameShapeOf(renderer: THREE.WebGLRenderer): FrameShape {
-  const target = renderer.getRenderTarget();
-  if (!target) {
-    const { x, y } = renderer.getDrawingBufferSize(new THREE.Vector2());
-    const hasStencil = renderer.getContext().getContextAttributes()?.stencil ?? false;
-    return {
-      width: x,
-      height: y,
-      colorType: THREE.UnsignedByteType,
-      colorSpace: '',
-      depth: bufferDepthFormat(hasStencil),
-    };
-  }
-  const { texture, width, height } = target;
-  return {
-    width,
-    height,
-    colorType: texture.type,
-    colorSpace: texture.colorSpace,
-    depth: frameDepthFormatOf(target),
-  };
-}
+/** Each drawing buffer query overwrites both components. */
+const canvasSize = new THREE.Vector2();
+
+/** The stencil attribute is fixed for the context's life and unavailable during context loss. */
+const canvasDepthOf = perObject(
+  (context: WebGLRenderingContext | WebGL2RenderingContext) => {
+    const attributes = context.getContextAttributes();
+    return attributes && bufferDepthFormat(attributes.stencil === true);
+  },
+  { keeps: (depth) => depth !== null }
+);
 
 /** @perFrame */
 function copyShapeOf(renderer: THREE.WebGLRenderer, samplers: BufferSamplers): CopyShape {
-  const { width, height, colorType, colorSpace, depth } = frameShapeOf(renderer);
+  const target = renderer.getRenderTarget();
+  const { width, height } = target ?? renderer.getDrawingBufferSize(canvasSize);
+  const colorType = target?.texture.type ?? THREE.UnsignedByteType;
+  const colorSpace = target?.texture.colorSpace ?? '';
+  const depth = target
+    ? frameDepthFormatOf(target)
+    : (canvasDepthOf(renderer.getContext()) ?? bufferDepthFormat(false));
   const filtersFloats = renderer.extensions.has('OES_texture_float_linear');
   const screenSampler = samplers.hint_screen_texture;
   const depthSampler = samplers.hint_depth_texture;
@@ -373,7 +363,7 @@ function copyFrameOf(
   let normalSource: THREE.Texture | null = null;
   if (view.reader === state && view.hasNormalStorage && !normal) {
     // render_forward_clustered.cpp:1911-1916, 2081, 3520
-    const { width, height } = frameShapeOf(renderer);
+    const { width, height } = renderer.getRenderTarget() ?? renderer.getDrawingBufferSize(canvasSize);
     state.normalRoughness.reserve(renderer, width, height, sampler);
   } else normalSource = state.normalRoughness.prepare(normal ?? null, sampler);
   state.readsScreen = hints.has('hint_screen_texture');

@@ -227,6 +227,8 @@ interface PrepassState {
   drawsReplacedDepth: boolean;
   /** Written only by `prepassDrawIn`, and emptied at the end of each prepass. */
   readonly draws: Map<THREE.Material, PrepassDraw | null>;
+  /** Every sample of a surface must use the same choice, even when the host changes it mid-draw. */
+  readonly normalDraws: Map<THREE.Material, PrepassDraw>;
   /** The draw `timed` runs: it reads the pass in progress below. */
   readonly drawSurfaces: () => void;
   readonly repeats: PrepassRepeats;
@@ -272,6 +274,7 @@ export function createDepthPrepass({
       unset,
       timed,
       draws: new Map(),
+      normalDraws: new Map(),
       drawSurfaces: () => drawPrepassSurfaces(state, state.camera!, prepassDrawIn),
       repeats: new PrepassRepeats(),
       webgl: null,
@@ -294,6 +297,7 @@ export function createDepthPrepass({
         state.webgl = state.scene = state.camera = null;
         state.surfaces = NO_SURFACES;
         state.draws.clear();
+        if (state.normalDraws.size) state.normalDraws.clear();
       }
     }
   );
@@ -391,12 +395,15 @@ function drawPrepassOf(
 }
 
 /** @perFrame */
-function normalDrawIn(state: PrepassState, material: THREE.Material): PrepassDraw | null {
-  return (
+function normalDrawIn(state: PrepassState, material: THREE.Material): PrepassDraw {
+  const held = state.normalDraws.get(material);
+  if (held) return held;
+  const draw =
     normalRoughnessDrawOf(material) ??
     prepassView().reader?.unset?.(material) ??
-    prepassDrawIn(state, material)
-  );
+    prepassDrawIn(state, material)!;
+  state.normalDraws.set(material, draw);
+  return draw;
 }
 
 /** @perFrame */

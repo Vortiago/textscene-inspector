@@ -14,7 +14,7 @@ import {
   SSIL_ENVIRONMENT_DEFAULTS,
   SSIL_PROJECT_DEFAULTS,
 } from '../../godot/rendering/environment/screenSpaceIndirectLighting.js';
-import { createBackBuffers } from '../../shaders/spatial/backBuffers.js';
+import { createBackBuffers, type BackBufferOptions } from '../../shaders/spatial/backBuffers.js';
 import { generatedMaterial } from '../../shaders/material/baseMaterialShader.js';
 import { disposeSpatial, transpileSpatial } from '../../shaders/spatial/transpileSpatial.js';
 import { SCREEN_SPACE_STATE, screenSpaceState } from '../screenSpaceEffects/screenSpaceState.js';
@@ -101,6 +101,7 @@ function worldBuffer(samples = 0) {
 
 interface View {
   options?: DepthPrepassOptions;
+  backOptions?: BackBufferOptions;
   effect?: Effect;
   shader?: boolean;
   hint?: 'hint_screen_texture' | 'hint_normal_roughness_texture';
@@ -111,6 +112,7 @@ interface View {
 async function view(
   {
     options = {},
+    backOptions,
     effect,
     shader = true,
     hint = 'hint_normal_roughness_texture',
@@ -133,7 +135,7 @@ async function view(
     onTestFinished(() => effects.dispose());
   }
   const depth = makeDepth(options);
-  const back = createBackBuffers();
+  const back = createBackBuffers(backOptions);
   const surface = new THREE.Mesh(
     new THREE.BoxGeometry(),
     new THREE.MeshBasicMaterial({ stencilWrite: stencil })
@@ -341,6 +343,56 @@ function watchHistory(renderer: THREE.WebGLRenderer) {
 }
 
 describe('prepass targets', () => {
+  it('chooses the host normal material once across surfaces and samples, then reads it again next frame', async () => {
+    const first = new THREE.MeshNormalMaterial();
+    const next = new THREE.MeshNormalMaterial();
+    onTestFinished(() => {
+      first.dispose();
+      next.dispose();
+    });
+    let chosen = first;
+    let requests = 0;
+    const { surface, scene, draw } = await view({
+      backOptions: {
+        unsetNormalRoughness: () => {
+          requests++;
+          return { material: chosen };
+        },
+      },
+    });
+    setNormalRoughnessDraw(surface.material, null);
+    scene.add(new THREE.Mesh(surface.geometry, surface.material));
+    const painted: string[] = [];
+    first.onBeforeRender = () => {
+      painted.push('first');
+      chosen = next;
+    };
+    next.onBeforeRender = () => {
+      painted.push('next');
+    };
+    const world = worldBuffer(4);
+    draw(world);
+    expect(painted).toEqual(Array(8).fill('first'));
+    expect(requests).toBe(1);
+    painted.length = 0;
+    draw(world);
+    expect(painted).toEqual(Array(8).fill('next'));
+    expect(requests).toBe(2);
+  });
+
+  it('fits reserved normals to the canvas drawing buffer after resize and pixel ratio changes', async () => {
+    const { renderer, scene, camera, back } = await view({ options: { isEnabled: false } });
+    renderer.setRenderTarget(null);
+    renderer.setPixelRatio(2);
+    renderer.setSize(32, 24, false);
+    renderer.render(scene, camera);
+    expect(back.textures.normalRoughness?.image).toMatchObject({ width: 64, height: 48 });
+    renderer.setSize(28, 15, false);
+    renderer.setPixelRatio(1);
+    renderer.render(scene, camera);
+    expect(back.textures.normalRoughness?.image).toMatchObject({ width: 28, height: 15 });
+  });
+
   it('reports and draws the remaining indirect light bounces after a change and stops at rest', async () => {
     let requests = 0;
     const { draw, renderer, camera, settings } = await view({
