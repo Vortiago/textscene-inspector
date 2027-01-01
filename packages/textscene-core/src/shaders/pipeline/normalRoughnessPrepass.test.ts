@@ -74,8 +74,7 @@ describe('normal-roughness prepass', () => {
   it.each([0, 4])('keeps a viewport set after binding the world at %i samples', async (samples) => {
     const { renderer, camera, prepass } = await setup();
     const world = new THREE.WebGLRenderTarget(64, 32, { samples });
-    if (samples) Object.assign(renderer.properties.get(world) as object, { __useRenderToTexture: false });
-    else world.depthTexture = new THREE.DepthTexture(64, 32, THREE.FloatType);
+    if (!samples) world.depthTexture = new THREE.DepthTexture(64, 32, THREE.FloatType);
     onTestFinished(() => world.dispose());
     const full = world.viewport.clone();
     const right = new THREE.Vector4(32, 0, 32, 32);

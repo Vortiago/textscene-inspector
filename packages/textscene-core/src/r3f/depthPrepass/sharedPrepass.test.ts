@@ -154,9 +154,6 @@ async function view(
   function draw(target: THREE.WebGLRenderTarget) {
     draws.length = 0;
     normalTargets.length = 0;
-    // The test context advertises a render-to-texture extension it lacks. Select WebGL 2's renderbuffers.
-    if (target.samples)
-      Object.assign(renderer.properties.get(target) as object, { __useRenderToTexture: false });
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
     return draws;

@@ -222,7 +222,12 @@ msaa_3d = 2
         resolveDepthBuffer: false,
         resolveStencilBuffer: false,
       });
-      expect(world('Canvas')).toMatchObject({ depthTexture: null, resolveDepthBuffer: false });
+      expect(world('Canvas')).toMatchObject({
+        samples: 0,
+        depthTexture: { type: THREE.FloatType, format: THREE.DepthFormat },
+        resolveDepthBuffer: false,
+        resolveStencilBuffer: false,
+      });
     });
   });
 

@@ -21,7 +21,6 @@ async function host(fallback = false, samples = 0) {
     fallback ? (material) => (material.visible ? { material: custom } : null) : undefined
   );
   const world = new THREE.WebGLRenderTarget(32, 16, { samples });
-  if (samples) Object.assign(renderer.properties.get(world) as object, { __useRenderToTexture: false });
   world.depthTexture = new THREE.DepthTexture(32, 16, THREE.FloatType);
   const drawn: THREE.Material[] = [];
   const reads: THREE.Texture[] = [];
