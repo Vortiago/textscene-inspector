@@ -289,7 +289,14 @@ const useBoxTransform = {
 };
 
 // These renderer queries fill their argument and return the same vector.
-const RENDERER_TARGETS = new Set(['getDrawingBufferSize', 'getCurrentViewport', 'getViewport', 'getScissor']);
+const RENDERER_TARGETS = new Set([
+  'getSize',
+  'getDrawingBufferSize',
+  'getCurrentViewport',
+  'getViewport',
+  'getScissor',
+  'getClearColor',
+]);
 
 // These three.js methods return a separate value. Keeping the result cannot keep the receiver.
 const MATH_READS = new Set([
@@ -314,26 +321,44 @@ const MATH_READS = new Set([
   'toJSON',
 ]);
 
-function readsMathValue(member, type) {
+// These typed array methods return the array or keep its storage in a view or iterator.
+const KEEPS_STORAGE = new Set([
+  'copyWithin',
+  'entries',
+  'fill',
+  'keys',
+  'reverse',
+  'sort',
+  'subarray',
+  'values',
+]);
+
+function readsSeparateValue(member, type) {
   const call = member.parent;
-  if (call.type !== 'CallExpression' || call.callee !== member) return true;
+  const method = call.type === 'CallExpression' && call.callee === member;
   const name = member.computed ? member.property.value : member.property.name;
-  return MATH_READS.has(name) || (type === 'Vector2' && name === 'cross');
+  if (type === 'storage') {
+    if (!method) return name !== 'buffer';
+    return typeof name === 'string' && !KEEPS_STORAGE.has(name);
+  }
+  return !method || MATH_READS.has(name) || (type === 'Vector2' && name === 'cross');
 }
 
-function forwardsValue(parent, value, mathType) {
+function forwardsValue(parent, value, valueType) {
   if (parent.type === 'ConditionalExpression') return parent.test !== value;
   if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') return true;
   if (parent.type === 'TSSatisfiesExpression' || parent.type === 'TSTypeAssertion') return true;
-  if (!mathType) return false;
+  if (!valueType) return false;
   if (parent.type === 'ChainExpression') return true;
   if (parent.type === 'LogicalExpression') return parent.operator !== '&&' || parent.right === value;
-  if (parent.type === 'MemberExpression') return parent.object === value && !readsMathValue(parent, mathType);
+  if (parent.type === 'MemberExpression')
+    return parent.object === value && !readsSeparateValue(parent, valueType);
   if (parent.type !== 'CallExpression') return false;
   const { callee } = parent;
   return (
     callee === value ||
-    (parent.arguments.length === 1 &&
+    (valueType !== 'storage' &&
+      parent.arguments.length === 1 &&
       parent.arguments[0] === value &&
       callee.type === 'MemberExpression' &&
       RENDERER_TARGETS.has(callee.computed ? callee.property.value : callee.property.name))
@@ -341,13 +366,13 @@ function forwardsValue(parent, value, mathType) {
 }
 
 // Stop at a component read, or follow the value to its local binding.
-function localUse(node, mathType) {
+function localUse(node, valueType) {
   for (let value = node; value.parent; value = value.parent) {
     const parent = value.parent;
     if (parent.type === 'VariableDeclarator') return parent.init === value ? parent.id : null;
-    if (forwardsValue(parent, value, mathType)) continue;
+    if (forwardsValue(parent, value, valueType)) continue;
     if (parent.type === 'MemberExpression' && parent.object === value) {
-      if (mathType) return parent;
+      if (valueType) return parent;
       continue;
     }
     if (parent.type === 'CallExpression' && parent.callee === value) continue;
@@ -357,24 +382,24 @@ function localUse(node, mathType) {
 }
 
 // A caller can keep a returned value across frames, even as a field of a snapshot.
-function retainedValue({ identifier, init }, mathType) {
+function retainedValue({ identifier, init }, valueType) {
   if (init) return false;
   for (let value = identifier; value.parent; value = value.parent) {
     const parent = value.parent;
     if (parent.type === 'ReturnStatement' || parent.type === 'ArrayExpression') return true;
     if (parent.type === 'Property' && parent.value === value) return true;
     if (parent.type === 'AssignmentExpression' && parent.right === value) return true;
-    if (forwardsValue(parent, value, mathType)) continue;
+    if (forwardsValue(parent, value, valueType)) continue;
     return false;
   }
   return false;
 }
 
-function localTemporary(node, sourceCode, mathType) {
-  const use = localUse(node, mathType);
+function localTemporary(node, sourceCode, valueType = 'storage') {
+  const use = localUse(node, valueType);
   if (!use) return false;
   if (use.type !== 'Identifier') return true;
-  return !findVariable(sourceCode, use)?.references.some((ref) => retainedValue(ref, mathType));
+  return !findVariable(sourceCode, use)?.references.some((ref) => retainedValue(ref, valueType));
 }
 
 const COLLECTIONS = new Set(['Map', 'Set', 'Array', 'WeakMap', 'WeakSet']);

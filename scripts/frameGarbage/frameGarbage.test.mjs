@@ -246,6 +246,31 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual(Array(5).fill('newMathValue'));
   });
 
+  it('checks renderer size and clear colour targets without flagging returned targets', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function draw(renderer) {',
+        '  const width = renderer.getSize(new T.Vector2()).x;',
+        '  const red = renderer.getClearColor(new T.Color()).r;',
+        '  return { width, red };',
+        '}'
+      )
+    ).toEqual(['newMathValue', 'newMathValue']);
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function draw(renderer) {',
+        '  const size = new T.Vector2();',
+        '  const colour = new T.Color();',
+        '  return { size: renderer.getSize(size), colour: renderer.getClearColor(colour) };',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
   it('follows a temporary renderer target through optional draws and chained fallbacks', () => {
     expect(
       reportedOn(
@@ -312,15 +337,6 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
         '}'
       )
     ).toEqual(['newMathValue', 'newMathValue']);
-  });
-
-  it('still reports temporary storage when a scalar taken from it has a fallback', () => {
-    expect(
-      reportedOn(
-        PER_FRAME,
-        'function draw(input) { const size = new Float32Array(input).length; return size || 1; }'
-      )
-    ).toEqual(['newStorage']);
   });
 
   it('keeps a vector that can reach the caller through a chained fallback', () => {
@@ -693,6 +709,35 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
         '}'
       )
     ).toEqual(['newStorage', 'newStorage', 'newStorage', 'newBufferView', ...Array(5).fill('newStorage')]);
+  });
+
+  it('reports temporary storage when a scalar taken from it has a fallback', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(input) {',
+        '  const count = new Float32Array(input).length;',
+        '  const size = new Float32Array(input).length || 1;',
+        '  const byte = Uint8Array.from(input)[0] ?? 0;',
+        '  const capacity = new ArrayBuffer(4).byteLength || 1;',
+        '  return { count: count || 1, size, byte, capacity };',
+        '}'
+      )
+    ).toEqual(Array(4).fill('newStorage'));
+  });
+
+  it('allows arrays and backing storage kept through a fallback', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(input, spare) {',
+        '  const buffer = new Float32Array(input);',
+        '  const backup = spare ?? new Uint8Array(4).fill(1);',
+        '  const bytes = Float32Array.of(1).buffer;',
+        '  return { buffer: buffer ?? spare, backup, bytes: bytes || spare };',
+        '}'
+      )
+    ).toEqual([]);
   });
 
   it('permits retained views, stored values and unrelated names', () => {
