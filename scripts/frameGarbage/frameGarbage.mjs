@@ -350,8 +350,10 @@ function throughConstants(expression, sourceCode) {
 function memberKey(member, sourceCode) {
   if (!member.computed) return member.property.name;
   const key = throughConstants(member.property, sourceCode);
-  if (key?.type === 'TemplateLiteral' && !key.expressions.length) return key.quasis[0].value.cooked;
-  return key?.value;
+  if (key.type === 'TemplateLiteral' && !key.expressions.length) return key.quasis[0].value.cooked;
+  if (key.type === 'Literal' && (typeof key.value === 'number' || typeof key.value === 'bigint'))
+    return String(key.value);
+  return key.value;
 }
 
 function readsSeparateValue(member, { type, sourceCode }) {
@@ -464,7 +466,9 @@ function typedArrayFactory(receiver, sourceCode) {
   );
 }
 
-function sameReceiver(a, b, sourceCode) {
+function sameReceiver(left, right, sourceCode) {
+  const a = unwrapped(left);
+  const b = unwrapped(right);
   if (a.type !== b.type) return false;
   if (a.type === 'ThisExpression') return true;
   if (a.type === 'Identifier')
@@ -472,7 +476,7 @@ function sameReceiver(a, b, sourceCode) {
   if (a.type !== 'MemberExpression') return false;
   const key = memberKey(a, sourceCode);
   return (
-    (typeof key === 'string' || typeof key === 'number') &&
+    typeof key === 'string' &&
     (a.property.type === 'PrivateIdentifier') === (b.property.type === 'PrivateIdentifier') &&
     key === memberKey(b, sourceCode) &&
     sameReceiver(a.object, b.object, sourceCode)

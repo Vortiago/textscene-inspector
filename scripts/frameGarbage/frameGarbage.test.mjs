@@ -581,6 +581,21 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual(['recreatedList', 'recreatedList', 'recreatedList']);
   });
 
+  it('pairs statically indexed receivers across type assertions and numeric property spellings', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function collect(groups: Map<string, number[]>[], key: string) {',
+        '  groups[0]!.clear();',
+        "  groups[0]!['set'](key, []);",
+        "  groups['0']!['set'](key, []);",
+        "  groups['1']!['set'](key, []);",
+        '  (groups[0] as Map<string, number[]>).set(key, []);',
+        '}'
+      )
+    ).toEqual(Array(3).fill('recreatedList'));
+  });
+
   it('leaves retained lists alone across receivers, scopes and conditional clears', () => {
     expect(
       reportedOn(
