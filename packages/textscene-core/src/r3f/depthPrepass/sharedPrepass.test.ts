@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { DEFAULT_QUALITY } from '@textscene/utils/viewShow';
 import { describe, expect, it, onTestFinished } from 'vitest';
+import { buildFogOnlySky } from '../../resources/sky/shaderSky.js';
+import { drawWith, registerEnvironmentPart } from '../environment/sceneEnvironment.js';
+import { showSkyBackground } from '../sky/skyBackground.js';
 import { testRenderer } from '../../testing/recordingWebGL.js';
 import { takeFramesToConverge } from '../viewStatus/awaitedWork.js';
 import {
@@ -415,6 +418,41 @@ describe('prepass targets', () => {
       clock.advance(5 + gathers - left, 0, 3600);
       expect(frame()).toBe(left);
     }
+  });
+
+  it('finishes indirect lighting while a second viewport draws a temporary fog sky', async () => {
+    const { renderer, scene, camera, settings } = await view({ effect: 'ssil' });
+    const root = worldBuffer();
+    const child = worldBuffer();
+    const light = settings!.indirectLight;
+    const fog = {};
+    const { background } = buildFogOnlySky();
+    onTestFinished(() => background.dispose());
+    onTestFinished(
+      registerEnvironmentPart(scene, fog, () => {
+        const hide = showSkyBackground(scene);
+        background.drawIn(scene, 1, new THREE.Euler());
+        return hide;
+      })
+    );
+    let tick = 0;
+    function frame() {
+      canvasShaderTime(renderer).advance(++tick, 0, 3600);
+      settings!.indirectLight = null;
+      drawWith(scene, fog, null, () => {
+        expect(background.parent).toBe(scene);
+        renderer.setRenderTarget(child);
+        renderScene3D(renderer, scene, camera);
+      });
+      expect(background.parent).toBeNull();
+      settings!.indirectLight = light;
+      renderer.setRenderTarget(root);
+      renderScene3D(renderer, scene, camera);
+      return takeFramesToConverge(renderer);
+    }
+    const gathers = frame();
+    expect(gathers).toBeGreaterThan(1);
+    for (let left = gathers - 1; left >= 0; left--) expect(frame()).toBe(left);
   });
 
   it('restarts both histories when a mesh moves on the last gather of a second viewport', async () => {

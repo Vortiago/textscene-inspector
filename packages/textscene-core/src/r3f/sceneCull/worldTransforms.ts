@@ -3,6 +3,7 @@ import { perObject } from '@textscene/utils/perObject';
 import { truncate } from '@textscene/utils/truncate';
 import { placedMeshFrame } from '../../resources/formats/glb/skinnedMeshSpace.js';
 import { isDrawable, type Drawable } from '../../shaders/pipeline/drawable.js';
+import { isEngineMesh } from '../../shaders/pipeline/engineDraw.js';
 import { visibleInTree } from '../visibleInTree.js';
 import { SpaceAnchoredObject } from '../SpaceAnchoredObject.js';
 import { TrackedObjects } from '../trackedObjects.js';
@@ -104,7 +105,7 @@ export class WorldTransforms {
   private version = -1;
   private changes = 0;
 
-  /** A repeated matrix write alone leaves the pose unchanged. */
+  /** Temporary draws such as a camera's fog sky leave the shared world's pose unchanged. */
   get revision(): number {
     return this.changes;
   }
@@ -125,6 +126,7 @@ export class WorldTransforms {
         const pose = this.poseOf(object);
         pose.parent = pose.branch = null;
         pose.start = -1;
+        if (!isEngineMesh(object)) this.changes++;
       }
     );
   }
@@ -186,7 +188,6 @@ export class WorldTransforms {
     truncate(this.poses, this.place(this.scene, null, null, 0));
     if (this.hasLateSpace) this.orderBySpace();
     this.version = this.tree.version;
-    this.changes++;
   }
 
   /** @perFrame */
@@ -208,7 +209,7 @@ export class WorldTransforms {
       if (changed || pose.object.matrixWorldNeedsUpdate) {
         (pose.branch ?? pose).isDirty = true;
         needsUpdate = true;
-        if (changed) moved = true;
+        if (changed && !moved && !isEngineMesh(pose.object)) moved = true;
       }
     }
     if (!needsUpdate) return 0;
