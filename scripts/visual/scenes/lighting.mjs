@@ -143,6 +143,8 @@ export const LIGHTING_SCENES = [
   { name: 'volumetric-fog-reprojection-amount', file: 'unit-volumetric-fog-reprojection-amount.tscn' },
   // The one variable: where the half-float history of a still view stops, at amount 0.99.
   { name: 'volumetric-fog-reprojection-stall', file: 'unit-volumetric-fog-reprojection-stall.tscn' },
+  // The one variable: the project renderer, mobile, which draws no volumetric fog.
+  { name: 'volumetric-fog-mobile', file: 'mobile-volumetric-fog/unit-mobile-volumetric-fog.tscn' },
   // Godot's editor preview sun and environment on a scene that declares neither
   // (ADR-0025). Godot's render of it is at
   // scripts/godot-ref/reference/preview-lighting.png. Shadow-bearing.

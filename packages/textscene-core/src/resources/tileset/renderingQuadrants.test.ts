@@ -23,7 +23,10 @@ const SQUARE: TileSetModel = {
         textureRegionSize: { x: 16, y: 16 },
         usesTexturePadding: false,
         tiles: new Map([
-          ['0:0', { sizeInAtlas: { x: 1, y: 1 }, alternatives: new Map([[0, defaultTileData()]]) }],
+          [
+            '0:0',
+            { sizeInAtlas: { x: 1, y: 1 }, animation: null, alternatives: new Map([[0, defaultTileData()]]) },
+          ],
         ]),
       },
     ],

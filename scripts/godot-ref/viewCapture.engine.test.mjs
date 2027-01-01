@@ -1,12 +1,14 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { REPO_ROOT } from '../repoRoot.mjs';
+import { framedCamera } from './framedCamera.mjs';
 import { renderReference, RENDER_BUDGET_MS } from './run.mjs';
 import { readCapture } from './viewCapture.mjs';
 import { floatLanes } from './viewManifest.mjs';
-import { restoreReference } from './replay.mjs';
+import * as preview from './capture-ours.mjs';
+import { replay, restoreReference } from './replay.mjs';
 
 const timeout = 4 * RENDER_BUDGET_MS;
 const markerScene = join(REPO_ROOT, 'scenes/fixtures/unit-directional-light-3d.tscn');
@@ -79,6 +81,35 @@ describe('Forward+ view capture (real Godot)', { timeout }, () => {
     }
   );
 
+  it('captures a framed relay with its derived camera', async ({ onTestFinished }) => {
+    const dir = await scratch(onTestFinished);
+    const scene = join(REPO_ROOT, 'scenes/fixtures/unit-remote-transform-3d.tscn');
+    const size = { width: 160, height: 120 };
+    const options = {
+      scene,
+      ...size,
+      frame: true,
+      hostCalls: [{ path: 'Relay', property: 'position', text: 'Vector3(12, 0, 0)' }],
+    };
+    const ordinary = join(dir, 'ordinary.png');
+    const boundsOut = join(dir, 'ordinary.bounds.json');
+    await renderReference({ ...options, out: ordinary, boundsOut });
+    const expected = framedCamera(JSON.parse(await readFile(boundsOut, 'utf8')), size);
+    const captureDir = join(dir, 'view');
+    await renderReference({
+      ...options,
+      out: join(dir, 'probe.png'),
+      captureDir,
+      captureNodes: ['TargetCube'],
+    });
+    const { manifest, png } = await readCapture(captureDir, { scene });
+    expect(png.equals(await readFile(ordinary))).toBe(true);
+    const target = floatLanes(manifest.nodes[0].global, 12, 'target').slice(-3);
+    expect(target[0]).toBeCloseTo(12, 5);
+    const camera = floatLanes(manifest.draw.camera, 12, 'camera').slice(-3);
+    camera.forEach((value, axis) => expect(value).toBeCloseTo(expected.camera[axis], 4));
+  });
+
   it('replays the full basis of an authored camera, including roll and camera offsets', async ({
     onTestFinished,
   }) => {
@@ -105,6 +136,33 @@ describe('Forward+ view capture (real Godot)', { timeout }, () => {
     const result = await restoreReference(saved);
     expect(result.error).toBeUndefined();
     expect(result.godot.changedPixels).toBe(0);
+  });
+
+  it('restores the recorded sky time in Godot and passes it to the previewer', async ({ onTestFinished }) => {
+    const dir = await scratch(onTestFinished);
+    const captureDir = join(dir, 'view');
+    await renderReference({
+      scene: join(REPO_ROOT, 'scenes/fixtures/unit-shader-sky-time.tscn'),
+      out: join(dir, 'sky.png'),
+      width: 160,
+      height: 120,
+      captureDir,
+      captureNodes: ['MirrorBall'],
+      shaderTime: 0.75,
+      sceneCamera: true,
+      sceneCameraPath: 'Camera3D',
+    });
+    const saved = await readCapture(captureDir);
+    expect(saved.manifest.settings.shaderTime).toBe(0.75);
+    const capture = vi.spyOn(preview, 'captureOurs').mockResolvedValue(saved.png);
+    onTestFinished(() => capture.mockRestore());
+    const result = await replay(captureDir);
+    expect(result.error).toBeUndefined();
+    expect(result.godot.changedPixels).toBe(0);
+    expect(capture).toHaveBeenCalledWith(expect.objectContaining({ shaderTime: 0.75 }));
+
+    saved.manifest.settings.shaderTime = 0;
+    expect((await restoreReference(saved)).godot.changedPixels).toBeGreaterThan(0);
   });
 
   it('refuses a missing node without leaving a valid-looking capture', async ({ onTestFinished }) => {

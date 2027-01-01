@@ -97,7 +97,13 @@ interface CanvasMeshCommand {
 
 /** An item's command that a canvas_item shader draws through Godot's canvas template. */
 export type CanvasShaderCommand =
-  | { readonly kind: 'rect'; readonly region: CanvasRectRegion; readonly modulate: Rgba }
+  | {
+      readonly kind: 'rect';
+      readonly region: CanvasRectRegion;
+      readonly modulate: Rgba;
+      /** The union of all animation slices. */
+      readonly sliceBounds?: Rect2;
+    }
   | ({ readonly kind: 'mesh' } & CanvasMeshCommand)
   | ({ readonly kind: 'multimesh'; readonly instances: CanvasInstances } & CanvasMeshCommand);
 
@@ -154,15 +160,18 @@ export function writeRectRun(
       );
     const { region, modulate } = command;
     const written = textureRectRegionInto(regions[i]!, region.rect, region.source, modulate, region);
-    growByRect(box, written.rect);
+    growByRect(box, command.sliceBounds ?? written.rect);
   }
   box.getBoundingSphere(geometry.boundingSphere!);
 }
 
-/** Godot stores a flip at its position and a transpose with swapped size (renderer_canvas_cull.cpp:1638). */
-function growByRect(box: THREE.Box3, { x, y, w, h }: Rect2): void {
-  box.expandByPoint(corner.set(x, -y, 0));
-  box.expandByPoint(corner.set(x + w, -(y + h), 0));
+/** renderer_canvas_cull.cpp:1638 */
+function growByRect({ min, max }: THREE.Box3, { x, y, w, h }: Rect2): void {
+  // Expanding two Vector3 corners can make V8 box a fractional coordinate per rect.
+  const right = x + w;
+  const bottom = -(y + h);
+  min.set(Math.min(min.x, x, right), Math.min(min.y, -y, bottom), 0);
+  max.set(Math.max(max.x, x, right), Math.max(max.y, -y, bottom), 0);
 }
 
 /** The view follows writes to this slice of the instance buffer, including writes made in place. */
@@ -177,8 +186,8 @@ const instanceFloats = perObject(
  */
 function growItemBox(box: THREE.Box3, command: CanvasShaderCommand): void {
   if (command.kind === 'rect') {
-    const { rect, source } = command.region;
-    growByRect(box, textureRectRegion(rect, source, command.modulate, command.region).rect);
+    const { region, modulate, sliceBounds } = command;
+    growByRect(box, sliceBounds ?? textureRectRegion(region.rect, region.source, modulate, region).rect);
     return;
   }
   const { transform = TRANSFORM2D_IDENTITY } = command;

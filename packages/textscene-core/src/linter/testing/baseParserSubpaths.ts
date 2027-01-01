@@ -52,6 +52,8 @@ export const BASE_TYPE_TO_PARSER_SUBPATH: Readonly<Record<string, string>> = {
   // Every modifier reads `active` and `influence`, and a constraint reads the base `settings/<i>/` leaves.
   SkeletonModifier3D: '3d/skeleton/skeletonmodifier3d/parser.ts',
   BoneConstraint3D: '3d/skeleton/boneconstraint3d/parser.ts',
+  // A shape reads its bone and the offsets through this parser, and the plane reads nothing else.
+  SpringBoneCollision3D: '3d/skeleton/springbonecollision3d/parser.ts',
   // The H and V flow containers and the enablers register the parse of this base.
   FlowContainer: '2d/ui/flowcontainer/parser.ts',
   VisibleOnScreenNotifier2D: '2d/visibleonscreennotifier2d/parser.ts',

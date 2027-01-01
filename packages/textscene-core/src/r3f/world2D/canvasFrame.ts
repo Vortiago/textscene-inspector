@@ -56,13 +56,7 @@ function renderScene(gl: THREE.WebGLRenderer, scene: THREE.Object3D, camera: THR
   gl.render(scene, camera);
 }
 
-/**
- * In an sRGB canvas, RGBA8 storage under an sRGB tag. Taking output like the drawing buffer, three
- * encodes each fragment to the tag's space (r187 `WebGLPrograms.js:217`), so the frame holds what the
- * drawing buffer would hold and items blend in the same space. The default sRGB format,
- * SRGB8_ALPHA8, would blend in linear. In a linear canvas, RGBA16F under a linear tag, so three
- * writes each fragment as it is and items blend linear values, those above 1 included.
- */
+/** Three encodes each fragment to the tag's space. Its default SRGB8_ALPHA8 storage would blend in linear. */
 class CanvasFrame extends THREE.WebGLRenderTarget {
   private readonly outputSize = new THREE.Vector2();
   private placement: TexelPlacement = reversedTexelRows(1);
@@ -71,10 +65,10 @@ class CanvasFrame extends THREE.WebGLRenderTarget {
     super(1, 1, {
       depthBuffer: false,
       stencilBuffer: false,
-      type: space.isLinear ? THREE.HalfFloatType : THREE.UnsignedByteType,
+      type: space.storesHalfFloats ? THREE.HalfFloatType : THREE.UnsignedByteType,
     });
     this.texture.colorSpace = space.isLinear ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
-    this.texture.internalFormat = space.isLinear ? 'RGBA16F' : 'RGBA8';
+    this.texture.internalFormat = space.storesHalfFloats ? 'RGBA16F' : 'RGBA8';
     this.texture.minFilter = THREE.NearestFilter;
     this.texture.magFilter = THREE.NearestFilter;
     this.texture.generateMipmaps = false;

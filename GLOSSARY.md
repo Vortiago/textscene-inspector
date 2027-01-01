@@ -599,7 +599,7 @@ Each piece owns a slot inside its parent's, so a piece can hand out sub-orders o
 _Avoid_: "render-order offset", "fraction".
 
 **Canvas colour space** (`r3f/canvasColorSpace.ts`):
-Whether a canvas multiplies sRGB numbers into an 8-bit target, or linear values into a half-float one. A viewport with `use_hdr_2d` draws a linear canvas: a SubViewport, the canvas over its 3D world, and the root under `rendering/viewport/hdr_2d`. Its target, texture views, material defines and tint all follow this one value.
+Whether a canvas multiplies sRGB numbers or linear values, and whether its target stores 8 bits or half floats. A viewport with `use_hdr_2d` stores half floats: a SubViewport, the canvas over its 3D world, and the root under `rendering/viewport/hdr_2d`. They hold linear values, or sRGB numbers under `gl_compatibility`. Its target, texture views, material defines and tint all follow this one value.
 _Avoid_: "HDR mode", "linear mode".
 
 **Flipbook cell** (`r3f/particlesFlipbook.ts`):
@@ -620,7 +620,7 @@ One geometry a canvas mesh body draws, with the one array colour its draw carrie
 _Avoid_: "part", "tint shape".
 
 **Canvas frame** (`r3f/world2D/canvasFrame.ts`):
-The render target a 2D canvas draws into, the root's or a SubViewport's. It is y-down like Godot's, and it copies to the target bound before it with its rows reversed. It has one sample, or the `msaa_2d` count (ADR-0057). It stores sRGB numbers, or linear half floats in a linear canvas colour space, which the root's copy to the drawing buffer converts to sRGB. Under `render_target_clear_mode` NEVER it takes the bytes of the target first and draws over them.
+The render target a 2D canvas draws into, the root's or a SubViewport's. It is y-down like Godot's, and it copies to the target bound before it with its rows reversed. It has one sample, or the `msaa_2d` count (ADR-0057). It stores what its canvas colour space says. The root's copy to the drawing buffer converts linear values to sRGB. Under `render_target_clear_mode` NEVER it takes the bytes of the target first and draws over them.
 _Avoid_: "MSAA frame".
 
 **Canvas SDF** (`CanvasSdf`, `shaders/canvas/canvasSdf.ts`; `TemplateSdf`, `r3f/lighting2d/templateSdf.ts`):
@@ -679,7 +679,14 @@ A cell that names a tile of a `TileSetScenesCollectionSource`. Its layer instant
 _Avoid_: "scene cell", "instance tile".
 
 **Runtime atlas** (`useRuntimeCanvasTexture` in `r3f/canvasShader/runtimeCanvasTexture.ts`):
-The textures a tile draw of an atlas source samples. With `use_texture_padding`, they are the padded copies that Godot builds once from the source's images, each tile with a one-texel border. A CanvasTexture source pads its diffuse, normal and specular maps on the one grid of its diffuse (`tile_set.cpp:5622-5721`). Without padding, the draw samples the source's own textures. The draw waits until every copy is built. While an edit changes a map, the draw keeps the last copies, as long as the tiles, the grid, the padding setting and the size of the diffuse stay the same, and the diffuse is the same resource or the same image. When the previewer cannot read one of the images, the draw samples them all unpadded.
+The textures a tile samples with the default material or a user's `canvas_item` shader.
+With `use_texture_padding`, Godot copies each frame with a one-texel border.
+A CanvasTexture uses the diffuse grid for all three maps: diffuse, normal and specular (`tile_set.cpp:5622-5721`).
+The draw waits for all copies, or samples all textures unpadded if the previewer cannot read one image.
+With padding off, an AtlasTexture samples its region from the whole sheet.
+
+During a map edit the draw can keep the last set if the diffuse resource or image stays the same.
+The diffuse size, grid, padding and frame layout must also match.
 _Avoid_: "padded texture" for the hook's result, which can be the unpadded texture or the placeholder.
 
 **Unowned node** (`LiveNode.isUnowned`):
@@ -963,7 +970,7 @@ A node type whose Godot effect, an own visual or the drive of a **Driver**, is n
 _Avoid_: bare "pending" for a resource load (say "load pending").
 
 **Invisible base**:
-A base component that places a node's transform for its children and draws nothing: Node3D, Node2D, Node and an undrawn GeometryInstance3D.
+A base component that places a node's transform for its children and draws nothing, or only an editor gizmo: Node3D, Node2D, Node, an undrawn GeometryInstance3D and the three SpringBoneCollision3D shapes.
 `NodeComponentRegistry` refuses a **Pending** registration on any other component, and a `draws` registration on an invisible base, so the badge cannot call a drawn node a gap or a gap drawn.
 _Avoid_: "fallback" (that is the dispatcher's `GenericNodeFallback` for an unregistered type).
 
@@ -1317,7 +1324,7 @@ _Avoid_: A second composition for the automatic skin. A bind matched on bone ord
 
 **Pose modifier** (`PoseModifier`, `nodes/3d/skeleton3d/skeletonPose.ts`):
 The edit a SkeletonModifier3D child makes to the bone poses of its Skeleton3D, and its `influence`. The Skeleton3D pass runs the edits in child order on a copy of the file pose, before it makes the **Automatic skin**, as `Skeleton3D::_process_modifiers` does (`skeleton_3d.cpp:1166-1204`). The file pose is kept. A type registers a reader from its node to its edit as `poseModifier`.
-An active PhysicalBoneSimulator3D takes its place in the pass and writes nothing (`readsOnly`). The body it binds on each bone reads the pose at that place (`physical_bone_simulator_3d.cpp:366-380`). Each Skeleton3D also adds its own simulator as its last child (`skeleton_3d.cpp:274-285`). The pass counts that simulator where a PhysicalBone3D stands straight under the skeleton. It runs an edit only while `animate_physical_bones` is on.
+An active PhysicalBoneSimulator3D takes its place in the pass and writes nothing (`readsOnly`). The body it binds on each bone reads the pose at that place (`physical_bone_simulator_3d.cpp:366-380`). Each Skeleton3D also adds its own simulator as its last child (`skeleton_3d.cpp:274-285`). The pass counts that simulator where a PhysicalBone3D stands straight under the skeleton. It runs an edit only while `animate_physical_bones` is on. A SpringBoneSimulator3D reads the pose at its place in the same way, for the SpringBoneCollision3D children that may stand on a bone.
 _Avoid_: A write to the bone table. A modifier that draws.
 
 **Bone pose** (`BonePose`, `AnimatedPose`, `nodes/3d/skeleton3d/skeletonPose.ts`):
@@ -1325,7 +1332,7 @@ The position, rotation and scale of one bone, each part optional. An AnimationPl
 _Avoid_: A write to the bone table. A pose kept in three bones.
 
 **Bone seat** (`BoneSeat`, `nodes/3d/skeleton3d/useSeatedGroup.ts`):
-Where a node stands on a bone of a Skeleton3D. A BoneAttachment3D stands on the bone's global pose. A PhysicalBone3D that does not simulate stands on the skeleton's global transform times the bone's global pose times its `body_offset`, orthonormalised (`physical_bone_3d.cpp:96-106`). Where an active simulator binds it, the pose is the one at the simulator's place among the modifiers. Otherwise it is the pose before any modifier. A **Live scene pass** answers the seat by the node's live path, and a clip's **Bone pose** moves the node in place. The patches lay each PhysicalBone3D seat over its transform on entry, then a RemoteTransform3D push, then the reset of an active simulator.
+Where a node stands on a bone of a Skeleton3D. A BoneAttachment3D stands on the bone's global pose. A PhysicalBone3D that does not simulate stands on the skeleton's global transform times the bone's global pose times its `body_offset`, orthonormalised (`physical_bone_3d.cpp:96-106`). Where an active simulator binds it, the pose is the one at the simulator's place among the modifiers. Otherwise it is the pose before any modifier. A SpringBoneCollision3D with a bone, straight under an active SpringBoneSimulator3D, stands on the bone's pose at that simulator with its two offsets (`spring_bone_collision_3d.cpp:140-151`). A **Live scene pass** answers the seat by the node's live path, and a clip's **Bone pose** moves the node in place. The patches lay each PhysicalBone3D seat over its transform on entry, then each SpringBoneCollision3D seat, then a RemoteTransform3D push, then the reset of an active simulator of either kind.
 _Avoid_: The stored transform of a PhysicalBone3D under a simulator. "Seating", which is the parser's.
 
 **Polygon skin** (`skinnedPoints`, `nodes/2d/polygon2d/polygonSkin.ts`):

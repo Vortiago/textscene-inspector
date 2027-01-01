@@ -35,7 +35,7 @@ export interface ViewportProperties extends Omit<NodeProperties, 'transform'> {
   msaa_3d: number;
   /** `Viewport::ScreenSpaceAA`: FXAA runs in the tone map, SMAA after it. */
   screen_space_aa: number;
-  /** The canvas draws in linear colour into a half-float target that keeps values above 1. */
+  /** The canvas keeps values above 1 in half floats, in linear colour outside gl_compatibility. */
   use_hdr_2d: boolean;
   use_debanding: boolean;
   audio_listener_enable_2d: boolean;

@@ -17,7 +17,7 @@ const SOURCE: AtlasSourceModel = {
   separation: { x: 0, y: 0 },
   textureRegionSize: { x: 16, y: 16 },
   usesTexturePadding: true,
-  tiles: new Map([['0:0', { sizeInAtlas: { x: 1, y: 1 }, alternatives: new Map() }]]),
+  tiles: new Map([['0:0', { sizeInAtlas: { x: 1, y: 1 }, animation: null, alternatives: new Map() }]]),
 };
 
 /** Written by `unrenderedTarget`, each run after its test. */
@@ -41,7 +41,7 @@ function animatedSlot() {
 type Slot = { texture: THREE.Texture; animated?: AnimatedTexturePlayer };
 
 const usePaddedAtlasStandIn = (slot: Slot, source: AtlasSourceModel) =>
-  useStandIn(slot, source, imageSize(slot.texture.image));
+  useStandIn(slot, source, imageSize(slot.texture.image))?.texture;
 
 describe('usePaddedAtlasStandIn', () => {
   it('gives every run of a source over an unrendered target one stand-in', () => {

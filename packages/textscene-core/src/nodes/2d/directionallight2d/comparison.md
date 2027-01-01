@@ -14,7 +14,7 @@ DirectionalLight2D lights the whole canvas with `color`, blended by `color.a` ti
 `z_index`. The previewer adds it to the light buffer a PointLight2D uses. The three panels
 take one warm light, and the clear colour below them takes none. In a `use_hdr_2d` canvas the light
 adds to the linear albedo with no clamp, and its colour stays as authored (`canvas.glsl:715-760`).
-The SubViewport sheet shows it.
+In a `gl_compatibility` project it adds to the sRGB albedo. The SubViewport sheet shows it.
 
 ## Hard shadows: a parallel shadow map
 <!-- compare: image=unit-directionallight2d-shadow status=done fixture=unit-directionallight2d-shadow.tscn -->

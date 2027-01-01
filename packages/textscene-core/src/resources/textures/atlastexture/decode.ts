@@ -1,9 +1,9 @@
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import { storedReal } from '../../../godot/math/real.js';
 import { parseOptionalRect2 } from '../../../parser/valueParsers';
-import { type AtlasRect, type AtlasTextureData, type AtlasTextureLayout } from './types';
+import type { AtlasRect, AtlasTextureData, AtlasTextureLayout, AtlasTextureRead } from './types';
 import type { ImageSize } from '../../formats/image/imagePixels.js';
-import type { Rect2 } from '../../../godot/math/rect2';
+import { rect2Intersection, type Rect2 } from '../../../godot/math/rect2';
 
 const ZERO_RECT: AtlasRect = { x: 0, y: 0, width: 0, height: 0 };
 
@@ -58,16 +58,11 @@ export function atlasTextureOnSheet(tex: AtlasTextureData, from: ImageSize, to: 
   return { ...tex, region: scaled(tex.region), margin: scaled(tex.margin) };
 }
 
-/**
- * The atlas rectangle `tex` samples and the size it reports, or null when it
- * describes nothing drawable. `atlasSize` is read only for a zero axis, where
- * Godot uses the atlas's dimension (`get_width`/`get_height` :34-38/:45-49,
- * `_get_region_rect` :126-137). Null `atlasSize` answers null only on such an axis.
- */
+// atlas_texture.cpp:126-137,158-163,245-256
 export function atlasTextureLayout(
   tex: AtlasTextureData,
-  atlasSize: { width: number; height: number } | null,
-  sampling: 'crop' | 'sheet' = 'crop'
+  atlasSize: ImageSize | null,
+  sampling: AtlasTextureRead | 'sheet' = 'crop'
 ): AtlasTextureLayout | null {
   const size = atlasTextureSize(tex, atlasSize);
   if (!size) return null;
@@ -76,6 +71,7 @@ export function atlasTextureLayout(
   const sourceW = roundedAtlasExtent(tex.region.width) || width;
   const sourceH = roundedAtlasExtent(tex.region.height) || height;
   if (sourceW <= 0 || sourceH <= 0) return null;
+  if (sampling === 'image') return atlasSize && imageLayout(tex.region, sourceW, sourceH, atlasSize);
   // Only a CPU crop needs storage of the reported size, atlas_texture.cpp:158-163,193-204.
   if (sampling === 'crop' && (width <= 0 || height <= 0)) return null;
 
@@ -92,6 +88,22 @@ export function atlasTextureLayout(
     // `draw` composes the region at `margin.position` inside the reported box
     // (:163); the rest of the box is empty.
     dest: { x: tex.margin.x, y: tex.margin.y },
+  };
+}
+
+// image.cpp:3067-3106
+function imageLayout(region: AtlasRect, width: number, height: number, sheet: ImageSize): AtlasTextureLayout {
+  const x = Math.trunc(region.x);
+  const y = Math.trunc(region.y);
+  const clipped = rect2Intersection(
+    { x, y, w: width, h: height },
+    { x: 0, y: 0, w: sheet.width, h: sheet.height }
+  );
+  return {
+    width,
+    height,
+    source: { x: clipped.x, y: clipped.y, width: clipped.w, height: clipped.h },
+    dest: { x: Math.max(0, -x), y: Math.max(0, -y) },
   };
 }
 

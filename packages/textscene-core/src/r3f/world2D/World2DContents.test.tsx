@@ -1,6 +1,5 @@
 /** What the 2D-world canvas mounts, rendered through @react-three/test-renderer. */
 import { describe, expect, it, vi } from 'vitest';
-import { waitFor } from '@testing-library/react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SelectionProvider } from '../contexts/SelectionContext';
 
@@ -42,7 +41,7 @@ vi.mock('../canvasShader/loadCanvasShaderDraw.js', () => ({
 
 import { World2DContents } from './World2DContents';
 import { createExternalStore } from '@textscene/utils/externalStore';
-import { withProject } from '../testing/ProjectFixture';
+import { withSettledProject } from '../testing/ProjectFixture';
 import { TiledUploadQueue } from '../tiledUpload/TiledUploadQueue';
 import { r3fStateProbe } from '../testing/R3FStateProbe';
 import { hasShadowPass } from '../testing/shadowPassMark';
@@ -130,7 +129,7 @@ describe('World2DContents canvas frame', () => {
 
 describe('World2DContents canvas colour space', () => {
   const canvasIsLinearUnder = async (project: string | null) => {
-    const ProjectFixture = withProject(project);
+    const { ProjectFixture, untilSettled } = withSettledProject(project);
     const rendered = await ReactThreeTestRenderer.create(
       <ProjectFixture>
         <SelectionProvider>
@@ -138,17 +137,24 @@ describe('World2DContents canvas colour space', () => {
         </SelectionProvider>
       </ProjectFixture>
     );
+    await untilSettled();
     return rendered.scene.findAllByProps({ name: 'canvas-linear:true' }).length === 1;
   };
 
   it('draws its items linear when the project turns hdr_2d on', async () => {
-    await waitFor(async () =>
-      expect(await canvasIsLinearUnder('[rendering]\nviewport/hdr_2d=true\n')).toBe(true)
-    );
+    expect(await canvasIsLinearUnder('[rendering]\nviewport/hdr_2d=true\n')).toBe(true);
   });
 
   it('draws its items in sRGB by default', async () => {
     expect(await canvasIsLinearUnder(null)).toBe(false);
+  });
+
+  it('draws its items in sRGB under gl_compatibility, with hdr_2d on too', async () => {
+    expect(
+      await canvasIsLinearUnder(
+        '[rendering]\nrenderer/rendering_method="gl_compatibility"\nviewport/hdr_2d=true\n'
+      )
+    ).toBe(false);
   });
 });
 

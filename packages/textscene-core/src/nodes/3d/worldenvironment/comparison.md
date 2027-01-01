@@ -54,4 +54,4 @@ In a physical project the editor’s preview environment supplies default Camera
 
 Imported GLB lights take their energy from glTF intensity. In physical mode they also read the scene’s overrides for energy, colour, temperature and intensity. The last write to `light_intensity_lux` or `light_intensity_lumens` sets the same value.
 
-Volumetric fog scatters the exposed light times `light_volumetric_fog_energy`. Existing lightmaps read at the normalized exposure divided by `baked_exposure` when camera attributes apply. Lightmap baking, VoxelGI and SDFGI remain outside this coverage.
+Volumetric fog draws only in a Forward+ project, as in Godot. It scatters the exposed light times `light_volumetric_fog_energy`. Existing lightmaps read at the normalized exposure divided by `baked_exposure` when camera attributes apply. Lightmap baking, VoxelGI and SDFGI remain outside this coverage.

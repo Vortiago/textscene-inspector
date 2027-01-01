@@ -1,0 +1,70 @@
+[gd_scene format=3]
+
+; The variables: a canvas_item instance source colour, which gl_compatibility keeps raw, and buffer_size=5000.
+; The tests for each: instanceUniforms.test.ts and nodeInstanceValues.test.ts (the raw colour),
+; projectShaderGlobals.test.ts (the renderer that keeps it raw) and projectSettingsParser.test.ts (the buffer size).
+; No other golden: the other canvas instance uniform golden is in a forward_plus project, which writes linear colours.
+
+[ext_resource type="Texture2D" path="res://textures/sprite2d-marker.png" id="1_marker"]
+
+[sub_resource type="Shader" id="Shader_tint"]
+code = "shader_type canvas_item;
+
+instance uniform vec4 tint : source_color = vec4(0.8, 0.4, 0.2, 1.0);
+instance uniform float strength = 0.5;
+instance uniform int steps : instance_index(9) = 2;
+instance uniform bool inverted;
+instance uniform vec2 shift;
+
+void vertex() {
+	VERTEX += shift;
+}
+
+void fragment() {
+	vec3 shade = tint.rgb * strength + vec3(float(steps) * 0.1, 0.1, 0.0);
+	COLOR = vec4(inverted ? vec3(1.0) - shade : shade, texture(TEXTURE, UV).a * tint.a);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_tint"]
+shader = SubResource("Shader_tint")
+
+[node name="Root" type="Node2D"]
+
+[node name="Warm" type="Sprite2D" parent="."]
+material = SubResource("ShaderMaterial_tint")
+position = Vector2(120, 110)
+texture = ExtResource("1_marker")
+instance_shader_parameters/tint = Color(1, 0.5, 0, 1)
+instance_shader_parameters/strength = 0.25
+instance_shader_parameters/steps = 5
+instance_shader_parameters/shift = Vector2(0, 12)
+
+[node name="Default" type="Sprite2D" parent="."]
+material = SubResource("ShaderMaterial_tint")
+position = Vector2(240, 110)
+texture = ExtResource("1_marker")
+
+[node name="Inverted" type="Sprite2D" parent="."]
+material = SubResource("ShaderMaterial_tint")
+position = Vector2(360, 110)
+texture = ExtResource("1_marker")
+instance_shader_parameters/tint = Color(0, 0.5, 1, 0.75)
+instance_shader_parameters/strength = 1.0
+instance_shader_parameters/inverted = true
+instance_shader_parameters/steps = -1
+
+[node name="Child" type="Sprite2D" parent="Inverted"]
+use_parent_material = true
+position = Vector2(0, 120)
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("1_marker")
+instance_shader_parameters/tint = Color(0.9, 0.2, 0.3, 1)
+
+[node name="Shape" type="Polygon2D" parent="."]
+material = SubResource("ShaderMaterial_tint")
+position = Vector2(120, 260)
+polygon = PackedVector2Array(-50, -40, 50, -40, 60, 40, -60, 40)
+instance_shader_parameters/tint = Color(0.3, 0.9, 0.2, 1)
+instance_shader_parameters/strength = 2.0
+instance_shader_parameters/steps = 0

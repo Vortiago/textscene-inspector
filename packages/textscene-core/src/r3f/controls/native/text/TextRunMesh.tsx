@@ -145,11 +145,7 @@ export interface TextRunProps {
   shadow?: ShadowCastingEffects;
   /** The `layers` of the Label3D the run draws for, which a ReflectionProbe's `cull_mask` tests. */
   layers?: number;
-  /**
-   * Tags the mesh `tscnFrameExcluded`, which `frameSceneBounds.ts` skips. Label3D
-   * only (`LabelGlyphs.tsx`): its glyphs mount asynchronously and could grow the
-   * auto-fit bounds past Godot's camera, which is placed before any text shapes.
-   */
+  /** For a Label3D: `frameSceneBounds.ts` skips the mesh, since the label frames as a point. */
   frameExcluded?: boolean;
   /**
    * What the GeometryInstance3D the run draws for mounts inside the run's mesh (Label3D only):
@@ -461,13 +457,10 @@ export function TextRunMesh({
   const originX = readsOrigin ? itemOrigin.x : 0;
   const phaseY = readsOrigin ? originPhase(itemOrigin).y : 0;
   const linearTint = useItemLinearColor(tint);
-  const isLinearCanvas = useCanvasColorSpace().isLinear;
-  // Godot's glyph is a white coverage mask that the rect modulate tints (`text_server_adv.cpp`
-  // `rasterize_bitmap`). A linear canvas converts that modulate unclamped, so a white raster takes
-  // the tint on its material, and a tint change repaints nothing.
-  // A colour glyph takes its own colour, so a raster that holds one has every colour baked in.
+  const { storesHalfFloats } = useCanvasColorSpace();
+  // The raster is 8-bit, so the material carries a tint above 1. A colour glyph bakes its colours in.
   const rasterColor =
-    isCanvasFontMetrics(fontMetrics) && isLinearCanvas && !drawsColourGlyphs(fontMetrics.outlines)
+    isCanvasFontMetrics(fontMetrics) && storesHalfFloats && !drawsColourGlyphs(fontMetrics.outlines)
       ? linearTint
       : null;
   const ownTint = colourGlyphTintOf(glyphDrawer, fontMetrics, tint, useOwnModulate());

@@ -38,6 +38,7 @@ import {
 import { resolveProjectRoot } from './projectRoot.mjs';
 import { needsOrderedEmissions, stageParticleProbe } from './particleOrder.mjs';
 import { frameSettings, gameWrites, projectWrites, withoutSettings } from './projectSettings.mjs';
+import { canStepShaderTime } from './shaderTime.mjs';
 import { prepareCapture, validateCaptureOptions } from './viewCapture.mjs';
 import { VIEW_PROBE } from './viewProbe.mjs';
 import { restoreScript } from './viewRestore.mjs';
@@ -79,10 +80,7 @@ export const FOG_HISTORY_MAX_CYCLES = 48;
 export const RENDER_QUIET_FRAMES = 150;
 export const RENDER_QUIET_MSEC = 2000;
 
-/**
- * Process frames `_converge` draws before the render wait, so an import lands, the first draw
- * completes and shaped text measures. The tree is paused, so they carry no simulated time.
- */
+/** Process frames before the render wait, in which an import lands and shaped text measures. */
 export const CONVERGENCE_FRAMES = 6;
 
 /** The longest fog convergence, then the quiet window: the frames the render wait allows. */
@@ -378,10 +376,23 @@ export function particlesArg(raw) {
 /** Like `positiveNumber`, but 0 is a meaningful value rather than a mistake. */
 export function nonNegativeNumber(flag, raw) {
   const value = Number(raw);
-  if (!Number.isFinite(value) || value < 0) {
+  if (!Number.isFinite(value) || value < 0 || String(raw).trim() === '') {
     throw new Error(`${flag} needs a non-negative number, got "${raw}"`);
   }
   return value;
+}
+
+export function validateShaderTime({ shaderTime, gpuTimeFrames, particles, previews }, hasParticles = false) {
+  if (shaderTime === undefined) return;
+  if (!canStepShaderTime(shaderTime))
+    throw new Error(
+      `--time needs a non-negative step that fits a finite single-precision float, got ${shaderTime}`
+    );
+  if (previews === false)
+    throw new Error('--time cannot take --no-previews: the runtime needs a running clock');
+  if (hasParticles || particles)
+    throw new Error('--time cannot take --particles: capture each pose separately');
+  if (gpuTimeFrames) throw new Error('--time cannot take --gpu-time: GPU timing needs a running clock');
 }
 
 function vec2(flag, raw) {
@@ -525,6 +536,9 @@ export function parseArgs(argv) {
       case '--patch':
         args.patch = positiveNumber('--patch', argv[++i]);
         break;
+      case '--time':
+        args.shaderTime = nonNegativeNumber('--time', argv[++i]);
+        break;
       case '--particles':
         // The editor animates particles, so a paused reference draws a pose the editor never
         // shows. Godot runs the named seconds through `_advance_particles`, on top of an authored
@@ -560,6 +574,7 @@ export function parseArgs(argv) {
         args.scene = arg;
     }
   }
+  validateShaderTime(args, given.has('--particles'));
   if (args.mode === IN_GAME_MODE) refuseIgnoredByInGame(given);
   validateCaptureOptions(args);
   if (args.gpuTimeFrames > 0) refuseUntimed(args);
@@ -812,6 +827,13 @@ function hostCallRow(call) {
   return `["call", ${gdString(call.path)}, ${gdString(call.method)}, [${call.args.map(gdString).join(', ')}]]`;
 }
 
+// GDScript rounds some decimal literals to an adjacent double, which can cross a frame boundary.
+function shaderTimeExpression(seconds) {
+  const bytes = Buffer.alloc(8);
+  bytes.writeDoubleLE(seconds);
+  return `PackedByteArray([${bytes.join(', ')}]).decode_double(0)`;
+}
+
 /**
  * The bootstrap scene's script: it instantiates the target scene, picks its 2D or 3D path and
  * writes one settled frame. `simSeconds` (`SETTLE_SIM_SECONDS`) is a parameter only so a test can
@@ -838,6 +860,7 @@ export function bootstrapScript({
   canvas2DSize,
   layout2DSize = canvas2DSize,
   particles = PARTICLES_PROCESS_DEFAULT,
+  shaderTime,
   hostCalls = [],
   gpuTimeFrames = 0,
   gpuTimeOut = '',
@@ -860,9 +883,20 @@ export function bootstrapScript({
   }
   const rootWindow = mode === ROOT_WINDOW_MODE;
   const inGame = mode === IN_GAME_MODE;
+  // Step the empty renderer. A process step would also move the scene's particles and transform relays.
+  const startClock =
+    shaderTime === undefined
+      ? ''
+      : `\tEngine.time_scale = 0.0
+	RenderingServer.force_draw(false, ${shaderTimeExpression(shaderTime)})
+`;
+  // node.cpp:1709
+  const waitForRoot = rootWindow || inGame ? '\tawait get_tree().process_frame\n' : '';
   // A positive double divisor whose remainder rounds to exactly zero in a float shader uniform.
   const pinShaderTime =
-    gpuTimeFrames === 0 ? `\tProjectSettings.set_setting(${gdString(TIME_ROLLOVER_SETTING)}, 1e-50)\n` : '';
+    gpuTimeFrames === 0 && shaderTime === undefined
+      ? `\tProjectSettings.set_setting(${gdString(TIME_ROLLOVER_SETTING)}, 1e-50)\n`
+      : '';
   const holdTimeScale = gpuTimeFrames > 0 ? '_hold_time_scale()' : 'Engine.time_scale = 0.0';
   const checkKind = viewCapture
     ? '\tif kind != "3d":\n\t\t_capture_error("expected a 3D scene")\n\t\tget_tree().quit(1)\n\t\treturn\n'
@@ -903,7 +937,8 @@ const CANVAS_2D_SIZE := Vector2i(${canvas2DSize.width}, ${canvas2DSize.height})
 const LAYOUT_2D_SIZE := Vector2i(${layout2DSize.width}, ${layout2DSize.height})
 const RESIZES: Array[Vector2i] = [${resizeTo.map(({ width, height }) => `Vector2i(${width}, ${height})`).join(', ')}]
 const FOG_JITTER_CYCLE_FRAMES := ${FOG_JITTER_CYCLE_FRAMES}
-const FOG_FRAME_NUMBER_LEAD := 2
+# A forced draw advances the rasteriser without incrementing Engine.get_frames_drawn().
+const FOG_FRAME_NUMBER_LEAD := ${shaderTime === undefined ? 2 : 3}
 const FOG_HISTORY_MAX_CYCLES := ${FOG_HISTORY_MAX_CYCLES}
 const RENDER_QUIET_FRAMES := ${RENDER_QUIET_FRAMES}
 const RENDER_QUIET_MSEC := ${RENDER_QUIET_MSEC}
@@ -921,7 +956,7 @@ var _refused := false
 var _capture_frame := NEVER_SETTLES_CAPTURE_FRAME
 
 func _ready() -> void:
-	# A fixed seed, because a GPUParticles3D without use_fixed_seed takes its seed from
+${startClock}	# A fixed seed, because a GPUParticles3D without use_fixed_seed takes its seed from
 	# Math::rand() (gpu_particles_3d.cpp:438-439), and Godot seeds that from the clock.
 	seed(0)
 ${pinShaderTime}	# This is where the settle contract is honoured. SETTLE_SIM_SECONDS is 0, and
@@ -957,7 +992,7 @@ ${gpuTimeFrames > 0 ? '\t\t_hold_time_scale()\n' : ''}	var target: Node = load(S
 ${checkKind}	# A 2D emitter's first draw steps by the frame's delta (cpu_particles_2d.cpp:742-761), its frozen pose by zero.
 	if kind == "2d" and (PARTICLES_PROCESS > 0.0 or PARTICLES_SETTLE):
 		${holdTimeScale}
-	match kind:
+${waitForRoot}	match kind:
 		"in-game":
 			await _render_in_game(target)
 		"2d":
@@ -976,6 +1011,8 @@ func _apply_host_calls(target: Node) -> void:
 			var modes := {}
 			if PREVIEWS:
 				_freeze_game_logic(target, modes)
+			else:
+				_keep_soft_body_boxes(target)
 			await _converge(target.get_viewport())
 			# The next edit can change an ancestor's mode. Restore inheritance before applying it.
 			for changed in modes:
@@ -991,6 +1028,27 @@ func _apply_host_calls(target: Node) -> void:
 			node.set(entry[2], str_to_var(entry[3]))
 		else:
 			node.callv(entry[2], entry[3].map(func(text): return str_to_var(text)))
+
+var _held_soft_bodies := []
+
+# The editor never resets the transform of the body, which would move its children (soft_body_3d.cpp:285-297).
+func _hold_soft_body(body: SoftBody3D) -> void:
+	if body in _held_soft_bodies:
+		return
+	var authored := body.transform
+	var is_top_level := body.top_level
+	body.force_update_transform()
+	body.set_notify_transform(false)
+	body.top_level = is_top_level
+	body.transform = authored
+	if _held_soft_bodies.is_empty():
+		# A lambda here aborts the engine as it quits.
+		RenderingServer.frame_pre_draw.connect(_draw_held_soft_bodies)
+	_held_soft_bodies.append(body)
+
+func _draw_held_soft_bodies() -> void:
+	for body in _held_soft_bodies.filter(is_instance_valid):
+		RenderingServer.instance_set_transform(body.get_instance(), body.global_transform)
 
 func _render_kind(target: Node) -> String:
 	if IN_GAME:
@@ -1015,6 +1073,8 @@ ${restoreNodes}	if PREVIEWS:
 	# A refusal must not reach _place_camera: rendering nothing is the whole point.
 	if not _build_csg(target):
 		return
+	if not PREVIEWS:
+		_keep_soft_body_boxes(target)
 	_place_camera(target)
 ${restoreCamera}${beforeWait}	for size in RESIZES:
 		await _converge(get_viewport())
@@ -1031,35 +1091,37 @@ func _save_capture(source: Viewport) -> void:
 func _save_project_rect(source: Viewport) -> void:
 	_viewport_image(source).get_region(Rect2i(Vector2i.ZERO, LAYOUT_2D_SIZE.min(CANVAS_2D_SIZE))).save_png(OUT)
 
-# An HDR viewport stores linear half floats, which no screen shows as they are: the blit to the
-# screen converts them to sRGB (renderer_compositor_rd.cpp:98). Converted as floats, since
-# Image.linear_to_srgb only reads 8-bit images and would round before it converts.
+# The 8-bit picture of a viewport, as the screen shows it.
 func _viewport_image(source: Viewport) -> Image:
 	_write_renderer(source)
 	var image := source.get_texture().get_image()
 	if source.use_hdr_2d:
-		_linear_to_srgb_in_place(image)
+		_store_as_screen_does(image)
 	# A window shows an opaque viewport's colour alone, but GLES3 blends a subtracting surface's alpha into it.
 	if not source.transparent_bg:
 		image.convert(Image.FORMAT_RGB8)
 	return image
 
-func _linear_to_srgb_in_place(image: Image) -> void:
+# Converted as floats: Image.linear_to_srgb reads 8-bit images alone and would round before it converts.
+func _store_as_screen_does(image: Image) -> void:
 	image.convert(Image.FORMAT_RGBAF)
+	# rasterizer_gles3.cpp:392, renderer_compositor_rd.cpp:98
+	var is_linear := RenderingServer.get_current_rendering_method() != "gl_compatibility"
 	var values := image.get_data().to_float32_array()
 	for index in values.size():
 		if index % 4 != 3:
-			values[index] = _linear_to_srgb_value(values[index])
+			values[index] = _nearest_step(_linear_to_srgb_value(values[index]) if is_linear else values[index])
 	image.set_data(image.get_width(), image.get_height(), false, Image.FORMAT_RGBAF, values.to_byte_array())
 	image.convert(Image.FORMAT_RGBA8)
 
-# Color.linear_to_srgb for one channel, clamped at 0 as the 8-bit store clamps. Returned on the
-# centre of its 8-bit step, because Image.convert truncates (image.cpp:2584) where the screen blit
-# stores the nearest step (UNORM), so a bare value would read one step low half the time.
+# The centre of the value's 8-bit step: Image.convert truncates, and the screen stores the nearest step.
+func _nearest_step(value: float) -> float:
+	return (roundf(clampf(value, 0.0, 1.0) * 255.0) + 0.5) / 255.0
+
+# Color.linear_to_srgb for one channel, clamped at 0 as the 8-bit store clamps.
 func _linear_to_srgb_value(value: float) -> float:
 	value = maxf(value, 0.0)
-	var srgb := 12.92 * value if value < 0.0031308 else 1.055 * pow(value, 1.0 / 2.4) - 0.055
-	return (roundf(srgb * 255.0) + 0.5) / 255.0
+	return 12.92 * value if value < 0.0031308 else 1.055 * pow(value, 1.0 / 2.4) - 0.055
 
 # A 2D scene has nothing to point a camera at: Godot draws it through the
 # canvas transform, and a Control resolves its anchors against the PROJECT
@@ -1108,12 +1170,6 @@ ${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(vp, target)\n' : ''}
 func _render_2d_root(target: Node) -> void:
 	if not SCENE_CAMERA:
 		_disable_2d_cameras(target)
-	# One frame first: _ready runs while the root window is still adding THIS
-	# node, and a second add_child on a parent in that state is rejected outright
-	# (scene/main/node.cpp:1709) — which renders an empty window rather than
-	# failing. Yielding, rather than deferring the call, is what keeps the
-	# particle request below adjacent to the subtree entering the tree.
-	await get_tree().process_frame
 	get_tree().root.add_child(target)
 	_advance_particles(target)
 	await _apply_host_calls(target)
@@ -1245,6 +1301,7 @@ func _freeze_game_logic(node: Node, modes: Dictionary = {}) -> void:
 		# REMOVE first: KEEP_ACTIVE keeps the disabled node in the physics space, where Jolt
 		# rewrites its normals each frame, which the editor never does (soft_body_3d.cpp:459-478).
 		(node as SoftBody3D).disable_mode = SoftBody3D.DISABLE_MODE_REMOVE
+		_hold_soft_body(node)
 		_override_process_mode(node, Node.PROCESS_MODE_DISABLED, modes)
 	if node is Skeleton2D:
 		_keep_stack_running(node as Skeleton2D, modes)
@@ -1276,9 +1333,7 @@ func _override_process_mode(node: Node, mode: Node.ProcessMode, modes: Dictionar
 	node.process_mode = mode
 
 # The root's own scene, so the project's clear colour, environment and window apply.
-# One frame passes first: the root rejects an add_child while it adds this node (node.cpp:1709).
 func _render_in_game(target: Node) -> void:
-	await get_tree().process_frame
 	_advance_particles(target)
 	get_tree().root.add_child(target)
 	await _apply_host_calls(target)
@@ -1544,21 +1599,6 @@ func _write_mode(kind: String) -> void:
 	file.store_string(kind)
 	file.close()
 
-# The scene's world-space AABB — a true read of the FINAL scene bounds, but
-# NOT necessarily the number that placed --frame's camera: this runs AFTER
-# _converge() (six process frames, then the render wait), while _place_camera runs
-# synchronously right after add_child(), before any frame has settled. For a
-# scene holding a Label3D the two calls can disagree, because a fresh
-# Label3D's shaped-text AABB is not available synchronously on add_child()
-# despite NOTIFICATION_ENTER_TREE requesting an update — measured on
-# unit-torus-mesh.tscn: pre-settle _scene_bounds() returns [3,4,3] (each
-# Label3D contributing only its bare position, no extent); this
-# post-settle call returns [4.938,7.445,4.938] once the labels have actually
-# shaped. Rendering the pre-settle box's derived camera reproduces --frame's
-# own picture pixel-for-pixel; this (later, larger) box's camera does not.
-# nodes/3d/label3d/Component.tsx's own doc has the full citation — do not
-# move this call earlier to "fix" the mismatch, since that would change what
-# --emit-bounds reports for every OTHER scene too.
 func _write_bounds(target: Node) -> void:
 	if BOUNDS_OUT == "":
 		return
@@ -1595,6 +1635,33 @@ func _build_csg(node: Node) -> bool:
 
 ${PREVIEW_LIGHTING_GD}
 
+var _framed_camera: Camera3D
+var _framed_target: Node
+var _framed_bounds: AABB
+# Null until the first frame.
+var _last_bounds: Variant = null
+
+func _frame_target(cam: Camera3D, target: Node) -> void:
+	_framed_camera = cam
+	_framed_target = target
+	_fit_framed_camera(_scene_bounds(target))
+	# frame_pre_draw follows the last transform flush of its frame (scene_tree.cpp:721).
+	RenderingServer.frame_pre_draw.connect(_follow_framed_target)
+
+func _follow_framed_target() -> void:
+	var bounds := _scene_bounds(_framed_target)
+	# A chain of relays can settle in a later frame. A cycle has no settled bounds to fit.
+	var is_settled: bool = _last_bounds == null or bounds == _last_bounds
+	_last_bounds = bounds
+	if is_settled and bounds != _framed_bounds:
+		_fit_framed_camera(bounds)
+
+func _fit_framed_camera(bounds: AABB) -> void:
+	_framed_bounds = bounds
+	_fit_bounds(_framed_camera, bounds)
+	# The next flush is a frame away, and this frame draws now.
+	_framed_camera.force_update_transform()
+
 func _place_camera(target: Node) -> void:
 ${
   camera
@@ -1629,12 +1696,18 @@ ${
       }	var cam := Camera3D.new()
 	add_child(cam)
 	cam.fov = FOV
-	var distance := float(${EDITOR_CAMERA_DISTANCE})
 ${
   frame
-    ? `	var bounds := _scene_bounds(target)
+    ? '\t_frame_target(cam, target)'
+    : `\t_look_from_editor_side(cam, Vector3.ZERO, ${EDITOR_CAMERA_DISTANCE})`
+}
+	cam.make_current()`
+}
+
+func _fit_bounds(cam: Camera3D, bounds: AABB) -> void:
+	var distance := float(${EDITOR_CAMERA_DISTANCE})
 	var span: float = maxf(maxf(bounds.size.x, bounds.size.y), bounds.size.z)
-	# A point (an empty particle AABB, a Label3D before its text shapes) has no span to fit, and a
+	# A point (an empty particle AABB, a lone Label3D) has no span to fit, and a
 	# distance of 0 puts the camera inside it. frameSceneBounds.ts keeps the camera's own distance,
 	# which is the editor distance on open.
 	# The narrower half angle, as fitTangent in frameSceneBounds.ts: FOV is vertical (KEEP_HEIGHT).
@@ -1642,13 +1715,11 @@ ${
 	var fit_tangent := tan(deg_to_rad(FOV) / 2.0) * minf(1.0, view_size.x / view_size.y)
 	if span > 0.0:
 		distance = (span / 2.0 / fit_tangent) * ${FRAME_MARGIN}
-	var focus := bounds.get_center()`
-    : `	var focus := Vector3.ZERO`
-}
+	_look_from_editor_side(cam, bounds.get_center(), distance)
+
+func _look_from_editor_side(cam: Camera3D, focus: Vector3, distance: float) -> void:
 	cam.global_position = focus + ${gdVec3(EDITOR_CAMERA_DIRECTION)} * distance
 	cam.look_at(focus, Vector3.UP)
-	cam.make_current()`
-}
 
 func _find_camera(node: Node) -> Camera3D:
 	if SCENE_CAMERA_PATH != "":
@@ -1687,11 +1758,30 @@ func _scene_bounds(node: Node) -> AABB:
 		return any
 	return AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
 
+# The running game resets the transform of each SoftBody3D in its first flush (soft_body_3d.cpp:285-297).
+# Keyed by the body and its mesh, because the game builds a new mesh at the origin.
+var _authored_soft_body_boxes := {}
+
+func _keep_soft_body_boxes(target: Node) -> void:
+	for visual in _visuals(target, true):
+		if visual is SoftBody3D and not _is_reset(visual):
+			_authored_soft_body_boxes[[visual, visual.mesh]] = visual.global_transform * visual.get_aabb()
+
+func _is_reset(body: SoftBody3D) -> bool:
+	return body.top_level and body.transform == Transform3D.IDENTITY
+
+# A Label3D is a point here and in frameSceneBounds.ts, so no camera depends on when its text shapes.
+func _framed_box(visual: VisualInstance3D) -> AABB:
+	if visual is Label3D:
+		return AABB(visual.global_position, Vector3.ZERO)
+	var box := visual.global_transform * visual.get_aabb()
+	return _authored_soft_body_boxes.get([visual, visual.mesh], box) if visual is SoftBody3D else box
+
 func _union(visuals: Array) -> Variant:
 	var bounds := AABB()
 	var seeded := false
 	for visual: VisualInstance3D in visuals:
-		var world: AABB = visual.global_transform * visual.get_aabb()
+		var world := _framed_box(visual)
 		if seeded:
 			bounds = bounds.merge(world)
 		else:
@@ -1914,6 +2004,7 @@ export async function renderReference({
   fov = EDITOR_FOV,
   fovExplicit = false,
   particles = PARTICLES_PROCESS_DEFAULT,
+  shaderTime,
   renderingDriver = null,
   debugCollisions = false,
   hostCalls = [],
@@ -1923,6 +2014,7 @@ export async function renderReference({
   captureNodes = [],
   restore = null,
 }) {
+  validateShaderTime({ shaderTime, particles, gpuTimeFrames, previews });
   const scenePath = resolve(scene);
   if (!existsSync(scenePath)) throw new Error(`No such scene: ${scenePath}`);
   if (!RENDER_MODES.includes(mode)) {
@@ -1984,7 +2076,7 @@ export async function renderReference({
         captureDir,
         captureNodes,
         restore,
-        settings: { width, height, view, hostCalls, particles, debugCollisions, renderingDriver },
+        settings: { width, height, view, hostCalls, particles, shaderTime, debugCollisions, renderingDriver },
       }));
     return await renderInto(work, {
       root,
@@ -2006,6 +2098,7 @@ export async function renderReference({
       fov,
       fovExplicit,
       particles,
+      shaderTime,
       renderingDriver,
       debugCollisions,
       hostCalls,
@@ -2039,6 +2132,7 @@ async function renderInto(
     fov,
     fovExplicit,
     particles,
+    shaderTime,
     renderingDriver,
     debugCollisions,
     hostCalls,
@@ -2089,6 +2183,7 @@ async function renderInto(
         rendererOut,
         fov,
         particles,
+        shaderTime,
         canvas2DSize,
         layout2DSize,
         hostCalls,
@@ -2105,7 +2200,7 @@ async function renderInto(
       join(work, 'project.godot'),
       projectConfig(writes, {
         ...projectSize({ rootWindow, inGame, onHostGpu, width, height, canvas2DSize }),
-        pinShaderTime: gpuTimeFrames === 0,
+        pinShaderTime: gpuTimeFrames === 0 && shaderTime === undefined,
         ...(priorSizes && {
           ...frameSizeOf(priorSizes[0] ?? { width, height }),
           pinWindowToViewport: true,
@@ -2137,9 +2232,16 @@ async function renderInto(
   if (!onHostGpu) await writeDrawingScript();
   const resizes = priorSizes?.length ?? 0;
   const hasImage = () => existsSync(resolve(out));
+  const args = renderArgv(work, {
+    renderingDriver,
+    debugCollisions,
+    gpuTimeFrames,
+    resizes,
+    hostCalls,
+  });
   const render = renderPass({
     run: () =>
-      runGodot(renderArgv(work, { renderingDriver, debugCollisions, gpuTimeFrames, resizes, hostCalls }), {
+      runGodot(args, {
         display: true,
         onHostGpu,
         orderedEmissions,
@@ -2302,6 +2404,9 @@ async function main() {
         '--emit-bounds, --width, --height)'
     );
     console.error('       [--settle]  (wait for a rendered scene here, before the next edit)');
+    console.error(
+      '       [--time seconds]  (hold shader TIME without --particles, --no-previews or --gpu-time)'
+    );
     console.error(
       '       [--set path:property=text]  (before the capture, get_node(path).set(property, ' +
         'str_to_var(text)) from the scene root; repeatable)'

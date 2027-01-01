@@ -17,7 +17,7 @@ import { ProjectClearColor } from '../ProjectClearColor.js';
 import { CanvasFrameRender } from './CanvasFrameRender.js';
 import { CanvasFrameStepsProvider, createCanvasFrameSteps } from './canvasFrameSequence.js';
 import { PendingSuspense } from '../../resources/PendingSuspense.js';
-import { useRootCanvasColorSpace } from '../rootCanvasColorSpace.js';
+import { useRootCanvasColorSpace } from '../viewportRender/viewportCanvasColorSpace.js';
 import { YSortProvider } from '../contexts/YSortContext.js';
 import { CanvasRendererScope } from '../canvasRenderer/CanvasRendererScope.js';
 import { preloadCanvasShaderDraw } from '../canvasShader/loadCanvasShaderDraw.js';

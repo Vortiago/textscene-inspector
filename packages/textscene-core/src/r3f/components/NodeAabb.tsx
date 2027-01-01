@@ -24,7 +24,7 @@ export function FrameAabb({ aabb }: { aabb: Aabb }) {
   return <object3D userData={userData} />;
 }
 
-/** The point at the node origin that a node with `get_aabb() == AABB()` frames as. */
+/** The point at the node origin that a Label3D, or a node with `get_aabb() == AABB()`, frames as. */
 export function FramePoint() {
   return <object3D userData={POINT_USER_DATA} />;
 }

@@ -1,0 +1,44 @@
+[gd_scene format=3]
+
+; The one variable: the atlas frame at shader TIME 2, on the main canvas and in a SubViewport.
+; TileShaderRun.test.tsx checks the source rectangles. paddedAtlas.test.ts checks the pixels of each frame.
+; No other golden: a tile stuck on its first frame draws red here. Both squares must be green.
+
+[ext_resource type="Texture2D" path="res://textures/atlas-quadrants.png" id="1"]
+
+[sub_resource type="TileSetAtlasSource" id="Atlas"]
+texture = ExtResource("1")
+texture_region_size = Vector2i(64, 64)
+0:0/animation_columns = 2
+0:0/animation_frame_0/duration = 1.0
+0:0/animation_frame_1/duration = 2.0
+0:0/animation_frame_2/duration = 0.5
+0:0/0 = 0
+
+[sub_resource type="TileSet" id="Tiles"]
+tile_size = Vector2i(64, 64)
+sources/0 = SubResource("Atlas")
+
+[sub_resource type="ViewportTexture" id="View"]
+viewport_path = NodePath("SubViewport")
+
+[node name="Root" type="Node2D"]
+
+[node name="Layer" type="TileMapLayer" parent="."]
+position = Vector2(416, 260)
+scale = Vector2(2, 2)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("Tiles")
+
+[node name="SubViewport" type="SubViewport" parent="."]
+size = Vector2i(128, 128)
+render_target_update_mode = 4
+
+[node name="Layer" type="TileMapLayer" parent="SubViewport"]
+scale = Vector2(2, 2)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("Tiles")
+
+[node name="View" type="Sprite2D" parent="."]
+position = Vector2(672, 324)
+texture = SubResource("View")

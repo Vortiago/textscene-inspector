@@ -17,6 +17,8 @@ import {
   stringToInt,
 } from '../string/string.js';
 import { stringToDouble } from '../string/strtod.js';
+import { int64ToFloat32, wrapInt32 } from './cInteger.js';
+import { toUint32 } from './intWidth.js';
 import { boolLiteralAsNumber, boolSlotValue, scalarSlotValue } from './variantBool.js';
 import { slotInt } from './intSlots.js';
 import { narrowFloatToInt32 } from './intReader.js';
@@ -203,8 +205,12 @@ export function fileFloatArgument(
   const parsed = readVariant(text, SECTION_READING);
   if ('error' in parsed) return undefined;
   const { value } = parsed;
-  // `parse_tag_assign_eof` reads the first Variant before the setter casts it to float.
-  if (firstVariant) return Math.fround(toFloat(value));
+  if (firstVariant) {
+    // variant.h:386-389
+    if (value.type === VARIANT_TYPE.INT && value.exactInteger)
+      return int64ToFloat32(BigInt(value.exactInteger));
+    return Math.fround(toFloat(value));
+  }
   if (value.type === VARIANT_TYPE.INT || value.type === VARIANT_TYPE.FLOAT) {
     if (!TSCN_FLOAT_RE.test(text)) return undefined;
     // Named infinities and NaN reach the setter as their Variant values (variant_parser.cpp:701-706).
@@ -247,6 +253,30 @@ export function fileVector2iArgument(raw: string): Vector2 | undefined {
   if (converted.type === VARIANT_TYPE.VECTOR2) {
     return { x: narrowFloatToInt32(converted.value[0]!), y: narrowFloatToInt32(converted.value[1]!) };
   }
+}
+
+function integerBits(value: VariantValue): number | undefined {
+  const integer = castVariant(value, VARIANT_TYPE.INT);
+  if (integer.type !== VARIANT_TYPE.INT) return undefined;
+  return wrapInt32(integer.exactInteger ? BigInt(integer.exactInteger) : integer.value);
+}
+
+// variant.h:498-501
+/** @canonical An unsigned 32-bit enum argument cast through the first Variant's int64 value */
+export function fileEnumArgument(raw: string): number | undefined {
+  const parsed = readVariant(raw, SECTION_READING);
+  if ('error' in parsed) return undefined;
+  const bits = integerBits(parsed.value);
+  return bits === undefined ? undefined : toUint32(bits);
+}
+
+// variant.h:360-377
+/** @canonical An int32 argument cast from the first Variant, whatever text follows it */
+export function firstVariantInt32Argument(raw: string): number | undefined {
+  const parsed = readVariant(raw, SECTION_READING);
+  if ('error' in parsed) return undefined;
+  const { value } = parsed;
+  return value.type === VARIANT_TYPE.FLOAT ? narrowFloatToInt32(value.value) : integerBits(value);
 }
 
 /** @canonical The int32 argument a file's Variant passes to a setter (variant.h:360-377). */

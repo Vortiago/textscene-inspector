@@ -1,10 +1,3 @@
-/**
- * An `AtlasTexture`'s layout as a texture of its own size, as Godot presents it
- * (`AtlasTexture::draw`, `scene/resources/atlas_texture.cpp:158-164`; `get_image`
- * :245-256). Consumers size by `image.width`/`image.height` and set their own
- * `repeat` and `offset`, so a sheet with pre-windowed UVs would be re-windowed.
- */
-
 import * as THREE from 'three';
 import { imageSize, readImagePixels, type ImagePixels } from '../../formats/image/imagePixels';
 import { copySampling } from '../copySampling';

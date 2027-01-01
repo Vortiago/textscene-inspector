@@ -24,7 +24,7 @@ export function compileSpatial(
     const spatial = transpileSpatial(code, options);
     if (depthVertex && spatial.repeats) setDepthVertex(spatial.material, depthVertex);
     const declarations = [...spatial.parameters.values()].map((parameter) => parameter.declaration);
-    return { spatial, samplers: shaderSamplers(declarations) };
+    return { spatial, samplers: shaderSamplers(declarations, spatial) };
   } catch (error) {
     return error instanceof ShadingLanguageError ? { refusal: error } : { failure: error };
   }

@@ -38,7 +38,6 @@ export function ShapeShaderQuad({ fill, renderOrder }: { fill: ShapeShaderFill; 
   const clippingPlanes = useControlClipPlanes() as THREE.Plane[];
   const canvasItemMerge = useCanvasItemMerge();
   const space = useCanvasColorSpace();
-  const { isLinear } = space;
   // The shape's material is a ShaderMaterial in the default light mode, whatever the picker's own.
   const canvasModulate = useCanvasModulateFor(null);
   const { w, h } = fill.rect;
@@ -53,8 +52,8 @@ export function ShapeShaderQuad({ fill, renderOrder }: { fill: ShapeShaderFill; 
   }, [uniforms, space, canvasModulate]);
 
   const injection = useMemo(
-    () => shapeFillInjection(fill.fragment, uniforms, isLinear),
-    [fill.fragment, uniforms, isLinear]
+    () => shapeFillInjection(fill.fragment, uniforms, space),
+    [fill.fragment, uniforms, space]
   );
 
   const program = materialProgramInputs({

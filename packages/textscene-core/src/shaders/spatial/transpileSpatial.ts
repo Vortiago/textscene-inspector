@@ -126,6 +126,8 @@ export interface TranspiledSpatial {
   readonly repeats: boolean;
   /** `render_mode particle_trails`: a particle draw makes an instance a particle, not a section. */
   readonly usesParticleTrails: boolean;
+  /** Whether a `source_color` uniform or texture reaches the shader in linear. */
+  readonly usesLinearColors: boolean;
   /** What a frame writes into the material's program. */
   readonly bindings: SceneBindings;
   /** The draw after the surface's that adds the light passes its blend cannot fold, or none. */
@@ -315,6 +317,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     castsShadow: castsShadow(pipeline),
     repeats: repeatsDraws(renderer, options),
     usesParticleTrails: pipeline.depthFlags.has('uses_particle_trails'),
+    usesLinearColors: template.usesLinearColors,
     bindings: template.bindings,
     ...(addedPassMaterial && { addedPassMaterial }),
   };

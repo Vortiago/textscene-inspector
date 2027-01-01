@@ -90,7 +90,7 @@ export async function freshResizeFrame(browser, baseUrl, scene, sizes) {
 async function viewIn(
   context,
   baseUrl,
-  { fixture, hostCalls = [], mode, showCollisions = false, storedDepthRead },
+  { fixture, hostCalls = [], mode, shaderTime, showCollisions = false, storedDepthRead },
   canvas
 ) {
   const navigation = NAVIGATIONS[mode];
@@ -98,6 +98,7 @@ async function viewIn(
   // A 2D context sizes its window for the project frame: these checks size the canvas instead.
   await page.setViewportSize(windowForCanvas(canvas));
   const { target, reason } = await openScene(page, baseUrl, fixture, {
+    shaderTime,
     storedDepthRead: storedDepthRead ?? undefined,
   });
   if (!target) throw new Error(`open ${fixture}: ${reason}`);

@@ -149,18 +149,12 @@ export function passGate(
   return { ...gate, state, isSampled };
 }
 
-/**
- * The frame count and the sampled marks of the passes one orchestrator drives, for one scene.
- * Written only by the orchestrator.
- */
+/** The frame count and sampled marks of one orchestrator's passes, for one scene under one renderer. */
 export class GateClock {
   private index = 0;
   private readonly sampled = new Set<string>();
 
-  /**
-   * `startsUnloaded` makes the first frame count as unloaded, for a clock made for a new scene:
-   * its assets have not registered as pending yet.
-   */
+  /** `startsUnloaded` for a reload, whose assets have not registered as pending yet. */
   constructor(private startsUnloaded = false) {}
 
   /** Starts a frame. The count runs only while the scene is loaded, so frame 1 follows the load. */

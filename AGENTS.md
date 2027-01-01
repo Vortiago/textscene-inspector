@@ -128,8 +128,11 @@ When a hook or a CI job fails, fix the cause.
 `pnpm ref:godot <scene.tscn> [--camera x,y,z] [--probe x,y]` renders through real Godot 4.6
 and prints exact pixels. It is a tool, not a gate.
 
-Reference pictures hold shader `TIME` at zero on both sides, including In-game and across
-`--settle`. Use `--gpu-time` to measure frames with shader time advancing on both sides.
+Reference pictures hold shader `TIME` at zero by default on both sides, including In-game and across `--settle`.
+Use `--time <seconds>` to compare shaders and animated tiles at a specific instant.
+`--time` steps the empty renderer before the scene loads. Use `--particles` separately to advance emitters.
+`--no-previews` needs a running clock, so it cannot take `--time`.
+Use `--gpu-time` to measure frames with shader time advancing on both sides.
 See [the render wait](scripts/godot-ref/render-wait.md) for how this differs from stepping particles.
 
 - Measure, never derive. Put a measurement in the pull request, never in a comparison sheet.
@@ -172,7 +175,7 @@ See [the render wait](scripts/godot-ref/render-wait.md) for how this differs fro
   `ROOT_ONLY_VIEWPORT_PROPERTIES` in `scripts/godot-ref/run.mjs`.
 - `--mode in-game` renders the scene as the game starts it: the scene is the root window's own scene, with the
   project's window size, stretch, default environment and clear colour, and the scene's own cameras. It adds
-  no camera and no preview lighting, removes every script and autoload, and keeps the time at 0. It refuses
+  no camera and no preview lighting, and removes every script and autoload. It refuses
   `--scene-camera`, `--no-previews`, `--camera`, `--look-at`, `--frame`, `--fov`, `--emit-bounds`, `--width`
   and `--height`. `pnpm ref:diff <scenes> --mode in-game` pairs it with our In-game mode at the same window.
 - A 1/255 gap on a channel whose value × 255 is fractional is not a parity defect. The driver

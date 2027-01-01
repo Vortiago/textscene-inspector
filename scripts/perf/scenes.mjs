@@ -104,6 +104,12 @@ export const BUDGET_SCENES = [
     staticBoxes: 1,
     inGameFrame: { width: 320, height: 180 },
   },
+  // 1024 random start times change a frame on most draws. The budget guards draw calls and React commits.
+  {
+    name: 'tile-map-layer-animation',
+    file: 'perf-tile-map-layer-animation.tscn',
+    inGameFrame: { width: 1152, height: 648 },
+  },
   // The two visible emitters keep playing in the In-game view.
   {
     name: 'in-game-particles',

@@ -107,7 +107,11 @@ function usePaddedMap(
   source: AtlasSourceModel,
   gridSize: ImageSize | undefined
 ): RuntimeAtlas | null {
-  const slot = useTexture2D(map, 'plain', undefined, { drawBase: false, samplePlaceholderSheet: true });
+  const slot = useTexture2D(map, 'plain', undefined, {
+    drawBase: false,
+    samplePlaceholderSheet: true,
+    sampling: 'image',
+  });
   // canvas_item.cpp:1802,1816
   const isRefused = !!slot.canvasTexture && !slot.canvasTexture.atlas;
   const { texture } = useRuntimeAtlasTexture(slot, source, isRefused ? undefined : gridSize);

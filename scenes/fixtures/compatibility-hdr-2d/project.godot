@@ -1,0 +1,14 @@
+; A res:// root of its own: the Compatibility renderer and hdr_2d are PROJECT settings.
+
+config_version=5
+
+[application]
+
+config/name="Compatibility HDR 2D"
+run/main_scene="res://unit-sub-viewport-hdr-2d-compatibility.tscn"
+config/features=PackedStringArray("4.6")
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+viewport/hdr_2d=true

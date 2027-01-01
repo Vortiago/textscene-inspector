@@ -22,7 +22,8 @@ as Godot does: its loader leaves the property null (`resource_format_text.cpp:14
 A `GradientTexture2D` with no `gradient` holds no image, so the light draws Godot's 4 by 4 magenta and
 black placeholder at its own size (`gradient_texture.cpp:229-233`, `texture_storage.cpp:588-595`).
 In a `use_hdr_2d` canvas the light adds to the linear albedo with no clamp, and its colour and cookie
-stay as authored (`canvas.glsl:715-760`). The SubViewport sheet shows it.
+stay as authored (`canvas.glsl:715-760`). In a `gl_compatibility` project it adds to the sRGB albedo.
+The SubViewport sheet shows it.
 
 ## Blend modes
 

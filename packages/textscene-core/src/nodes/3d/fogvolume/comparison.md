@@ -9,7 +9,7 @@ renders_as: density, scattering and emission added to the volumetric fog
 
 # FogVolume
 
-A FogVolume adds a local region of fog to the Environment's volumetric fog. A negative-density `FogMaterial` removes fog instead. The previewer runs each volume's fog shader through Godot's `volumetric_fog.glsl` over the froxels its shape covers. It adds the density, albedo and emission the shader writes (ADR-0103). It draws nothing where the Environment's volumetric fog is off.
+A FogVolume adds a local region of fog to the Environment's volumetric fog. A negative-density `FogMaterial` removes fog instead. The previewer runs each volume's fog shader through Godot's `volumetric_fog.glsl` over the froxels its shape covers. It adds the density, albedo and emission the shader writes (ADR-0103). It draws nothing where the Environment's volumetric fog is off, and nothing in a `mobile` or `gl_compatibility` project, as in Godot.
 
 A `FogMaterial` runs the fog shader Godot generates for it. A `ShaderMaterial` of `shader_type fog` runs its own shader, with its uniforms and textures. A fog shader that reads `TIME` redraws the fog each frame that `TIME` moves, as Godot does.
 

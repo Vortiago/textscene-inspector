@@ -5,9 +5,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as imagePixels from '../../resources/formats/image/imagePixels';
 import { imageSize } from '../../resources/formats/image/imagePixels';
 import { texture2DPlaceholder } from '../../resources/textures/texture2DPlaceholder';
+import {
+  frame,
+  setup as animatedTexture,
+} from '../../resources/textures/animatedtexture/animatedTexture.testkit';
 import { decodeAtlasTexture } from '../../resources/textures/atlastexture/decode';
 import { resolveAtlasTexture } from '../../resources/textures/atlastexture/resolveAtlasTexture';
-import { defaultTileData, type AtlasSourceModel } from '../../resources/tileset/types';
+import { defaultTileData, type AtlasSourceModel, type AtlasTileModel } from '../../resources/tileset/types';
 import { createPendingProbe } from '../../resources/testing/pendingProbe';
 import { tileTextureAt } from '../../resources/tileset/testing/tileTexture';
 import { referenceIn } from '../../resources/reading/scopedReference.testkit';
@@ -21,7 +25,7 @@ import { loadWorkerJobs } from '../../workers/loadWorkerJobs';
 import { inThreadJobRunner } from '../../workers/resourceJobs';
 import { topDownTexture } from '../../resources/textures/topDownTexture';
 import { ErrorBoundary } from '@textscene/utils/ErrorBoundary';
-import type { RuntimeAtlas } from './paddedAtlasTexture';
+import { useRuntimeAtlasTexture, type RuntimeAtlas } from './paddedAtlasTexture';
 import { useAtlasDrawOfImage, useAtlasOfImage } from './paddedAtlasTexture.testkit';
 import { JobRecorder, type JobView } from '../frameProfile/jobRecorder';
 import { jobScene, noiseSheet } from '../frameProfile/jobRecorder.testkit';
@@ -33,7 +37,7 @@ const SOURCE: AtlasSourceModel = {
   separation: { x: 0, y: 0 },
   textureRegionSize: { x: 2, y: 2 },
   usesTexturePadding: true,
-  tiles: new Map([['0:0', { sizeInAtlas: { x: 1, y: 1 }, alternatives: new Map() }]]),
+  tiles: new Map([['0:0', { sizeInAtlas: { x: 1, y: 1 }, animation: null, alternatives: new Map() }]]),
 };
 
 function textureOf(): THREE.DataTexture {
@@ -550,6 +554,59 @@ generate_mipmaps = false
 });
 
 describe('useRuntimeAtlasTexture', () => {
+  it('pads the selected AnimatedTexture image once across tile runs and player updates', async () => {
+    const { players, player, gl } = animatedTexture();
+    const first = frame(128, 4);
+    const second = frame(255, 4);
+    player.setImage(0, first);
+    player.setImage(1, second);
+    const release = players.retain(player, { drawBase: false });
+    const slot = { texture: player.proxy, animated: player };
+    const animation = { columns: 0, separation: { x: 0, y: 0 }, speed: 1, mode: 0, durations: [1, 1] };
+    const tile = { ...SOURCE.tiles.get('0:0')!, animation };
+    const source = { ...SOURCE, textureRegionSize: { x: 2, y: 1 }, tiles: new Map([['0:0', tile]]) };
+    const jobs = vi.spyOn(inThreadJobRunner, 'run');
+    const mount = () => renderHook(() => useRuntimeAtlasTexture(slot, source, first.size).texture);
+    try {
+      players.draw(gl, 0, true);
+      const { result, rerender } = mount();
+      await waitFor(() => expect(result.current).not.toBe('building'));
+      const padded = textureIn(result) as THREE.DataTexture;
+      expect(imageSize(padded.image)).toEqual({ width: 8, height: 3 });
+      expect(padded.image.data![7 * 4]).toBe(128);
+
+      players.draw(gl, 0.3, true);
+      expect(player.getImage()).toBe(second.rid);
+      rerender();
+      expect(result.current).toBe(padded);
+      expect(mount().result.current).toBe(padded);
+      expect(jobs).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+    }
+  });
+
+  it('uses the placeholder without a worker job when the AnimatedTexture has no image', async () => {
+    const { player } = animatedTexture();
+    const slot = { texture: player.proxy, animated: player, getImage: () => null };
+    const jobs = vi.spyOn(inThreadJobRunner, 'run');
+    const { result } = renderHook(() => useRuntimeAtlasTexture(slot, SOURCE, player.size));
+    // A copy starts its job one task after the effect.
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve)));
+    expect(result.current.texture).toBe(texture2DPlaceholder());
+    expect(jobs).not.toHaveBeenCalled();
+  });
+
+  it('keeps the live AnimatedTexture for an unpadded source', () => {
+    const { player } = animatedTexture();
+    const snapshot = vi.spyOn(player, 'snapshot');
+    const slot = { texture: player.proxy, animated: player };
+    const source = { ...SOURCE, usesTexturePadding: false };
+    const { result } = renderHook(() => useRuntimeAtlasTexture(slot, source, player.size));
+    expect(result.current.texture).toBe(player.proxy);
+    expect(snapshot).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])(
     'links the sampled padded output to the noise sheet with crop = %s',
     async (crop) => {
@@ -948,6 +1005,35 @@ describe('useRuntimeAtlasTexture', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  it('shares pixels across timing changes and rebuilds for each change of frame layout', async () => {
+    const texture = new THREE.DataTexture(new Uint8Array(8 * 8 * 4).fill(255), 8, 8);
+    const animation = { columns: 2, separation: { x: 0, y: 0 }, speed: 1, mode: 0, durations: [1, 2, 1] };
+    const copy = async (changes: Partial<typeof animation>) => {
+      const source = structuredClone(SOURCE);
+      source.tiles.get('0:0')!.animation = { ...animation, ...changes };
+      return textureIn((await builtCopy(texture, source)).result);
+    };
+    const original = await copy({});
+    expect(await copy({ speed: 2, mode: 1, durations: [3, 2, 1] })).toBe(original);
+    expect(await copy({ columns: 3 })).not.toBe(original);
+    expect(await copy({ separation: { x: 1, y: 0 } })).not.toBe(original);
+    expect(await copy({ separation: { x: 0, y: 1 } })).not.toBe(original);
+    expect(await copy({ durations: [1, 2] })).not.toBe(original);
+    const unchecked = structuredClone(SOURCE);
+    unchecked.tiles.get('0:0')!.animation = animation;
+    unchecked.tiles.get('0:0')!.frameReservation = 'unchecked';
+    expect(textureIn((await builtCopy(texture, unchecked)).result)).not.toBe(original);
+    expect(textureIn((await builtCopy(texture, SOURCE)).result)).not.toBe(original);
+  });
+
+  it('drops the previous pixels if placement is refused but the alternative remains', async () => {
+    const texture = textureOf();
+    const original = await builtCopy(texture, SOURCE);
+    const refused = structuredClone(SOURCE);
+    refused.tiles.get('0:0')!.frameReservation = 'refused';
+    expect(textureIn((await builtCopy(texture, refused)).result)).not.toBe(textureIn(original.result));
+  });
+
   it('distinguishes every grid and ordered tile input on the same texture', async () => {
     const texture = new THREE.DataTexture(
       Uint8Array.from({ length: 64 }, (_, i) => i),
@@ -955,7 +1041,7 @@ describe('useRuntimeAtlasTexture', () => {
       4
     );
     const source = structuredClone(SOURCE);
-    const wide = { sizeInAtlas: { x: 2, y: 1 }, alternatives: new Map() };
+    const wide: AtlasTileModel = { sizeInAtlas: { x: 2, y: 1 }, animation: null, alternatives: new Map() };
     source.tiles.set('1:0', source.tiles.get('0:0')!);
     source.tiles.set('0:0', wide);
     const original = await builtCopy(texture, source);

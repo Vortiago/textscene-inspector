@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { canStepShaderTime } from './shaderTime.mjs';
 
 export const CONVENTION = {
   floats: 'float32-le-hex',
@@ -56,9 +57,13 @@ function hostOperation(row) {
 
 function validateSettings(settings) {
   check(positive(settings?.width) && positive(settings.height), 'settings.size');
-  const { view, hostCalls, particles, renderingDriver, debugCollisions, captureNodes } = settings;
+  const { view, hostCalls, particles, shaderTime, renderingDriver, debugCollisions, captureNodes } = settings;
   check(Array.isArray(hostCalls) && hostCalls.every(hostOperation), 'settings.hostCalls');
   check(particles === 'settle' || (Number.isFinite(particles) && particles >= 0), 'settings.particles');
+  check(
+    shaderTime === undefined || (canStepShaderTime(shaderTime) && particles === 0),
+    'settings.shaderTime'
+  );
   check([null, 'vulkan'].includes(renderingDriver), 'settings.renderingDriver');
   check(typeof debugCollisions === 'boolean', 'settings.debugCollisions');
   check(vector(view?.camera) && vector(view.lookAt), 'settings.view.camera');

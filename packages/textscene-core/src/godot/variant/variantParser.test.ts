@@ -16,9 +16,11 @@ import {
   dictKey,
   dictNumberEntries,
   dictStringField,
+  fileEnumArgument,
   fileFloat32ArrayArgument,
   fileFloatArgument,
   fileInt32Argument,
+  firstVariantInt32Argument,
   isNilLiteral,
   nodePathLiteral,
   packedArrayCallAnywhere,
@@ -62,6 +64,14 @@ describe('fileFloatArgument', () => {
     expect(fileFloatArgument('0.123456789', 'firstVariantFloat32')).toBe(Math.fround(0.123456789));
   });
 
+  it('rounds an integer directly to float32 while a FLOAT token passes through a double', () => {
+    const aboveHalf = 2n ** 60n + 2n ** 36n + 1n;
+    expect(fileFloatArgument(String(aboveHalf), 'firstVariantFloat32')).toBe(2 ** 60 + 2 ** 37);
+    expect(fileFloatArgument(`-${aboveHalf}`, 'firstVariantFloat32')).toBe(-(2 ** 60 + 2 ** 37));
+    expect(fileFloatArgument(`${aboveHalf}.0`, 'firstVariantFloat32')).toBe(2 ** 60);
+    expect(fileFloatArgument(String(aboveHalf))).toBe(Number(aboveHalf));
+  });
+
   it('refuses an invalid first Variant', () => {
     expect(fileFloatArgument('unknown', 'firstVariantFloat32')).toBeUndefined();
   });
@@ -76,7 +86,43 @@ describe('fileFloatArgument', () => {
   });
 });
 
+describe('fileEnumArgument', () => {
+  it('casts a float through int64 before keeping its low 32 bits', () => {
+    expect(fileEnumArgument('4294967297.0oops')).toBe(1);
+    expect(fileEnumArgument('nan')).toBe(0);
+  });
+
+  it('returns unsigned bits for a negative value and keeps wide integer precision', () => {
+    expect(fileEnumArgument('-1')).toBe(4294967295);
+    expect(fileEnumArgument('9007199254740993oops')).toBe(1);
+  });
+
+  it('refuses an unreadable Variant', () => {
+    expect(fileEnumArgument('unknown')).toBeUndefined();
+  });
+});
+
+describe('firstVariantInt32Argument', () => {
+  it('reads the first Variant and keeps wide integer precision', () => {
+    expect(firstVariantInt32Argument('2oops')).toBe(2);
+    expect(firstVariantInt32Argument('9007199254740993oops')).toBe(1);
+    expect(firstVariantInt32Argument('false')).toBe(0);
+  });
+
+  it('casts a float directly to int32', () => {
+    expect(firstVariantInt32Argument('4294967297.0oops')).toBe(-(2 ** 31));
+  });
+
+  it('refuses an invalid first Variant', () => {
+    expect(firstVariantInt32Argument('unknown')).toBeUndefined();
+  });
+});
+
 describe('fileInt32Argument', () => {
+  it('refuses text after the number', () => {
+    expect(fileInt32Argument('2oops')).toBeUndefined();
+  });
+
   // Godot 4.6.3 stores each of these in the int property `settings/0/root_bone` of a CCDIK3D.
   it.each([
     ['1', 1],

@@ -125,8 +125,14 @@ describe('the drawing buffer copy', () => {
     expect(fragments.some((fragment) => fragment.includes(ENCODES_AND_WRITES_ALPHA_ONE))).toBe(true);
   });
 
-  it('copies the sRGB frame of a root with no hdr_2d as it is', async () => {
-    const fragments = await copyFragmentsOneFrameIn('[rendering]\nviewport/hdr_2d=false\n');
+  it.each([
+    ['a root with no hdr_2d', 'viewport/hdr_2d=false'],
+    [
+      'an HDR root under gl_compatibility',
+      'renderer/rendering_method="gl_compatibility"\nviewport/hdr_2d=true',
+    ],
+  ])('copies the sRGB frame of %s as it is', async (_root, settings) => {
+    const fragments = await copyFragmentsOneFrameIn(`[rendering]\n${settings}\n`);
     expect(fragments).not.toHaveLength(0);
     expect(fragments.some((fragment) => fragment.includes('sRGBTransfer'))).toBe(false);
   });

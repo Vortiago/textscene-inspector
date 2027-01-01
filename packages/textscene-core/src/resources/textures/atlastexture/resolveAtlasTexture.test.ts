@@ -31,6 +31,29 @@ describe('resolveAtlasTexture', () => {
     expect(resolution?.key).toEqual(expect.any(String));
   });
 
+  it('keeps blank image overhangs separate from the clamped draw in the cache', () => {
+    const sheet = new THREE.DataTexture(new Uint8Array([10, 0, 0, 255, 20, 0, 0, 255]), 2, 1);
+    const cell = decodeAtlasTexture({ region: 'Rect2(-1, 0, 4, 1)' });
+    const draw = resolveAtlasTexture(cell, sheet)!;
+    const image = resolveAtlasTexture(cell, sheet, 'image')!;
+    const red = (texture: THREE.Texture) => {
+      const { data } = (texture as THREE.DataTexture).image;
+      return Array.from(data!).filter((_, index) => index % 4 === 0);
+    };
+
+    expect(red(draw.texture)).toEqual([10, 10, 20, 20]);
+    expect(red(image.texture)).toEqual([0, 10, 20, 0]);
+    expect(resolveAtlasTexture(cell, sheet, 'image')?.texture).toBe(image.texture);
+    expect(resolveAtlasTexture(cell, sheet)?.texture).toBe(draw.texture);
+  });
+
+  it('leaves the whole image transparent when the region misses the sheet', () => {
+    const sheet = new THREE.DataTexture(new Uint8Array(16).fill(255), 2, 2);
+    const cell = decodeAtlasTexture({ region: 'Rect2(3, 4, 2, 1)' });
+    const image = resolveAtlasTexture(cell, sheet, 'image')!.texture as THREE.DataTexture;
+    expect(image.image.data).toEqual(new Uint8Array(8));
+  });
+
   it('shares a pinned crop across wrappers and releases it after both readers leave', () => {
     const sheet = new THREE.DataTexture(new Uint8Array(1024 * 3072 * 4), 1024, 3072);
     const read = (id: string, region = 'Rect2(0,0,1024,3072)') =>

@@ -150,6 +150,23 @@ describe('writeBatchRecords', () => {
     expect(buffers.map(({ version }) => version)).toEqual(versions.map((version) => version + 1));
   });
 
+  it('updates the unsigned instance offset of every record in the same batch', () => {
+    const geometry = batch();
+    const offsets = geometry.getAttribute('attrib_G');
+    const offsetsByLocation = [
+      [32, 32],
+      [0, 0],
+      [-1, 0xffffffff],
+      [undefined, 0xffffffff],
+    ] as const;
+    for (const [location, word] of offsetsByLocation) {
+      const item = { transform: IDENTITY, finalModulate: WHITE, instanceUniformsLocation: location };
+      writeBatchRecords(geometry, item, 2, () => {});
+      expect([offsets.getW(0), offsets.getW(1)]).toEqual([word, word]);
+    }
+    geometry.dispose();
+  });
+
   it('clears unused lanes and the instance offset before reusing the same staging record', () => {
     const geometry = batch();
     const start = { transform: MOVED, finalModulate: WHITE, instanceUniformsLocation: 92 };

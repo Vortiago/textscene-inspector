@@ -14,7 +14,7 @@ export function compileFog(code: string, options: FogOptions): FogCompile {
   try {
     const fog = transpileFog(code, options);
     const declarations = [...fog.parameters.values()].map((parameter) => parameter.declaration);
-    return { fog, samplers: shaderSamplers(declarations) };
+    return { fog, samplers: shaderSamplers(declarations, { usesLinearColors: true }) };
   } catch (error) {
     return error instanceof ShadingLanguageError ? { refusal: error } : { failure: error };
   }

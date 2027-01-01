@@ -16,6 +16,11 @@ quadrants in Godot's cell order, as on TileMapLayer (`tile_map_layer.cpp:306-311
 tile material or `z_index`. Each canvas item takes its own lights at its layer's
 `z_index` plus the tile's own. A tile samples its atlas as on TileMapLayer, with
 `use_texture_padding` honoured, and lights through its CanvasTexture's normal map as there.
+Animated tiles follow shader `TIME`.
+The previewer starts with **Display > Play shaders** off. Switching it on starts playback.
+Switching it off holds the current frame. The In-game view always plays the frames.
+Random starts use the layer path, so a reload keeps the pattern.
+The offset also selects the frame at `TIME` zero.
 A cell that names a scene tile of a scene-collection source instantiates its scene as a child
 of the TileMap, as on TileMapLayer (`tile_map_layer.cpp:1645-1652`). The instance takes the
 TileMap's transform and neither the layer's `modulate` nor its `z_index`.
@@ -55,7 +60,8 @@ passes through as the raw reference string, so a dangling reference draws no til
 
 ## Known limitations
 
-- **Resource gap** Animated tiles show their first frame, and legacy formats 0 and 1 draw
-  nothing.
+- **Approximated** With Play shaders off, the previewer holds the frame while Godot's editor keeps playing.
+- **Approximated** Tiles with random start times can show other frames than in Godot.
+- **Resource gap** Legacy formats 0 and 1 draw nothing.
 - **Approximated** The collision shapes of the tiles draw as on TileMapLayer, but only with the Collisions
   toggle: Force Show and Force Hide have no effect.
