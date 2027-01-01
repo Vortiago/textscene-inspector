@@ -1,4 +1,6 @@
 import type * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
+import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import {
   lastFrameShape,
   type LastFrameShape,
@@ -14,6 +16,29 @@ export interface LastFrameSettings extends FrameInputs {
   isSsrHalfSize: boolean;
   draw: LastFrameDraw;
 }
+
+/** One viewport's follow-up also draws the others. Restarting their traces could keep a still view busy. */
+class HistoryRequests {
+  private frame = -1;
+  private requested = -1;
+  private input = -1;
+
+  /** The last frame drawn for a reason outside the history passes. @perFrame */
+  inputFrame(frame: number): number {
+    if (frame !== this.frame) {
+      this.frame = frame;
+      if (frame !== this.requested) this.input = frame;
+    }
+    return this.input;
+  }
+
+  /** @perFrame */
+  askNext(): void {
+    this.requested = this.frame + 1;
+  }
+}
+
+const requestsOf = perObject((_renderer: THREE.WebGLRenderer) => new HistoryRequests());
 
 /** The colour SSR and SSIL read from the frame before (`ss_effects.cpp:366-420`). */
 export class WorldLastFrame {
@@ -42,14 +67,16 @@ export class WorldLastFrame {
       this.frames = new FollowUpFrames(readsLight);
       this.context = renderer.state;
     }
-    this.frames.begin(camera, settings);
+    this.frames.begin(camera, settings, requestsOf(renderer).inputFrame(canvasShaderTime(renderer).frame));
     return buffers;
   }
 
   /** Frames still to draw. The caller restores the renderer's target. */
   finish(renderer: THREE.WebGLRenderer, frame: THREE.Texture): number {
     this.draw!.copyLastFrame(renderer, this.buffers.current!, frame);
-    return this.frames!.copied();
+    const left = this.frames!.copied();
+    if (left) requestsOf(renderer).askNext();
+    return left;
   }
 
   release(renderer: THREE.WebGLRenderer): void {

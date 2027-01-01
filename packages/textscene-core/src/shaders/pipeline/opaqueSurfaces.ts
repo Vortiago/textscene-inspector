@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ProjectedObjects } from './projectedObjects.js';
 import { cameraFrustum } from './cameraFrustum.js';
-import { isEngineDraw } from './engineDraw.js';
+import { isEngineMesh } from './engineDraw.js';
 import type { DrawScope } from './drawScope.js';
 import { setNodeObject } from './nodeObject.js';
 import type { SurfaceRepeat } from './repeats/surfaceRepeat.js';
@@ -102,7 +102,7 @@ function collectSurfaces(child: THREE.Object3D, groupOrder: number): void {
 /** @perFrame */
 function collectObjectSurfaces(object: DrawnObject, groupOrder: number): void {
   // A host callback that accepts every material would otherwise draw the sentinel that started its pass.
-  if (isEngineDraw(object)) return;
+  if (isEngineMesh(object)) return;
   const { geometry, material } = object;
   if (!Array.isArray(material)) {
     if (isShown(material)) pushSurface(object, material, null, groupOrder);

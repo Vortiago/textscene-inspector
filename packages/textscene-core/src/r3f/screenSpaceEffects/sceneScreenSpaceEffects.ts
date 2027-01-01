@@ -198,6 +198,7 @@ export class SceneScreenSpaceEffects {
     this.worlds.delete(target);
   }
 
+  /** Godot refraction reads the finished opaque list. Three draws transmission first. */
   private beginOpaque(camera: THREE.Camera): void {
     const render = this.renders.at(-1);
     if (!render?.world || this.renderer.getRenderTarget() !== render.target) return;

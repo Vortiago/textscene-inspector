@@ -12,6 +12,9 @@ import {
   SSIL_PROJECT_DEFAULTS,
 } from '../../godot/rendering/environment/screenSpaceIndirectLighting.js';
 import { createBackBuffers } from '../../shaders/spatial/backBuffers.js';
+import { generatedMaterial } from '../../shaders/material/baseMaterialShader.js';
+import { disposeSpatial, transpileSpatial } from '../../shaders/spatial/transpileSpatial.js';
+import { SCREEN_SPACE_STATE, screenSpaceState } from '../screenSpaceEffects/screenSpaceState.js';
 import { setBuffersRead } from '../../shaders/spatial/buffersRead.js';
 import { PLAIN_SAMPLERS } from '../../shaders/spatial/storedSampler.js';
 import {
@@ -21,6 +24,7 @@ import {
 } from '../../shaders/pipeline/depthPrepass.js';
 import { createSceneDepthPrepass } from './depthPrepass.js';
 import { drawWithDebugSurfaces, setDebugReplacements } from '../../shaders/pipeline/debugSurfaces.js';
+import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { timeEachDraw } from '../frameProfile/frameRecording.js';
 import { setNormalRoughnessDraw } from '../../shaders/pipeline/normalRoughnessDraws.js';
 import { installEffectStageReader } from '../../shaders/effects/effectStageReader.js';
@@ -151,11 +155,11 @@ async function view(
     surface.geometry.dispose();
     for (const material of [surface.material, reader.material, plain, normals]) material.dispose();
   });
-  function draw(target: THREE.WebGLRenderTarget) {
+  function draw(target: THREE.WebGLRenderTarget, root: THREE.Object3D = scene) {
     draws.length = 0;
     normalTargets.length = 0;
     renderer.setRenderTarget(target);
-    renderer.render(scene, camera);
+    renderer.render(root, camera);
     return draws;
   }
   return { surface, reader, draw, normalTargets, back, scene, depth, renderer, camera, settings };
@@ -247,9 +251,10 @@ describe.each([0, 4])('debug material at WebGL samples=%i', (samples) => {
     { name: 'only a screen read', hint: 'hint_screen_texture', replaced: false },
   ];
 
-  it.each(cases)(
-    'uses the depth of the right material in Lighting with $name',
-    async ({ replaced, ...inputs }) => {
+  const modes = ['lighting', 'shadow-splits'] as const;
+  it.each(modes.flatMap((mode) => cases.map((row) => ({ ...row, mode }))))(
+    'uses the depth and normals of the right material in $mode with $name',
+    async ({ mode, replaced, ...inputs }) => {
       const { draw, surface } = await view(inputs, createSceneDepthPrepass);
       const replacement = new THREE.MeshBasicMaterial();
       const depth = new THREE.MeshDepthMaterial({ colorWrite: false });
@@ -272,7 +277,7 @@ describe.each([0, 4])('debug material at WebGL samples=%i', (samples) => {
         },
       }));
       const target = worldBuffer(samples);
-      const original = drawWithDebugSurfaces('lighting', draw, target);
+      const original = drawWithDebugSurfaces(mode, draw, target);
       expect(original).toEqual(replaced ? ['colour'] : ['depth', 'colour']);
       const expected = replaced ? Array<string>(samples || 1).fill('normal') : [];
       if (samples && replaced) expected.push('depth');
@@ -353,6 +358,52 @@ describe('prepass targets', () => {
     expect(frame()).toBe(initial - 1);
     world.setSize(48, 48);
     expect(frame()).toBe(initial);
+  });
+
+  it.each(['ssr', 'ssil'] as const)(
+    'settles %s after a host moves a surface without a scene edit',
+    async (effect) => {
+      let requests = 0;
+      const { draw, renderer, surface } = await view({ effect, requestFrame: () => requests++ });
+      const world = worldBuffer();
+      let tick = 0;
+      function frame() {
+        canvasShaderTime(renderer).advance(++tick, 0, 3600);
+        requests = 0;
+        draw(world);
+        const left = takeFramesToConverge(renderer);
+        expect(requests).toBe(left > 0 ? 1 : 0);
+        return left;
+      }
+      const first = frame();
+      expect(first).toBeGreaterThan(0);
+      for (let left = first - 1; left >= 0; left--) expect(frame()).toBe(left);
+      surface.position.x += 0.25;
+      expect(frame()).toBe(first);
+      for (let left = first - 1; left >= 0; left--) expect(frame()).toBe(left);
+    }
+  );
+
+  it('lets a reflection rest while a second viewport finishes gathering light', async () => {
+    const { renderer, draw, settings } = await view({ effect: 'ssr' });
+    const reflection = worldBuffer();
+    const bounce = worldBuffer();
+    const light = (await settingsFor('ssil', true)).indirectLight;
+    let tick = 0;
+    function frame() {
+      canvasShaderTime(renderer).advance(++tick, 0, 3600);
+      settings!.indirectLight = null;
+      draw(reflection);
+      const trace = takeFramesToConverge(renderer);
+      settings!.indirectLight = light;
+      draw(bounce);
+      return [trace, takeFramesToConverge(renderer)] as const;
+    }
+    const [trace, gathers] = frame();
+    expect(trace).toBe(1);
+    expect(gathers).toBeGreaterThan(1);
+    for (let left = gathers - 1; left >= 0; left--) expect(frame()).toEqual([0, left]);
+    expect(frame()).toEqual([trace, gathers]);
   });
 
   it('draws the first reflection again after switching out of indirect lighting', async () => {
@@ -448,23 +499,61 @@ describe('prepass targets', () => {
     expect(freedDepths).toHaveLength(0);
   });
 
-  it('lets a classic material fill depth while leaving normal writes disabled', async () => {
-    const { scene, draw } = await view();
-    const world = worldBuffer();
-    const classic = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
-    const writes: { colorWrite: boolean; depthWrite: boolean; depthTest: boolean }[] = [];
-    classic.material.onBeforeRender = (gl) => {
-      if (gl.getRenderTarget() === world) return;
-      const { colorWrite, depthWrite, depthTest } = classic.material;
-      writes.push({ colorWrite, depthWrite, depthTest });
+  it('copies the opaque scene with SSAO before a refracting StandardMaterial3D draws', async () => {
+    const { scene, surface, draw } = await view({ effect: 'ssao', shader: false });
+    const glass = generatedMaterial('StandardMaterial3D', { refraction_enabled: 'true' }, {});
+    const refraction = transpileSpatial(glass.surface.code);
+    onTestFinished(() => disposeSpatial(refraction));
+    const pane = new THREE.Mesh(surface.geometry, refraction.material);
+    scene.add(pane);
+    const stages: string[] = [];
+    surface.material.onBeforeRender = () => {
+      expect(screenSpaceState[SCREEN_SPACE_STATE.showsOcclusion]).toBe(1);
+      stages.push('opaque');
     };
-    scene.add(classic);
-    draw(world);
-    expect(writes).toEqual([{ colorWrite: false, depthWrite: true, depthTest: true }]);
-    expect(classic.material.colorWrite).toBe(true);
-    classic.geometry.dispose();
-    classic.material.dispose();
+    onTestFinished(
+      installEffectStageReader((_gl, name) => {
+        if (name === 'screen copy') stages.push(name);
+      })
+    );
+    pane.onBeforeRender = () => {
+      stages.push('refraction');
+    };
+    draw(worldBuffer());
+    expect(stages).toEqual(['opaque', 'screen copy', 'refraction']);
   });
+
+  it('draws the shared prepass when the host renders a mesh as the root', async () => {
+    const { surface, scene, draw, back, normalTargets } = await view();
+    surface.removeFromParent();
+    surface.add(...scene.children);
+    const target = worldBuffer();
+    expect(draw(target, surface)).toEqual(['normal', 'colour']);
+    expect(normalTargets[0]!.depthTexture).toBe(target.depthTexture);
+    expect(back.textures.normalRoughness).toBe(normalTargets[0]!.texture);
+  });
+
+  it.each([false, true])(
+    'keeps the classic material depth-only under SSAO with shader read=%s',
+    async (shader) => {
+      const { scene, draw, normalTargets } = await view({ effect: 'ssao', shader });
+      const world = worldBuffer();
+      const classic = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+      const writes: { colorWrite: boolean; depthWrite: boolean; depthTest: boolean }[] = [];
+      classic.material.onBeforeRender = (gl) => {
+        if (gl.getRenderTarget() === world) return;
+        const { colorWrite, depthWrite, depthTest } = classic.material;
+        writes.push({ colorWrite, depthWrite, depthTest });
+      };
+      scene.add(classic);
+      draw(world);
+      expect(normalTargets[0]!.depthTexture).toBe(world.depthTexture);
+      expect(writes).toEqual([{ colorWrite: false, depthWrite: true, depthTest: true }]);
+      expect(classic.material.colorWrite).toBe(true);
+      classic.geometry.dispose();
+      classic.material.dispose();
+    }
+  );
 
   it('never attaches an external renderbuffer as a texture', async () => {
     const { draw, normalTargets } = await view();

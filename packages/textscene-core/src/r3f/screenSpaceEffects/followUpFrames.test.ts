@@ -10,7 +10,7 @@ describe.each([false, true])('last frame with indirect lighting %s', (readsLight
     const camera = new THREE.PerspectiveCamera();
     const work = createViewWork();
     function draw(revision: number) {
-      frames.begin(camera, { revision, work, quality: DEFAULT_QUALITY });
+      frames.begin(camera, { revision, work, quality: DEFAULT_QUALITY }, 1);
       return frames.copied();
     }
     const finish = work.textures.begin();

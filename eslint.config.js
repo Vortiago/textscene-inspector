@@ -135,7 +135,7 @@ const SHADER_MODULE_IMPORTS = {
     'The shader module imports only three.js, godot/, @textscene/utils/{byKey,perObject,truncate,logger} and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
 };
 
-// The effects and the shader's back buffer each used to draw every opaque surface again.
+// One normal-roughness prepass serves the effects and the shader's back buffer.
 const SHARED_NORMAL_ROUGHNESS = {
   group: [
     '**/pipeline/normalRoughnessDraws',
