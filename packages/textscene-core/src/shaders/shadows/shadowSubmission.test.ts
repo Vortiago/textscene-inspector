@@ -218,6 +218,60 @@ describe('ShadowSubmission', () => {
     WHOLE_FRAME_TIMEOUT
   );
 
+  it.each([false, true])(
+    'keeps untouched maps and repairs an interrupted filter change with an intervening view of another light = %s',
+    async (interveningView) => {
+      const { renderer, scene } = await stage();
+      const first = new THREE.DirectionalLight();
+      const next = new THREE.DirectionalLight();
+      first.castShadow = next.castShadow = true;
+      const caster = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+      caster.position.z = -4;
+      caster.castShadow = true;
+      caster.frustumCulled = false;
+      scene.add(...boxes(), caster, first, next);
+      onTestFinished(() => {
+        first.dispose();
+        next.dispose();
+        caster.geometry.dispose();
+        caster.material.dispose();
+      });
+      const view = cameraOnScene();
+      const map = renderer.shadowMap;
+      map.enabled = map.autoUpdate = true;
+      map.type = THREE.PCFShadowMap;
+      renderer.render(scene, view);
+      const kept = next.shadow.map!;
+      expect(kept.depthTexture?.compareFunction).toBe(THREE.LessEqualCompare);
+      let disposed = false;
+      kept.addEventListener('dispose', () => {
+        disposed = true;
+      });
+      const error = new Error('interrupted first light');
+      const before = caster.onBeforeShadow;
+      caster.onBeforeShadow = () => {
+        if (renderer.getRenderTarget() === first.shadow.map) throw error;
+      };
+      map.type = THREE.BasicShadowMap;
+      expect(() => drawOffscreen(renderer, () => renderer.render(scene, view))).toThrow(error);
+      caster.onBeforeShadow = before;
+      expect(first.shadow.map?.depthTexture?.compareFunction).toBeNull();
+
+      map.type = THREE.PCFShadowMap;
+      next.shadow.autoUpdate = next.shadow.needsUpdate = false;
+      if (interveningView) {
+        const other = new THREE.Scene().add(...boxes(), next);
+        drawOffscreen(renderer, () => renderer.render(other, cameraOnScene()));
+        scene.add(next);
+      }
+      renderer.render(scene, view);
+      expect(first.shadow.map?.depthTexture?.compareFunction).toBe(THREE.LessEqualCompare);
+      expect(disposed).toBe(false);
+      expect(next.shadow.map === kept).toBe(true);
+    },
+    WHOLE_FRAME_TIMEOUT
+  );
+
   it(
     'invalidates non-casting receivers when the shadow map type changes',
     async () => {

@@ -135,10 +135,26 @@ function preserveTargets(map: THREE.WebGLShadowMap): THREE.WebGLShadowMap['rende
       }
       map.needsUpdate = true;
     }
-    // Three can have replaced a native target before a failed draw recorded the new filter.
+  }
+
+  function needsRepair(light: THREE.Light) {
+    return incompatibleNativeShadow(light, map.type) !== null;
+  }
+
+  /** @notPerFrame only after a filter change left a native target with a different sampler */
+  function repairInOrder(lights: THREE.Light[], scene: THREE.Scene, camera: THREE.Camera) {
+    // A caster can throw. Leave every later light's last good map intact until its own draw.
+    const one: THREE.Light[] = [];
     for (let index = 0; index < lights.length; index++) {
-      const item = lights[index]!;
-      if (!hasManagedShadow(item)) releaseIncompatibleMap(item, map.type);
+      const light = lights[index]!;
+      const shadow = incompatibleNativeShadow(light, map.type);
+      if (shadow?.map) {
+        shadow.map.dispose();
+        shadow.map = null;
+      }
+      one[0] = light;
+      map.needsUpdate = true;
+      draw(one, scene, camera);
     }
   }
 
@@ -146,7 +162,9 @@ function preserveTargets(map: THREE.WebGLShadowMap): THREE.WebGLShadowMap['rende
     if (!lights.length || !passDraws(map)) return draw(lights, scene, camera);
     try {
       if (filter !== map.type) changeFilter(lights, scene, camera);
-      draw(lights, scene, camera);
+      // A different view can change the filter back before the affected light returns.
+      if (lights.some(needsRepair)) repairInOrder(lights, scene, camera);
+      else draw(lights, scene, camera);
       // Three records the final type, even if a nested render changed it (WebGLShadowMap.js:376).
       filter = map.type;
     } catch (error) {
@@ -162,15 +180,14 @@ function hasManagedShadow(light: THREE.Light): light is AtlasLight | SplitSunLig
 }
 
 /** Three owns native targets. Its next draw allocates a missing one (WebGLShadowMap.js:170-265). */
-function releaseIncompatibleMap(light: THREE.Light, type: THREE.ShadowMapType): void {
+function incompatibleNativeShadow(light: THREE.Light, type: THREE.ShadowMapType): THREE.LightShadow | null {
+  if (hasManagedShadow(light)) return null;
   const { shadow } = light as { shadow?: THREE.LightShadow };
-  if (!shadow?.map || (!shadow.autoUpdate && !shadow.needsUpdate)) return;
+  if (!shadow?.map || (!shadow.autoUpdate && !shadow.needsUpdate)) return null;
   const depth = shadow.map.depthTexture;
   const depthType = type === THREE.VSMShadowMap ? THREE.FloatType : THREE.UnsignedIntType;
   const comparesDepth = type === THREE.PCFShadowMap || type === THREE.PCFSoftShadowMap;
-  if (depth?.type === depthType && (depth.compareFunction !== null) === comparesDepth) return;
-  shadow.map.dispose();
-  shadow.map = null;
+  return depth?.type === depthType && (depth.compareFunction !== null) === comparesDepth ? null : shadow;
 }
 
 /** Each scene's latest render list, which three fills before its pass (r187 `WebGLRenderer.js:1736-1781`). */
