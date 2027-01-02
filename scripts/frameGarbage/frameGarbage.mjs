@@ -890,19 +890,29 @@ function collectMethodCall(callee, sourceCode, methodCalls) {
   }
 }
 
+// Object3D.js:924-989
+const TREE_WALKS = new Set([
+  'traverse',
+  'traverseVisible',
+  'getObjectByName',
+  'getObjectById',
+  'getObjectByProperty',
+  'getObjectsByProperty',
+]);
+
 const noSceneTraversal = {
   meta: {
     type: 'problem',
     docs: { description: 'A frame pass reuses the camera draw list or a tracked set of objects.' },
     messages: {
       sceneTraversal:
-        'This visits the object tree every frame. Use ProjectedObjects for the camera or TrackedObjects for scene membership.',
+        'This searches the object tree every frame. Reuse the view or caster list, an object reference or a tracked set.',
     },
     schema: [],
   },
   create(context) {
     const { sourceCode } = context;
-    if (!sourceCode.text.includes('traverse')) return {};
+    if (!sourceCode.text.includes('traverse') && !sourceCode.text.includes('getObject')) return {};
     const collector = rootCollector(sourceCode);
     const walks = [];
     const methodCalls = new Map();
@@ -913,7 +923,7 @@ const noSceneTraversal = {
         const { callee } = call;
         collectMethodCall(callee, sourceCode, methodCalls);
         const method = callee.computed ? callee.property.value : callee.property.name;
-        if (method === 'traverse' || method === 'traverseVisible') walks.push(call);
+        if (TREE_WALKS.has(method)) walks.push(call);
       },
       'Program:exit'() {
         if (!walks.length) return;

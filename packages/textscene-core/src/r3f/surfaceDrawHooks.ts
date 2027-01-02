@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ProjectedObjects } from '../shaders/pipeline/projectedObjects';
 import type { InstanceBounds } from './sceneCull/instanceBounds';
 import { castsShadowOf } from '../shaders/pipeline/castsShadow';
-import { drawTranspiledCaster } from '../shaders/shadows/godotCasters';
+import { drawTranspiledCaster, setListedCaster, type ListedCaster } from '../shaders/shadows/godotCasters';
 import { setCasterBounds, shadowCameraMask, type CasterBounds } from '../shaders/shadows/casterVolume';
 import { drawRange, restoreDrawnRange, skipDraw } from '../shaders/pipeline/drawnRange';
 import type { SurfaceLod } from '../resources/meshes/surfaceLods';
@@ -28,7 +28,7 @@ export interface CastRule {
   /** False for SHADOWS_ONLY, which Godot lists in no colour pass (renderer_scene_cull.cpp:2907). */
   drawsColour: boolean;
   /** Sets three's shared depth material's side for the surface `material` draws. */
-  shadowSide: (depthMaterial: THREE.Material, material: THREE.Material) => void;
+  shadowSide: (material: THREE.Material) => THREE.Side;
 }
 
 /** What the draw hooks read of the geometry instance a surface belongs to, at draw time. */
@@ -78,6 +78,22 @@ function drawnMaterial(object: unknown, group: unknown): THREE.Material | undefi
  * @notPerFrame an instance builds its hooks once
  */
 export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): SurfaceDrawHooks {
+  const caster: ListedCaster = {
+    usesOwnDepth: false,
+    side: rule.shadowSide,
+    lods: drawnSurfaceLods,
+    /** @perFrame */
+    pick: (lods, width) => instance.pickShadowLod(lods, width),
+    /** @perFrame */
+    draws(object, shadowCamera) {
+      // Even a draw that bypasses the frustum test must respect the light's mask.
+      return (
+        !isUnindexed(instance) &&
+        isInMask(object, shadowCameraMask(shadowCamera)) &&
+        (instance.isVisible || !(shadowCamera as THREE.OrthographicCamera).isOrthographicCamera)
+      );
+    },
+  };
   const hooks: SurfaceDrawHooks = {
     /** @perFrame */
     intersectsFrustum(this: THREE.Object3D, frustum) {
@@ -118,14 +134,9 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
     onBeforeShadow(renderer, object, _camera, shadowCamera, geometry, depthMaterial, group) {
       const material = drawnMaterial(object, group);
       if (!material) return;
-      rule.shadowSide(depthMaterial, material);
-      // three gives only a DirectionalLight's shadow an orthographic camera.
-      if (
-        isUnindexed(instance) ||
-        // three asks no caster volume for an object with no frustum cull (r187 `WebGLShadowMap.js:528`).
-        !isInMask(object as unknown as THREE.Object3D, shadowCameraMask(shadowCamera)) ||
-        (!instance.isVisible && (shadowCamera as THREE.OrthographicCamera).isOrthographicCamera)
-      ) {
+      depthMaterial.side = rule.shadowSide(material);
+      const drawn = object as unknown as THREE.Object3D;
+      if (!caster.draws(drawn, shadowCamera)) {
         skipDraw(geometry);
         return;
       }
@@ -139,8 +150,6 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       const lods = drawnSurfaceLods(geometry, drawnGroup);
       const lod = lods ? instance.pickShadowLod(lods, renderer.domElement?.width ?? 0) : null;
       if (lod) drawRange(geometry, drawnGroup, lod);
-      // three passes the object itself here, typed as the scene.
-      const drawn = object as unknown as THREE.Object3D;
       if (
         drawTranspiledCaster(renderer, shadowCamera, geometry, depthMaterial, material, drawn, drawnGroup)
       ) {
@@ -151,6 +160,7 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
     onAfterShadow: restoreDrawnRange,
   };
   setCasterBounds(hooks.onBeforeShadow, instance);
+  setListedCaster(hooks.onBeforeShadow, { ...caster, testVolume: hooks.intersectsFrustum });
   setRepeatInstance(hooks.onBeforeRender, repeatOf(rule, instance));
   return hooks;
 }

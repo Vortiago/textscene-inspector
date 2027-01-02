@@ -12,7 +12,7 @@ import { dfgTextureNode } from './dfgTexture.js';
 import { readDirectionalShadowAtlas } from './directionalLights.js';
 import { readPositionalShadowAtlas } from './positionalShadows.js';
 import { SPECIALISED_MEMBERS } from './effectSpecialisations.js';
-import { writeInstanceWords, type DrawnInstance } from './instanceData.js';
+import type { DrawnInstance } from './instanceData.js';
 import { drawnRepeatOf } from '../pipeline/repeats/repeatedDraw.js';
 import { MemberRecords, RunWords } from './memberRecords.js';
 import { multiMeshBits, PACKED_1, readEachDrawnRows } from './multiMesh.js';
@@ -85,7 +85,7 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
           world: object.matrixWorld,
           layers: instanceLayers(object),
           instanceUniforms: instanceUniformsLocationOf(object),
-          gi: instanceGi(spatialDrawOf(frame)),
+          gi: frame ? instanceGi(spatialDrawOf(frame)) : NO_GI,
           fade: instanceFade(object),
           particleTrailSteps: options.multiMesh?.particleTrailSteps,
         })
@@ -107,13 +107,14 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
  */
 function readEachDrawnInstance(
   block: UniformBufferBlock,
-  instanceOf: (object: THREE.Object3D, frame: NodeFrame) => DrawnInstance
+  instanceOf: (object: THREE.Object3D, frame?: NodeFrame) => DrawnInstance
 ): void {
   const { rowSlots, slots } = block.node;
   const drawnWords = new BlockWords(rowSlots);
   const wordsOf = perObject((_object: THREE.Object3D) => new BlockWords(rowSlots));
   const runWords = new RunWords(rowSlots, slots);
   const records = new MemberRecords(drawnWords, instanceOf);
+  block.recordOf = records.recordOf;
   block.readEachRun(
     /** @perFrame */ (frame) => {
       const object = frame.object!;
@@ -126,7 +127,7 @@ function readEachDrawnInstance(
           records.end();
         }
       }
-      writeInstanceWords(drawnWords, instanceOf(object, frame));
+      records.recordOf(object, frame);
       const words = wordsOf(object);
       if (!sameWordsAt(words.words, 0, drawnWords.words)) words.write(drawnWords.words);
       return words;

@@ -51,10 +51,15 @@ export function nodeBuildMismatch(views, frames, pass) {
 }
 
 /** One atlas draw can write one or both attachments without changing the draw count. */
-export function atlasMismatch(views, frames, { depth, colour }) {
+export function atlasMismatch(views, frames, { depth, colour, stationaryCasters }) {
   return countMismatch(views, frames, 'shadow atlas', {
     depthOnlyShadowPassesPerFrame: depth,
     colourShadowPassesPerFrame: colour,
+    ...(stationaryCasters !== undefined && {
+      shadowObjectsPerFrame: stationaryCasters,
+      shadowRecordUploadsPerFrame: 0,
+      shadowRecordBytesPerFrame: 0,
+    }),
   });
 }
 

@@ -15,7 +15,7 @@ export function checkedCpuFrames({ frames, cpuFrames }) {
 }
 
 /** Use the renderer's frame boundaries. The browser can still be drawing while GPU queries drain. */
-export async function profileFrameCpu(page, record) {
+export async function profileFrameCpu(page, record, keepTimes = false) {
   const finish = await startTaskProfile(page);
   let recording;
   try {
@@ -29,7 +29,7 @@ export async function profileFrameCpu(page, record) {
   const ranges = cpuFrames.startMs.map((startTime, i) => ({ startTime, duration: cpuFrames.durationMs[i] }));
   const { cpuWindow, longTasks } = await finish(ranges);
   const cpuProfile = { intervalUs: CPU_INTERVAL_US, window: cpuWindow, frames: longTasks };
-  return { ...report, cpuProfile };
+  return { ...report, ...(keepTimes && { cpuFrames }), cpuProfile };
 }
 
 /** Keep the call sites from every frame in the report. Print the busiest ones across the run. */

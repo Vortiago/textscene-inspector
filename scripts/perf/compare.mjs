@@ -336,9 +336,16 @@ function comparableDevice(device) {
   return { ...device, url: url.href };
 }
 
-// A recording can omit either shader counter. Compare each counter that all recordings include.
+// A recording can omit shader counters. Compare each counter that all recordings include.
 function addShaderCounts(metrics, timings, reports, timingOf) {
-  for (const key of ['spatialSceneReadsPerFrame', 'spatialBlockPacksPerFrame']) {
+  for (const key of [
+    'spatialSceneReadsPerFrame',
+    'spatialBlockPacksPerFrame',
+    'shadowObjectsPerFrame',
+    'shadowDrawCallsPerFrame',
+    'shadowRecordUploadsPerFrame',
+    'shadowRecordBytesPerFrame',
+  ]) {
     if (reports.every((run) => timingOf(run)?.[key] !== undefined)) metrics[key] = timings[key];
   }
 }
@@ -476,6 +483,7 @@ function liveFrameRun(report, index, reports, { steps }) {
   const withDraws = steps && report.drawViews !== undefined;
   if (withDraws && (!Array.isArray(report.drawViews) || report.drawViews.length !== views.length))
     throw invalid('incomplete draw recording');
+  let coverage = report.host === undefined ? undefined : hostCoverage(report.host, invalid);
   const devices = views.map((view, i) => {
     const { device, timings, fps, frameMs, cpuMs, drawCallsPerFrame } = view ?? {};
     if (
@@ -529,13 +537,18 @@ function liveFrameRun(report, index, reports, { steps }) {
       const blits = blitsInWindow(view, report.drawViews[i], invalid);
       if (reports.every((run) => recordedBlits(run?.drawViews?.[i]))) add(`${label} Blits`, blits);
     }
-    return { ...comparableDevice(device), mode: view.mode, ...(cpuFrames && { cpuFrames }) };
+    const measured = { ...comparableDevice(device), mode: view.mode, ...(cpuFrames && { cpuFrames }) };
+    if (view.cpuProfile !== undefined) {
+      if (views.length !== 1 || renderThread !== 'page') throw invalid('CPU samples need one page view');
+      coverage ??= {};
+      add(`${label} CPU frame`, frameCpuMetrics(view, invalid, measured, coverage));
+    }
+    return measured;
   });
   const setup = { fixture, browser, frames, warmup, inGame, playShaders, renderThread, devices };
   if (from !== undefined) setup.from = from;
   if (gesture !== undefined) setup.gesture = gesture;
   if (steps) setup.steps = true;
-  const coverage = report.host === undefined ? undefined : hostCoverage(report.host, invalid);
   return { setup, rows, coverage };
 }
 

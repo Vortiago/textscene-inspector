@@ -25,6 +25,8 @@ export const CAMERA_GESTURES = {
   },
   'zoom-2d': { target: 'stage', step: ZOOM_DRIFT_STEP, wheels: true, drifts: true },
   'orbit-3d': { target: 'canvas', step: 1, button: 1, moves: true },
+  // A one-pixel pan can stay in a single snapped shadow texel for the whole recording.
+  'orbit-3d-sweep': { target: 'canvas', step: 4, stepsEachWay: 24, button: 1, moves: true },
   'pan-3d': { target: 'canvas', step: 1, button: 1, shiftKey: true, moves: true },
   'zoom-3d': { target: 'canvas', step: 1, wheels: true },
   // One flight key alone moves the view by the worker's frame time, so it holds two opposite ones.

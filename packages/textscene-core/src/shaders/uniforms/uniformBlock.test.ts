@@ -4,7 +4,8 @@ import { add, Break, Fn, If, Loop, float, int, uint, uintBitsToFloat, vec4 } fro
 import { collectGarbage } from '../../utils/collectGarbage.testkit.js';
 import { generatedProgram } from '../generatedShader.testkit.js';
 import { PassView } from '../../testing/spatialPass.testkit.js';
-import { bindBlocks, BlockWords, UniformBlockNode } from './uniformBlock.js';
+import { LEAST_UNIFORM_BLOCK_BYTES } from './uniformBuffer';
+import { bindBlocks, BlockWords, UniformBlockNode, UniformRanges } from './uniformBlock.js';
 
 const INVALID_INDEX = 0xffffffff;
 
@@ -625,4 +626,35 @@ describe('UniformBlockNode slot', () => {
     const main = fragment.slice(fragment.indexOf('void main'));
     expect(main.indexOf('nodeUniform0[')).toBeGreaterThan(main.indexOf('while'));
   });
+});
+
+describe('UniformRanges', () => {
+  it('aligns each draw and keeps room to bind a full block at its offset', () => {
+    const ranges = new UniformRanges(256);
+    expect(ranges.reserve(128)).toBe(0);
+    ranges.words.words[0] = 0x7fc00002;
+    const offset = ranges.reserve(384);
+    expect(offset).toBe(256);
+    expect(ranges.words.words.byteLength).toBeGreaterThanOrEqual(offset + LEAST_UNIFORM_BLOCK_BYTES);
+    expect(ranges.words.words[0]).toBe(0x7fc00002);
+    expect(ranges.changedBytes()).toBe(256 + 384);
+  });
+
+  it('starts each pass at zero even after a full block', () => {
+    const ranges = new UniformRanges(64);
+    ranges.reserve(LEAST_UNIFORM_BLOCK_BYTES);
+    expect(ranges.reserve(16)).toBe(LEAST_UNIFORM_BLOCK_BYTES);
+    ranges.clear();
+    expect(ranges.changedBytes()).toBe(0);
+    expect(ranges.reserve(64)).toBe(0);
+  });
+
+  it.each([0, -16, 4, LEAST_UNIFORM_BLOCK_BYTES + 16])(
+    'rejects a range of %i bytes before reserving any space',
+    (bytes) => {
+      const ranges = new UniformRanges(256);
+      expect(() => ranges.reserve(bytes)).toThrow(/uniform block/);
+      expect(ranges.reserve(16)).toBe(0);
+    }
+  );
 });

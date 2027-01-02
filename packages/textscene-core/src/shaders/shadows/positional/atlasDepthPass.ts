@@ -12,11 +12,11 @@ import { storedDepthRead } from '../directional/pageStoredDepthRead.js';
 import { CAST_OF_DEPTH, sunCasterBias, type AtlasDepthKind } from './atlasDepthKinds.js';
 import { shadowPassHooks } from '../shadowPassHooks.js';
 import { oppositeSide, setPassCast } from '../../pipeline/shadowCasters.js';
-import { ProjectedObjects } from '../../pipeline/projectedObjects.js';
 
 /** three's shadow pass as three wrote it, and the shadow map it draws for. */
 export interface ThreeShadowPass {
   shadowMap: THREE.WebGLShadowMap;
+  casters: readonly THREE.Object3D[];
   draw: THREE.WebGLShadowMap['render'];
 }
 
@@ -127,7 +127,7 @@ function drawWearing(
   camera: THREE.Camera
 ): void {
   if (lights.length === 0) return;
-  wear(scene, shadowPassHooks().depthMaterial(depth));
+  wear(shadowPassHooks().depthMaterial(depth), pass.casters);
   setPassCast(CAST_OF_DEPTH[depth]);
   try {
     drawBiasedApart(pass, lights, scene, camera);
@@ -194,16 +194,9 @@ const wornMaterials: (THREE.Material | undefined)[] = [];
 let wornDepth: THREE.Material;
 
 /** @perFrame */
-function wear(scene: THREE.Scene, depth: THREE.Material): void {
+function wear(depth: THREE.Material, casters: readonly THREE.Object3D[]): void {
   wornDepth = depth;
-  // WebGLShadowMap.js:526 draws meshes, lines and points, including off-camera casters.
-  const objects = ProjectedObjects.casters(scene)?.drawables;
-  if (objects) {
-    for (let i = 0; i < objects.length; i++) wearCaster(objects[i]!);
-  } else {
-    // eslint-disable-next-line frame/no-scene-traversal -- A standalone shader draw has no scene index.
-    scene.traverse(wearCaster);
-  }
+  for (let i = 0; i < casters.length; i++) wearCaster(casters[i]!);
 }
 
 /** Written only by `drawDualParaboloidShadows`: true while a pass turns z over. */

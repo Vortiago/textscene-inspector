@@ -33,6 +33,24 @@ function rendererReading(value: number, framebuffer: unknown = 'single') {
 }
 
 describe('effectStageReader', () => {
+  it('reads shadow maps only when requested and keeps unrelated targets out of that capture', () => {
+    const finish = readEffectStages('shadows');
+    try {
+      expect(effectStageReader()?.shadowMaps).toBeTypeOf('function');
+      const { renderer } = rendererReading(0);
+      effectStageReader()!(renderer, 'normal-roughness', new THREE.WebGLRenderTarget(3, 3));
+      effectStageReader()!.shadowMaps!(renderer, false, false);
+    } finally {
+      expect(finish()).toEqual([]);
+    }
+    const effects = readEffectStages();
+    try {
+      expect(effectStageReader()?.shadowMaps).toBeUndefined();
+    } finally {
+      effects();
+    }
+  });
+
   it('reads nothing without an active request', () => {
     const { renderer, gl } = rendererReading(1);
     effectStageReader()?.(renderer, 'trace', new THREE.WebGLRenderTarget(2, 2));

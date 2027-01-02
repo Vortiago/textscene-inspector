@@ -17,6 +17,7 @@ import { isAtlasLight, type AtlasLight } from './adoptAtlasShadow.js';
 import { shadowFitOf } from './fitScenePositionalShadows.js';
 import { positionalShadowAtlasGeneration } from './shadowAtlasTarget.js';
 import { readPositionalShadowDeclaration } from './declaration.js';
+import { SceneCasters } from '../sceneCasters.js';
 import { CasterChanges } from './casterChanges.js';
 
 /** One light version across all its cameras (renderer_scene_cull.cpp:3477-3508). */
@@ -122,6 +123,7 @@ function setPlanes(light: AtlasLight, planes: CasterPlanes | null, mask: number)
 
 /** The changes a renderer has seen and the versions stored in its viewport slots. */
 export class PositionalUpdates {
+  readonly casters = new SceneCasters();
   private readonly changesOf = perObject((_scene: THREE.Scene) => new CasterChanges());
   private readonly stateOf = perObject((_shadow: THREE.LightShadow) => new LightState());
   private readonly slotOf = perObject((_slot: PositionalShadowSlot) => new Slot());
@@ -161,6 +163,7 @@ export class PositionalUpdates {
     frame: number,
     writesColour: boolean
   ): THREE.Light[] {
+    const casters = this.casters.collect(scene);
     this.colour.begin(writesColour);
     this.hasView = false;
     this.remaining = MAX_UPDATE_SHADOWS;
@@ -195,7 +198,7 @@ export class PositionalUpdates {
           owners = fit.owners;
           if (!changes) {
             changes = this.changesOf(scene);
-            changes.update(scene, this.volume, frame);
+            changes.update(casters, this.volume, frame);
           }
           if (!this.needsDraw(light, light.shadow.slot, scene, camera, changes, frame)) continue;
         }
@@ -213,6 +216,7 @@ export class PositionalUpdates {
    * @perFrame
    */
   completePass(drawn: boolean): void {
+    this.casters.clear();
     this.colour.complete(drawn, this.clearsWhole);
     for (let index = 0; index < this.pending.length; index++) {
       const slot = this.pending[index]!;

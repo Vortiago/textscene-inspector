@@ -1152,6 +1152,27 @@ describe('the renderer box transform rule', () => {
 });
 
 describe('the per-frame scene traversal rule', () => {
+  it.each([
+    "scene.getObjectByName('Sun')",
+    'root?.getObjectById(id)',
+    "root.getObjectByProperty('castShadow', true)",
+    "root['getObjectsByProperty']('castShadow', true, casters)",
+  ])('detects the recursive three lookup %s even without an explicit traverse', (expression) => {
+    expect(reportedOn(PER_FRAME, 'function shadowView() { return ' + expression + '; }')).toEqual([
+      'sceneTraversal',
+    ]);
+  });
+
+  it('permits a tracked list, a map lookup and a tree search while loading', () => {
+    expect(
+      reportedOn(
+        "const sun = scene.getObjectByName('Sun');",
+        PER_FRAME,
+        'function drawView() { draw(sun, casters.objects, cached.get(sun.id)); }'
+      )
+    ).toEqual([]);
+  });
+
   it('flags the former depth and shadow passes, including a helper called by a frame hook', () => {
     expect(reportedOn(PER_FRAME, 'function depth(scene) { scene.traverseVisible(collect); }')).toEqual([
       'sceneTraversal',

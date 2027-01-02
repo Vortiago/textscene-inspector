@@ -2,7 +2,7 @@ import type { FrameRecording } from './frameStats.js';
 import type { RecordedDevice } from './recordedDevice.js';
 import type { RecordOptions } from './frameRecording.js';
 import type { Run } from './runIssue/recordRun.js';
-import type { EffectStage } from '../../shaders/effects/effectStages.js';
+import type { EffectStage, StageSelection } from '../../shaders/effects/effectStages.js';
 import { pinShaderTime } from '../shaderTime/canvasShaderTime.js';
 
 /** A thread that draws views of its own, such as a render worker: it records them there. */
@@ -12,7 +12,7 @@ export interface FrameRecorder {
   recordFrames(options: RecordOptions): Promise<FrameRecording[]>;
   recordRun(): Promise<Run | null>;
   /** Starts a read of each effect stage the thread draws. The answer ends it. */
-  readEffectStages(): Promise<() => Promise<EffectStage[]>>;
+  readEffectStages(selection?: StageSelection): Promise<() => Promise<EffectStage[]>>;
   /** Holds the `TIME` of each view the thread draws at `seconds`; null frees it. */
   pinShaderTime(seconds: number | null): Promise<void>;
 }
@@ -33,10 +33,12 @@ export function frameRecorders(): readonly FrameRecorder[] {
 }
 
 /** `readEffectStages` over this thread's views and every recorder's, which a render worker draws. */
-export async function readViewEffectStages(): Promise<() => Promise<EffectStage[]>> {
+export async function readViewEffectStages(
+  selection?: StageSelection
+): Promise<() => Promise<EffectStage[]>> {
   const { readEffectStages } = await import('../../shaders/effects/effectStages.js');
-  const remote = await Promise.all(frameRecorders().map((recorder) => recorder.readEffectStages()));
-  const local = readEffectStages();
+  const remote = await Promise.all(frameRecorders().map((recorder) => recorder.readEffectStages(selection)));
+  const local = readEffectStages(selection);
   return async () => [...local(), ...(await Promise.all(remote.map((end) => end()))).flat()];
 }
 

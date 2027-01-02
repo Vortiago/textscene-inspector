@@ -3,6 +3,7 @@ import {
   formatCount,
   formatPositionalShadows,
   formatShadowPasses,
+  formatShadowDraws,
   formatSceneWork,
   formatBytes,
   formatGpuShare,
@@ -23,6 +24,7 @@ function gpuTotalText({ hasGpuTimer, gpuMs, gpuBusyShare }: FrameTimings): strin
 export function WindowTotals({ stats, loadMs }: { stats: FrameStats; loadMs: number | null }) {
   const sceneWork = stats.timings && formatSceneWork(stats.timings);
   const shadows = stats.timings && formatPositionalShadows(stats.timings);
+  const casters = stats.timings && formatShadowDraws(stats.timings);
   const atlases = stats.timings && formatShadowPasses(stats.timings);
   return (
     <div className={styles.totals}>
@@ -50,6 +52,7 @@ export function WindowTotals({ stats, loadMs }: { stats: FrameStats; loadMs: num
           <span>{formatBytes(stats.timings.uniformBufferBytesPerFrame)} uniform data</span>
           {sceneWork && <span className={styles.work}>{sceneWork}</span>}
           {shadows && <span className={styles.work}>{shadows}</span>}
+          {casters && <span className={styles.work}>{casters}</span>}
           {atlases && <span className={styles.work}>{atlases}</span>}
           {(stats.timings.particleStepsPerFrame > 0 || stats.timings.particleReadbacksPerFrame > 0) && (
             <span className={styles.work}>

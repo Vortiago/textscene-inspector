@@ -124,6 +124,21 @@ describe('shadow atlas budgets', () => {
     expect(atlasMismatch([view(1, 0), view(0, 1)], 30, { depth: 1, colour: 1 })).toBeNull();
   });
 
+  it('rejects dropped casters and even one redundant record upload on a still view', () => {
+    const expected = { depth: 0, colour: 1, stationaryCasters: 40 };
+    const frame = view(0, 1);
+    Object.assign(frame.timings, {
+      shadowObjectsPerFrame: 40,
+      shadowRecordUploadsPerFrame: 0,
+      shadowRecordBytesPerFrame: 0,
+    });
+    expect(atlasMismatch([frame], 30, expected)).toBeNull();
+    frame.timings.shadowRecordUploadsPerFrame = 1 / 30;
+    expect(atlasMismatch([frame], 30, expected)).toMatch(/shadowRecordUploads/);
+    frame.timings.shadowObjectsPerFrame = 39;
+    expect(atlasMismatch([frame], 30, expected)).toMatch(/shadowObjects/);
+  });
+
   it('detects one extra colour write in a timing window', () => {
     expect(atlasMismatch([view(1, 1 / 30)], 30, { depth: 1, colour: 0 })).toMatch(/colourShadowPasses/);
   });

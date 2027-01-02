@@ -37,6 +37,8 @@ export const PROGRAM_OF_TYPE: Readonly<Record<string, ProgramName>> = {
   MeshBasicMaterial: 'basic',
   MeshStandardMaterial: 'standard',
   MeshPhysicalMaterial: 'physical',
+  MeshDepthMaterial: 'depth',
+  MeshDistanceMaterial: 'distance',
 };
 
 /**
@@ -104,7 +106,7 @@ export function patchedUniforms(material: THREE.Material): ProgramShader['unifor
 function patchedProgram(material: THREE.Material): ProgramShader {
   const program = PROGRAM_OF_TYPE[material.type];
   if (program === undefined) {
-    throw new Error(`expected a mesh basic, standard or physical material, got ${material.type}`);
+    throw new Error(`expected a supported surface or shadow program, got ${material.type}`);
   }
   const shader = programShader(program);
   material.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms, undefined as never);

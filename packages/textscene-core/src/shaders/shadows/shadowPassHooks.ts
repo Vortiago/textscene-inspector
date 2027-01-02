@@ -11,6 +11,7 @@ export interface ShadowPassHooks {
   frame?(renderer: THREE.WebGLRenderer): number;
   /** Slot counts across all the views of a frame. A cube with six faces updates one slot pair. */
   countMaps?(renderer: THREE.WebGLRenderer, redraws: number, reused: number, tight: number): void;
+  countRecords?(renderer: THREE.WebGLRenderer, extra: number, bytes: number): void;
   countAtlas?(renderer: THREE.WebGLRenderer, colour: boolean): void;
   layers?(object: THREE.Object3D): number;
   cullMask?(light: THREE.Light): number;
@@ -33,6 +34,8 @@ export interface ShadowPassHooks {
   countDraws(renderer: THREE.WebGLRenderer, draw: () => void): void;
   /** The depth a caster with no depth variant draws with in a pass of `kind`. */
   depthMaterial(kind: AtlasDepthKind): THREE.Material;
+  /** The same projection and depth packing with a model-view matrix for each instance. */
+  repeatedDepth?(depth: THREE.Material): THREE.Material;
 }
 
 /** Godot draws no caster without a depth variant, and three's depth would write an inverted atlas depth. */

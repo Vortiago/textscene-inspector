@@ -29,6 +29,7 @@ afterEach(() => {
 function drawsOf(lights: SplitSunLight[]): [number[], number][] {
   const draws: [number[], number][] = [];
   const pass: ThreeShadowPass = {
+    casters: [],
     shadowMap: { needsUpdate: false } as THREE.WebGLShadowMap,
     draw: (drawn) => {
       draws.push([drawn.map((light) => (light as SplitSunLight).shadow.casterBias), sunCasterBias.value]);
@@ -56,6 +57,7 @@ describe('drawProjectedShadows', () => {
     const drawnArrays = () => {
       const arrays: unknown[] = [];
       const pass: ThreeShadowPass = {
+        casters: [],
         shadowMap: { needsUpdate: false } as THREE.WebGLShadowMap,
         draw: (drawn) => void arrays.push(drawn),
       };
@@ -111,6 +113,7 @@ describe('drawDualParaboloidShadows', () => {
     const passes: [number[], number][] = [];
     const depth = new THREE.MeshDepthMaterial();
     const pass: ThreeShadowPass = {
+      casters,
       shadowMap: { needsUpdate: false } as THREE.WebGLShadowMap,
       draw: (drawn) => {
         passes.push([

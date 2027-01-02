@@ -161,10 +161,12 @@ renders, each through its Camera3D. Each of the twelve views gets its own browse
 context. No files are added to the catalog. Run this command in the checkout to
 measure, as `--source` selects only the implementation of the CPU test.
 
-Each `reference` entry now also has a `webgl` row. It includes the scene and PNG
-hashes, the settled frame recording, and `gap`, WebGL shadow draws minus Godot
-shadow objects. Each box has one surface and a draw in each split that accepts it.
-A nonzero gap fails the command. Inspect `pixels.meanChannelError`, `pixels.maxChannelDelta`
+Each `reference` entry also has a `webgl` row. It includes the scene and PNG
+hashes, the settled frame recording, and two separate comparisons. `gap` subtracts
+Godot's shadow objects from the preview's submitted surfaces, counted once per split.
+A nonzero object gap fails the command. `drawGap` compares caster draws with
+`renderer.viewport.shadow.drawCalls`. Large runs can need extra draws to stay within
+WebGL's uniform block size. Inspect `pixels.meanChannelError`, `pixels.maxChannelDelta`
 and `pixels.over` for the count and bounds of pixels more than 2/255 from Godot on
 any channel. Equal draw counts alone cannot establish pixel parity. Compare images
 on the same backend and check the scene hashes before comparing runs.
@@ -175,6 +177,61 @@ both sides and adds Godot's `gpuTime` alongside the WebGL recording. Check
 `--frames` sets the sample count, eight by default. Use longer windows and alternate
 checkout order on an idle machine for timing comparisons. The timings of the WebGL
 shadow pass are under `webgl.recording.timings.steps`.
+
+### Repeating shadow casters
+
+Generate two scenes in a fresh directory under `scenes/demos/3d` in each checkout.
+Use the same pinned demos as the preview build. The first 64 rooms keep the demo's
+camera, LODs, resources and occlusion. The sun lights the scene and sky because
+the original sky-only sun casts no shadows. The control has bars with distinct
+tessellations so that no two casters can repeat.
+
+```sh
+node scripts/perf/shadowScenes.mjs scenes/demos/3d/perf_shadow_runs
+pnpm --filter @textscene/web-previewer build
+pnpm ref:godot scenes/demos/3d/perf_shadow_runs/node_3d.tscn --width 955 --height 756 --gpu-time 90 --report /tmp/godot.json --out /tmp/godot.png
+pnpm ref:ours demos/3d/perf_shadow_runs/node_3d.tscn --canvas 955x756 --gpu-time 90 --report /tmp/ours.json --opening /tmp/ours.png
+pnpm perf:record demos/3d/perf_shadow_runs/node_3d.tscn --viewport 1600x900 --pixel-ratio 1 --angle vulkan --frames 120 --cpu --cpu-frames --out /tmp/rooms-1.json
+```
+
+Compare `renderer.viewport.shadow` with `recording.timings.shadowObjectsPerFrame`
+and `shadowDrawCallsPerFrame`. Add `--scene-camera` to both reference commands to
+use the demo camera. `shadowRecordUploadsPerFrame` counts writes for all views of
+a shadow pass together. `shadowRecordBytesPerFrame` includes the alignment between
+draws. An unchanged buffer can stay on the GPU even though the sun redraws its atlas.
+
+Repeat `perf:record` on `unique.tscn` for the control. For timings, alternate the
+two builds for at least five pairs. Pass the reports in before/after pairs to
+`pnpm perf:compare --steps` and read the median CPU time on the Shadows row.
+For camera motion, repeat with `--gesture orbit-3d-sweep` on both builds.
+This turns through 96 pixels of pointer travel and back. A one-pixel pan can
+leave the same snapped shadow camera and the same runs in place.
+
+### Comparing shadow maps
+
+Use the same viewport and camera in both builds. Keep this capture separate from
+timings. It copies the depth attachment of each active atlas into a single-channel
+float texture and reads it back. The floats preserve the D16 steps in Godot's
+reversed Z. A retained positional map is included even if it skipped drawing.
+Each `stages.json` names the raw binary, checksum, dimensions and a PNG for viewing.
+Compare the raw bytes. The PNG scales the largest depth to white.
+
+```sh
+pnpm ref:ours demos/3d/perf_shadow_runs/cube.tscn --canvas 955x756 --shadow-maps /tmp/cube-before
+pnpm ref:ours unit-spatial-shader-lit-sun-shadow.tscn --set 'Bar2:position=Vector3(-0.34,1.1,0.1)' --shadow-maps /tmp/moved
+```
+
+The generator also writes `scissor.tscn` (alpha scissor), `vertex.tscn` (displaced
+by each model transform), `spot.tscn`, `area.tscn`, `cube.tscn` and `halves.tscn`.
+Both omni modes mix a translated caster with a plain one. Use Godot 4.7 for area
+lights. Run `pnpm ref:diff scenes/demos/3d/perf_shadow_runs/scissor.tscn --keep`
+to compare the final shaded pixels with Godot as well.
+
+In the web preview, `const end = await textscene.effectStages('shadows')`
+starts a capture on the page and render workers. Let the views render and call
+`await end()` to release the reader and get the maps. With no argument the same
+API reads just the ordinary effect stages.
+
 
 ## Compare CPU reports
 
@@ -832,6 +889,13 @@ one pixel each display frame, alternating left and right. A render worker can
 receive several events between draws. The report records the input, so
 `perf:compare` rejects a different gesture or a stationary run. Record both
 builds with the same command. In-game has no editor camera.
+
+Add `--cpu` to `--frames` for a DevTools CPU profile covering each measured frame.
+This selects `--render-thread page` because DevTools samples the page. Use a single
+view for this measurement. Combine it with `--cpu-frames` to retain the start times
+too. `perf:compare` checks profile coverage and sampling intervals before comparing
+the frame durations. Keep both sides on the same thread and also measure the default
+worker without sampling.
 
 Add `--cpu-frames` to both `--frames` runs to keep the CPU start and duration of each
 drawn frame in `views[].cpuFrames`. In the console, use

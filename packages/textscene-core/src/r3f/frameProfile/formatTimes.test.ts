@@ -1,11 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatShadowPasses,
+  formatShadowDraws,
   formatPositionalShadows,
   formatSceneWork,
   formatBytes,
   formatGpuShare,
 } from './formatTimes.js';
+
+describe('formatShadowDraws', () => {
+  it.each([
+    [0, 0, 0, 0, null],
+    [3, 3, 0, 0, 'Shadow casters · 3 objects in 3 draws'],
+    [12, 3, 2, 2048, 'Shadow casters · 12 objects in 3 draws, 2 uploads (2.0 KiB)'],
+  ] as const)('reports %s shadow objects in %s draws', (objects, calls, uploads, bytes, expected) => {
+    expect(
+      formatShadowDraws({
+        shadowObjectsPerFrame: objects,
+        shadowDrawCallsPerFrame: calls,
+        shadowRecordUploadsPerFrame: uploads,
+        shadowRecordBytesPerFrame: bytes,
+      })
+    ).toBe(expected);
+  });
+});
 
 describe('formatShadowPasses', () => {
   it.each([

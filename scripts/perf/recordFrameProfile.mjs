@@ -11,7 +11,7 @@ import {
   viewStillOpening,
 } from '../visual/previewServer.mjs';
 import { recordCameraGesture } from './cameraGestures.mjs';
-import { checkedCpuFrames } from './frameCpu.mjs';
+import { checkedCpuFrames, profileFrameCpu } from './frameCpu.mjs';
 import { hostActivity, hostCounters } from './hostActivity.mjs';
 import { renderThreadParams } from './renderThread.mjs';
 import { STEADY_FRAMES } from './steadyWork.mjs';
@@ -72,11 +72,12 @@ export async function recordFrameProfile(
     deviceScaleFactor,
     draws,
     cpuFrames,
+    cpu,
     from,
     gesture,
   }
 ) {
-  const params = renderThreadParams(renderThread);
+  const params = renderThreadParams(cpu ? 'page' : renderThread);
   const { context, page, diagnostics } = await openTimedFixture(browser, baseUrl, {
     fixture: from ?? fixture,
     params,
@@ -98,11 +99,25 @@ export async function recordFrameProfile(
     const motion = await recordCameraGesture(page, gesture);
     const warmup = await profiledViews(page, STEADY_FRAMES, { frameMs });
     const before = hostCounters();
-    const views = await profiledViews(page, frames, {
-      frameMs: slowestMs(warmup.map((view) => view.frameMs)),
-      waitForGpu: true,
-      ...(cpuFrames && { cpuFrames: true }),
-    });
+    const record = () =>
+      profiledViews(page, frames, {
+        frameMs: slowestMs(warmup.map((view) => view.frameMs)),
+        waitForGpu: true,
+        ...((cpu || cpuFrames) && { cpuFrames: true }),
+      });
+    const views = cpu
+      ? [
+          await profileFrameCpu(
+            page,
+            async () => {
+              const recorded = await record();
+              if (recorded.length !== 1) throw new Error('--cpu needs one active view');
+              return recorded[0];
+            },
+            cpuFrames
+          ),
+        ]
+      : await record();
     const host = hostActivity(before, hostCounters());
     if (!views.length || views.some((view) => view.stall || view.frames !== frames))
       throw new Error(`[${fixture}] incomplete frame recording`);

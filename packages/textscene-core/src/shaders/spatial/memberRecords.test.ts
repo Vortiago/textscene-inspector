@@ -10,6 +10,7 @@ const INSTANCE_SLOTS = 11;
 function recordsSeeing(frames: Partial<NodeFrame>[]): { records: MemberRecords; seen: NodeFrame[] } {
   const seen: NodeFrame[] = [];
   const records = new MemberRecords(new BlockWords(INSTANCE_SLOTS), (object, frame) => {
+    if (!frame) throw new Error('A colour draw needs a frame');
     frames.push({ ...frame });
     seen.push(frame);
     return { world: object.matrixWorld, layers: 1 };

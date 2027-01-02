@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { truncate } from '@textscene/utils/truncate';
-import { isDrawable, type Drawable } from '../../pipeline/drawable.js';
-import { ProjectedObjects } from '../../pipeline/projectedObjects.js';
+import type { Drawable } from '../../pipeline/drawable.js';
 import { casterVersionOf } from '../casterInputs.js';
 import { shadowPassHooks } from '../shadowPassHooks.js';
 import { casterWorldBox, measuredCasterBox, type MeasuredCasterBox } from '../casterVolume.js';
@@ -50,7 +49,7 @@ export class CasterChanges {
   }
 
   /** @perFrame */
-  update(scene: THREE.Scene, volume: THREE.Box3 | null, frame: number): void {
+  update(objects: readonly Drawable[], volume: THREE.Box3 | null, frame: number): void {
     this.pass++;
     // The first view still needs changes seen by later views of the preceding frame.
     if (this.frame !== frame) {
@@ -61,24 +60,16 @@ export class CasterChanges {
       this.prior = this.current;
       this.current = spare;
     }
-    const sources = ProjectedObjects.casters(scene);
-    const objects = sources?.drawables;
-    if (sources && objects) {
-      for (let i = 0; i < objects.length; i++) {
-        const object = objects[i]!;
-        if (!object.castShadow) continue;
-        const box = measuredCasterBox(object);
-        if (box && volume && !volume.intersectsBox(box)) {
-          // Another viewport can still see this caster. Only an exit from this volume dirties its old map.
-          const caster = this.records.get(object);
-          if (caster?.seen && !volume.intersectsBox(caster.bounds)) caster.seen = this.pass;
-          continue;
-        }
-        if (sources.visibleInTree(object)) this.check(object, box);
+    for (let i = 0; i < objects.length; i++) {
+      const object = objects[i]!;
+      const box = measuredCasterBox(object);
+      if (box && volume && !volume.intersectsBox(box)) {
+        // Another viewport can still see this caster. Only an exit from this volume dirties its old map.
+        const caster = this.records.get(object);
+        if (caster?.seen && !volume.intersectsBox(caster.bounds)) caster.seen = this.pass;
+        continue;
       }
-    } else {
-      // eslint-disable-next-line frame/no-scene-traversal -- Standalone draws or a changed tree need a fresh walk.
-      scene.traverseVisible(this.visit);
+      this.check(object, box);
     }
     let kept = 0;
     for (let index = 0; index < this.present.length; index++) {
@@ -101,10 +92,6 @@ export class CasterChanges {
       this.current.touches(volume, mask, since)
     );
   }
-
-  private readonly visit = (object: THREE.Object3D): void => {
-    if (object.castShadow && isDrawable(object)) this.check(object, measuredCasterBox(object));
-  };
 
   private check(object: Drawable, measured: MeasuredCasterBox): void {
     // An unindexed instance leaves the previous map once, even if its pose keeps moving.

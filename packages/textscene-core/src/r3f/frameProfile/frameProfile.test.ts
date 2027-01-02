@@ -11,6 +11,10 @@ import {
   endCameraCull,
   countPositionalShadows,
   countShadowAtlas,
+  countShadowDraws,
+  countShadowRecords,
+  openViewDraw,
+  closeViewDraw,
   countParticleWork,
   innermostStep,
   localViewDevices,
@@ -406,6 +410,31 @@ describe('scene work', () => {
       expect(innermostStep(renderer)).toBe('Scene draw');
     });
     profile.stop();
+  });
+});
+
+describe('countShadowRecords', () => {
+  it.each([
+    [0, 0, 0],
+    [3, 448, 1],
+    [7, 0, 0],
+  ])('keeps %s more shadow objects than calls with %s bytes written', (extra, bytes, uploads) => {
+    const { renderer, window } = cpuOnly();
+    const stats = window(() => {
+      openViewDraw(renderer);
+      countShadowDraws(renderer, () => {
+        renderer.info.render.calls += 2;
+      });
+      countShadowRecords(renderer, extra, bytes);
+      closeViewDraw(renderer, 4, 12);
+    });
+    expect(stats.objectsPerFrame).toBe(6 + extra);
+    expect(stats.timings).toMatchObject({
+      shadowObjectsPerFrame: 2 + extra,
+      shadowDrawCallsPerFrame: 2,
+      shadowRecordBytesPerFrame: bytes,
+      shadowRecordUploadsPerFrame: uploads,
+    });
   });
 });
 

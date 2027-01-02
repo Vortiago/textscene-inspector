@@ -94,9 +94,10 @@ export function parseArgs(argv) {
       case '--call':
         args.hostCalls.push(parseCall(argv[++i]));
         break;
-      // Each target of the scene's screen-space reflection, written raw into this folder.
       case '--effect-stages':
-        args.effectStages = reportPath(args.effectStages, argv[++i], '--effect-stages');
+      case '--shadow-maps':
+        args.effectStages = reportPath(args.effectStages, argv[++i], arg);
+        args.stageSelection = arg === '--shadow-maps' ? 'shadows' : 'effects';
         break;
       case '--time':
         args.shaderTime = nonNegativeNumber('--time', argv[++i]);
@@ -143,7 +144,7 @@ export function parseArgs(argv) {
   if (!args.fixture) throw new Error('a fixture filename is required');
   validateShaderTime(args);
   if (args.effectStages && (args.gpuTimeFrames || args.out || args.probes.length))
-    throw new Error('Run --effect-stages separately from --gpu-time, --out and --probe');
+    throw new Error('Run --effect-stages or --shadow-maps separately from --gpu-time, --out and --probe');
   if (args.report && !args.gpuTimeFrames) throw new Error('--report needs --gpu-time');
   if (args.opening && !args.gpuTimeFrames) throw new Error('--opening needs --gpu-time');
   if (args.opening && args.report && resolve(args.opening) === resolve(args.report))
@@ -266,15 +267,15 @@ async function recordCanvas(page, frames, { saturate, draws, canvas, cpu }, open
 /** Each effect stage of the settled capture after two frames with Performance on, read one at a time. */
 export function effectStagesIn(browser, baseUrl, capture) {
   return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, async (page) => {
-    const count = await page.evaluate(async () => {
-      const endRead = await globalThis.textscene.effectStages();
+    const count = await page.evaluate(async (selection) => {
+      const endRead = await globalThis.textscene.effectStages(selection);
       try {
         await globalThis.textscene.profile({ frames: 2 });
       } finally {
         globalThis.effectStagesRead = await endRead();
       }
       return globalThis.effectStagesRead.length;
-    });
+    }, capture.stageSelection);
     const stages = [];
     for (let index = 0; index < count; index++) stages.push(await page.evaluate(base64Stage, index));
     return stages;
@@ -419,6 +420,9 @@ async function main() {
     );
     console.error(
       '       [--gpu-time [frames] [--lavapipe] [--saturate [count]] [--draws] [--cpu] [--report file.json] [--opening start.png]]'
+    );
+    console.error(
+      '       [--shadow-maps <dir>]   directional and positional D16 depths in Godot reversed Z as floats and PNGs'
     );
     console.error(
       '       [--effect-stages <dir>]   prepass, screen, depth, SSAO, SSIL, previous frame and reflection targets as raw bytes and PNGs'

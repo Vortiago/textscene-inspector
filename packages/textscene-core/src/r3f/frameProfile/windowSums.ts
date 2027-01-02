@@ -34,6 +34,10 @@ export class WindowSums {
   uniformBufferUploads = 0;
   uniformBufferBytes = 0;
   sceneRenders = 0;
+  shadowDrawCalls = 0;
+  shadowObjects = 0;
+  shadowRecordUploads = 0;
+  shadowRecordBytes = 0;
   positionalShadowUpdates = 0;
   positionalShadowReuses = 0;
   tightShadowUpdates = 0;
@@ -118,6 +122,10 @@ function timingsOf(sums: WindowSums, hasGpuTimer: boolean, frameMs: number): Fra
     uniformBufferUploadsPerFrame: sums.uniformBufferUploads / frames,
     uniformBufferBytesPerFrame: sums.uniformBufferBytes / frames,
     sceneRendersPerFrame: sceneRenders / frames,
+    shadowDrawCallsPerFrame: sums.shadowDrawCalls / frames,
+    shadowObjectsPerFrame: sums.shadowObjects / frames,
+    shadowRecordUploadsPerFrame: sums.shadowRecordUploads / frames,
+    shadowRecordBytesPerFrame: sums.shadowRecordBytes / frames,
     positionalShadowUpdatesPerFrame: sums.positionalShadowUpdates / frames,
     positionalShadowReusesPerFrame: sums.positionalShadowReuses / frames,
     tightShadowUpdatesPerFrame: sums.tightShadowUpdates / frames,

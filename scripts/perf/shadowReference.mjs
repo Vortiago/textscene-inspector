@@ -119,11 +119,11 @@ renderer/rendering_method="forward_plus"
         const { renderer, warnings, gpuTime } = await renderReference({ scene, out, ...options });
         if (renderer?.method !== 'forward_plus' || !renderer.viewport?.visible.objects)
           throw new Error('Expected a visible scene with Forward+ shadow counters');
-        const { objects } = renderer.viewport.shadow;
+        const { objects, drawCalls } = renderer.viewport.shadow;
         const casters = eachCaster
           ? eachShadowCaster(directory, pose.masks, 1 << mode, renderer.viewport)
           : undefined;
-        const webgl = await record?.capture({ source, project, canvas, out, objects });
+        const webgl = await record?.capture({ source, project, canvas, out, objects, drawCalls });
         result.reference.push({
           view: pose.view.name,
           renderer,

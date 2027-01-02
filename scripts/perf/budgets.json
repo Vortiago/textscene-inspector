@@ -88,9 +88,9 @@
     "reactCommits": 0
   },
   "sun-soft-shadow": {
-    "drawCalls": 48,
+    "drawCalls": 20,
     "sceneRenders": 0,
-    "programs": 8,
+    "programs": 9,
     "steps": {
       "World transforms": {
         "drawCalls": 0,
@@ -113,7 +113,7 @@
         "runs": 1
       },
       "Shadows": {
-        "drawCalls": 40,
+        "drawCalls": 12,
         "runs": 1
       },
       "Compositor": {
@@ -128,9 +128,9 @@
     "reactCommits": 0
   },
   "sun-soft-shadow-hard-twin": {
-    "drawCalls": 48,
+    "drawCalls": 20,
     "sceneRenders": 0,
-    "programs": 8,
+    "programs": 9,
     "steps": {
       "World transforms": {
         "drawCalls": 0,
@@ -153,7 +153,7 @@
         "runs": 1
       },
       "Shadows": {
-        "drawCalls": 40,
+        "drawCalls": 12,
         "runs": 1
       },
       "Compositor": {

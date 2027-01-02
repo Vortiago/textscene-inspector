@@ -26,7 +26,7 @@ export type RepeatFlags = number;
 export interface RepeatMaterial {
   /** The instances one draw of the material reads; 1 for a template that repeats nothing. */
   readonly capacity: number;
-  flagsOf(object: THREE.Object3D, scene: THREE.Scene): RepeatFlags;
+  flagsOf(object: THREE.Object3D, scene: THREE.Scene, shadow?: boolean): RepeatFlags;
 }
 
 type RenderHook = THREE.Object3D['onBeforeRender'];

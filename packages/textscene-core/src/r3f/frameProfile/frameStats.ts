@@ -71,7 +71,7 @@ export interface FrameStats {
   cpuMs: number;
   /** The mean draw calls of the frame, over every render in it. */
   drawCallsPerFrame: number;
-  /** The mean objects of Godot's editor monitor: the canvas draw's surfaces, and its shadow passes' draws. */
+  /** Mean surfaces drawn across the canvas and each shadow view, as in Godot's editor monitor. */
   objectsPerFrame: number;
   /** The mean primitives of Godot's editor monitor: those of the surfaces the canvas draw draws. */
   primitivesPerFrame: number;
@@ -110,6 +110,13 @@ export interface FrameTimings {
   boundsTestedPerFrame: number;
   /** Frustum hits before visibility ranges and occlusion. */
   boundsInViewPerFrame: number;
+  /** Caster draws only. Copies and atlas refills issue other draws during the Shadows step. */
+  shadowDrawCallsPerFrame: number;
+  /** One object for each submitted surface in each shadow view, even in an instanced draw. */
+  shadowObjectsPerFrame: number;
+  /** The writes of the combined instance records for all shadow views. */
+  shadowRecordUploadsPerFrame: number;
+  shadowRecordBytesPerFrame: number;
   /** Redrawn omni, spot and area maps, including colour rebuilds. A cube or paraboloid pair counts once. */
   positionalShadowUpdatesPerFrame: number;
   /** Current visible maps the scheduler reuses. It skips cubes with autoUpdate and needsUpdate both off. */

@@ -45,6 +45,13 @@ function startRun(first: RepeatableDraw, repeated: RepeatedDraws): RepeatedDraw 
 function repeatsDraw(previous: RepeatableDraw, draw: RepeatableDraw, repeats: number): boolean {
   const before = previous.repeat;
   const repeat = draw.repeat;
-  if (!before || !repeat || previous.material !== draw.material) return false;
+  if (
+    !before ||
+    !repeat ||
+    previous.material !== draw.material ||
+    before.side !== repeat.side ||
+    before.ownDepth !== repeat.ownDepth
+  )
+    return false;
   return repeatsPrevious(before, repeat, repeats, Math.min(MAX_REPEATS, repeat.capacity));
 }

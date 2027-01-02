@@ -1,7 +1,15 @@
 import * as THREE from 'three';
 import { framebufferOf } from '../pipeline/frameBlit.js';
 import { levelSize } from '../pipeline/mipLevels.js';
-import { installEffectStageReader } from './effectStageReader.js';
+import { drawOffscreen } from '../pipeline/drawOffscreen.js';
+import {
+  directionalShadowAtlasDepth,
+  directionalShadowAtlasSide,
+} from '../shadows/directional/shadowAtlas.js';
+import { drawWithUncomparedDepth } from '../shadows/filter/uncomparedDepth.js';
+import { positionalShadowAtlas } from '../shadows/positional/shadowAtlasTarget.js';
+import { drawGodotDepth } from './godotDepth.js';
+import { type EffectStageReader, installEffectStageReader } from './effectStageReader.js';
 
 /** The stored texels, with half floats kept as Uint16Array words. */
 export interface EffectStage {
@@ -14,17 +22,55 @@ export interface EffectStage {
   readonly texels: Float32Array | Uint16Array | Uint8Array;
 }
 
-/** A chain can occupy one texture or a separate render target per level. */
-export function readEffectStages(): () => EffectStage[] {
+/** Full-size shadow maps can dwarf the screen buffers. Read them only on an explicit request. */
+export type StageSelection = 'effects' | 'shadows';
+
+export function readEffectStages(selection: StageSelection = 'effects'): () => EffectStage[] {
   const stages = new Map<string, EffectStage>();
-  const stop = installEffectStageReader((renderer, name, targets) => {
+  const read: EffectStageReader = (renderer, name, targets) => {
+    if (selection !== 'effects') return;
     if ('texture' in targets) {
       const count = Math.max(1, targets.texture.mipmaps.length);
       for (let i = 0; i < count; i++) sample(renderer, name, targets, i, i);
     } else {
       targets.forEach((target, level) => sample(renderer, name, target, level, 0));
     }
-  });
+  };
+  if (selection === 'shadows')
+    read.shadowMaps = (renderer, directional, positional) => {
+      if (directional)
+        shadow(renderer, 'directional shadow', directionalShadowAtlasDepth(), directionalShadowAtlasSide());
+      if (positional) {
+        const atlas = positionalShadowAtlas();
+        shadow(renderer, 'positional shadow', atlas.depthTexture!, atlas.width);
+      }
+    };
+  const stop = installEffectStageReader(read);
+
+  // WebGL reads colour attachments. A float holds every D16 value after the move to Godot's reversed Z.
+  function shadow(
+    renderer: THREE.WebGLRenderer,
+    name: string,
+    depth: THREE.DepthTexture,
+    side: number
+  ): void {
+    const copy = new THREE.WebGLRenderTarget(side, side, {
+      type: THREE.FloatType,
+      format: THREE.RedFormat,
+      depthBuffer: false,
+    });
+    const { autoReset } = renderer.info;
+    renderer.info.autoReset = false;
+    try {
+      drawOffscreen(renderer, () => {
+        drawWithUncomparedDepth(renderer, [depth], () => drawGodotDepth(renderer, depth, copy));
+        sample(renderer, name, copy, 0, 0);
+      });
+    } finally {
+      renderer.info.autoReset = autoReset;
+      copy.dispose();
+    }
+  }
 
   function sample(
     renderer: THREE.WebGLRenderer,

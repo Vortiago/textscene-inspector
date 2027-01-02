@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ShadowSubmission } from './shadowSubmission.js';
 import { PositionalUpdates } from './positional/positionalUpdates.js';
 import { hasNodesHandler } from '../pipeline/nodeObject.js';
 import { AtlasOmniShadow } from './positional/atlasOmniShadow.js';
@@ -24,6 +25,7 @@ import {
 } from './positional/shadowAtlasTarget.js';
 import { perObject } from '@textscene/utils/perObject';
 import { shadowPassHooks, type ShadowPassStep } from './shadowPassHooks.js';
+import { effectStageReader } from '../effects/effectStageReader.js';
 import { AtlasColour } from './atlasColour.js';
 import { refillAtlasColour } from './positional/refillAtlasColour.js';
 
@@ -151,6 +153,7 @@ class WrappedShadowPass {
   private readonly threePass: ThreeShadowPass;
   private readonly copy = new OmniShadowCopy();
   private readonly updates = new PositionalUpdates();
+  private readonly submission = new ShadowSubmission();
   private readonly colour = new AtlasColour();
   private renderNumber = 0;
   /** Written only by `render`, which keeps one per pass: a render under a copy writes it again. */
@@ -167,7 +170,7 @@ class WrappedShadowPass {
     private readonly lists: RenderLists
   ) {
     this.drawCasters = shadowMap.render.bind(shadowMap);
-    this.threePass = { shadowMap, draw: this.drawThreePass };
+    this.threePass = { shadowMap, draw: this.drawThreePass, casters: this.updates.casters.objects };
     this.sunAtlasClear = new OneAtlasClear(renderer, isDirectionalShadowAtlas);
     this.positionalAtlasClear = new OneAtlasClear(renderer, isPositionalAtlas);
   }
@@ -261,13 +264,22 @@ class WrappedShadowPass {
     try {
       const selected = this.updates.select(lights, scene, camera, frame, writesPositionalColour);
       const { redraws, reused, tight } = this.updates;
-      const copied = this.drawSelected(selected, scene, camera);
+      const casters = this.updates.casters.objects;
+      const passScene =
+        selected.length && hasNodesHandler(this.renderer)
+          ? this.submission.prepare(this.renderer, selected, scene, camera, casters)
+          : scene;
+      this.threePass.casters = passScene === scene ? casters : this.submission.casters;
+      const copied = this.drawSelected(selected, passScene, camera);
       if (!hasNodesHandler(this.renderer)) return;
       complete = true;
+      if (passScene !== scene && !this.isReading) this.submission.count(this.renderer);
+      effectStageReader()?.shadowMaps?.(this.renderer, hasDirectional, !!(redraws || reused || copied));
       if (hasDirectional) shadowPassHooks().countAtlas?.(this.renderer, writesDirectionalColour);
       if (redraws || copied) shadowPassHooks().countAtlas?.(this.renderer, writesPositionalColour);
       if (redraws || reused) shadowPassHooks().countMaps?.(this.renderer, redraws, reused, tight);
     } finally {
+      this.submission.clear();
       this.updates.completePass(complete);
     }
   };

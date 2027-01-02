@@ -7,6 +7,7 @@ import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum.js';
 import { ProjectedObjects } from '../../shaders/pipeline/projectedObjects.js';
 import { CasterVolume, measuredCasterBox } from '../../shaders/shadows/casterVolume.js';
 import { sceneLights } from '../../shaders/shadows/directional/lightLists.js';
+import { SceneCasters } from '../../shaders/shadows/sceneCasters.js';
 import { CasterChanges } from '../../shaders/shadows/positional/casterChanges.js';
 import { positionalShadowUserData } from '../../shaders/shadows/positional/declaration.js';
 import { fitScenePositionalShadows } from '../../shaders/shadows/positional/fitScenePositionalShadows.js';
@@ -262,11 +263,12 @@ describe('PackedBounds', () => {
     const { scene, mesh, instance, render } = sceneWithBox();
     const volume = new THREE.Box3(new THREE.Vector3(-2, -2, -2), new THREE.Vector3(2, 2, 2));
     const changes = new CasterChanges();
+    const casters = new SceneCasters();
     let frame = 0;
     function check(touches: boolean) {
       render(() => {
         const since = changes.revision;
-        changes.update(scene, volume, ++frame);
+        changes.update(casters.collect(scene), volume, ++frame);
         expect(changes.touches(volume, mesh.layers.mask, since)).toBe(touches);
       });
     }
@@ -342,10 +344,11 @@ describe('PackedBounds', () => {
     // Only the margin of the custom box reaches this light.
     const volume = new THREE.Box3(new THREE.Vector3(3, -1, -1), new THREE.Vector3(3.5, 1, 1));
     const changes = new CasterChanges();
+    const casters = new SceneCasters();
     let frame = 0;
     const check = (dirty: boolean) => {
       const since = changes.revision;
-      changes.update(scene, volume, ++frame);
+      changes.update(casters.collect(scene), volume, ++frame);
       expect(changes.touches(volume, 1, since)).toBe(dirty);
     };
     render(() => check(true));
@@ -364,6 +367,7 @@ describe('PackedBounds', () => {
   it('keeps off-camera casters, including exits and returns across the light boundary', () => {
     const { scene, mesh, parent, render } = sceneWithBox();
     const changes = new CasterChanges();
+    const casters = new SceneCasters();
     let frame = 0;
     const volume = new THREE.Box3(new THREE.Vector3(4, -1, -1), new THREE.Vector3(6, 1, 1));
     const light = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
@@ -375,7 +379,7 @@ describe('PackedBounds', () => {
       render(() => {
         expect(measuredCasterBox(mesh)).toBeInstanceOf(THREE.Box3);
         const since = changes.revision;
-        changes.update(scene, volume, ++frame);
+        changes.update(casters.collect(scene), volume, ++frame);
         expect(changes.touches(volume, 1, since)).toBe(changed);
       });
     mesh.position.x = 9;

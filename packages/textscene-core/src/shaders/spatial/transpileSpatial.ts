@@ -274,9 +274,17 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     options.multiMesh !== undefined ||
     options.skinned === true ||
     options.blendShapes === true;
+  const repeats = repeatsDraws(renderer, options);
+  const instances = repeats ? resources.buffers.uniformBlocksByName.get('instances') : undefined;
   setShadowCaster(
     material,
-    casterOf && { casterOf, drawsOwnDepth, animated: pipeline.animatedShadow, parameters: shader.parameters }
+    casterOf && {
+      casterOf,
+      drawsOwnDepth,
+      instances,
+      animated: pipeline.animatedShadow,
+      parameters: shader.parameters,
+    }
   );
   Object.assign(material.userData, castsShadowUserData(castsShadow(pipeline)));
   const { separateSpecularDefines } = template;
@@ -315,7 +323,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     printedErrors: queueError === undefined ? [] : [queueError],
     pointDraw: pipeline.pointDraw,
     castsShadow: castsShadow(pipeline),
-    repeats: repeatsDraws(renderer, options),
+    repeats,
     usesParticleTrails: pipeline.depthFlags.has('uses_particle_trails'),
     usesLinearColors: template.usesLinearColors,
     bindings: template.bindings,

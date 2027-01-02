@@ -17,7 +17,7 @@ export const BUDGET_SCENES = [
   {
     name: 'sun-soft-shadow-hard-twin',
     file: 'sun-soft-shadow/unit-spatial-shader-lit-sun-hard-shadow-twin.tscn',
-    atlases: { depth: 0, colour: 1 },
+    atlases: { depth: 0, colour: 1, stationaryCasters: 40 },
     spatialPasses: { reads: 2, packs: 6 },
   },
   {

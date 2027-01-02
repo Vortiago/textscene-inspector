@@ -38,8 +38,8 @@ export function recordOptions(argv) {
   const mode = recordingMode(values);
   const width = jobWidth(values);
   if (values.jobs && !values.uploads) throw new Error('--jobs requires --uploads');
-  if (values.cpu && !values.uploads) throw new Error('--cpu needs --uploads');
   const profile = values.frames !== undefined && !values.allocations && !values.uploads;
+  if (values.cpu && !values.uploads && !profile) throw new Error('--cpu needs --uploads or --frames');
   if (values.gesture !== undefined) {
     if (values['in-game']) throw new Error('--gesture needs the editor camera, unavailable with --in-game');
     if ((!values.allocations && !profile) || values.uploads)
@@ -80,6 +80,8 @@ export function recordOptions(argv) {
     ...(profile ? { profile: true, inGame: Boolean(values['in-game']) } : { allocations: true }),
     frames,
     ...replay,
+    // DevTools samples the page's thread. The worker still records CPU durations with --cpu-frames.
+    ...(values.cpu && { cpu: true, renderThread: 'page' }),
     gesture: values.gesture,
     ...(values['play-shaders'] && { playShaders: true }),
     ...drawnOn,

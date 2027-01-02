@@ -2,7 +2,7 @@ import { hasTimedViews, localViewDevices, recordFrames } from '../frameProfile/f
 import { recordRun } from '../frameProfile/runIssue/recordRun.js';
 import { addFrameRecorder } from '../frameProfile/frameRecorders.js';
 import type { RecordOptions } from '../frameProfile/frameRecording.js';
-import type { EffectStage } from '../../shaders/effects/effectStages.js';
+import type { EffectStage, StageSelection } from '../../shaders/effects/effectStages.js';
 import type { FrameRecording } from '../frameProfile/frameStats.js';
 import type { RecordedDevice } from '../frameProfile/recordedDevice.js';
 import type { Run } from '../frameProfile/runIssue/recordRun.js';
@@ -18,7 +18,7 @@ export interface FrameRecorderProtocol {
       devices(): RecordedDevice[];
       recordFrames(options: RecordOptions): FrameRecording[] | Promise<FrameRecording[]>;
       recordRun(): Promise<Run> | null;
-      readEffectStages(): Promise<void>;
+      readEffectStages(selection?: StageSelection): Promise<void>;
       endEffectStages(): EffectStage[];
       pinShaderTime(seconds: number | null): void;
     };
@@ -32,10 +32,10 @@ export function serveFrameRecording(channel: WorkerChannel<FrameRecorderProtocol
   // A worker with no view timed answers none, so the page still records the views that are.
   channel.serve('recordFrames', (options: RecordOptions) => (hasTimedViews() ? recordFrames(options) : []));
   channel.serve('recordRun', () => (hasTimedViews() ? recordRun() : null));
-  channel.serve('readEffectStages', async () => {
+  channel.serve('readEffectStages', async (selection) => {
     const { readEffectStages } = await import('../../shaders/effects/effectStages.js');
     endStages?.();
-    endStages = readEffectStages();
+    endStages = readEffectStages(selection);
   });
   channel.serve('pinShaderTime', pinShaderTime);
   channel.serve(
@@ -57,8 +57,8 @@ export function recordWorkerFrames(channel: PageChannel<FrameRecorderProtocol>):
     devices: () => withPageUrl(channel.request('devices', [])),
     recordFrames: (options) => withPageUrl(channel.request('recordFrames', [options])),
     recordRun: () => withPageUrl(channel.request('recordRun', [])),
-    readEffectStages: async () => {
-      await channel.request('readEffectStages', []);
+    readEffectStages: async (selection) => {
+      await channel.request('readEffectStages', [selection]);
       return () => channel.request('endEffectStages', []);
     },
     pinShaderTime: (seconds) => channel.request('pinShaderTime', [seconds]),

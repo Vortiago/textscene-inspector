@@ -28,17 +28,15 @@ export interface ShadowCastingEffects extends SurfaceDrawHooks {
  * for the depth material against acne (r187 `WebGLShadowMap.js:51`, applied at `:490`),
  * and every value undoes that. `shadowSide` is three's own per-material override.
  */
-function materialCull(depthMaterial: THREE.Material, material: THREE.Material): void {
-  depthMaterial.side = castCullOf(material);
-}
+const materialCull = castCullOf;
 
 /**
  * DOUBLE_SIDED sets `cast_double_sided_shadows`, which drops the shadow pass's
  * cull. Safe on three's shared depth material: `getDepthMaterial` reassigns `side`
  * per object before the hook (r187 `WebGLShadowMap.js:486-490`), so nothing leaks.
  */
-function bothFaces(depthMaterial: THREE.Material): void {
-  depthMaterial.side = THREE.DoubleSide;
+function bothFaces(): THREE.Side {
+  return THREE.DoubleSide;
 }
 
 /** What each `cast_shadow` value sets: three's `castShadow`, and the rule its draw hooks follow. */
