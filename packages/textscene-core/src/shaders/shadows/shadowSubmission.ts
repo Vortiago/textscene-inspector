@@ -14,9 +14,19 @@ import { ShadowViews } from './shadowViews.js';
 /** Three registers and uploads a visible mesh before checking material.visible (WebGLShadowMap.js:532). */
 const UPLOAD = new THREE.MeshBasicMaterial({ visible: false });
 
+/** Three traverses receivers only on a change of map type (WebGLShadowMap.js:130-152). */
+class CasterScene extends THREE.Scene {
+  source: THREE.Scene | null = null;
+
+  override traverse(visit: (object: THREE.Object3D) => void): void {
+    if (this.source) this.source.traverse(visit);
+    else super.traverse(visit);
+  }
+}
+
 /** A flat pass with one upload of each source, then the selected view, then three's own casters. */
 export class ShadowSubmission {
-  private readonly scene = new THREE.Scene();
+  private readonly scene = new CasterScene();
   private readonly uploads = new THREE.Group();
   private pass = 0;
   private readonly seen = perObject((_geometry: THREE.BufferGeometry) => ({ pass: 0 }));
@@ -92,6 +102,7 @@ export class ShadowSubmission {
     if (!this.views.prepare(lights, scene, camera, this.owned, renderer.domElement.width, reversed, records))
       return scene;
     records.begin(renderer);
+    this.scene.source = scene;
     this.uploads.visible = true;
     const { active } = this.views;
     for (let i = 0; i < active.length; i++) {
@@ -108,6 +119,7 @@ export class ShadowSubmission {
 
   /** @perFrame */
   clear(): void {
+    this.scene.source = null;
     this.records?.clear();
     this.views.clear();
     truncate(this.owned, 0);

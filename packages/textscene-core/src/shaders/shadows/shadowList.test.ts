@@ -8,6 +8,7 @@ import {
   shadowCastingEffects,
 } from '../../r3f/shadowCasting';
 import { UNRANGED_INSTANCE } from '../../r3f/surfaceDrawHooks';
+import type { Drawable } from '../pipeline/drawable';
 import { repeatedDrawOf } from '../pipeline/repeats/repeatedDraw';
 import { INSTANCES_PER_DRAW } from '../spatial/instanceData';
 import { transpileSpatial } from '../spatial/transpileSpatial';
@@ -107,6 +108,33 @@ describe('ShadowList', () => {
     for (const draw of list.draws) expect(repeatedDrawOf(draw.geometry)).toBeUndefined();
   });
 
+  it.each([
+    [THREE.Mesh, THREE.LineSegments, 2],
+    [THREE.Points, THREE.Mesh, 2],
+    [THREE.Line, THREE.LineSegments, 2],
+    [THREE.LineLoop, THREE.Line, 2],
+    [THREE.LineLoop, THREE.LineSegments, 2],
+    [THREE.LineSegments, THREE.LineSegments, 1],
+  ] as const)('uses the native draw modes of %s and %s with shared buffers', (first, second, count) => {
+    const geometry = new THREE.BoxGeometry();
+    const material = plainMaterial();
+    const scene = new THREE.Scene();
+    const primitives: (new (geometry: THREE.BufferGeometry, material: THREE.Material) => Drawable)[] = [
+      first,
+      second,
+    ];
+    for (const Primitive of primitives) {
+      const caster = new Primitive(geometry, material);
+      caster.position.z = -4;
+      caster.castShadow = true;
+      castGodotShadows(caster);
+      scene.add(caster);
+    }
+    const list = shadows(scene);
+    expect(list.objects).toBe(2);
+    expect(list.draws).toHaveLength(count);
+  });
+
   it('starts a new draw after one block of members', () => {
     const casters = boxes(INSTANCES_PER_DRAW + 1);
     const list = shadows(new THREE.Scene().add(...casters), new ShadowList());
@@ -140,6 +168,7 @@ describe('ShadowList', () => {
     casters[1]!.position.x = 0;
     casters[2]!.removeFromParent();
     expect(shadows(scene, list).draws.map((draw) => draw.object)).toEqual([casters[1]]);
+    expect(list.objects).toBe(1);
     casters[1]!.material.visible = false;
     expect(shadows(scene, list).objects).toBe(0);
   });

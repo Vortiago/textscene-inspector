@@ -40,7 +40,14 @@ describe('SceneCasters', () => {
   it('uses the whole indexed tree before camera projection and sees edits before the index rebuilds', () => {
     const child = caster();
     const parent = new THREE.Group().add(child);
-    const scene = new THREE.Scene().add(parent);
+    class CountedScene extends THREE.Scene {
+      walks = 0;
+      override traverseVisible(visit: (object: THREE.Object3D) => void): void {
+        this.walks++;
+        super.traverseVisible(visit);
+      }
+    }
+    const scene = new CountedScene().add(parent);
     const transforms = new WorldTransforms(scene);
     transforms.update();
     const frame = new ProjectedObjects(scene);
@@ -48,15 +55,20 @@ describe('SceneCasters', () => {
     try {
       const list = new SceneCasters();
       expect(frame.objects).toHaveLength(0);
+      const walks = scene.walks;
       expect(list.collect(scene)).toEqual([child]);
       parent.visible = false;
       expect(list.collect(scene)).toHaveLength(0);
+      expect(scene.walks).toBe(walks);
       const added = caster();
       scene.add(added);
       expect(transforms.drawables).toBeNull();
       expect(list.collect(scene)).toEqual([added]);
+      expect(scene.walks).toBe(walks + 1);
       transforms.update();
+      const rebuilt = scene.walks;
       expect(list.collect(scene)).toEqual([added]);
+      expect(scene.walks).toBe(rebuilt);
     } finally {
       frame.end();
     }

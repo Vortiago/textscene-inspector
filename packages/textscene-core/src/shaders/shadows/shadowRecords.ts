@@ -15,6 +15,7 @@ export class ShadowRecords {
   private readonly view = new THREE.Matrix4();
   private renderer: THREE.WebGLRenderer | null = null;
   private classic: THREE.Material | null = null;
+  private previous: UniformRanges | null = null;
   extra = 0;
   bytes = 0;
   private setMaterial!: THREE.WebGLState['setMaterial'];
@@ -66,12 +67,19 @@ export class ShadowRecords {
     ranges.at = draw.offset;
     ranges.material = draw.offset < 0 ? null : depth;
     this.classic = draw.own ? null : ranges.material;
-    if (draw.own) shadowInputsOf(draw.material)!.instances!.node.prepared = ranges;
+    if (draw.own) {
+      const { node } = shadowInputsOf(draw.material)!.instances!;
+      this.previous = node.prepared;
+      node.prepared = ranges;
+    }
   }
 
   /** @perFrame */
   endDraw(draw: ShadowDraw): void {
-    if (draw.own) shadowInputsOf(draw.material)!.instances!.node.prepared = null;
+    if (draw.own) {
+      shadowInputsOf(draw.material)!.instances!.node.prepared = this.previous;
+      this.previous = null;
+    }
     this.classic = this.ranges.material = null;
   }
 

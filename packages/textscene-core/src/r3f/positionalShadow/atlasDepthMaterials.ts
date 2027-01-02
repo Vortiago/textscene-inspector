@@ -238,7 +238,15 @@ const CUBE_TRANSFORMS = shadowTransforms(true);
 export const repeatedDepth = perObject((depth: THREE.Material): THREE.Material => {
   if (depth instanceof InjectedDepthMaterial)
     return new InjectedDepthMaterial(composeInjections([depth.depthInjection, TRANSFORMS])!);
-  const distance = new THREE.MeshDistanceMaterial();
-  injectProgram(distance, CUBE_TRANSFORMS);
-  return distance;
+  if ((depth as THREE.MeshDistanceMaterial).isMeshDistanceMaterial) {
+    const distance = new THREE.MeshDistanceMaterial();
+    injectProgram(distance, CUBE_TRANSFORMS);
+    return distance;
+  }
+  // Three can also draw a spot with its own depth before the atlas pass on an explicit update.
+  const plain = new THREE.MeshDepthMaterial({
+    depthPacking: (depth as THREE.MeshDepthMaterial).depthPacking,
+  });
+  injectProgram(plain, TRANSFORMS);
+  return plain;
 });

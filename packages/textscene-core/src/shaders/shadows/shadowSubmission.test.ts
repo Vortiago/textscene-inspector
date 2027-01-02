@@ -1,22 +1,39 @@
 import * as THREE from 'three';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { cameraOnScene, mountWholeFrame, WHOLE_FRAME_TIMEOUT } from '../../r3f/wholeFrame/wholeFrame.testkit';
+import { applyShadowCasting, shadowCastingEffects } from '../../r3f/shadowCasting';
+import { installPreviewerShadowPass } from '../../r3f/previewerShadowPass';
+import { installNodesHandler } from '../nodesHandler';
 import { SplitSunLight } from './directional/splitSun';
 import { SceneCasters } from './sceneCasters';
-import { boxes } from './shadowList.testkit';
+import { boxes as packageBoxes } from './shadowList.testkit';
 import { SHADOW_TRANSFORMS } from './shadowRecords';
 import { ShadowSubmission } from './shadowSubmission';
 
 const ROOT = `[gd_scene format=3]
 [node name="Root" type="Node3D"]`;
 
-async function stage() {
-  const { renderer, unmount } = await mountWholeFrame(ROOT);
-  onTestFinished(unmount);
+function boxes(count = 2) {
+  const casters = packageBoxes(count);
+  for (const caster of casters) applyShadowCasting(caster, shadowCastingEffects(undefined));
+  return casters;
+}
+
+function sun() {
   const light = new SplitSunLight();
+  onTestFinished(() => light.dispose());
   light.shadow.setSplits(1, { x: 0, y: 0, width: 1024, height: 1024 });
   const camera = light.shadow.getCamera();
   light.shadow.placeSplitFrusta([new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix)]);
+  return light;
+}
+
+async function stage() {
+  const { renderer, unmount, recorder } = await mountWholeFrame(ROOT);
+  onTestFinished(unmount);
+  installNodesHandler(renderer, 'linear');
+  installPreviewerShadowPass(renderer);
+  const light = sun();
   const scene = new THREE.Scene();
   const submission = new ShadowSubmission();
   onTestFinished(() => submission.clear());
@@ -25,14 +42,21 @@ async function stage() {
     scene.updateMatrixWorld();
     return submission.prepare(renderer, [light], scene, cameraOnScene(), new SceneCasters().collect(scene));
   }
-  return { draw, scene, submission, renderer };
+  function render(root = scene, source = light) {
+    renderer.shadowMap.enabled = renderer.shadowMap.autoUpdate = true;
+    root.add(source);
+    return recorder
+      .drawsOf(() => renderer.render(root, cameraOnScene()))
+      .filter((call) => SHADOW_TRANSFORMS in call.blocks);
+  }
+  return { draw, scene, submission, renderer, render };
 }
 
 describe('ShadowSubmission', () => {
   it(
     'keeps a native subtree on its own hooks without losing sibling runs or changing parents',
     async () => {
-      const { draw, scene, submission } = await stage();
+      const { draw, scene, submission, render } = await stage();
       const native = new THREE.Mesh();
       native.castShadow = true;
       const child = boxes(1)[0]!;
@@ -52,6 +76,9 @@ describe('ShadowSubmission', () => {
       submission.clear();
       expect(submission.casters.includes(child)).toBe(false);
       expect(pass.children.includes(native)).toBe(false);
+      const runs = render();
+      expect(runs).toHaveLength(1);
+      expect(runs[0]!.call.at(-1)).toBe(members.length);
     },
     WHOLE_FRAME_TIMEOUT
   );
@@ -59,8 +86,9 @@ describe('ShadowSubmission', () => {
   it(
     'uploads a shared source once and omits a source outside every view',
     async () => {
-      const { draw } = await stage();
-      const inside = boxes();
+      const { draw, submission, render } = await stage();
+      const inside = [...boxes(), ...boxes()];
+      for (const mesh of inside) mesh.geometry = inside[0]!.geometry;
       const outside = boxes();
       for (const mesh of outside) mesh.position.x = 100;
       const pass = draw(...inside, ...outside);
@@ -69,6 +97,8 @@ describe('ShadowSubmission', () => {
         if (object instanceof THREE.Mesh && !object.material.visible) geometries.push(object.geometry.id);
       });
       expect(geometries).toEqual([inside[0]!.geometry.id]);
+      submission.clear();
+      expect(render()).toHaveLength(2);
     },
     WHOLE_FRAME_TIMEOUT
   );
@@ -85,6 +115,51 @@ describe('ShadowSubmission', () => {
       members[1]!.geometry = new THREE.BoxGeometry();
       expect(draw(...members)).toBe(scene);
       expect(renderer.state.setMaterial).toBe(original);
+    },
+    WHOLE_FRAME_TIMEOUT
+  );
+
+  it(
+    'invalidates non-casting receivers when the shadow map type changes',
+    async () => {
+      const { scene, renderer, render } = await stage();
+      const receiver = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshStandardMaterial());
+      receiver.receiveShadow = true;
+      scene.add(...boxes(), receiver);
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+      expect(render()).toHaveLength(1);
+      const version = receiver.material.version;
+      renderer.shadowMap.type = THREE.BasicShadowMap;
+      expect(render()).toHaveLength(1);
+      expect(receiver.material.version).toBeGreaterThan(version);
+      const updated = receiver.material.version;
+      expect(render()).toHaveLength(1);
+      expect(receiver.material.version).toBe(updated);
+    },
+    WHOLE_FRAME_TIMEOUT
+  );
+
+  it(
+    'keeps each run and restores the material hook when a native caster renders a second lit scene',
+    async () => {
+      const { renderer, scene, render } = await stage();
+      const native = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+      native.castShadow = true;
+      native.position.z = -4;
+      scene.add(...boxes(), native);
+      const inner = new THREE.Scene().add(...boxes(3));
+      const other = sun();
+      const original = renderer.state.setMaterial;
+      const sizes: unknown[] = [];
+      native.onBeforeShadow = () => {
+        const nested = render(inner, other);
+        for (const draw of nested) sizes.push(draw.call.at(-1));
+      };
+      const draws = render();
+      expect(sizes).toEqual([3]);
+      expect(draws.map((draw) => draw.call.at(-1))).toEqual([2]);
+      expect(renderer.state.setMaterial).toBe(original);
+      expect(native.customDepthMaterial).toBeUndefined();
     },
     WHOLE_FRAME_TIMEOUT
   );

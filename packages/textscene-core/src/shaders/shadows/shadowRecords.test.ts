@@ -47,7 +47,8 @@ describe('ShadowRecords', () => {
   });
 
   it('uses the existing uniform for a single plain caster', () => {
-    const { ranges, records } = packed(1, false);
+    const { ranges, records, list } = packed(1, false);
+    expect(list.draws[0]!.offset).toBeLessThan(0);
     expect(records.extra).toBe(0);
     expect(ranges.changedBytes()).toBe(0);
   });

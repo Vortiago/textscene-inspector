@@ -333,6 +333,23 @@ describe('CPU samples in a live view', () => {
     expect(coverage[0]).toMatchObject({ cpuSamples: 60, sampledFrames: 60 });
   });
 
+  it('keeps CPU coverage when a run has no host counters and compares all known hosts', () => {
+    const host = { processors: 8, available: 4, wallMs: 2000, busyPercent: 10 };
+    const known = { ...measured(), host };
+    const unknown = measured();
+    for (const pair of [
+      [known, unknown],
+      [unknown, known],
+    ]) {
+      const { coverage } = compareReports(pair, steps);
+      expect(coverage.map((run) => run.cpuSamples)).toEqual([60, 60]);
+      expect(coverage[pair.indexOf(known)].processors).toBe(8);
+      expect(coverage[pair.indexOf(unknown)].processors).toBeUndefined();
+    }
+    const other = { ...known, host: { ...host, available: 3 } };
+    expect(() => compareReports([unknown, known, unknown, other], steps)).toThrow(/workload .*host/);
+  });
+
   it('rejects truncated profiles, profiles spanning two views and worker samples', () => {
     const short = measured();
     short.views[0].cpuProfile.frames.pop();

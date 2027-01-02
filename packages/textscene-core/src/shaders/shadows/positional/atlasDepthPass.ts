@@ -1,17 +1,17 @@
 import type * as THREE from 'three';
 import { Object3D } from 'three';
+import { StatePerRender } from '../../pipeline/statePerRender.js';
 import { truncate } from '@textscene/utils/truncate';
 import type { AreaShadowLight } from './atlasAreaShadow.js';
 import type { AtlasSpotShadow } from './atlasSpotShadow.js';
 import type { AtlasOmniShadow } from './atlasOmniShadow.js';
 import type { ParaboloidHalfLight } from './dualParaboloidShadow.js';
 import { DUAL_PARABOLOID_PASSES } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
-import { DUAL_PARABOLOID_SIDES } from '../../../godot/rendering/lights/positionalShadow.js';
 import { isSplitSun, type SplitSunLight } from '../directional/splitSun.js';
 import { storedDepthRead } from '../directional/pageStoredDepthRead.js';
 import { CAST_OF_DEPTH, sunCasterBias, type AtlasDepthKind } from './atlasDepthKinds.js';
 import { shadowPassHooks } from '../shadowPassHooks.js';
-import { oppositeSide, setPassCast } from '../../pipeline/shadowCasters.js';
+import { oppositeSide, passCastNow, setPassCast } from '../../pipeline/shadowCasters.js';
 
 /** three's shadow pass as three wrote it, and the shadow map it draws for. */
 export interface ThreeShadowPass {
@@ -38,6 +38,7 @@ export function drawProjectedShadows(
   scene: THREE.Scene,
   camera: THREE.Camera
 ): void {
+  const { lightsWearing } = groups.now();
   const isFloatRead = storedDepthRead() === 'float';
   for (let index = 0; index < lights.length; index++) {
     const light = lights[index]!;
@@ -60,8 +61,15 @@ const PROJECTED_DEPTHS: readonly AtlasDepthKind[] = [
   'spot',
 ];
 
-/** Written only by `drawProjectedShadows`, which empties each group once drawn: no array per frame. */
-const lightsWearing: ProjectedShadowLight[][] = PROJECTED_DEPTHS.map(() => []);
+// A caster hook can draw another lit scene. Each pass keeps its own groups until it returns.
+const groups = new StatePerRender(() => ({
+  lightsWearing: PROJECTED_DEPTHS.map((): ProjectedShadowLight[] => []),
+  halfLights: [] as ParaboloidHalfLight[],
+  unbiasedLights: [] as AtlasLight[],
+  biasedLight: [] as AtlasLight[],
+  wornCasters: [] as THREE.Object3D[],
+  wornMaterials: [] as (THREE.Material | undefined)[],
+}));
 
 const empty = (group: ProjectedShadowLight[]) => truncate(group, 0);
 
@@ -89,9 +97,6 @@ export type DualParaboloidLight = THREE.PointLight & {
   shadow: AtlasOmniShadow & { halfLights: readonly ParaboloidHalfLight[] };
 };
 
-/** Written only by `drawDualParaboloidShadows`, which empties it after each pass: no array per frame. */
-const halfLights: ParaboloidHalfLight[] = [];
-
 /**
  * Draws both paraboloids; pass 2 culls the other face (`render_forward_clustered.cpp:2806-2808`).
  * @perFrame
@@ -103,14 +108,13 @@ export function drawDualParaboloidShadows(
   camera: THREE.Camera
 ): void {
   if (lights.length === 0) return;
+  const { halfLights } = groups.now();
   for (let paraboloid = 0; paraboloid < DUAL_PARABOLOID_PASSES.length; paraboloid++) {
     for (let index = 0; index < lights.length; index++)
       halfLights.push(lights[index]!.shadow.halfLights[paraboloid]!);
-    mirrorsCull = DUAL_PARABOLOID_SIDES[paraboloid]! < 0;
     try {
       drawWearing(pass, halfLights, PARABOLOID_DEPTHS[paraboloid]!, scene, camera);
     } finally {
-      mirrorsCull = false;
       truncate(halfLights, 0);
     }
   }
@@ -127,19 +131,16 @@ function drawWearing(
   camera: THREE.Camera
 ): void {
   if (lights.length === 0) return;
-  wear(shadowPassHooks().depthMaterial(depth), pass.casters);
+  const previous = passCastNow();
+  wear(pass, shadowPassHooks().depthMaterial(depth), CAST_OF_DEPTH[depth].paraboloidSide === -1);
   setPassCast(CAST_OF_DEPTH[depth]);
   try {
     drawBiasedApart(pass, lights, scene, camera);
   } finally {
-    setPassCast(null);
+    setPassCast(previous);
     restoreDepth();
   }
 }
-
-/** Written only by `drawBiasedApart`, which empties both after each draw: no array per frame. */
-const unbiasedLights: AtlasLight[] = [];
-const biasedLight: AtlasLight[] = [];
 
 /**
  * One uniform holds the caster bias, so each sun with one draws alone, after the rest draw together.
@@ -151,6 +152,9 @@ function drawBiasedApart(
   scene: THREE.Scene,
   camera: THREE.Camera
 ): void {
+  const { unbiasedLights, biasedLight } = groups.now();
+  const previous = sunCasterBias.value;
+  sunCasterBias.value = 0;
   try {
     for (let index = 0; index < lights.length; index++) {
       if (casterBiasOf(lights[index]!) === 0) unbiasedLights.push(lights[index]!);
@@ -164,7 +168,7 @@ function drawBiasedApart(
       drawLights(pass, biasedLight, scene, camera);
     }
   } finally {
-    sunCasterBias.value = 0;
+    sunCasterBias.value = previous;
     truncate(unbiasedLights, 0);
     truncate(biasedLight, 0);
   }
@@ -184,33 +188,30 @@ function drawLights(
   if (lights.length === 0) return;
   for (let index = 0; index < lights.length; index++) lights[index]!.shadow.needsUpdate = true;
   shadowMap.needsUpdate = true;
-  draw(lights, scene, camera);
+  groups.enter();
+  try {
+    draw(lights, scene, camera);
+  } finally {
+    groups.leave();
+  }
 }
 
-/** Written only by `wear`, and emptied by `restoreDepth`. */
-const wornCasters: THREE.Object3D[] = [];
-const wornMaterials: (THREE.Material | undefined)[] = [];
-/** Written only by `wear`: the depth material `wearCaster` puts on a caster. */
-let wornDepth: THREE.Material;
-
-/** @perFrame */
-function wear(depth: THREE.Material, casters: readonly THREE.Object3D[]): void {
-  wornDepth = depth;
-  for (let i = 0; i < casters.length; i++) wearCaster(casters[i]!);
-}
-
-/** Written only by `drawDualParaboloidShadows`: true while a pass turns z over. */
-let mirrorsCull = false;
-
-/** @perFrame */
-function wearCaster(object: THREE.Object3D): void {
-  if (!object.castShadow) return;
-  wornCasters.push(object);
-  wornMaterials.push(object.customDepthMaterial);
-  object.customDepthMaterial = wornDepth;
-  // A caster with a draw hook reads `castCullOf`. One without keeps three's draw, turned over each draw.
-  if (mirrorsCull && object.onBeforeShadow === Object3D.prototype.onBeforeShadow)
-    object.onBeforeShadow = turnThreeCullOver;
+/**
+ * Only a caster without a hook needs its cull turned over here for the mirrored half.
+ * @perFrame
+ */
+function wear(pass: ThreeShadowPass, depth: THREE.Material, mirrorsCull: boolean): void {
+  const { wornCasters, wornMaterials } = groups.now();
+  const { casters } = pass;
+  for (let i = 0; i < casters.length; i++) {
+    const object = casters[i]!;
+    if (!object.castShadow) continue;
+    wornCasters.push(object);
+    wornMaterials.push(object.customDepthMaterial);
+    object.customDepthMaterial = depth;
+    if (mirrorsCull && object.onBeforeShadow === Object3D.prototype.onBeforeShadow)
+      object.onBeforeShadow = turnThreeCullOver;
+  }
 }
 
 /**
@@ -223,6 +224,7 @@ const turnThreeCullOver: THREE.Object3D['onBeforeShadow'] = (_r, _o, _c, _s, _g,
 
 /** @perFrame */
 function restoreDepth(): void {
+  const { wornCasters, wornMaterials } = groups.now();
   for (let index = 0; index < wornCasters.length; index++) {
     const caster = wornCasters[index]!;
     caster.customDepthMaterial = wornMaterials[index];

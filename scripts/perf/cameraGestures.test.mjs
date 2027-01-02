@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { resolveNavMode } from '../../packages/textscene-core/src/r3f/editorView/godotEditorCursor.ts';
 import { CAMERA_GESTURES, startCameraGesture, zoomStageIn } from './cameraGestures.mjs';
 
 /** A page whose in-page script answers `isStarted`, as the driver does once it finds its element. */
@@ -52,9 +53,16 @@ function stepMoves(events) {
 describe('startCameraGesture', () => {
   it('turns a 3D camera far enough to cross shadow texels and returns to its start', async () => {
     const { stepsEachWay, step } = CAMERA_GESTURES['orbit-3d-sweep'];
-    const travel = stepMoves(await gestureEvents('orbit-3d-sweep', stepsEachWay * 2));
+    const events = await gestureEvents('orbit-3d-sweep', stepsEachWay * 2);
+    expect(events[0].type).toBe('pointerdown');
+    for (const event of events) {
+      expect(resolveNavMode(events[0].button, event, 'perspective')).toBe('orbit');
+      expect(event.buttons).toBe(4);
+    }
+    const travel = stepMoves(events);
     const sum = (moves) => moves.reduce((total, dx) => total + dx, 0);
     expect(stepsEachWay).toBeGreaterThan(PAGE_FRAMES_EACH_WAY);
+    expect(Math.abs(sum(travel.slice(0, stepsEachWay)))).toBeGreaterThanOrEqual(96);
     expect(sum(travel.slice(0, stepsEachWay))).toBe(-step * stepsEachWay);
     expect(sum(travel)).toBe(0);
   });

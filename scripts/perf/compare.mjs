@@ -420,6 +420,7 @@ function liveHostCoverage(runs) {
   let first;
   return runs.map(({ coverage }, index) => {
     if (!coverage) return null;
+    if (coverage.processors === undefined) return coverage;
     first ??= coverage;
     if (first.processors !== coverage.processors || first.available !== coverage.available)
       throw new Error(`Report ${index + 1} used a different environment or workload (host)`);

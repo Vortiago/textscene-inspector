@@ -232,6 +232,39 @@ starts a capture on the page and render workers. Let the views render and call
 `await end()` to release the reader and get the maps. With no argument the same
 API reads just the ordinary effect stages.
 
+### Replaying caster edits
+
+Generate the shadow scenes above. Keep the preview open to move a caster, disable
+its shadow, remove another member and swap the displacement shader for alpha
+scissor. Each save must change the image and agree with a fresh open.
+
+```sh
+work=$(mktemp -d)
+source_dir=scenes/demos/3d/perf_shadow_runs
+mkdir "$work/project"
+printf 'config_version=5\n[application]\nrun/main_scene="res://bars.tscn"\n' > "$work/project/project.godot"
+cp "$source_dir/vertex.tscn" "$work/project/bars.tscn"
+sed 's/-0.64, 0.6, 0)/-0.64, 0.3, 0.4)/' "$work/project/bars.tscn" > "$work/move.tscn"
+sed '/^\[node name="Bar2"/a cast_shadow = 0' "$work/move.tscn" > "$work/disable.tscn"
+sed '/^\[node name="Bar7"/,/^$/d' "$work/disable.tscn" > "$work/remove.tscn"
+cp "$source_dir/scissor.tscn" "$work/scissor.tscn"
+cat > "$work/plan.json" <<'JSON'
+{
+  "project": "project",
+  "scene": "bars.tscn",
+  "edits": [
+    {"label": "move", "file": "bars.tscn", "from": "move.tscn"},
+    {"label": "disable", "file": "bars.tscn", "from": "disable.tscn"},
+    {"label": "remove", "file": "bars.tscn", "from": "remove.tscn"},
+    {"label": "scissor", "file": "bars.tscn", "from": "scissor.tscn"},
+    {"label": "restore", "file": "bars.tscn", "from": "project/bars.tscn"}
+  ]
+}
+JSON
+pnpm --filter textscene-inspector build
+pnpm perf:edits "$work/plan.json" --host web --out "$work/web"
+pnpm perf:edits "$work/plan.json" --host vscode --out "$work/vscode"
+```
 
 ## Compare CPU reports
 

@@ -46,6 +46,7 @@ function positional(light: PositionalLight, dual = false, casters = boxes()) {
 describe('ShadowViews', () => {
   it.each([1, 2, 4])('draws an independent list in each of %i sun splits', (count) => {
     const sun = new SplitSunLight();
+    onTestFinished(() => sun.dispose());
     const { shadow } = sun;
     shadow.setSplits(count, { x: 0, y: 0, width: 1024, height: 1024 });
     const frusta = Array.from({ length: count }, (_, slot) => {
@@ -123,7 +124,7 @@ describe('ShadowViews', () => {
       return repeatedDrawOf(list.draws[0]!.geometry)!.members.map((member) => member.id);
     });
     const ids = casters.map((caster) => caster.id);
-    expect(members).toEqual(expect.arrayContaining([ids.slice(0, 2), ids.slice(2)]));
+    expect(members).toEqual([ids.slice(0, 2), ids.slice(2)]);
   });
 
   it('leaves a foreign light with its original shadow path', () => {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { patchedFragment, patchedVertex } from '../testing/patchedFragment';
+import { patchedFragment, patchedUniforms, patchedVertex } from '../testing/patchedFragment';
 import { CLASSIC_ATLAS_DEPTHS, repeatedDepth } from './atlasDepthMaterials';
 
 describe('repeatedDepth', () => {
@@ -12,7 +12,14 @@ describe('repeatedDepth', () => {
       expect(repeated.customProgramCacheKey()).not.toBe(source.customProgramCacheKey());
       expect(patchedFragment(repeated)).toBe(patchedFragment(source));
       expect(patchedVertex(repeated)).toMatch(/#define\s+modelViewMatrix\s+\w+\[gl_InstanceID\]/);
-      expect(patchedVertex(source)).not.toContain('gl_InstanceID');
+      const original = patchedVertex(source);
+      const main = original.search(/\bvoid\s+main\s*\(/);
+      expect(main).toBeGreaterThan(0);
+      const vertex = patchedVertex(repeated);
+      expect(vertex.startsWith(original.slice(0, main))).toBe(true);
+      expect(vertex.endsWith(original.slice(main))).toBe(true);
+      expect(patchedUniforms(repeated)['godotCasterBias']).toBe(patchedUniforms(source)['godotCasterBias']);
+      expect(original).not.toContain('gl_InstanceID');
     }
   );
 
@@ -22,6 +29,15 @@ describe('repeatedDepth', () => {
       repeatedDepth(source).customProgramCacheKey()
     );
     expect(new Set(keys).size).toBe(4);
+  });
+
+  it('keeps native depth packing when three draws an explicitly updated spot', () => {
+    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    const repeated = repeatedDepth(depth);
+    expect(repeated).toBeInstanceOf(THREE.MeshDepthMaterial);
+    expect((repeated as THREE.MeshDepthMaterial).depthPacking).toBe(depth.depthPacking);
+    expect(patchedVertex(repeated)).toMatch(/#define\s+modelViewMatrix\s+\w+\[gl_InstanceID\]/);
+    expect(patchedVertex(repeated)).not.toMatch(/#define\s+modelMatrix\b/);
   });
 
   it('also reads the member world transform when a cube face writes distance', () => {

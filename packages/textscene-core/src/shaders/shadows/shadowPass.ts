@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { StatePerRender } from '../pipeline/statePerRender.js';
 import { ShadowSubmission } from './shadowSubmission.js';
 import { PositionalUpdates } from './positional/positionalUpdates.js';
 import { hasNodesHandler } from '../pipeline/nodeObject.js';
@@ -90,7 +91,10 @@ function wrapShadowPass(renderer: THREE.WebGLRenderer, shadowMap: WrappedShadowM
   const bind = (map: WrappedShadowMap) => {
     if (map[READERS]) return;
     map[READERS] = readers;
-    map.render = new WrappedShadowPass(renderer, map, readers, recordedLists(renderer)).render;
+    const lists = recordedLists(renderer);
+    const draw = map.render.bind(map);
+    const passes = new StatePerRender(() => new WrappedShadowPass(renderer, map, readers, lists, draw));
+    map.render = (lights, scene, camera) => passes.now().render(lights, scene, camera, passes);
   };
   bind(shadowMap);
   // A restore replaces the pass and its maps. Readers survive (r187 WebGLRenderer.js:1127-1145).
@@ -149,7 +153,6 @@ function emptyArguments(kept: { lights?: unknown; scene: unknown; camera: unknow
 class WrappedShadowPass {
   /** True while the readers run: a reader's own render runs this pass again, as part of its step. */
   private isReading = false;
-  private readonly drawCasters: THREE.WebGLShadowMap['render'];
   private readonly threePass: ThreeShadowPass;
   private readonly copy = new OmniShadowCopy();
   private readonly updates = new PositionalUpdates();
@@ -167,9 +170,9 @@ class WrappedShadowPass {
     private readonly renderer: THREE.WebGLRenderer,
     private readonly shadowMap: THREE.WebGLShadowMap,
     private readonly readers: Readers,
-    private readonly lists: RenderLists
+    private readonly lists: RenderLists,
+    private readonly drawCasters: THREE.WebGLShadowMap['render']
   ) {
-    this.drawCasters = shadowMap.render.bind(shadowMap);
     this.threePass = { shadowMap, draw: this.drawThreePass, casters: this.updates.casters.objects };
     this.sunAtlasClear = new OneAtlasClear(renderer, isDirectionalShadowAtlas);
     this.positionalAtlasClear = new OneAtlasClear(renderer, isPositionalAtlas);
@@ -211,22 +214,31 @@ class WrappedShadowPass {
    * A departure: Godot draws every map, read or not. A render with no reader draws none, within 0/255.
    * @perFrame
    */
-  readonly render: THREE.WebGLShadowMap['render'] = (lights, scene, camera) => {
+  render(
+    lights: ShadowRenderArgs[0],
+    scene: ShadowRenderArgs[1],
+    camera: ShadowRenderArgs[2],
+    passes: StatePerRender<WrappedShadowPass>
+  ): void {
     // A package app can supply different light sizes in its rows and read raw depth in a fog pass.
     const lit = this.colour.select(lights, scene, this.lists.get(scene), this.readers.external);
     // renderer_scene_render_rd.cpp:1479
     if (!lit && !this.isReading && (scene.overrideMaterial || !this.readers.has(scene))) return;
     const draws = passDraws(this.shadowMap);
     // Three's pass draws no map with none to draw (r187 `WebGLShadowMap.js:94-97`).
-    const isTimed = draws && lights.length > 0 && !this.isReading;
+    const drawing = draws && lights.length > 0;
+    const isTimed = drawing && !this.isReading;
     const mapsDraw = this.mapsDraw;
     mapsDraw.lights = lights;
     mapsDraw.scene = scene;
     mapsDraw.camera = camera;
     mapsDraw.draws = draws;
+    // A native caster can render another lit scene in its hook. Keep both uploads and hooks live.
+    if (drawing) passes.enter();
     try {
       shadowPassHooks().runStep(this.renderer, isTimed ? 'Shadows' : null, this.drawMaps, mapsDraw);
     } finally {
+      if (drawing) passes.leave();
       emptyArguments(mapsDraw);
     }
     if (this.isReading) {
@@ -239,7 +251,7 @@ class WrappedShadowPass {
         this.isReading = false;
       }
     }
-  };
+  }
 
   /**
    * Reads its argument first: a copy or a reader renders, which runs `render` again and writes `mapsDraw`.

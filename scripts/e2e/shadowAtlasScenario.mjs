@@ -139,6 +139,29 @@ async function capture(page, source) {
   return { pixels, writes, neighbour };
 }
 
+// The depth copy has no depth attachment, so the probe above still counts only writes to the atlas.
+async function captureWithDepth(page, source) {
+  const end = await page.evaluateHandle(() => globalThis.textscene.effectStages('shadows'));
+  try {
+    const result = await capture(page, source);
+    const depth = await end.evaluate(async (finish) => {
+      const stages = await finish();
+      const [stage] = stages;
+      if (stages.length !== 1 || stage.name !== 'positional shadow') return null;
+      const { width, height, channels, level, type, texels } = stage;
+      const populated =
+        texels instanceof Float32Array &&
+        texels.length === width * height &&
+        texels.some((value) => value > 0 && value < 1) &&
+        texels.every((value) => value >= 0 && value <= 1);
+      return { width, height, channels, level, type, populated };
+    });
+    return { ...result, depth };
+  } finally {
+    await end.dispose();
+  }
+}
+
 async function render(browser, baseUrl, initial, edit, reader) {
   const label = 'shadow atlas';
   const acrossSlots = reader !== undefined;
@@ -165,7 +188,7 @@ async function render(browser, baseUrl, initial, edit, reader) {
     // Hide Neighbour first so only the shader changes between the two captures.
     const depthOnly = reader === 'add';
     if (acrossSlots && depthOnly) before = await replaceScene(page, neighbours(true));
-    const result = await capture(page, edit);
+    const result = acrossSlots ? await capture(page, edit) : await captureWithDepth(page, edit);
     const changed = diffMask(before, result.pixels, 0).diffPixels;
     if (acrossSlots) {
       // Change only Neighbour's depth, then hide it before the next raw read.
@@ -217,6 +240,18 @@ export function checkShadowAtlas(gate, results) {
     gate.check(depth > 0 && !colour, `${label} expected only depth, saw ${depth} depth and ${colour} colour`);
     gate.check(edited.writes.colour > 0 && reference.initialWrites.colour > 0, `${label} missing raw depth`);
     gate.check(edited.changed > 0, `${label} the edit changed no pixels`);
+    if (!reference.partial) {
+      const map = edited.depth;
+      gate.check(
+        map?.width === 512 &&
+          map.height === 512 &&
+          map.level === 0 &&
+          map.channels === 1 &&
+          map.type === 'float' &&
+          map.populated,
+        `${label} expected the stored positional depth, saw ${JSON.stringify(map)}`
+      );
+    }
     if (reference.partial) {
       gate.check(
         edited.writes.refill && edited.writes.colour > 1,
