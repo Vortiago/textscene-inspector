@@ -9,7 +9,10 @@ import { createShadowAtlas } from '../filter/atlasTarget.js';
 import { nextPowerOfTwo } from '../../../godot/math/powerOfTwo.js';
 import type { StoredDepthRead } from '../../spatial/shadowAtlasDepth.js';
 
-/** The atlas in Godot's default depth bits, which the raw depth in its colour also holds. */
+/**
+ * The atlas in Godot's default depth bits, which the raw depth in its colour also holds.
+ * @notPerFrame created once for each nesting depth and reused on subsequent draws
+ */
 function createAtlas(): THREE.WebGLRenderTarget {
   const atlas = createShadowAtlas({
     name: 'DirectionalShadowAtlas',

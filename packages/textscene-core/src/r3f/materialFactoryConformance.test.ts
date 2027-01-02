@@ -186,6 +186,8 @@ export function materialConstructorLines(source: string): number[] {
  * absent because its `new THREE.ShaderMaterial({…})` is inside a doc comment.
  */
 const IMPERATIVE_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/shaders/shadows/shadowSubmission.ts':
+    'one invisible material for uploading geometry to three, with no program inputs from the scene and no changes after construction',
   'packages/textscene-core/src/r3f/meshes/sharedInstances.ts':
     'the empty material of the raycast scratch meshes, never drawn and never mutated',
   'packages/textscene-core/src/shaders/effects/subsurfaceScattering/specularMergeDraw.ts':
@@ -281,6 +283,12 @@ export function meshArgumentMounts(source: string): MeshArgumentMount[] {
  * to mount one.
  */
 const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/shaders/shadows/shadowList.ts':
+    'a draw record retains its source material for the run key until the list clears, without assigning it to a mesh',
+  'packages/textscene-core/src/shaders/shadows/shadowRecords.ts':
+    'selects the program that can bind the prepared range for one shadow draw and clears the reference after the draw',
+  'packages/textscene-core/src/shaders/uniforms/uniformBlock.ts':
+    'clears the program selection on the uniform ranges when a pass ends, without changing a mesh slot',
   'packages/textscene-core/src/r3f/meshes/sharedInstances.ts':
     'lends the raycast scratch mesh, which is not React state, the material of the draw it tests, and takes it back in the same call',
   'packages/textscene-core/src/shaders/pipeline/nodeFrameScope.ts':
@@ -318,6 +326,8 @@ const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
  * and separate from both lists above for the same reason.
  */
 const CONSTRUCTED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/shaders/shadows/shadowSubmission.ts':
+    'a mesh per source geometry in the shadow pass, outside React, whose fixed invisible material stops three before it draws',
   'packages/textscene-core/src/r3f/meshes/sharedInstances.ts':
     'the raycast scratch meshes: built once around an empty material, never added to a scene',
   'packages/textscene-core/src/r3f/meshes/skinnedRaycast.ts':

@@ -83,7 +83,10 @@ function compareCasters(a: ShadowDraw, b: ShadowDraw): number {
   return compareSurfaceKeys(a.repeat.key, b.repeat.key);
 }
 
-/** Whether all of a drawable's groups belong to the Forward+ shadow list. */
+/**
+ * Whether all of a drawable's groups belong to the Forward+ shadow list.
+ * @perFrame
+ */
 export function listsCaster(object: Drawable): boolean {
   if (!listedCasterOf(object) || !hasNoOwnBuffers(object, object.geometry)) return false;
   const material = object.material;

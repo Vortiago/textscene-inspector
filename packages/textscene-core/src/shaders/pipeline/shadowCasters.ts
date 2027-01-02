@@ -190,7 +190,10 @@ export function setShadowCaster(material: THREE.Material, casters: SurfaceCaster
   else shadowCasters.delete(material);
 }
 
-/** The depth draw of a transpiled surface. Only a custom depth draw reads its parameters. */
+/**
+ * The depth draw of a transpiled surface. Only a custom depth draw reads its parameters.
+ * @perFrame
+ */
 export function shadowInputsOf(material: THREE.Material): SurfaceCasters | undefined {
   return shadowCasters.get(material);
 }
