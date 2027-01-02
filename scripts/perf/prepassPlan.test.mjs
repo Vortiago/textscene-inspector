@@ -7,7 +7,7 @@ import {
   resolveExtResourcePath,
   resolveSubResourceRef,
 } from '../../packages/textscene-core/src/resources/SubResourceResolver.ts';
-import { parseColor } from '../../packages/textscene-core/src/utils/colorParser.ts';
+import { parseColorOrUndefined } from '../../packages/textscene-core/src/utils/colorParser.ts';
 import { parsedShader } from '../../packages/textscene-core/src/shaders/language/parseShader.ts';
 import { spatialPipeline } from '../../packages/textscene-core/src/shaders/spatial/spatialPipeline.ts';
 import { withEditPlan } from './editPlan.mjs';
@@ -80,10 +80,13 @@ it.each([
       expect(environment[effect + '_enabled']).toBe('true');
       const box = node(name);
       const material = resource(box.rawProperties['surface_material_override/0']);
-      return { x: box.properties.transform.origin.x, colour: parseColor(material.albedo_color) };
+      const colour = parseColorOrUndefined(material.albedo_color);
+      expect(colour).toBeDefined();
+      return { x: box.properties.transform.origin.x, colour };
     }
     const original = readFileSync(scene);
     const start = subject(original);
+    expect(changes.map(({ file }) => file)).toEqual([scene, scene, scene]);
     const [move, recolour, restore] = changes;
     const moved = subject(move.contents);
     const blue = subject(recolour.contents);
@@ -91,7 +94,7 @@ it.each([
     expect(moved.x).toBeGreaterThan(0);
     expect(moved.colour).toEqual(start.colour);
     expect(blue.x).toBe(moved.x);
-    expect(blue.colour.b).toBeGreaterThan(moved.colour.b);
+    expect(blue.colour.b).toBeGreaterThan(Math.max(moved.colour.b, blue.colour.r, blue.colour.g));
     expect(restore.contents).toEqual(original);
   }, effect)
 );

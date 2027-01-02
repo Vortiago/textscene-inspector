@@ -313,7 +313,8 @@ describe.each([0, 4])('debug material at WebGL samples=%i', (samples) => {
 });
 
 // A stage can still point at its old texture. Observe both ordinary draws and replayed programs.
-function watchHistory(renderer: THREE.WebGLRenderer, clearedLevels: number[] = []) {
+function watchHistory(renderer: THREE.WebGLRenderer) {
+  const clearedLevels: number[] = [];
   const drawn = new Set<THREE.WebGLRenderTarget>();
   let history: readonly THREE.WebGLRenderTarget[] = [];
   const stages: string[] = [];
@@ -345,11 +346,17 @@ function watchHistory(renderer: THREE.WebGLRenderer, clearedLevels: number[] = [
       if (name === 'last frame') history = levels;
     })
   );
-  return () => {
-    stages.length = 0;
-    drawn.clear();
-    clearedLevels.length = 0;
-    return stages;
+  return {
+    get levels() {
+      return history;
+    },
+    clearedLevels,
+    start() {
+      stages.length = 0;
+      drawn.clear();
+      clearedLevels.length = 0;
+      return stages;
+    },
   };
 }
 
@@ -423,22 +430,39 @@ describe('prepass targets', () => {
       if (light && effect === 'ssr')
         settings!.indirectLight = (await settingsFor('ssil', true)).indirectLight;
       const world = worldBuffer();
-      const cleared: number[] = [];
-      const start = watchHistory(renderer, cleared);
+      const history = watchHistory(renderer);
+      const original = {};
+      settings!.lastFrame = { ...settings!.lastFrame!, source: original, revision: 0 };
+      draw(world);
+      let releases = 0;
+      const first = history.levels.map((target) => {
+        target.addEventListener('dispose', () => releases++);
+        target.texture.addEventListener('dispose', () => releases++);
+        return { target, texture: target.texture };
+      });
+      expect(first.length).toBeGreaterThan(0);
+
       function frame(source: object, revision: number) {
         settings!.lastFrame = { ...settings!.lastFrame!, source, revision };
-        const stages = start();
+        const stages = history.start();
         draw(world);
+        expect(stages.at(-1)).toBe('last frame');
+        if (light) expect(stages).toContain('ssil');
+        if (effect === 'ssr') expect(stages).toContain('trace');
+        expect(releases).toBe(0);
+        expect(history.levels).toHaveLength(first.length);
+        for (const [index, { target, texture }] of first.entries()) {
+          expect(history.levels[index]).toBe(target);
+          expect(target.texture).toBe(texture);
+        }
         return stages;
       }
 
-      const original = {};
-      frame(original, 0);
       camera.position.x += 0.2;
       expect(frame(original, 1)).not.toContain('clear history');
       const edited = {};
       const stages = frame(edited, 2);
-      expect(cleared.sort()).toEqual(levels);
+      expect(history.clearedLevels.sort()).toEqual(levels);
       expect(stages.lastIndexOf('clear history')).toBeLessThan(stages.indexOf(light ? 'ssil' : 'trace'));
       expect(frame(edited, 2)).not.toContain('clear history');
       expect(frame(edited, 3)).not.toContain('clear history');
@@ -454,7 +478,7 @@ describe('prepass targets', () => {
       requestFrame: () => requests++,
     });
     const world = worldBuffer();
-    const start = watchHistory(renderer);
+    const { start } = watchHistory(renderer);
     function frame() {
       requests = 0;
       const stages = start();
@@ -626,7 +650,7 @@ describe('prepass targets', () => {
     let requests = 0;
     const { draw, renderer, settings } = await view({ effect: 'ssr', requestFrame: () => requests++ });
     const world = worldBuffer();
-    const start = watchHistory(renderer);
+    const { start } = watchHistory(renderer);
     function frame() {
       requests = 0;
       const stages = start();
