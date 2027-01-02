@@ -3,6 +3,7 @@ import { StatePerRender } from '../pipeline/statePerRender.js';
 import { ShadowSubmission } from './shadowSubmission.js';
 import { PositionalUpdates } from './positional/positionalUpdates.js';
 import { hasNodesHandler } from '../pipeline/nodeObject.js';
+import { ParaboloidHalfLight } from './positional/dualParaboloidShadow.js';
 import { isAtlasLight, type AtlasLight } from './positional/adoptAtlasShadow.js';
 import { isSplitSun, type SplitSunLight } from './directional/splitSun.js';
 import { AtlasOmniShadow } from './positional/atlasOmniShadow.js';
@@ -175,8 +176,9 @@ function preserveTargets(map: THREE.WebGLShadowMap): THREE.WebGLShadowMap['rende
   };
 }
 
-function hasManagedShadow(light: THREE.Light): light is AtlasLight | SplitSunLight {
-  return isAtlasLight(light) || isSplitSun(light);
+/** The atlas draws include the two stand-ins for an omni in Dual Paraboloid mode. */
+function hasManagedShadow(light: THREE.Light): light is AtlasLight | SplitSunLight | ParaboloidHalfLight {
+  return isAtlasLight(light) || isSplitSun(light) || light instanceof ParaboloidHalfLight;
 }
 
 /** Three owns native targets. Its next draw allocates a missing one (WebGLShadowMap.js:170-265). */

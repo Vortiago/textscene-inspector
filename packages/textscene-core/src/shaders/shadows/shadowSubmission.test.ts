@@ -5,6 +5,7 @@ import { applyShadowCasting, shadowCastingEffects } from '../../r3f/shadowCastin
 import { installPreviewerShadowPass } from '../../r3f/previewerShadowPass';
 import { wrapSceneRender } from '../pipeline/drawScope';
 import { sceneLights } from './directional/lightLists';
+import type { AtlasOmniShadow } from './positional/atlasOmniShadow';
 import { positionalShadowUserData } from './positional/declaration';
 import { fitScenePositionalShadows } from './positional/fitScenePositionalShadows';
 import { positionalShadowAtlas } from './positional/shadowAtlasTarget';
@@ -214,6 +215,52 @@ describe('ShadowSubmission', () => {
       }
       redraw(THREE.PCFShadowMap);
       redraw(THREE.BasicShadowMap);
+    },
+    WHOLE_FRAME_TIMEOUT
+  );
+
+  it(
+    'keeps both Dual Paraboloid draws on the same positional atlas across shadow filters',
+    async () => {
+      const { renderer, scene } = await stage();
+      const atlas = new ViewportShadowAtlas({ size: 1024, quadrantShadows: [16, 16, 4, 4] });
+      const lamp = new THREE.PointLight(0xffffff, 1, 7);
+      lamp.castShadow = true;
+      lamp.userData = positionalShadowUserData({ normalBias: 1, qualityRadius: 2, isDualParaboloid: true });
+      scene.add(...boxes(), lamp);
+      onTestFinished(() => {
+        lamp.dispose();
+        atlas.dispose();
+      });
+      const view = new THREE.PerspectiveCamera(90, 1, 0.1, 100);
+      view.position.z = 10;
+      view.updateMatrixWorld();
+      scene.updateMatrixWorld();
+      renderer.shadowMap.enabled = renderer.shadowMap.autoUpdate = true;
+      let time = 0;
+      for (const filter of [THREE.BasicShadowMap, THREE.PCFShadowMap] as const) {
+        renderer.shadowMap.type = filter;
+        time += 16;
+        fitScenePositionalShadows(sceneLights(scene, view), view, atlas, time, false);
+        const target = positionalShadowAtlas();
+        const halves = (lamp.shadow as AtlasOmniShadow).halfLights!;
+        expect(halves).toHaveLength(2);
+        let disposed = false;
+        const onDispose = () => {
+          disposed = true;
+        };
+        target.addEventListener('dispose', onDispose);
+        try {
+          renderer.render(scene, view);
+          expect(disposed).toBe(false);
+          for (const { shadow } of halves) {
+            expect(shadow.map === target).toBe(true);
+            expect(shadow.needsUpdate).toBe(false);
+          }
+        } finally {
+          target.removeEventListener('dispose', onDispose);
+        }
+      }
     },
     WHOLE_FRAME_TIMEOUT
   );
