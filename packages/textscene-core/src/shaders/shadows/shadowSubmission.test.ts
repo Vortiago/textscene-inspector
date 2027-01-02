@@ -227,8 +227,13 @@ describe('ShadowSubmission', () => {
       const lamp = new THREE.PointLight(0xffffff, 1, 7);
       lamp.castShadow = true;
       lamp.userData = positionalShadowUserData({ normalBias: 1, qualityRadius: 2, isDualParaboloid: true });
-      scene.add(...boxes(), lamp);
+      const caster = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+      caster.castShadow = true;
+      caster.frustumCulled = false;
+      scene.add(...boxes(), lamp, caster);
       onTestFinished(() => {
+        caster.geometry.dispose();
+        caster.material.dispose();
         lamp.dispose();
         atlas.dispose();
       });
@@ -245,6 +250,11 @@ describe('ShadowSubmission', () => {
         const target = positionalShadowAtlas();
         const halves = (lamp.shadow as AtlasOmniShadow).halfLights!;
         expect(halves).toHaveLength(2);
+        const drawn: THREE.Camera[] = [];
+        caster.onBeforeShadow = (source, _object, _view, camera) => {
+          expect(source.getRenderTarget() === target).toBe(true);
+          drawn.push(camera);
+        };
         let disposed = false;
         const onDispose = () => {
           disposed = true;
@@ -253,9 +263,10 @@ describe('ShadowSubmission', () => {
         try {
           renderer.render(scene, view);
           expect(disposed).toBe(false);
+          expect(drawn).toHaveLength(2);
           for (const { shadow } of halves) {
+            expect(drawn.includes(shadow.camera)).toBe(true);
             expect(shadow.map === target).toBe(true);
-            expect(shadow.needsUpdate).toBe(false);
           }
         } finally {
           target.removeEventListener('dispose', onDispose);
