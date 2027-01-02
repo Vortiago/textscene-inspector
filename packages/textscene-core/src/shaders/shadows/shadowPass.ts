@@ -122,19 +122,20 @@ function preserveTargets(map: THREE.WebGLShadowMap): THREE.WebGLShadowMap['rende
   /** @notPerFrame once on installation or recovery and when the filter changes */
   function changeFilter(lights: THREE.Light[], scene: THREE.Scene, camera: THREE.Camera) {
     const light = lights.find(hasManagedShadow);
-    if (!light) return;
-    // Three returns before checking the type on an empty list. One idle light still checks it.
-    const { shadow } = light;
-    const { autoUpdate, needsUpdate } = shadow;
-    shadow.autoUpdate = shadow.needsUpdate = false;
-    try {
-      draw([light], scene, camera);
-    } finally {
-      shadow.autoUpdate = autoUpdate;
-      shadow.needsUpdate = needsUpdate;
+    if (light) {
+      // Three returns before checking the type on an empty list. One idle light still checks it.
+      const { shadow } = light;
+      const { autoUpdate, needsUpdate } = shadow;
+      shadow.autoUpdate = shadow.needsUpdate = false;
+      try {
+        draw([light], scene, camera);
+      } finally {
+        shadow.autoUpdate = autoUpdate;
+        shadow.needsUpdate = needsUpdate;
+      }
+      map.needsUpdate = true;
     }
-    map.needsUpdate = true;
-    // Keep the original draw order. Three can now rebuild only the native maps that changed format.
+    // Three can have replaced a native target before a failed draw recorded the new filter.
     for (let index = 0; index < lights.length; index++) {
       const item = lights[index]!;
       if (!hasManagedShadow(item)) releaseIncompatibleMap(item, map.type);
@@ -166,7 +167,7 @@ function releaseIncompatibleMap(light: THREE.Light, type: THREE.ShadowMapType): 
   if (!shadow?.map || (!shadow.autoUpdate && !shadow.needsUpdate)) return;
   const depth = shadow.map.depthTexture;
   const depthType = type === THREE.VSMShadowMap ? THREE.FloatType : THREE.UnsignedIntType;
-  const comparesDepth = type === THREE.PCFShadowMap;
+  const comparesDepth = type === THREE.PCFShadowMap || type === THREE.PCFSoftShadowMap;
   if (depth?.type === depthType && (depth.compareFunction !== null) === comparesDepth) return;
   shadow.map.dispose();
   shadow.map = null;

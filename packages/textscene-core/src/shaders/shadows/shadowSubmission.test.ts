@@ -128,13 +128,16 @@ describe('ShadowSubmission', () => {
   );
 
   it.each([
-    ['cube alone', false, 'cube'],
-    ['cube beside a native light', true, 'cube'],
-    ['native light beside a cube', true, 'native'],
-    ['first caster in a mixed pass', true, 'first'],
+    ['cube alone', 'cube', 'cube'],
+    ['native light alone', 'native', 'native'],
+    ['cube beside a native light', 'mixed', 'cube'],
+    ['native light beside a cube', 'mixed', 'native'],
+    ['first caster in a mixed pass', 'mixed', 'first'],
   ] as const)(
     'keeps raw and filtered depth across filter changes and a retry after a failure in the %s',
-    async (_case, mixed, interrupted) => {
+    async (_case, lights, interrupted) => {
+      const hasCube = lights !== 'native';
+      const hasNative = lights !== 'cube';
       const { renderer, scene } = await stage();
       const atlas = new ViewportShadowAtlas({ size: 1024, quadrantShadows: [16, 16, 4, 4] });
       const lamp = new THREE.PointLight(0xffffff, 1, 7);
@@ -145,8 +148,9 @@ describe('ShadowSubmission', () => {
       const view = new THREE.PerspectiveCamera(90, 1, 0.1, 100);
       view.position.z = 10;
       view.updateMatrixWorld();
-      scene.add(...boxes(), lamp);
-      if (mixed) scene.add(native);
+      scene.add(...boxes());
+      if (hasCube) scene.add(lamp);
+      if (hasNative) scene.add(native);
       scene.updateMatrixWorld();
       onTestFinished(() => {
         native.dispose();
@@ -177,19 +181,19 @@ describe('ShadowSubmission', () => {
         map.type = type;
         map.needsUpdate = true;
         time += 16;
-        fitScenePositionalShadows(sceneLights(scene, view), view, atlas, time, false);
+        if (hasCube) fitScenePositionalShadows(sceneLights(scene, view), view, atlas, time, false);
         copies = 0;
         renderer.render(scene, view);
-        expect(copies).toBe(2);
+        expect(copies).toBe(hasCube ? 2 : 0);
         expect(map.needsUpdate).toBe(false);
-        if (mixed)
+        if (hasNative)
           expect(native.shadow.map?.depthTexture?.compareFunction).toBe(
             type === THREE.PCFShadowMap ? THREE.LessEqualCompare : null
           );
       }
       redraw(THREE.BasicShadowMap);
       redraw(THREE.PCFShadowMap);
-      // Three can have accepted the filter even if none of the cube's six faces finished.
+      // Three may have replaced the texture without completing the first shadow draw.
       const broken = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
       broken.position.z = -4;
       broken.castShadow = true;
@@ -200,7 +204,7 @@ describe('ShadowSubmission', () => {
         if (interrupted === 'first' || renderer.getRenderTarget() === target) throw error;
       };
       scene.add(broken);
-      lamp.shadow.needsUpdate = true;
+      if (hasCube) lamp.shadow.needsUpdate = true;
       try {
         expect(() => drawOffscreen(renderer, () => redraw(THREE.BasicShadowMap))).toThrow(error);
       } finally {
