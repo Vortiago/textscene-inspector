@@ -29,8 +29,8 @@ const SETTINGS: ScreenSpaceSettings = {
   indirectLight: null,
   depth: null,
   lastFrame: {
-    isSsrHalfSize: true,
     drawsContinuously: false,
+    source: null,
     draw: {} as LastFrameDraw,
     revision: 0,
     transforms: 0,

@@ -521,6 +521,19 @@ pnpm perf:edits "$run/prepass/plan.json" --host vscode --out "$run/vscode"
 
 Run the same plan on both builds. Compare each host's pair of `edits.json` files with `pnpm perf:compare`.
 
+For reflections and indirect light, move a box, change its colour and restore the original scene.
+A stable image can still carry colour from before the save. These replays compare each image
+with a separate fresh open, including the final restore.
+
+```sh
+for effect in ssr ssil; do
+  node scripts/perf/prepassPlan.mjs "$run/$effect" "$effect"
+  for host in web vscode; do
+    pnpm perf:edits "$run/$effect/plan.json" --host "$host" --out "$run/$effect-$host"
+  done
+done
+```
+
 ### Replay changes to proximity fade
 
 The seven saves move a quad, show a shader that reads depth elsewhere and change its sample position.

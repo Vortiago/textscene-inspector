@@ -3,8 +3,12 @@ import { perObject } from '@textscene/utils/perObject';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import {
   lastFrameShape,
+  ssrLastFrameLevel,
+  SSIL_LAST_FRAME_LEVEL,
   type LastFrameShape,
 } from '../../godot/rendering/environment/screenSpaceLastFrame.js';
+import { ssrTraceSize } from '../../godot/rendering/environment/screenSpaceReflection.js';
+import type { ReflectionSettings } from '../screenSpaceReflection/worldReflection.js';
 import type { LastFrameBuffers } from '../../shaders/effects/lastFrame/lastFrameBuffers.js';
 import { FittedBuffers } from './fittedBuffers.js';
 import { FollowUpFrames, type FrameInputs } from './followUpFrames.js';
@@ -12,8 +16,6 @@ import type { LastFrameDraw } from './lastFrameDraw.js';
 
 /** What the last frame is shaped by at each render, past whether SSIL reads it. */
 export interface LastFrameSettings extends FrameInputs {
-  /** The project's `screen_space_reflection/half_size`. */
-  isSsrHalfSize: boolean;
   /** Only a host drawing on demand signals a change by requesting another frame. */
   drawsContinuously: boolean;
   draw: LastFrameDraw;
@@ -69,11 +71,12 @@ export class WorldLastFrame {
     size: { width: number; height: number },
     camera: THREE.Camera,
     readsLight: boolean,
+    reflection: ReflectionSettings | null,
     settings: LastFrameSettings
   ): LastFrameBuffers {
     this.draw = settings.draw;
     const previous = this.buffers.current;
-    const shape = lastFrameShape(size, readsLight, settings.isSsrHalfSize);
+    const shape = lastFrameShape(size, readsLight, reflection?.isHalfSize ?? false);
     const buffers = this.buffers.fit(renderer, shape);
     // Switching from six levels to one leaves the reflection with a blank image, as does a restore.
     if (!this.frames || previous !== buffers || this.context !== renderer.state) {
@@ -81,7 +84,14 @@ export class WorldLastFrame {
       this.context = renderer.state;
     }
     const input = requestsOf(renderer).inputFrame(renderer, settings.drawsContinuously);
-    this.frames.begin(camera, settings, input);
+    // Half floats can retain colour from the old scene. Clear the levels read before the next copy.
+    if (this.frames.begin(camera, settings, input)) {
+      if (readsLight) buffers.clearLevel(renderer, SSIL_LAST_FRAME_LEVEL);
+      if (reflection) {
+        const traceSize = ssrTraceSize(size, reflection.isHalfSize);
+        buffers.clearLevel(renderer, ssrLastFrameLevel(shape, traceSize));
+      }
+    }
     return buffers;
   }
 

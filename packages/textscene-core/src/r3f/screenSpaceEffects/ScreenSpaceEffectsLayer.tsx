@@ -40,7 +40,8 @@ interface ScreenSpaceEffectsLayerProps {
 export function ScreenSpaceEffectsLayer({ ssr, ssao, ssil, environment }: ScreenSpaceEffectsLayerProps) {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
-  const host = useOptionalHierarchy()?.scene;
+  const hierarchy = useOptionalHierarchy();
+  const host = hierarchy?.scene;
   const work = useViewWork();
   const quality = useViewQuality();
   const invalidate = useThree((state) => state.invalidate);
@@ -77,8 +78,8 @@ export function ScreenSpaceEffectsLayer({ ssr, ssao, ssil, environment }: Screen
     indirectLight: ssil && lightDraw && { ssil, project: ssilProject, draw: lightDraw },
     depth: depthDraw && { project: ssaoProject, draw: depthDraw },
     lastFrame: lastFrameDraw && {
-      isSsrHalfSize: isHalfSizeReflection,
       drawsContinuously,
+      source: hierarchy?.sceneGraph ?? null,
       draw: lastFrameDraw,
       get revision() {
         return host?.revision() ?? 0;

@@ -8,6 +8,8 @@ const INDIRECT_LIGHT_FRAMES = 4;
 
 /** Inputs that change what a still view draws into its last frame. */
 export interface FrameInputs {
+  /** Identity of the parsed scene text. Writes to a live node leave it alone. */
+  readonly source: object | null;
   readonly revision: number;
   readonly transforms: number;
   /** The view provider keeps this object while the settings have the same values. */
@@ -21,6 +23,7 @@ export class FollowUpFrames {
   private readonly projection = new THREE.Matrix4();
   private inputFrame = -1;
   private transforms = -1;
+  private source: object | null = null;
   private revision: number | null = null;
   private quality: ViewQuality | null = null;
   private between: WorkBetweenFrames | null = null;
@@ -30,14 +33,15 @@ export class FollowUpFrames {
 
   constructor(private readonly readsLight: boolean) {}
 
-  /** @perFrame */
+  /** True when a different scene replaced the one in the buffers. @perFrame */
   begin(
     camera: THREE.Camera,
-    { revision, transforms, quality, work }: FrameInputs,
+    { source, revision, transforms, quality, work }: FrameInputs,
     inputFrame: number
-  ): void {
+  ): boolean {
     const hasWork = isViewWorking(work);
     if (
+      this.source === source &&
       this.work === work &&
       !this.between?.takeBegun() &&
       this.inputFrame === inputFrame &&
@@ -48,7 +52,9 @@ export class FollowUpFrames {
       this.world.equals(camera.matrixWorld) &&
       this.projection.equals(camera.projectionMatrix)
     )
-      return;
+      return false;
+    const replaced = this.revision !== null && this.source !== source;
+    this.source = source;
     if (this.work !== work) {
       this.work = work;
       this.between = work && new WorkBetweenFrames(work);
@@ -61,6 +67,7 @@ export class FollowUpFrames {
     this.revision = revision;
     this.hadWork = hasWork;
     this.remaining = this.readsLight ? INDIRECT_LIGHT_FRAMES : 1;
+    return replaced;
   }
 
   /** How many draws this copy still needs, counting the next one. @perFrame */

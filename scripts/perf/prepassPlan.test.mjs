@@ -7,6 +7,7 @@ import {
   resolveExtResourcePath,
   resolveSubResourceRef,
 } from '../../packages/textscene-core/src/resources/SubResourceResolver.ts';
+import { parseColor } from '../../packages/textscene-core/src/utils/colorParser.ts';
 import { parsedShader } from '../../packages/textscene-core/src/shaders/language/parseShader.ts';
 import { spatialPipeline } from '../../packages/textscene-core/src/shaders/spatial/spatialPipeline.ts';
 import { withEditPlan } from './editPlan.mjs';
@@ -18,9 +19,9 @@ function directory() {
   return root;
 }
 
-function replay(check) {
+function replay(check, effect) {
   const root = directory();
-  return withEditPlan(writePrepassPlan(join(root, 'input')), join(root, 'results'), check);
+  return withEditPlan(writePrepassPlan(join(root, 'input'), effect), join(root, 'results'), check);
 }
 
 function readers(scene, workspace) {
@@ -65,6 +66,35 @@ it('writes both dependencies and returns the shader and scene to their opening b
     for (const { file, contents } of changes) writeFileSync(file, contents);
     expect([readFileSync(scene), readFileSync(shader)]).toEqual(originals);
   }));
+
+it.each([
+  ['ssr', 'Box'],
+  ['ssil', 'Cube'],
+])('moves and recolours the object with %s enabled, then restores the file', (effect, name) =>
+  replay(({ scene, changes }) => {
+    function subject(contents) {
+      const { nodes, internalResources } = new TscnParser().parse(contents.toString());
+      const node = (key) => nodes[0].children.find((child) => child.name === key);
+      const resource = (ref) => resolveSubResourceRef(ref, internalResources).data;
+      const environment = resource(node('WorldEnvironment').rawProperties.environment);
+      expect(environment[effect + '_enabled']).toBe('true');
+      const box = node(name);
+      const material = resource(box.rawProperties['surface_material_override/0']);
+      return { x: box.properties.transform.origin.x, colour: parseColor(material.albedo_color) };
+    }
+    const original = readFileSync(scene);
+    const start = subject(original);
+    const [move, recolour, restore] = changes;
+    const moved = subject(move.contents);
+    const blue = subject(recolour.contents);
+    expect(start.x).toBeLessThan(0);
+    expect(moved.x).toBeGreaterThan(0);
+    expect(moved.colour).toEqual(start.colour);
+    expect(blue.x).toBe(moved.x);
+    expect(blue.colour.b).toBeGreaterThan(moved.colour.b);
+    expect(restore.contents).toEqual(original);
+  }, effect)
+);
 
 it('refuses to overwrite a previous replay', () => {
   const path = join(directory(), 'used');

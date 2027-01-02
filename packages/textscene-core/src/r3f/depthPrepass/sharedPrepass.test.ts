@@ -77,8 +77,8 @@ async function settingsFor(
         : null,
     depth: { project: SSAO_PROJECT_DEFAULTS, draw: await loadDepthDraw() },
     lastFrame: {
-      isSsrHalfSize: true,
       drawsContinuously: false,
+      source: null,
       draw: await loadLastFrameDraw(),
       revision: 0,
       get transforms() {
@@ -313,8 +313,9 @@ describe.each([0, 4])('debug material at WebGL samples=%i', (samples) => {
 });
 
 // A stage can still point at its old texture. Observe both ordinary draws and replayed programs.
-function watchHistory(renderer: THREE.WebGLRenderer) {
+function watchHistory(renderer: THREE.WebGLRenderer, clearedLevels: number[] = []) {
   const drawn = new Set<THREE.WebGLRenderTarget>();
+  let history: readonly THREE.WebGLRenderTarget[] = [];
   const stages: string[] = [];
   onTestFinished(
     timeEachDraw(renderer, {
@@ -322,7 +323,15 @@ function watchHistory(renderer: THREE.WebGLRenderer) {
         const target = renderer.getRenderTarget();
         if (target) drawn.add(target);
       },
-      beginClear() {},
+      beginClear(colour) {
+        const target = renderer.getRenderTarget();
+        const level = target && history.indexOf(target);
+        if (!colour || level === null || level < 0) return;
+        clearedLevels.push(level);
+        expect(renderer.getClearColor(new THREE.Color()).getHex()).toBe(0);
+        expect(renderer.getClearAlpha()).toBe(0);
+        stages.push('clear history');
+      },
       end() {},
     })
   );
@@ -333,11 +342,13 @@ function watchHistory(renderer: THREE.WebGLRenderer) {
       const levels = target instanceof THREE.WebGLRenderTarget ? [target] : target;
       expect(levels.length).toBeGreaterThan(0);
       for (const level of levels) expect(drawn.has(level)).toBe(true);
+      if (name === 'last frame') history = levels;
     })
   );
   return () => {
     stages.length = 0;
     drawn.clear();
+    clearedLevels.length = 0;
     return stages;
   };
 }
@@ -397,6 +408,44 @@ describe('prepass targets', () => {
     renderer.render(scene, camera);
     expect(back.textures.normalRoughness?.image).toMatchObject({ width: 28, height: 15 });
   });
+
+  // SSIL samples the last level. A half-size reflection reads level one when both share a full frame.
+  it.each([
+    { effect: 'ssr', light: false, half: true, levels: [0] },
+    { effect: 'ssil', light: true, half: false, levels: [5] },
+    { effect: 'ssr', light: true, half: true, levels: [1, 5] },
+    { effect: 'ssr', light: true, half: false, levels: [0, 5] },
+  ] as const)(
+    'clears the active history levels $levels on a new scene and preserves them across live writes',
+    async ({ effect, light, half, levels }) => {
+      const { draw, renderer, settings, camera } = await view({ effect });
+      if (settings!.reflection) settings!.reflection.isHalfSize = half;
+      if (light && effect === 'ssr')
+        settings!.indirectLight = (await settingsFor('ssil', true)).indirectLight;
+      const world = worldBuffer();
+      const cleared: number[] = [];
+      const start = watchHistory(renderer, cleared);
+      function frame(source: object, revision: number) {
+        settings!.lastFrame = { ...settings!.lastFrame!, source, revision };
+        const stages = start();
+        draw(world);
+        return stages;
+      }
+
+      const original = {};
+      frame(original, 0);
+      camera.position.x += 0.2;
+      expect(frame(original, 1)).not.toContain('clear history');
+      const edited = {};
+      const stages = frame(edited, 2);
+      expect(cleared.sort()).toEqual(levels);
+      expect(stages.lastIndexOf('clear history')).toBeLessThan(stages.indexOf(light ? 'ssil' : 'trace'));
+      expect(frame(edited, 2)).not.toContain('clear history');
+      expect(frame(edited, 3)).not.toContain('clear history');
+      // A new host scene can start at the revision number of its predecessor.
+      expect(frame({}, 3)).toContain('clear history');
+    }
+  );
 
   it('reports and draws the remaining indirect light bounces after a change and stops at rest', async () => {
     let requests = 0;
