@@ -127,9 +127,14 @@ describe('ShadowSubmission', () => {
     WHOLE_FRAME_TIMEOUT
   );
 
-  it.each([false, true])(
-    'keeps a raw cube at both atlas copies across filter changes with a native light present: %s',
-    async (mixed) => {
+  it.each([
+    ['cube alone', false, 'cube'],
+    ['cube beside a native light', true, 'cube'],
+    ['native light beside a cube', true, 'native'],
+    ['first caster in a mixed pass', true, 'first'],
+  ] as const)(
+    'keeps raw and filtered depth across filter changes and a retry after a failure in the %s',
+    async (_case, mixed, interrupted) => {
       const { renderer, scene } = await stage();
       const atlas = new ViewportShadowAtlas({ size: 1024, quadrantShadows: [16, 16, 4, 4] });
       const lamp = new THREE.PointLight(0xffffff, 1, 7);
@@ -137,11 +142,11 @@ describe('ShadowSubmission', () => {
       lamp.userData = positionalShadowUserData({ normalBias: 1, qualityRadius: 2, isDualParaboloid: false });
       const native = new THREE.DirectionalLight();
       native.castShadow = true;
-      if (mixed) scene.add(native);
       const view = new THREE.PerspectiveCamera(90, 1, 0.1, 100);
       view.position.z = 10;
       view.updateMatrixWorld();
       scene.add(...boxes(), lamp);
+      if (mixed) scene.add(native);
       scene.updateMatrixWorld();
       onTestFinished(() => {
         native.dispose();
@@ -188,11 +193,14 @@ describe('ShadowSubmission', () => {
       const broken = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
       broken.position.z = -4;
       broken.castShadow = true;
+      broken.frustumCulled = false;
       const error = new Error('caster interrupted');
       broken.onBeforeShadow = () => {
-        if (renderer.getRenderTarget() === lamp.shadow.map) throw error;
+        const target = interrupted === 'native' ? native.shadow.map : lamp.shadow.map;
+        if (interrupted === 'first' || renderer.getRenderTarget() === target) throw error;
       };
       scene.add(broken);
+      lamp.shadow.needsUpdate = true;
       try {
         expect(() => drawOffscreen(renderer, () => redraw(THREE.BasicShadowMap))).toThrow(error);
       } finally {
@@ -277,6 +285,25 @@ describe('ShadowSubmission', () => {
       expect(draws.map((draw) => draw.call.at(-1))).toEqual([2]);
       expect(renderer.state.setMaterial).toBe(original);
       expect(native.customDepthMaterial).toBeUndefined();
+    },
+    WHOLE_FRAME_TIMEOUT
+  );
+
+  it(
+    'restores a native depth target when returning from variance to basic filtering',
+    async () => {
+      const { scene, renderer, render } = await stage();
+      const native = new THREE.DirectionalLight();
+      onTestFinished(() => native.dispose());
+      native.castShadow = true;
+      scene.add(...boxes(), native);
+      for (const filter of [THREE.BasicShadowMap, THREE.VSMShadowMap, THREE.BasicShadowMap]) {
+        renderer.shadowMap.type = filter;
+        render();
+        expect(native.shadow.map?.depthTexture?.type).toBe(
+          filter === THREE.VSMShadowMap ? THREE.FloatType : THREE.UnsignedIntType
+        );
+      }
     },
     WHOLE_FRAME_TIMEOUT
   );
