@@ -132,12 +132,16 @@ function drawWearing(
 ): void {
   if (lights.length === 0) return;
   const previous = passCastNow();
-  wear(pass, shadowPassHooks().depthMaterial(depth), CAST_OF_DEPTH[depth].paraboloidSide === -1);
+  const material = shadowPassHooks().depthMaterial(depth);
+  // Three sets the side before onBeforeShadow. A render in that hook can wear this same material.
+  const side = material.side;
+  wear(pass, material, CAST_OF_DEPTH[depth].paraboloidSide === -1);
   setPassCast(CAST_OF_DEPTH[depth]);
   try {
     drawBiasedApart(pass, lights, scene, camera);
   } finally {
     setPassCast(previous);
+    material.side = side;
     restoreDepth();
   }
 }

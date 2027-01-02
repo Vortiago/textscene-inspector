@@ -3,6 +3,12 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import { cameraOnScene, mountWholeFrame, WHOLE_FRAME_TIMEOUT } from '../../r3f/wholeFrame/wholeFrame.testkit';
 import { applyShadowCasting, shadowCastingEffects } from '../../r3f/shadowCasting';
 import { installPreviewerShadowPass } from '../../r3f/previewerShadowPass';
+import { wrapSceneRender } from '../pipeline/drawScope';
+import { sceneLights } from './directional/lightLists';
+import { positionalShadowUserData } from './positional/declaration';
+import { fitScenePositionalShadows } from './positional/fitScenePositionalShadows';
+import { positionalShadowAtlas } from './positional/shadowAtlasTarget';
+import { ViewportShadowAtlas } from './positional/viewportShadowAtlas';
 import { drawOffscreen } from '../pipeline/drawOffscreen';
 import { installNodesHandler } from '../nodesHandler';
 import { directionalShadowAtlasDepth } from './directional/shadowAtlas';
@@ -121,6 +127,64 @@ describe('ShadowSubmission', () => {
     WHOLE_FRAME_TIMEOUT
   );
 
+  it.each([false, true])(
+    'keeps a raw cube at both atlas copies across filter changes with a native light present: %s',
+    async (mixed) => {
+      const { renderer, scene } = await stage();
+      const atlas = new ViewportShadowAtlas({ size: 1024, quadrantShadows: [16, 16, 4, 4] });
+      const lamp = new THREE.PointLight(0xffffff, 1, 7);
+      lamp.castShadow = true;
+      lamp.userData = positionalShadowUserData({ normalBias: 1, qualityRadius: 2, isDualParaboloid: false });
+      const native = new THREE.DirectionalLight();
+      native.castShadow = true;
+      if (mixed) scene.add(native);
+      const view = new THREE.PerspectiveCamera(90, 1, 0.1, 100);
+      view.position.z = 10;
+      view.updateMatrixWorld();
+      scene.add(...boxes(), lamp);
+      scene.updateMatrixWorld();
+      onTestFinished(() => {
+        native.dispose();
+        lamp.dispose();
+        atlas.dispose();
+      });
+      let copies = 0;
+      onTestFinished(
+        wrapSceneRender(renderer, (draw) => (root, camera) => {
+          if (renderer.getRenderTarget() === positionalShadowAtlas() && root instanceof THREE.Mesh) {
+            const cube = lamp.shadow.map;
+            expect(cube).toBeInstanceOf(THREE.WebGLCubeRenderTarget);
+            expect(cube!.depthTexture).toMatchObject({
+              compareFunction: null,
+              minFilter: THREE.NearestFilter,
+              magFilter: THREE.NearestFilter,
+            });
+            copies++;
+          }
+          draw(root, camera);
+        })
+      );
+      const map = renderer.shadowMap;
+      map.enabled = true;
+      map.autoUpdate = false;
+      let time = 0;
+      for (const type of [THREE.BasicShadowMap, THREE.PCFShadowMap, THREE.BasicShadowMap]) {
+        map.type = type;
+        map.needsUpdate = true;
+        fitScenePositionalShadows(sceneLights(scene, view), view, atlas, (time += 16), false);
+        copies = 0;
+        renderer.render(scene, view);
+        expect(copies).toBe(2);
+        expect(map.needsUpdate).toBe(false);
+        if (mixed)
+          expect(native.shadow.map?.depthTexture?.compareFunction).toBe(
+            type === THREE.PCFShadowMap ? THREE.LessEqualCompare : null
+          );
+      }
+    },
+    WHOLE_FRAME_TIMEOUT
+  );
+
   it(
     'invalidates non-casting receivers when the shadow map type changes',
     async () => {
@@ -147,6 +211,7 @@ describe('ShadowSubmission', () => {
       const { renderer, scene, render } = await stage();
       const native = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
       native.castShadow = true;
+      native.material.shadowSide = THREE.DoubleSide;
       native.position.z = -4;
       scene.add(...boxes(), native);
       const inner = new THREE.Scene().add(...boxes(3));
@@ -157,6 +222,7 @@ describe('ShadowSubmission', () => {
       onTestFinished(() => output.dispose());
       const innerCaster = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
       innerCaster.castShadow = true;
+      innerCaster.material.shadowSide = THREE.BackSide;
       innerCaster.position.z = -4;
       inner.add(innerCaster);
       const targets: (THREE.RenderTarget | null)[] = [];
@@ -167,12 +233,13 @@ describe('ShadowSubmission', () => {
       innerCaster.onBeforeRender = () => {
         receivers.push(directionalShadowAtlasDepth());
       };
-      native.onBeforeShadow = () => {
+      native.onBeforeShadow = (_r, _o, _c, _s, _g, depth) => {
         const target = renderer.getRenderTarget();
         const nested = drawOffscreen(renderer, () => {
           renderer.setRenderTarget(output);
           return render(inner, other);
         });
+        expect(depth.side).toBe(THREE.DoubleSide);
         for (const draw of nested) sizes.push(draw.call.at(-1));
         expect(target).toBeTruthy();
         expect(targets).toHaveLength(1);

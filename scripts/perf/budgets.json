@@ -838,9 +838,9 @@
     "reactCommits": 0
   },
   "demo-3d-platformer": {
-    "drawCalls": 497,
+    "drawCalls": 467,
     "sceneRenders": 0,
-    "programs": 31,
+    "programs": 32,
     "steps": {
       "World transforms": {
         "drawCalls": 0,
@@ -872,7 +872,7 @@
         "points": 0
       },
       "Shadows": {
-        "drawCalls": 129,
+        "drawCalls": 99,
         "runs": 1
       },
       "Fog": {
@@ -891,9 +891,9 @@
     "reactCommits": 0
   },
   "demo-3d-platformer-write-each-frame": {
-    "drawCalls": 497,
+    "drawCalls": 467,
     "sceneRenders": 0,
-    "programs": 31,
+    "programs": 32,
     "steps": {
       "World transforms": {
         "drawCalls": 0,
@@ -925,7 +925,7 @@
         "points": 0
       },
       "Shadows": {
-        "drawCalls": 129,
+        "drawCalls": 99,
         "runs": 1
       },
       "Fog": {

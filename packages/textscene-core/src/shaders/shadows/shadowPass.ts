@@ -3,6 +3,8 @@ import { StatePerRender } from '../pipeline/statePerRender.js';
 import { ShadowSubmission } from './shadowSubmission.js';
 import { PositionalUpdates } from './positional/positionalUpdates.js';
 import { hasNodesHandler } from '../pipeline/nodeObject.js';
+import { isAtlasLight, type AtlasLight } from './positional/adoptAtlasShadow.js';
+import { isSplitSun, type SplitSunLight } from './directional/splitSun.js';
 import { AtlasOmniShadow } from './positional/atlasOmniShadow.js';
 import { AtlasSpotShadow } from './positional/atlasSpotShadow.js';
 import { isAreaShadowLight, type AreaShadowLight } from './positional/atlasAreaShadow.js';
@@ -94,7 +96,7 @@ function wrapShadowPass(renderer: THREE.WebGLRenderer, shadowMap: WrappedShadowM
     if (map[READERS]) return;
     map[READERS] = readers;
     const lists = recordedLists(renderer);
-    const draw = map.render.bind(map);
+    const draw = preserveTargets(map);
     let shared: PositionalUpdates | undefined;
     const passes = new StatePerRender(() => {
       const updates = new PositionalUpdates(shared);
@@ -107,6 +109,49 @@ function wrapShadowPass(renderer: THREE.WebGLRenderer, shadowMap: WrappedShadowM
   // A restore replaces the pass and its maps. Readers survive (r187 WebGLRenderer.js:1127-1145).
   renderer.domElement?.addEventListener('webglcontextrestored', () => bind(renderer.shadowMap));
   return readers;
+}
+
+/**
+ * Let three change filters before it could replace our raw cubes and atlases (WebGLShadowMap.js:203-265).
+ * @notPerFrame installed once on each shadow map
+ */
+function preserveTargets(map: THREE.WebGLShadowMap): THREE.WebGLShadowMap['render'] {
+  const draw = map.render.bind(map);
+  let filter: THREE.ShadowMapType | undefined;
+  return (lights, scene, camera) => {
+    if (filter === map.type || !lights.length || !passDraws(map)) return draw(lights, scene, camera);
+    const managed = lights.filter(hasManagedShadow);
+    if (managed.length) {
+      const native = lights.filter(hasNativeShadow);
+      if (native.length) draw(native, scene, camera);
+      else {
+        // Three returns before checking the type on an empty list. One idle light still checks it.
+        const light = managed[0]!;
+        const { shadow } = light;
+        const { autoUpdate, needsUpdate } = shadow;
+        shadow.autoUpdate = shadow.needsUpdate = false;
+        try {
+          draw([light], scene, camera);
+        } finally {
+          shadow.autoUpdate = autoUpdate;
+          shadow.needsUpdate = needsUpdate;
+        }
+      }
+      map.needsUpdate = true;
+      lights = managed;
+    }
+    draw(lights, scene, camera);
+    // Three may have converted PCFSoftShadowMap to PCFShadowMap.
+    filter = map.type;
+  };
+}
+
+function hasManagedShadow(light: THREE.Light): light is AtlasLight | SplitSunLight {
+  return isAtlasLight(light) || isSplitSun(light);
+}
+
+function hasNativeShadow(light: THREE.Light): boolean {
+  return !hasManagedShadow(light);
 }
 
 /** Each scene's latest render list, which three fills before its pass (r187 `WebGLRenderer.js:1736-1781`). */

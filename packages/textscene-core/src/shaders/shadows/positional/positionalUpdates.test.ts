@@ -368,11 +368,11 @@ describe('positional shadow slots', () => {
     const { view, scene, updates, settle } = stage(lamp);
     settle();
     const nested = new PositionalUpdates(updates);
-    const draws = updates.select([lamp], scene, view, 4, false, THREE.BasicShadowMap);
-    expect(draws).toEqual([lamp]);
-    expect(nested.select([lamp], scene, view, 4, false, THREE.BasicShadowMap)).toEqual([lamp]);
-    nested.completePass(true);
-    expect(draws).toEqual([lamp]);
+    expect(updates.select([lamp], scene, view, 4, false, THREE.BasicShadowMap)).toEqual([lamp]);
+    for (let camera = 0; camera < 2; camera++) {
+      expect(nested.select([lamp], scene, view, 4, false, THREE.BasicShadowMap)).toEqual([lamp]);
+      nested.completePass(true);
+    }
     updates.completePass(true);
     expect(updates.select([lamp], scene, view, 5, false, THREE.BasicShadowMap)).toEqual([lamp]);
     updates.completePass(true);
