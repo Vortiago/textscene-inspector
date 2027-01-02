@@ -13,10 +13,9 @@ export class OneAtlasClear {
   private colour = true;
   private drawBuffers!: DrawBuffers;
 
-  constructor(
-    private readonly renderer: THREE.WebGLRenderer,
-    private readonly isAtlas: (target: THREE.WebGLRenderTarget | null) => boolean
-  ) {
+  private atlas: THREE.WebGLRenderTarget | null = null;
+
+  constructor(private readonly renderer: THREE.WebGLRenderer) {
     this.clear = renderer.clear;
   }
 
@@ -24,7 +23,8 @@ export class OneAtlasClear {
    * Runs above the other hooks so a profile counts only clears that reach the GPU.
    * @perFrame
    */
-  start(whole = true, colour = true): void {
+  start(atlas: THREE.WebGLRenderTarget | null, whole = true, colour = true): void {
+    this.atlas = atlas;
     this.whole = whole;
     this.colour = colour;
     if (!colour) {
@@ -38,6 +38,7 @@ export class OneAtlasClear {
 
   /** @perFrame */
   end(): void {
+    this.atlas = null;
     if (this.renderer.clear === this.clearOnce) this.renderer.clear = this.clear;
     if (!this.colour) {
       if (this.renderer.state.drawBuffers === this.depthOnly)
@@ -50,7 +51,7 @@ export class OneAtlasClear {
   // Three restores the framebuffer's outputs on the next colour bind (WebGLState.js:513-560).
   /** @perFrame */
   private readonly depthOnly: DrawBuffers = (target, framebuffer) => {
-    if (!this.isAtlas(target)) return this.drawBuffers(target, framebuffer);
+    if (!target || target !== this.atlas) return this.drawBuffers(target, framebuffer);
     this.drawBuffers(DEPTH_ONLY, framebuffer);
     // Chromium can still report COLOR_ATTACHMENT0 for DRAW_BUFFER0 after drawBuffers([]).
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
@@ -60,7 +61,7 @@ export class OneAtlasClear {
   /** @perFrame */
   private readonly clearOnce: THREE.WebGLRenderer['clear'] = (color, depth, stencil) => {
     const target = this.renderer.getRenderTarget();
-    if (!this.isAtlas(target)) return this.clear.call(this.renderer, color, depth, stencil);
+    if (!target || target !== this.atlas) return this.clear.call(this.renderer, color, depth, stencil);
     if (this.isCleared) return;
     // A clear obeys the write masks, which a depth-only caster draw leaves off.
     if (!this.colour) color = false;
@@ -72,7 +73,7 @@ export class OneAtlasClear {
     try {
       this.clear.call(this.renderer, color, depth, stencil);
     } finally {
-      this.renderer.state.setScissorTest(target!.scissorTest);
+      this.renderer.state.setScissorTest(target.scissorTest);
     }
   };
 }

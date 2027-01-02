@@ -79,6 +79,28 @@ describe('retained atlas colour', () => {
     }
   });
 
+  it.each([true, false])('keeps nested depth writes that overlap a refill, outer reader %s', (reads) => {
+    hold();
+    const outer = new KeptAtlasColour();
+    const nested = new KeptAtlasColour(outer);
+    outer.begin(false);
+    outer.record(first);
+    outer.complete(true, false);
+    outer.begin(reads);
+    if (!reads) outer.record(last);
+    nested.begin(!reads);
+    if (reads) nested.record(last);
+    else expect(nested.touches(first)).toBe(true);
+    nested.complete(true, false);
+    outer.complete(true, false);
+    outer.begin(true);
+    expect(outer.touches(last)).toBe(true);
+    outer.complete(true, false);
+    nested.begin(true);
+    expect(nested.refill).toBeNull();
+    nested.complete(true, false);
+  });
+
   it('drops the old rectangle when a view shrinks its storage', () => {
     const view = hold();
     const colour = new KeptAtlasColour();

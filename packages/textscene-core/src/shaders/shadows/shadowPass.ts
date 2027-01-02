@@ -16,7 +16,8 @@ import {
 } from './positional/atlasDepthPass.js';
 import { DirectionalSplitShadow } from './directional/splitShadow.js';
 import { OneAtlasClear } from './oneAtlasClear.js';
-import { isDirectionalShadowAtlas } from './directional/shadowAtlas.js';
+import { scopeToDraw } from '../pipeline/drawScope.js';
+import { directionalMaps } from './directional/shadowAtlas.js';
 import { OmniShadowCopy } from './positional/omniShadowCopy.js';
 import {
   positionalColourRead,
@@ -87,13 +88,19 @@ function readersOf(renderer: THREE.WebGLRenderer): Readers {
 
 /** @notPerFrame it wraps the pass once for each renderer */
 function wrapShadowPass(renderer: THREE.WebGLRenderer, shadowMap: WrappedShadowMap): Readers {
+  scopeToDraw(renderer, directionalMaps);
   const readers: Readers = new WeakMap();
   const bind = (map: WrappedShadowMap) => {
     if (map[READERS]) return;
     map[READERS] = readers;
     const lists = recordedLists(renderer);
     const draw = map.render.bind(map);
-    const passes = new StatePerRender(() => new WrappedShadowPass(renderer, map, readers, lists, draw));
+    let shared: PositionalUpdates | undefined;
+    const passes = new StatePerRender(() => {
+      const updates = new PositionalUpdates(shared);
+      shared ??= updates;
+      return new WrappedShadowPass(renderer, map, readers, lists, draw, updates);
+    });
     map.render = (lights, scene, camera) => passes.now().render(lights, scene, camera, passes);
   };
   bind(shadowMap);
@@ -116,11 +123,6 @@ function recordedLists(renderer: THREE.WebGLRenderer): RenderLists {
     return list;
   };
   return lists;
-}
-
-/** @perFrame */
-function isPositionalAtlas(target: THREE.WebGLRenderTarget | null): boolean {
-  return target === positionalShadowAtlas();
 }
 
 /** What one `render` of the wrapped pass draws. */
@@ -155,10 +157,8 @@ class WrappedShadowPass {
   private isReading = false;
   private readonly threePass: ThreeShadowPass;
   private readonly copy = new OmniShadowCopy();
-  private readonly updates = new PositionalUpdates();
   private readonly submission = new ShadowSubmission();
   private readonly colour = new AtlasColour();
-  private renderNumber = 0;
   /** Written only by `render`, which keeps one per pass: a render under a copy writes it again. */
   private readonly mapsDraw = {} as MapsDraw;
   /** Written only by `readMapsTimed`, and read at the start of the timed read. */
@@ -171,11 +171,12 @@ class WrappedShadowPass {
     private readonly shadowMap: THREE.WebGLShadowMap,
     private readonly readers: Readers,
     private readonly lists: RenderLists,
-    private readonly drawCasters: THREE.WebGLShadowMap['render']
+    private readonly drawCasters: THREE.WebGLShadowMap['render'],
+    private readonly updates: PositionalUpdates
   ) {
     this.threePass = { shadowMap, draw: this.drawThreePass, casters: this.updates.casters.objects };
-    this.sunAtlasClear = new OneAtlasClear(renderer, isDirectionalShadowAtlas);
-    this.positionalAtlasClear = new OneAtlasClear(renderer, isPositionalAtlas);
+    this.sunAtlasClear = new OneAtlasClear(renderer);
+    this.positionalAtlasClear = new OneAtlasClear(renderer);
   }
 
   /** The casters `drawKeptCasters` draws. Written only by `drawThreePass`, before each draw. */
@@ -270,11 +271,17 @@ class WrappedShadowPass {
       this.threePass.draw(lights, scene, camera);
       return;
     }
-    const frame = canvasFrame || ++this.renderNumber;
     const { hasDirectional, writesDirectionalColour, writesPositionalColour } = this.colour;
     let complete = false;
     try {
-      const selected = this.updates.select(lights, scene, camera, frame, writesPositionalColour);
+      const selected = this.updates.select(
+        lights,
+        scene,
+        camera,
+        canvasFrame,
+        writesPositionalColour,
+        this.shadowMap.type
+      );
       const { redraws, reused, tight } = this.updates;
       const casters = this.updates.casters.objects;
       const passScene =
@@ -304,13 +311,18 @@ class WrappedShadowPass {
     const restore = this.updates.colourCopy();
     if (restore && hasNodesHandler(this.renderer)) refillAtlasColour(this.renderer, restore);
     if (!lights.length) return !!restore;
+    const sun = hasDirectional ? directionalMaps.forView() : null;
     const copied = collected(lights, needsCopy);
     const projected = collected(lights, isProjectedShadowLight);
     const areas = collected(lights, isSlottedAreaLight);
     const paraboloids = collected(lights, isDualParaboloidLight);
     this.threePass.draw(lights, scene, camera);
-    this.sunAtlasClear.start(true, !hasDirectional || writesDirectionalColour);
-    this.positionalAtlasClear.start(clearsWhole, !hasPositional || writesPositionalColour);
+    this.sunAtlasClear.start(sun, true, !hasDirectional || writesDirectionalColour);
+    this.positionalAtlasClear.start(
+      positionalShadowAtlas(),
+      clearsWhole,
+      !hasPositional || writesPositionalColour
+    );
     try {
       drawProjectedShadows(this.threePass, projected, scene, camera);
       drawAreaShadows(this.threePass, areas, scene, camera);

@@ -3,7 +3,9 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import { cameraOnScene, mountWholeFrame, WHOLE_FRAME_TIMEOUT } from '../../r3f/wholeFrame/wholeFrame.testkit';
 import { applyShadowCasting, shadowCastingEffects } from '../../r3f/shadowCasting';
 import { installPreviewerShadowPass } from '../../r3f/previewerShadowPass';
+import { drawOffscreen } from '../pipeline/drawOffscreen';
 import { installNodesHandler } from '../nodesHandler';
+import { directionalShadowAtlasDepth } from './directional/shadowAtlas';
 import { SplitSunLight } from './directional/splitSun';
 import { SceneCasters } from './sceneCasters';
 import { boxes as packageBoxes } from './shadowList.testkit';
@@ -151,9 +153,34 @@ describe('ShadowSubmission', () => {
       const other = sun();
       const original = renderer.state.setMaterial;
       const sizes: unknown[] = [];
+      const output = new THREE.WebGLRenderTarget(64, 64);
+      onTestFinished(() => output.dispose());
+      const innerCaster = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+      innerCaster.castShadow = true;
+      innerCaster.position.z = -4;
+      inner.add(innerCaster);
+      const targets: (THREE.RenderTarget | null)[] = [];
+      const receivers: THREE.DepthTexture[] = [];
+      innerCaster.onBeforeShadow = () => {
+        targets.push(renderer.getRenderTarget());
+      };
+      innerCaster.onBeforeRender = () => {
+        receivers.push(directionalShadowAtlasDepth());
+      };
       native.onBeforeShadow = () => {
-        const nested = render(inner, other);
+        const target = renderer.getRenderTarget();
+        const nested = drawOffscreen(renderer, () => {
+          renderer.setRenderTarget(output);
+          return render(inner, other);
+        });
         for (const draw of nested) sizes.push(draw.call.at(-1));
+        expect(target).toBeTruthy();
+        expect(targets).toHaveLength(1);
+        expect(targets[0]).not.toBe(target);
+        expect(receivers).toHaveLength(1);
+        expect(receivers[0]).toBe(targets[0]!.depthTexture);
+        expect(renderer.getRenderTarget()).toBe(target);
+        expect(directionalShadowAtlasDepth()).toBe(target!.depthTexture);
       };
       const draws = render();
       expect(sizes).toEqual([3]);

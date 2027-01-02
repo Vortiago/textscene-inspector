@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { OneAtlasClear } from './oneAtlasClear';
 
 const atlas = new THREE.WebGLRenderTarget(8, 8);
-const isAtlas = (target: THREE.WebGLRenderTarget | null) => target === atlas;
 
 /** A renderer that lists each clear's target and scissor test, as three binds then clears each map. */
 function clearingRenderer() {
@@ -50,10 +49,10 @@ describe('OneAtlasClear', () => {
   it('routes only the atlas to NONE and releases the hook at the end of the pass', () => {
     const { renderer, outputs } = clearingRenderer();
     const other = new THREE.WebGLRenderTarget(8, 8, { count: 2 });
-    const pass = new OneAtlasClear(renderer, isAtlas);
+    const pass = new OneAtlasClear(renderer);
     const framebuffer = {};
     const original = renderer.state.drawBuffers;
-    pass.start(true, false);
+    pass.start(atlas, true, false);
     try {
       renderer.state.drawBuffers(atlas, framebuffer);
       expect(outputs.at(-1)).toEqual([0]);
@@ -70,23 +69,42 @@ describe('OneAtlasClear', () => {
   it('clears depth alone without enabling colour on a depth-only pass', () => {
     const { renderer, bindAndClear, maskedAtClear, masks } = clearingRenderer();
     const clear = renderer.clear;
-    const pass = new OneAtlasClear(renderer, isAtlas);
-    pass.start(true, false);
+    const pass = new OneAtlasClear(renderer);
+    pass.start(atlas, true, false);
     bindAndClear(atlas);
     pass.end();
     expect(clear).toHaveBeenCalledWith(false, undefined, undefined);
     expect(maskedAtClear).toEqual([{ colour: false, depth: true }]);
     expect(masks.colour).toBe(true);
-    pass.start();
+    pass.start(atlas);
     bindAndClear(atlas);
     pass.end();
     expect(maskedAtClear[1]).toEqual({ colour: true, depth: true });
   });
 
+  it('clears each view once when its casters render another view', () => {
+    const { renderer, bindAndClear, cleared } = clearingRenderer();
+    const nested = new THREE.WebGLRenderTarget(8, 8);
+    const outer = new OneAtlasClear(renderer);
+    const inner = new OneAtlasClear(renderer);
+    outer.start(atlas);
+    bindAndClear(atlas);
+    inner.start(nested);
+    bindAndClear(nested);
+    bindAndClear(nested);
+    inner.end();
+    bindAndClear(atlas);
+    outer.end();
+    expect(cleared).toEqual([
+      [atlas, false],
+      [nested, false],
+    ]);
+  });
+
   it('clears the atlas at its first clear in a pass and keeps it for each later light', () => {
     const { renderer, cleared, bindAndClear } = clearingRenderer();
-    const clears = new OneAtlasClear(renderer, isAtlas);
-    clears.start();
+    const clears = new OneAtlasClear(renderer);
+    clears.start(atlas);
     bindAndClear(atlas);
     bindAndClear(atlas);
     bindAndClear(atlas);
@@ -98,7 +116,7 @@ describe('OneAtlasClear', () => {
     const { renderer, cleared, bindAndClear, isScissored } = clearingRenderer();
     const slotted = new THREE.WebGLRenderTarget(8, 8);
     slotted.scissorTest = true;
-    new OneAtlasClear(renderer, (target) => target === slotted).start();
+    new OneAtlasClear(renderer).start(slotted);
     bindAndClear(slotted);
     expect(cleared).toEqual([[slotted, false]]);
     expect(isScissored()).toBe(true);
@@ -106,7 +124,7 @@ describe('OneAtlasClear', () => {
 
   it('clears the colour and depth of the atlas though the last draw wrote neither', () => {
     const { renderer, bindAndClear, masks, maskedAtClear } = clearingRenderer();
-    new OneAtlasClear(renderer, isAtlas).start();
+    new OneAtlasClear(renderer).start(atlas);
     masks.colour = false;
     masks.depth = false;
     bindAndClear(atlas);
@@ -117,7 +135,7 @@ describe('OneAtlasClear', () => {
     const { renderer, cleared, bindAndClear } = clearingRenderer();
     const other = new THREE.WebGLRenderTarget(8, 8);
     other.scissorTest = true;
-    new OneAtlasClear(renderer, isAtlas).start();
+    new OneAtlasClear(renderer).start(atlas);
     bindAndClear(other);
     bindAndClear(atlas);
     bindAndClear(other);
@@ -130,9 +148,9 @@ describe('OneAtlasClear', () => {
 
   it('clears the atlas again in the next pass', () => {
     const { renderer, cleared, bindAndClear } = clearingRenderer();
-    const clears = new OneAtlasClear(renderer, isAtlas);
+    const clears = new OneAtlasClear(renderer);
     for (let pass = 0; pass < 2; pass++) {
-      clears.start();
+      clears.start(atlas);
       bindAndClear(atlas);
       clears.end();
     }
@@ -142,8 +160,8 @@ describe('OneAtlasClear', () => {
   it('gives the renderer its clear back at the end of the pass', () => {
     const { renderer } = clearingRenderer();
     const own = renderer.clear;
-    const clears = new OneAtlasClear(renderer, isAtlas);
-    clears.start();
+    const clears = new OneAtlasClear(renderer);
+    clears.start(atlas);
     clears.end();
     expect(renderer.clear).toBe(own);
   });
@@ -151,17 +169,17 @@ describe('OneAtlasClear', () => {
   it('leaves the renderer’s clear alone when it ends without a start (error case)', () => {
     const { renderer } = clearingRenderer();
     const own = renderer.clear;
-    new OneAtlasClear(renderer, isAtlas).end();
+    new OneAtlasClear(renderer).end();
     expect(renderer.clear).toBe(own);
   });
 
   it('skips a later clear before a clear hook installed since the last pass sees it (edge case)', () => {
     const { renderer, bindAndClear } = clearingRenderer();
-    const clears = new OneAtlasClear(renderer, isAtlas);
+    const clears = new OneAtlasClear(renderer);
     const own = renderer.clear;
     const hooked = vi.fn((...args: Parameters<typeof own>) => own.call(renderer, ...args));
     renderer.clear = hooked;
-    clears.start();
+    clears.start(atlas);
     bindAndClear(atlas);
     bindAndClear(atlas);
     clears.end();
@@ -172,7 +190,7 @@ describe('OneAtlasClear', () => {
   it('keeps the arguments of a clear it lets through (edge case)', () => {
     const { renderer } = clearingRenderer();
     const own = renderer.clear;
-    new OneAtlasClear(renderer, isAtlas).start();
+    new OneAtlasClear(renderer).start(atlas);
     renderer.clear(true, false, false);
     expect(own).toHaveBeenCalledWith(true, false, false);
   });

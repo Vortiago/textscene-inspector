@@ -96,6 +96,27 @@ class Slot {
   layers = 0;
   casterMask = 0;
   state: LightState | null = null;
+  type?: THREE.ShadowMapType;
+  private writers = 0;
+  private writing = -1;
+
+  /** An overlapping write to this slot leaves neither camera with a complete map.
+   * @perFrame
+   */
+  begin(state: LightState, type: THREE.ShadowMapType | undefined): void {
+    this.state = state;
+    this.type = type;
+    this.version = -1;
+    this.writing = ++this.writers === 1 ? state.updates.version : -1;
+  }
+
+  /** @perFrame */
+  complete(drawn: boolean): void {
+    this.writers--;
+    const { updates } = this.state!;
+    if (drawn && this.writing === updates.version) this.version = this.writing;
+    else updates.invalidate();
+  }
 }
 
 /** renderer_scene_cull.cpp:2370, :2438, :2527 */
@@ -121,12 +142,19 @@ function setPlanes(light: AtlasLight, planes: CasterPlanes | null, mask: number)
   }
 }
 
+// Each renderer has one history, even when a caster renders a different view.
+class History {
+  readonly changesOf = perObject((_scene: THREE.Scene) => new CasterChanges());
+  readonly stateOf = perObject((_shadow: THREE.LightShadow) => new LightState());
+  readonly slotOf = perObject((_slot: PositionalShadowSlot) => new Slot());
+  frame = 0;
+}
+
 /** The changes a renderer has seen and the versions stored in its viewport slots. */
 export class PositionalUpdates {
   readonly casters = new SceneCasters();
-  private readonly changesOf = perObject((_scene: THREE.Scene) => new CasterChanges());
-  private readonly stateOf = perObject((_shadow: THREE.LightShadow) => new LightState());
-  private readonly slotOf = perObject((_slot: PositionalShadowSlot) => new Slot());
+  private readonly history: History;
+  private type?: THREE.ShadowMapType;
   private readonly pending: Slot[] = [];
   private readonly volume = new THREE.Box3();
   private readonly selected: THREE.Light[] = [];
@@ -136,9 +164,14 @@ export class PositionalUpdates {
   private hasView = false;
   private remaining = 0;
   clearsWhole = false;
-  private readonly colour = new KeptAtlasColour();
+  private readonly colour: KeptAtlasColour;
   reused = 0;
   tight = 0;
+
+  constructor(shared?: PositionalUpdates) {
+    this.history = shared?.history ?? new History();
+    this.colour = new KeptAtlasColour(shared?.colour);
+  }
 
   /**
    * Cube copies draw without a clear. A partial redraw must preserve even hidden neighbours.
@@ -160,9 +193,12 @@ export class PositionalUpdates {
     lights: THREE.Light[],
     scene: THREE.Scene,
     camera: THREE.Camera,
-    frame: number,
-    writesColour: boolean
+    frame: number | undefined,
+    writesColour: boolean,
+    type?: THREE.ShadowMapType
   ): THREE.Light[] {
+    frame ||= ++this.history.frame;
+    this.type = type;
     const casters = this.casters.collect(scene);
     this.colour.begin(writesColour);
     this.hasView = false;
@@ -197,7 +233,7 @@ export class PositionalUpdates {
         if (fit.fitted) {
           owners = fit.owners;
           if (!changes) {
-            changes = this.changesOf(scene);
+            changes = this.history.changesOf(scene);
             changes.update(casters, this.volume, frame);
           }
           if (!this.needsDraw(light, light.shadow.slot, scene, camera, changes, frame)) continue;
@@ -219,13 +255,7 @@ export class PositionalUpdates {
     this.casters.clear();
     this.colour.complete(drawn, this.clearsWhole);
     for (let index = 0; index < this.pending.length; index++) {
-      const slot = this.pending[index]!;
-      const updates = slot.state!.updates;
-      if (drawn) slot.version = updates.version;
-      else {
-        slot.version = -1;
-        updates.invalidate();
-      }
+      this.pending[index]!.complete(drawn);
     }
     truncate(this.pending, 0);
     truncate(this.selected, 0);
@@ -242,13 +272,13 @@ export class PositionalUpdates {
   ): boolean {
     const fit = shadowFitOf(light);
     const { shadow } = light;
-    const state = this.stateOf(shadow);
+    const state = this.history.stateOf(shadow);
     const { updates } = state;
     const faces = facesOf(light);
     state.check(light, scene, changes, faces);
     if (!fit.inView) return false;
     updates.visit(frame);
-    const slot = this.slotOf(placement);
+    const slot = this.history.slotOf(placement);
     const generation = positionalShadowAtlasGeneration();
     const casterMask = drawnCasterMask(camera, state.casterMask);
     const current =
@@ -256,6 +286,7 @@ export class PositionalUpdates {
       slot.state === state &&
       slot.version === updates.version &&
       slot.generation === generation &&
+      slot.type === this.type &&
       slot.layers === camera.layers.mask &&
       slot.casterMask === casterMask;
     if (current && !this.colour.touches(placement, faces === 6)) {
@@ -286,7 +317,7 @@ export class PositionalUpdates {
       state.planes.set(this.view, this.position, false);
     }
     setPlanes(light, tight ? state.planes : null, casterMask);
-    slot.state = state;
+    slot.begin(state, this.type);
     slot.generation = generation;
     slot.layers = camera.layers.mask;
     slot.casterMask = casterMask;

@@ -38,7 +38,11 @@ function readBars(scene) {
     .map((node) => node.rawProperties);
   const resource = (ref) => resolveSubResourceRef(ref, internalResources).data;
   expect(bars).toHaveLength(11);
-  return { bars, resource };
+  for (const bar of bars) {
+    expect(parseVector3(resource(bar.mesh).size)).toMatchObject({ x: 1, y: 2, z: 3 });
+    expect(bar.cast_shadow).not.toBe('0');
+  }
+  return { bars, resource, children: nodes[0].children };
 }
 
 describe('shadow workloads', () => {
@@ -59,7 +63,6 @@ describe('shadow workloads', () => {
     const { bars, resource } = readBars(readFileSync(join(out, 'unique.tscn'), 'utf8'));
     const meshes = bars.map((bar) => resource(bar.mesh));
     expect(new Set(meshes.map((mesh) => Number(mesh.subdivide_width))).size).toBe(11);
-    for (const mesh of meshes) expect(parseVector3(mesh.size)).toMatchObject({ x: 1, y: 2, z: 3 });
   });
 
   it('keeps both kinds of caster together under each omni mode', () => {
@@ -72,7 +75,13 @@ describe('shadow workloads', () => {
       ['halves', 0],
     ]) {
       const scene = read(file);
-      const { bars, resource } = readBars(scene);
+      const { bars, resource, children } = readBars(scene);
+      const lights = children.filter((node) => node.type === 'OmniLight3D');
+      expect(lights).toHaveLength(1);
+      const light = lights[0].rawProperties;
+      expect(light.shadow_enabled).toBe('true');
+      expect(light.visible).not.toBe('false');
+      expect(Number(light.omni_shadow_mode)).toBe(mode);
       const translated = bars.filter((bar) => bar.material_override);
       expect(translated).toHaveLength(6);
       expect(new Set(bars.map((bar) => bar.mesh)).size).toBe(1);
@@ -80,7 +89,6 @@ describe('shadow workloads', () => {
         const material = resource(bar.material_override);
         expect(resource(material.shader).code).toContain('MODEL_MATRIX');
       }
-      expect(scene).toContain('omni_shadow_mode = ' + mode);
     }
   });
 

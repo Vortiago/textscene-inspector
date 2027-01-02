@@ -54,8 +54,12 @@ describe('startCameraGesture', () => {
   it('turns a 3D camera far enough to cross shadow texels and returns to its start', async () => {
     const { stepsEachWay, step } = CAMERA_GESTURES['orbit-3d-sweep'];
     const events = await gestureEvents('orbit-3d-sweep', stepsEachWay * 2);
-    expect(events[0].type).toBe('pointerdown');
-    for (const event of events) {
+    expect(events).toHaveLength(2 * stepsEachWay + 1);
+    expect(events[0]).toMatchObject({ type: 'pointerdown', pointerType: 'mouse', isPrimary: true });
+    expect(events[0].pointerId).toBeTypeOf('number');
+    for (const [index, event] of events.entries()) {
+      expect(event.type).toBe(index === 0 ? 'pointerdown' : 'pointermove');
+      expect(event.pointerId).toBe(events[0].pointerId);
       expect(resolveNavMode(events[0].button, event, 'perspective')).toBe('orbit');
       expect(event.buttons).toBe(4);
     }

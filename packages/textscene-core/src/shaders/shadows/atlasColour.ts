@@ -35,20 +35,29 @@ class HeldColour {
   readonly missing = new THREE.Box2();
   build = -1;
   isWholeMissing = false;
+  depthWrites = 0;
 }
 
 /** One bounding box per target covers even hidden slots without keeping old placements alive. */
 export class KeptAtlasColour {
-  private readonly copyOf = perObject((_target: THREE.WebGLRenderTarget) => new HeldColour());
+  private readonly copyOf: (target: THREE.WebGLRenderTarget) => HeldColour;
+  private readonly pending = new THREE.Box2();
+  private started = 0;
   private readonly slot = new THREE.Box2();
   private copy!: HeldColour;
   private writesColour = false;
   private size = 0;
 
+  constructor(shared?: KeptAtlasColour) {
+    this.copyOf = shared?.copyOf ?? perObject((_target: THREE.WebGLRenderTarget) => new HeldColour());
+  }
+
   /** @perFrame */
   begin(writesColour: boolean): void {
     const atlas = positionalShadowAtlas();
     this.copy = this.copyOf(atlas);
+    this.pending.makeEmpty();
+    this.started = this.copy.depthWrites;
     this.size = atlas.width;
     this.writesColour = writesColour;
     const build = positionalShadowAtlasBuild();
@@ -80,8 +89,7 @@ export class KeptAtlasColour {
 
   /** @perFrame */
   record(placement: PositionalShadowSlot): void {
-    if (!this.writesColour && !this.copy.isWholeMissing)
-      this.copy.missing.union(boundsOf(placement, this.slot));
+    if (!this.writesColour) this.pending.union(boundsOf(placement, this.slot));
   }
 
   /**
@@ -89,12 +97,16 @@ export class KeptAtlasColour {
    * @perFrame
    */
   complete(didDraw: boolean, clearsWhole: boolean): void {
+    // A nested render can write depth after our refill, or refill before our last write.
     if (this.writesColour) {
-      if (didDraw) this.clear();
-    } else if (clearsWhole && !this.copy.isWholeMissing) {
-      this.copy.isWholeMissing = true;
-      this.copy.missing.min.set(0, 0);
-      this.copy.missing.max.set(this.size - 1, this.size - 1);
+      if (didDraw && this.started === this.copy.depthWrites) this.clear();
+    } else if (clearsWhole || !this.pending.isEmpty()) {
+      this.copy.depthWrites++;
+      if (clearsWhole) {
+        this.copy.isWholeMissing = true;
+        this.copy.missing.min.set(0, 0);
+        this.copy.missing.max.set(this.size - 1, this.size - 1);
+      } else this.copy.missing.union(this.pending);
     }
   }
 
