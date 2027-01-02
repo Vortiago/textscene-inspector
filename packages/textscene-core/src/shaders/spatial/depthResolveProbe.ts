@@ -32,13 +32,10 @@ export class DepthResolveProbe {
     )
       return false;
     const { depthTexture, samples, stencilBuffer } = frame;
-    if (
-      depthTexture &&
-      (depthTexture.format !== bufferDepthPixelFormat(stencilBuffer) ||
-        depthTexture.type !== bufferDepthType(stencilBuffer))
-    )
-      return false;
+    if (depthTexture && depthTexture.format !== bufferDepthPixelFormat(stencilBuffer)) return false;
+    // A single-sample blit copies the texture's own format. Only the multisample probe assumes 24-bit depth.
     if (samples === 0) return true;
+    if (depthTexture && depthTexture.type !== bufferDepthType(stencilBuffer)) return false;
     const known = stencilBuffer ? this.depthStencil : this.depth;
     const stored = known.get(samples);
     if (stored !== undefined) return stored;

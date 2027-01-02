@@ -436,7 +436,7 @@ export class BackBufferBinding implements TranspiledUniform {
 
   /** A live source can render the same material during three's node update, outside the hook. */
   readEachRender(hooks: DrawHooks): void {
-    if (!this.clampsStoredSampler) return;
+    if (!this.clampsStoredSampler && this.hint !== 'hint_normal_roughness_texture') return;
     const read = () => {
       if (this.live) bindTexture(this.node, this.unbound, this.live);
     };

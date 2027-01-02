@@ -5,7 +5,7 @@ import { ssrLastFrameLevel } from '../../godot/rendering/environment/screenSpace
 import type { LastFrameBuffers } from '../../shaders/effects/lastFrame/lastFrameBuffers.js';
 import type { ScreenSpaceReflection } from '../../resources/environment/types.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
-import type { PrepassBuffers } from '../screenSpaceEffects/prepassBuffers.js';
+import type { PrepassBuffers } from '../../shaders/pipeline/prepassBuffers.js';
 import { FittedBuffers } from '../screenSpaceEffects/fittedBuffers.js';
 import type {
   ReflectionBuffers,

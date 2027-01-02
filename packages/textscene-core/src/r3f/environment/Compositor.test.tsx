@@ -12,6 +12,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useThree } from '@react-three/fiber';
 import { waitFor } from '@testing-library/react';
 import { Compositor } from './Compositor';
+import { OffscreenToneMapStage, type OffscreenToneMap } from './offscreenToneMap';
 import { GodotToneMapper } from './GodotToneMapper';
 import type { PostProcessSettings } from '../../shaders/effects/postProcess';
 import { applyGodotStencil } from '../../shaders/pipeline/stencilState';
@@ -58,6 +59,7 @@ interface MountOptions {
   content?: THREE.Object3D;
   Wrapper?: ComponentType<{ children: ReactNode }>;
   context?: object | null;
+  viewport?: ReactNode;
 }
 
 function PublishedAttributes({
@@ -88,6 +90,7 @@ async function mount({
   content = new THREE.Object3D(),
   Wrapper = Fragment,
   context = null,
+  viewport,
 }: MountOptions = {}): Promise<{
   gl: THREE.WebGLRenderer;
   renderer: Renderer;
@@ -101,6 +104,7 @@ async function mount({
         <PublishedAttributes autoExposure={autoExposure} dofBlur={dofBlur} />
         <PassToneMapProvider settings={settings} glowMap={null} colorCorrection={null}>
           <Content object={content} />
+          {viewport}
           <Compositor />
         </PassToneMapProvider>
       </InWorld>
@@ -248,6 +252,7 @@ describe('<Compositor> on the root canvas', () => {
     expect(draws[0]?.bound).toMatchObject({
       depthBuffer: true,
       stencilBuffer: true,
+      depthTexture: { format: THREE.DepthStencilFormat, type: THREE.FloatType },
       resolveStencilBuffer: false,
     });
   });
@@ -346,10 +351,44 @@ describe('<Compositor> preview quality', () => {
     expect(targets.includes(GLOW_TARGET)).toBe(quality.glow);
     expect(targets.includes(LUMINANCE_TARGET)).toBe(quality.autoExposure);
     expect(targets.includes('PostProcess::dof blurred')).toBe(quality.dof);
-    expect(Boolean(draws[0]?.bound?.depthTexture)).toBe(quality.dof);
+    expect(draws[0]?.bound?.depthTexture?.type).toBe(THREE.FloatType);
     expect(draws[0]?.bound?.resolveDepthBuffer).toBe(quality.dof);
     await renderer.unmount();
   });
+});
+
+it('prepares a SubViewport with its own depth and stencil before its first draw on a shared world', async () => {
+  const target = new THREE.WebGLRenderTarget(64, 32);
+  const stage: { current: OffscreenToneMap | null } = { current: null };
+  const { renderer, nextFrame } = await mount({
+    viewport: (
+      <OffscreenToneMapStage
+        stage={stage}
+        target={target}
+        msaaMode={0}
+        width={target.width}
+        height={target.height}
+        transparentBackground={false}
+        usesDebanding={false}
+        usesFxaa={false}
+        drawsEffects
+        name="Subview"
+      />
+    ),
+  });
+  try {
+    const sub = stage.current!.prepareWorldBuffer();
+    const firstDepth = sub.depthTexture;
+    const main = (await nextFrame())[0]!.bound!;
+    expect(sub.depthTexture).toMatchObject({ type: THREE.FloatType, format: THREE.DepthStencilFormat });
+    expect(sub.stencilBuffer).toBe(true);
+    expect(main.depthTexture).toMatchObject({ type: THREE.FloatType, format: THREE.DepthFormat });
+    expect(sub.depthTexture).not.toBe(main.depthTexture);
+    expect(stage.current!.prepareWorldBuffer().depthTexture).toBe(firstDepth);
+  } finally {
+    await renderer.unmount();
+    target.dispose();
+  }
 });
 
 describe('<Compositor> glow', () => {
@@ -425,11 +464,11 @@ describe('<Compositor> depth of field', () => {
     expect(restored).toMatchObject({ samples: 4, stencilBuffer: false, resolveDepthBuffer: true });
   });
 
-  it('keeps the depth in a renderbuffer and blurs nothing when the attributes blur nothing', async () => {
+  it('keeps single-sample depth shareable even when the attributes blur nothing', async () => {
     const { nextFrame } = await mount();
     const draws = await toneMappedFrame(nextFrame);
 
-    expect(draws[0]?.bound?.depthTexture).toBeNull();
+    expect(draws[0]?.bound?.depthTexture).toMatchObject({ format: THREE.DepthFormat, type: THREE.FloatType });
     expect(namesOf(draws)).toEqual(['Canvas::world', null]);
   });
 });

@@ -1,12 +1,7 @@
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { createSceneDepthPrepass } from './depthPrepass';
-import type { BackBufferHint } from '../../shaders/language/shaderTree';
-import { drawWithDebugSurfaces, setDebugReplacements } from '../../shaders/pipeline/debugSurfaces';
 import { setPrepassDraw } from '../../shaders/pipeline/depthPrepass';
-import { setBuffersRead } from '../../shaders/spatial/buffersRead';
-import { PLAIN_SAMPLERS } from '../../shaders/spatial/storedSampler';
-import { SCREEN_SPACE_STATE, screenSpaceState } from '../screenSpaceEffects/screenSpaceState';
 import { cameraLookingAt } from '../testing/threePasses';
 import { profiledRendererMembers, profiledWindow, stepCpuMs } from '../frameProfile/frameProfile.testkit';
 
@@ -131,36 +126,6 @@ describe('createSceneDepthPrepass', () => {
     >;
     first.mesh.onBeforeRender(...args);
     expect(material.depthFunc).toBe(THREE.EqualDepth);
-  });
-});
-
-describe('the depth of a replaced surface', () => {
-  /** The depth the prepass draws of a surface in the Lighting mode, beside a surface that reads `hints`. */
-  function depthBeside(hints: ReadonlySet<BackBufferHint>): 'own' | 'replaced' {
-    const [own, replaced] = [new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial()];
-    const reader = surface(null);
-    const replacement = surface(replaced);
-    setBuffersRead(reader, { hints, samplers: PLAIN_SAMPLERS });
-    onTestFinished(() => reader.dispose());
-    const replacedSurface = surface(own);
-    setDebugReplacements(replacedSurface, () => ({ material: replacement, dispose: () => {} }));
-    const meshes = [meshOf(replacedSurface), meshOf(reader)];
-    const [draw] = drawWithDebugSurfaces('lighting', () => prepassDraws(...meshes), undefined);
-    return draw!.material === replaced ? 'replaced' : 'own';
-  }
-
-  it('is of its replacement where a surface reads the normals (render_forward_clustered.cpp:1903)', () => {
-    expect(depthBeside(new Set(['hint_normal_roughness_texture']))).toBe('replaced');
-  });
-
-  it('is of its replacement where a screen-space effect reads them', () => {
-    screenSpaceState[SCREEN_SPACE_STATE.writesNormals] = 1;
-    onTestFinished(() => void (screenSpaceState[SCREEN_SPACE_STATE.writesNormals] = 0));
-    expect(depthBeside(new Set())).toBe('replaced');
-  });
-
-  it('is its own where none does', () => {
-    expect(depthBeside(new Set(['hint_screen_texture']))).toBe('own');
   });
 });
 

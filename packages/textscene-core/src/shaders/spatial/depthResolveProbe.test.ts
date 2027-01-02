@@ -1,4 +1,6 @@
-import { expect, it } from 'vitest';
+import * as THREE from 'three';
+import { expect, it, onTestFinished } from 'vitest';
+import { testRenderer } from '../../testing/recordingWebGL.js';
 import { DepthResolveProbe } from './depthResolveProbe.js';
 
 const WIDTH = 16;
@@ -56,3 +58,22 @@ it('refuses an empty, flat or incomplete depth readback', () => {
   expect(DepthResolveProbe.matches(readback(() => 0.96))).toBe(false);
   expect(DepthResolveProbe.matches(readback().slice(0, STRIDE))).toBe(false);
 });
+
+it.each([false, true])(
+  'allows partial float copies only with one sample (stencil=%s)',
+  async (stencilBuffer) => {
+    const { renderer } = await testRenderer();
+    const probe = new DepthResolveProbe();
+    for (const samples of [0, 4]) {
+      const depthTexture = new THREE.DepthTexture(32, 16, THREE.FloatType);
+      if (stencilBuffer) depthTexture.format = THREE.DepthStencilFormat;
+      const target = new THREE.WebGLRenderTarget(32, 16, { depthTexture, stencilBuffer, samples });
+      onTestFinished(() => target.dispose());
+      renderer.setRenderTarget(target);
+      expect(probe.allows(renderer)).toBe(samples === 0);
+      renderer.setViewport(2, 0, 16, 8);
+      expect(probe.allows(renderer)).toBe(false);
+      renderer.setRenderTarget(null);
+    }
+  }
+);

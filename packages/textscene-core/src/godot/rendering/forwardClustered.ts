@@ -65,6 +65,15 @@ export const SCENE_SHADER_FORWARD_CLUSTERED_WRITE_FLAGS: Readonly<Record<string,
     Z_CLIP_SCALE: 'uses_z_clip_scale',
   };
 
+// render_forward_clustered.cpp:1589-1650, 2086-2150
+export const FIRST_OPAQUE_STEP = {
+  backBufferReads: 0,
+  depthPrepass: 1,
+  screenSpaceEffects: 2,
+  volumetricFog: 3,
+} as const;
+export type FirstOpaqueStep = (typeof FIRST_OPAQUE_STEP)[keyof typeof FIRST_OPAQUE_STEP];
+
 /** The steps that end the opaque pass, in Godot's order (`render_forward_clustered.cpp:2298-2345`). */
 export const LAST_OPAQUE_STEP = {
   subsurfaceScattering: 0,

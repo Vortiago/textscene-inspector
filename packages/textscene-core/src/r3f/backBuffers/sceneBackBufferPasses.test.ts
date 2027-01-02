@@ -9,9 +9,6 @@ const state = vi.hoisted(() => ({
   textures: { color: null, depth: null, normalRoughness: null },
 }));
 vi.mock('./SceneBackBuffers.js', () => ({ backBufferMountOf: () => state.mount }));
-vi.mock('../screenSpaceEffects/normalRoughnessPrepass.js', () => ({
-  handPathNormalRoughnessDraws: () => () => null,
-}));
 vi.mock('../../shaders/spatial/backBuffers.js', async () => {
   const { Object3D } = await import('three');
   return {

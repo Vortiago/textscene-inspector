@@ -195,6 +195,25 @@ describe('ref:ours --gpu-time', () => {
     expect(parseArgs(['a.tscn']).gpuTimeFrames).toBe(0);
   });
 
+  it('can keep the opening PNG of a GPU run beside its report', () => {
+    const args = ['a.tscn', '--gpu-time', '--report', 'stats.json'];
+    expect(parseArgs(args)).not.toHaveProperty('opening');
+    expect(parseArgs([...args, '--opening', 'start.png'])).toMatchObject({
+      opening: 'start.png',
+      report: 'stats.json',
+    });
+    expect(() => parseArgs([...args, '--opening', './stats.json'])).toThrow(/--opening/);
+  });
+
+  it.each([
+    ['--opening', 'start.png'],
+    ['--gpu-time', '--opening'],
+    ['--opening', '--gpu-time'],
+    ['--gpu-time', '--opening', 'one.png', '--opening', 'two.png'],
+  ])('requires a timed run and one opening PNG for %j', (...args) => {
+    expect(() => parseArgs(['a.tscn', ...args])).toThrow(/--opening needs/);
+  });
+
   it('keeps pixel probes and image captures separate from the timing run', () => {
     const refusal = '--gpu-time cannot take --probe or --out';
     expect(() => parseArgs(['a.tscn', '--gpu-time', '--probe', '1,2'])).toThrow(refusal);

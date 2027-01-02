@@ -1,12 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import {
-  drawFullScreen,
-  FULL_SCREEN_VERTEX,
-  fullScreenPass,
-  drawPass,
-  namedUniformPass,
-} from './fullScreenPass';
+import { drawFullScreen, FULL_SCREEN_VERTEX, fullScreenPass } from './fullScreenPass';
 import { testRenderer } from '../testing/recordingWebGL';
 
 const FRAGMENT = 'void main() { gl_FragColor = vec4(1.0); }';
@@ -45,12 +39,15 @@ describe('drawFullScreen', () => {
     const { renderer } = await testRenderer();
     const pass = fullScreenPass('Copy', FRAGMENT, {});
     const target = new THREE.WebGLRenderTarget(4, 4);
-    const rendered = vi.spyOn(renderer, 'render');
+    const targets: (THREE.WebGLRenderTarget | null)[] = [];
+    pass.onBeforeRender = (gl) => {
+      targets.push(gl.getRenderTarget());
+    };
 
     drawFullScreen(renderer, pass, target);
 
-    const [quad] = rendered.mock.calls[0]!;
-    expect([renderer.getRenderTarget(), (quad as THREE.Mesh).material]).toEqual([target, pass]);
+    expect(targets).toHaveLength(1);
+    expect(targets[0]).toBe(target);
   });
 
   it('draws into the layer and the mip it names', async () => {
@@ -58,9 +55,15 @@ describe('drawFullScreen', () => {
     const target = new THREE.WebGLCubeRenderTarget(4);
     target.texture.mipmaps = [{}, {}, {}] as unknown as THREE.Texture['mipmaps'];
 
-    drawFullScreen(renderer, fullScreenPass('Copy', FRAGMENT, {}), target, 3, 1);
+    const pass = fullScreenPass('Copy', FRAGMENT, {});
+    const places: number[][] = [];
+    pass.onBeforeRender = (gl) => {
+      places.push([gl.getActiveCubeFace(), gl.getActiveMipmapLevel()]);
+    };
 
-    expect([renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel()]).toEqual([3, 1]);
+    drawFullScreen(renderer, pass, target, 3, 1);
+
+    expect(places).toEqual([[3, 1]]);
   });
 
   it('draws each pass with its own material when passes alternate (edge case)', async () => {
@@ -69,9 +72,11 @@ describe('drawFullScreen', () => {
     const second = fullScreenPass('Second', FRAGMENT, {});
     const target = new THREE.WebGLRenderTarget(4, 4);
     const drawn: THREE.Material[] = [];
-    vi.spyOn(renderer, 'render').mockImplementation((quad) => {
-      drawn.push((quad as THREE.Mesh).material as THREE.Material);
-    });
+    for (const pass of [first, second]) {
+      pass.onBeforeRender = () => {
+        drawn.push(pass);
+      };
+    }
 
     drawFullScreen(renderer, first, target);
     drawFullScreen(renderer, second, target);
@@ -94,70 +99,12 @@ describe('drawFullScreen', () => {
  */
 async function quadDrawnBy(): Promise<THREE.Mesh> {
   const { renderer } = await testRenderer();
-  const rendered = vi.spyOn(renderer, 'render');
-  drawFullScreen(renderer, fullScreenPass('Copy', FRAGMENT, {}), null);
-  return rendered.mock.calls[0]![0] as THREE.Mesh;
+  const pass = fullScreenPass('Copy', FRAGMENT, {});
+  const draws: THREE.Mesh[] = [];
+  pass.onBeforeRender = (_renderer, _scene, _camera, _geometry, mesh) => {
+    draws.push(mesh as THREE.Mesh);
+  };
+  drawFullScreen(renderer, pass, null);
+  expect(draws).toHaveLength(1);
+  return draws[0]!;
 }
-
-describe('namedUniformPass', () => {
-  it('declares each named uniform, empty until a draw sets it', () => {
-    const pass = namedUniformPass('Pass', FRAGMENT, ['source', 'size']);
-
-    expect(Object.keys(pass.uniforms)).toEqual(['source', 'size']);
-    expect(pass.uniforms.size!.value).toBeNull();
-  });
-});
-
-describe('drawPass', () => {
-  /** The uniform values `pass` held while `renderer` drew it. */
-  function valuesAtDraw(renderer: THREE.WebGLRenderer, pass: THREE.ShaderMaterial): Record<string, unknown> {
-    const values: Record<string, unknown> = {};
-    vi.spyOn(renderer, 'render').mockImplementation(() => {
-      for (const [name, uniform] of Object.entries(pass.uniforms)) values[name] = uniform.value;
-    });
-    return values;
-  }
-
-  it('draws with each named uniform set', async () => {
-    const { renderer } = await testRenderer();
-    const pass = namedUniformPass('Pass', FRAGMENT, ['size', 'borderSize']);
-    const atDraw = valuesAtDraw(renderer, pass);
-
-    drawPass(renderer, pass, { size: 640, borderSize: 0.8 }, new THREE.WebGLRenderTarget(4, 4));
-
-    expect(atDraw).toEqual({ size: 640, borderSize: 0.8 });
-  });
-
-  it('refuses a name the pass does not declare (error case)', async () => {
-    const { renderer } = await testRenderer();
-    const pass = namedUniformPass('Pass', FRAGMENT, ['size']);
-
-    expect(() => drawPass(renderer, pass, { sise: 640 }, new THREE.WebGLRenderTarget(4, 4))).toThrow(
-      'expected a uniform of the pass, got sise'
-    );
-  });
-
-  it('lets go of a texture it set before it refused a name (error case)', async () => {
-    const { renderer } = await testRenderer();
-    const pass = namedUniformPass('Pass', FRAGMENT, ['source']);
-
-    expect(() =>
-      drawPass(renderer, pass, { source: new THREE.Texture(), sise: 640 }, new THREE.WebGLRenderTarget(4, 4))
-    ).toThrow('got sise');
-    expect(pass.uniforms.source!.value).toBeNull();
-  });
-
-  it('lets go of each texture it read after the draw, render targets too, and keeps the rest', async () => {
-    const { renderer } = await testRenderer();
-    const pass = namedUniformPass('Pass', FRAGMENT, ['source', 'chain', 'size']);
-    const values = {
-      source: new THREE.Texture(),
-      chain: new THREE.WebGLRenderTarget(4, 4).texture,
-      size: 640,
-    };
-
-    drawPass(renderer, pass, values, new THREE.WebGLRenderTarget(4, 4));
-
-    expect(Object.values(pass.uniforms).map((uniform) => uniform.value)).toEqual([null, null, 640]);
-  });
-});

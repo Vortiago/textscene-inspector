@@ -11,6 +11,7 @@ import {
   viewStillOpening,
 } from '../visual/previewServer.mjs';
 import { recordCameraGesture } from './cameraGestures.mjs';
+import { checkedCpuFrames } from './frameCpu.mjs';
 import { hostActivity, hostCounters } from './hostActivity.mjs';
 import { renderThreadParams } from './renderThread.mjs';
 import { STEADY_FRAMES } from './steadyWork.mjs';
@@ -61,7 +62,19 @@ async function waitForProfileScene(page, diagnostics, fixture, game) {
 export async function recordFrameProfile(
   browser,
   baseUrl,
-  { fixture, frames, inGame, playShaders, renderThread, viewport, deviceScaleFactor, draws, from, gesture }
+  {
+    fixture,
+    frames,
+    inGame,
+    playShaders,
+    renderThread,
+    viewport,
+    deviceScaleFactor,
+    draws,
+    cpuFrames,
+    from,
+    gesture,
+  }
 ) {
   const params = renderThreadParams(renderThread);
   const { context, page, diagnostics } = await openTimedFixture(browser, baseUrl, {
@@ -88,10 +101,12 @@ export async function recordFrameProfile(
     const views = await profiledViews(page, frames, {
       frameMs: slowestMs(warmup.map((view) => view.frameMs)),
       waitForGpu: true,
+      ...(cpuFrames && { cpuFrames: true }),
     });
     const host = hostActivity(before, hostCounters());
     if (!views.length || views.some((view) => view.stall || view.frames !== frames))
       throw new Error(`[${fixture}] incomplete frame recording`);
+    if (cpuFrames) views.forEach(checkedCpuFrames);
     // Keep the extra queries out of the frame sample. The second window can skip the gaps between draws.
     const drawViews =
       draws &&

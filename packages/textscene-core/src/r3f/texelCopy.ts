@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { drawFullScreen, fullScreenPass } from './fullScreenPass';
+import { drawFullScreen, fullScreenPass } from './fullScreenPass.js';
 import { perObject } from '@textscene/utils/perObject';
 
 /** A target pixel reads its column plus `offsetX` and its row times `rowStep` plus `offsetY`, in texels. */

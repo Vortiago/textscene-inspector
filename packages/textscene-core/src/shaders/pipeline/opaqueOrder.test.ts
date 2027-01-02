@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
+import { FIRST_OPAQUE_STEP, LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
 import { WebGLRenderList } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import type { RenderItem } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import { describe, expect, it } from 'vitest';
@@ -68,6 +68,16 @@ function surface({ renderOrder = 0, z = 0, usesStencil = false, material = new T
 }
 
 describe('Godot’s opaque order', () => {
+  it('collects the reads before the prepass and shows its results to effects in any mount order', () => {
+    const effects = createFirstOpaqueSentinel('Effects', FIRST_OPAQUE_STEP.screenSpaceEffects, () => {});
+    const depth = createFirstOpaqueSentinel('Depth', FIRST_OPAQUE_STEP.depthPrepass, () => {});
+    const reads = createFirstOpaqueSentinel('Reads', FIRST_OPAQUE_STEP.backBufferReads, () => {});
+    const mesh = surface({ usesStencil: true });
+    const scene = new THREE.Scene().add(effects, mesh, reads, depth);
+
+    expect(sortedOpaqueList(scene, godotOpaqueOrder())).toEqual([reads.mesh, depth.mesh, effects.mesh, mesh]);
+  });
+
   it('draws a surface that tests the stencil after one that does not, whatever their render orders', () => {
     const stencil = surface({ renderOrder: -5, usesStencil: true });
     const plain = surface({ renderOrder: 5 });
@@ -78,7 +88,7 @@ describe('Godot’s opaque order', () => {
   });
 
   it('keeps the sentinels at the ends of the list around a stencil surface', () => {
-    const first = createFirstOpaqueSentinel('First', () => {});
+    const first = createFirstOpaqueSentinel('First', FIRST_OPAQUE_STEP.depthPrepass, () => {});
     const last = createLastOpaqueSentinel('Last', LAST_OPAQUE_STEP.backBufferCopy, () => {});
     const stencil = surface({ usesStencil: true });
     const scene = new THREE.Scene().add(last, stencil, first);

@@ -434,6 +434,106 @@ pnpm perf:edits "$run/plan.json" --host web --out "$run/web"
 pnpm perf:edits "$run/plan.json" --host vscode --out "$run/vscode"
 ```
 
+### Measure the depth and normal-roughness passes
+
+Use the first 64 rooms of the mesh LOD demo. Keep its geometry, lights and camera. Enable
+SSAO and disable occlusion culling so both builds submit the same rooms. Run this once in a
+clean worktree for each build. The two copies have MSAA off and 4× MSAA.
+
+```sh
+pnpm vendor:demos
+(
+  set -eu
+  demo=scenes/demos/3d/occlusion_culling_mesh_lod
+  for mode in 0 2; do
+    dir=scenes/demos/3d/perf_prepass_$mode
+    mkdir "$dir"
+    cp -R "$demo"/* "$dir"
+    awk '
+      /^\[/ { skip = /^\[node .* parent="Rooms"/ && ++rooms > 64 }
+      /^fog_enabled = true/ { print "ssao_enabled = true" }
+      !skip
+      END { if (rooms != 1024) exit 1 }
+    ' "$demo/node_3d.tscn" > "$dir/node_3d.tscn"
+    sed -e "s|anti_aliasing/quality/msaa_3d=2|anti_aliasing/quality/msaa_3d=$mode|" \
+      -e 's|occlusion_culling/use_occlusion_culling=true|occlusion_culling/use_occlusion_culling=false|' \
+      "$demo/project.godot" > "$dir/project.godot"
+  done
+)
+```
+
+Pick a new output directory per run. Use the same canvas and camera on both builds and in Godot.
+
+```sh
+run=$(mktemp -d)
+echo "$run"
+for mode in 0 2; do
+  file=demos/3d/perf_prepass_$mode/node_3d.tscn
+  pnpm ref:ours "$file" --canvas 1152x648 --gpu-time 120 --report "$run/preview-$mode.json" \
+    --opening "$run/opening-$mode.png"
+  pnpm ref:godot "scenes/$file" --width 1152 --height 648 --gpu-time 120 --report "$run/godot-$mode.json"
+done
+```
+
+Compare the two preview reports for each mode with `pnpm perf:compare --frame-only`. The step
+lists differ when the depth draw goes away. Compare the combined draws and mean GPU time of
+**Depth prepass** and **Normal-roughness prepass** with Godot's **Render Depth Pre-Pass**.
+
+```sh
+jq '.recording as $frame | $frame.timings.steps
+  | map(select(.step == "Depth prepass" or .step == "Normal-roughness prepass"))
+  | {draws: map(.drawCallsPerFrame) | add, cpuMs: map(.cpuMs) | add,
+     gpuMs: map(.gpuMs) | add, targetBytes: $frame.resources.targetBytes}' "$run"/preview-*.json
+```
+
+Use `targetBytes` for total render target storage. It counts the shared depth texture once.
+The two target rows both include the attachment. Adding those rows would double-count depth.
+
+Without MSAA the shared draw counts under **Normal-roughness prepass** alone. With MSAA, WebGL 2
+still draws the depth and each sample separately. Run `pnpm test:perf --scene ssao-normals`
+to catch a second draw for a shader that reads the same result as SSAO.
+
+To check frame delivery while the camera moves, use the same rooms with the worker enabled.
+
+```sh
+pnpm perf:record demos/3d/perf_prepass_0/node_3d.tscn --from unit-plane-mesh.tscn \
+  --viewport 1600x900 --pixel-ratio 1 --angle vulkan --gesture pan-3d --frames 240 --cpu-frames --out "$run/pan.json"
+```
+
+Omit `--gesture pan-3d` for a still camera. Repeat both with `--render-thread page` for a
+control. Alternate builds and compare `frameMs` as well as `cpuMs` and `gpuBusyShare`.
+A frame can spend a whole refresh waiting for the next page or worker callback even when
+drawing it costs less than one refresh.
+
+### Replay changes to the depth prepass
+
+The project starts with SSAO and a shader that reads normal and roughness. The replay removes
+the shader read, turns off SSAO, restores the shader, changes the floor roughness and restores
+the scene. Each saved frame must match a fresh open. Build the extension first.
+
+```sh
+pnpm --filter textscene-inspector build
+run=$(mktemp -d)
+node scripts/perf/prepassPlan.mjs "$run/prepass"
+pnpm perf:edits "$run/prepass/plan.json" --host web --out "$run/web"
+pnpm perf:edits "$run/prepass/plan.json" --host vscode --out "$run/vscode"
+```
+
+Run the same plan on both builds. Compare each host's pair of `edits.json` files with `pnpm perf:compare`.
+
+For reflections and indirect light, move a box, change its colour and restore the original scene.
+A stable image can still carry colour from before the save. These replays compare each image
+with a separate fresh open, including the final restore.
+
+```sh
+for effect in ssr ssil; do
+  node scripts/perf/prepassPlan.mjs "$run/$effect" "$effect"
+  for host in web vscode; do
+    pnpm perf:edits "$run/$effect/plan.json" --host "$host" --out "$run/$effect-$host"
+  done
+done
+```
+
 ### Replay changes to proximity fade
 
 The seven saves move a quad, show a shader that reads depth elsewhere and change its sample position.
@@ -524,7 +624,10 @@ view records its canvas and camera, the browser version, Godot's actual renderer
 engine version, warnings and both frame sizes. Compare the `rgbaSha256` values for
 the same view and dimensions across builds. These hash decoded RGBA pixels, so PNG
 compression and metadata can differ. The separate `openingSha256` in a GPU recording
-hashes the original PNG bytes.
+hashes the original PNG bytes. To inspect a mismatch between timed builds, add
+`--opening start.png` to `pnpm ref:ours --gpu-time`. It saves the exact frame behind the
+hash after timing has finished. The PNG comes from the timed device. Use `pnpm ref:diff`
+for the comparison with Godot on the same rasterizer.
 
 Run the same capture on both builds with a different report path for each.
 
@@ -552,6 +655,7 @@ Capture the preview's intermediate render targets separately from timings. A rea
 for the GPU. The same scene and camera can be used in each command.
 
 ```sh
+pnpm ref:ours unit-environment-ssao-normals.tscn --canvas 319x237 --effect-stages /tmp/normals
 pnpm ref:ours unit-environment-ssr.tscn --canvas 319x237 --effect-stages /tmp/reflections
 pnpm ref:ours unit-spatial-shader-back-buffers.tscn --canvas 319x237 --effect-stages /tmp/copies
 pnpm ref:ours unit-environment-ssil.tscn --canvas 319x237 --effect-stages /tmp/indirect
@@ -564,11 +668,25 @@ name, level and size during two frames after settling. It uses the comparison br
 The timing command runs on the host GPU. Compare each with another run of the same
 command on the same driver.
 
-The targets come from TextScene. A spatial shader reading the screen or depth exposes
+The targets come from TextScene. `normal-roughness` holds the packed RGBA8 texels shared by
+SSAO, SSIL, SSR and shaders with `hint_normal_roughness_texture`. With MSAA this captures
+the resolved texels before any sampler copies. SSAO and SSIL expose `screen-space depth`
+in Godot's depth range before downsampling. `ssao` holds the final occlusion before lighting.
+`ssil` holds the indirect light after the gather, blur and interleave passes. Compare it
+with level 5 of `last frame`, the colour the next gather reads (`ssil.glsl:211`).
+A spatial shader reading the screen or depth exposes
 `screen copy` or `depth copy`. Screen captures read the stored mip levels. Reflections
 and indirect lighting expose `last frame`, the colour saved for the next frame.
 Reflections also expose the depth pyramid, trace, mip selection and any resolve.
 Level numbers start at zero. Use `pnpm ref:diff` to compare the final image to Godot.
+
+For a still SSIL view, the preview requests up to four more frames after the camera,
+scene, storage or loading state changes. Each gather reads light from the preceding
+frame. In `unit-environment-ssil` the first still image differed by up to 5/255 from
+the same camera after two more frames. The bound allows additional bounces while
+keeping a static view idle. Use `pnpm ref:diff unit-environment-ssil.tscn --views`
+to compare camera and size changes with fresh opens. The web test for indirect
+light also loses and restores the WebGL context in the page and the render worker.
 
 For each entry in `stages.json`, compare the SHA-256 of the raw `.bin` file.
 The file holds tightly packed top-first texels in the host byte order, with one
@@ -714,6 +832,17 @@ one pixel each display frame, alternating left and right. A render worker can
 receive several events between draws. The report records the input, so
 `perf:compare` rejects a different gesture or a stationary run. Record both
 builds with the same command. In-game has no editor camera.
+
+Add `--cpu-frames` to both `--frames` runs to keep the CPU start and duration of each
+drawn frame in `views[].cpuFrames`. In the console, use
+`await textscene.profile({ frames: 240, cpuFrames: true, waitForGpu: true })`.
+The timestamps belong to the recording thread's clock. Compare differences within a view.
+
+`perf:compare` reports the median and 90th percentile across adjacent frames.
+`frameIntervalMedianMs` and `frameIntervalP90Ms` measure the time from one CPU start to the next.
+`cpuGapMedianMs` and `cpuGapP90Ms` measure from the previous CPU draw's end to the next start.
+That gap includes waiting for a refresh and other work outside the draw. It cannot tell
+you which one caused a delay. Check a browser trace when it grows while draw times fall.
 
 `--viewport` sets the whole browser viewport in CSS pixels. `--pixel-ratio` sets the device
 scale factor. The editor panels take part of the viewport. Before comparing recordings,

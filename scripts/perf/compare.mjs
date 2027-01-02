@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { batchTimes } from './batchTimes.mjs';
+import { checkedCpuFrames } from './frameCpu.mjs';
 import { uploadBytes } from './uploadBytes.mjs';
 import { blitWork } from './workCounts.mjs';
 import { compareJobProfiles, webEditMetrics } from './compareJobs.mjs';
@@ -436,6 +437,20 @@ function blitsInWindow(frame, drawView, invalid) {
   return blitWork(drawView.draws, invalid);
 }
 
+function frameIntervals(view) {
+  const { startMs, durationMs } = checkedCpuFrames(view);
+  if (startMs.length < 2) throw new Error('Expected at least two CPU frames to compare intervals');
+  const intervals = startMs.slice(1).map((start, i) => start - startMs[i]);
+  const interval = batchTimes(intervals);
+  const gap = batchTimes(intervals.map((ms, i) => ms - durationMs[i]));
+  return {
+    frameIntervalMedianMs: interval.medianMs,
+    frameIntervalP90Ms: interval.p90Ms,
+    cpuGapMedianMs: gap.medianMs,
+    cpuGapP90Ms: gap.p90Ms,
+  };
+}
+
 // An animation has no fixed image. Match each view's settings and check the pictures in ref:diff.
 function liveFrameRun(report, index, reports, { steps }) {
   const { fixture, browser, frames, warmup, inGame, playShaders, renderThread, views, from, gesture } =
@@ -506,13 +521,15 @@ function liveFrameRun(report, index, reports, { steps }) {
       const percentiles = gpuPercentiles(view.gpuSpread, invalid, label);
       if (reports.every((run) => run?.views?.[i]?.gpuSpread != null)) Object.assign(metrics, percentiles);
     }
+    const cpuFrames = view.cpuFrames !== undefined;
+    if (cpuFrames) Object.assign(metrics, frameIntervals(view));
     add(label, metrics);
     if (steps) addTimingSteps(timings, invalid, (name, values) => add(`${label} ${name}`, values));
     if (withDraws) {
       const blits = blitsInWindow(view, report.drawViews[i], invalid);
       if (reports.every((run) => recordedBlits(run?.drawViews?.[i]))) add(`${label} Blits`, blits);
     }
-    return { ...comparableDevice(device), mode: view.mode };
+    return { ...comparableDevice(device), mode: view.mode, ...(cpuFrames && { cpuFrames }) };
   });
   const setup = { fixture, browser, frames, warmup, inGame, playShaders, renderThread, devices };
   if (from !== undefined) setup.from = from;

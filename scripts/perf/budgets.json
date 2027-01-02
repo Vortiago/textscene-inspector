@@ -364,9 +364,9 @@
     "reactCommits": 0
   },
   "ssao": {
-    "drawCalls": 29,
+    "drawCalls": 25,
     "sceneRenders": 0,
-    "programs": 11,
+    "programs": 10,
     "steps": {
       "World transforms": {
         "drawCalls": 0,
@@ -384,8 +384,48 @@
         "drawCalls": 5,
         "runs": 1
       },
-      "Depth prepass": {
+      "Normal-roughness prepass": {
         "drawCalls": 4,
+        "runs": 1
+      },
+      "Depth for SSAO and SSIL": {
+        "drawCalls": 2,
+        "runs": 1
+      },
+      "Screen-space ambient occlusion": {
+        "drawCalls": 13,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    },
+    "reactCommits": 0
+  },
+  "ssao-normals": {
+    "drawCalls": 26,
+    "sceneRenders": 0,
+    "programs": 15,
+    "steps": {
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Scene draw": {
+        "drawCalls": 6,
         "runs": 1
       },
       "Normal-roughness prepass": {
@@ -412,9 +452,9 @@
     "reactCommits": 0
   },
   "ssao-high": {
-    "drawCalls": 44,
+    "drawCalls": 40,
     "sceneRenders": 0,
-    "programs": 17,
+    "programs": 16,
     "steps": {
       "World transforms": {
         "drawCalls": 0,
@@ -430,10 +470,6 @@
       },
       "Scene draw": {
         "drawCalls": 5,
-        "runs": 1
-      },
-      "Depth prepass": {
-        "drawCalls": 4,
         "runs": 1
       },
       "Normal-roughness prepass": {
@@ -460,9 +496,9 @@
     "reactCommits": 0
   },
   "ssao-ultra": {
-    "drawCalls": 56,
+    "drawCalls": 52,
     "sceneRenders": 0,
-    "programs": 23,
+    "programs": 22,
     "steps": {
       "World transforms": {
         "drawCalls": 0,
@@ -478,10 +514,6 @@
       },
       "Scene draw": {
         "drawCalls": 5,
-        "runs": 1
-      },
-      "Depth prepass": {
-        "drawCalls": 4,
         "runs": 1
       },
       "Normal-roughness prepass": {
@@ -508,9 +540,9 @@
     "reactCommits": 0
   },
   "ssil": {
-    "drawCalls": 47,
+    "drawCalls": 43,
     "sceneRenders": 0,
-    "programs": 15,
+    "programs": 14,
     "steps": {
       "World transforms": {
         "drawCalls": 0,
@@ -528,10 +560,6 @@
         "drawCalls": 11,
         "runs": 1,
         "points": 0
-      },
-      "Depth prepass": {
-        "drawCalls": 4,
-        "runs": 1
       },
       "Normal-roughness prepass": {
         "drawCalls": 4,
@@ -557,9 +585,9 @@
     "reactCommits": 0
   },
   "ssr": {
-    "drawCalls": 50,
+    "drawCalls": 48,
     "sceneRenders": 0,
-    "programs": 21,
+    "programs": 20,
     "steps": {
       "World transforms": {
         "drawCalls": 0,
@@ -575,10 +603,6 @@
       },
       "Scene draw": {
         "drawCalls": 6,
-        "runs": 1
-      },
-      "Depth prepass": {
-        "drawCalls": 2,
         "runs": 1
       },
       "Normal-roughness prepass": {

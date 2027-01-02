@@ -9,9 +9,10 @@ export interface CopyPlace {
   readonly y?: number;
 }
 
-const readFramebufferOf = perObject((renderer: THREE.WebGLRenderer) =>
-  renderer.getContext().createFramebuffer()
-);
+// three replaces its state on context restore. A framebuffer left over from the old context is invalid.
+const copyStateOf = perObject((_state: THREE.WebGLState) => ({
+  readFramebuffer: null as WebGLFramebuffer | null,
+}));
 
 const WHOLE_TARGET: CopyPlace = {};
 
@@ -32,7 +33,8 @@ export function copyTexels(
   const gl = renderer.getContext() as WebGL2RenderingContext;
   const { state } = renderer;
   const { width, height } = source.image as { width: number; height: number };
-  state.bindFramebuffer(gl.READ_FRAMEBUFFER, readFramebufferOf(renderer));
+  const copy = copyStateOf(state);
+  state.bindFramebuffer(gl.READ_FRAMEBUFFER, (copy.readFramebuffer ??= gl.createFramebuffer()));
   gl.framebufferTexture2D(
     gl.READ_FRAMEBUFFER,
     gl.COLOR_ATTACHMENT0,

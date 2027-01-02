@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { vec4 } from 'three/tsl';
+import { Fn, uniform, vec4 } from 'three/tsl';
+import type { Vec4 } from '../tslTypes.js';
+import { prepassView } from '../pipeline/prepassView.js';
 import type { Node, UniformNode } from 'three/webgpu';
 import { DEPTH_PREPASS_OPAQUE_THRESHOLD } from '../../godot/rendering/opaquePrepass.js';
 import { colourDepthOf } from '../pipeline/colourDepth.js';
@@ -75,10 +77,12 @@ export function spatialPrepassDraw(
 ): PrepassDraw | null {
   const rule = PREPASS_RULES[renderer];
   if (!rule || !drawsDepth(material, pipeline, rule, program)) return null;
-  const drawsOwnDepth = rule.drawsOwnDepth(pipeline);
-  return builtAtFirstDraw(() =>
-    drawsOwnDepth ? ownDepthMaterial(material, program) : defaultDepthMaterial(material, program)
-  );
+  if (rule.drawsOwnDepth(pipeline)) return builtAtFirstDraw(() => ownDepthMaterial(material, program));
+  // render_forward_clustered.cpp:358-379
+  const depthWithNormals = pipeline.writesDepth
+    ? builtAtFirstDraw(() => ownDepthMaterial(material, program))
+    : undefined;
+  return builtAtFirstDraw(() => defaultDepthMaterial(material, program), depthWithNormals);
 }
 
 /** What the normal-roughness prepass draws of a transpiled surface: those the depth prepass draws. */
@@ -95,9 +99,10 @@ export function spatialNormalRoughnessDraw(
 }
 
 /** @notPerFrame a surface builds its prepass draw once */
-export function builtAtFirstDraw(build: () => THREE.Material): PrepassDraw {
+export function builtAtFirstDraw(build: () => THREE.Material, depthWithNormals?: PrepassDraw): PrepassDraw {
   let depth: THREE.Material | undefined;
   return {
+    depthWithNormals,
     get material() {
       depth ??= build();
       return depth;
@@ -136,12 +141,23 @@ function normalRoughnessMaterial(
   const drawn = prepassMaterial(material, program.shader, 'normal-roughness');
   drawn.stageWith((draw) => {
     const stages = normalRoughnessStages();
-    setPosition(draw, stages);
+    setPosition(draw, { ...stages, position: atSample(stages.position) });
     draw.fragmentNode = stages.normalRoughness();
   });
   drawn.side = material.side;
   cutAtPrepassThreshold(program);
   return drawn;
+}
+
+// A translated shader reads the original camera. Move coverage after its vertex code, including POSITION.
+const sampleOffset = uniform(new THREE.Vector2()).onObjectUpdate(() => prepassView().sampleOffset);
+
+function atSample(position: Node): Node {
+  return Fn(() => {
+    const clip = (position as unknown as Vec4).toVar();
+    clip.xy.addAssign(sampleOffset.mul(clip.w));
+    return clip;
+  })() as unknown as Node;
 }
 
 /** Only the depth variants read the threshold, so setting it leaves the colour pass's cut. */

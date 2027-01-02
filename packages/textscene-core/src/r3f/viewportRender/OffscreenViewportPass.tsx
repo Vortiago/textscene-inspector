@@ -338,7 +338,7 @@ export function OffscreenViewportPass({
 
     try {
       renderToOffscreenTarget(gl, {
-        target: rendersWorld ? toneMap.worldBuffer : target,
+        target: rendersWorld ? toneMap.prepareWorldBuffer() : target,
         clearColor: clearsToOwnColor ? clear.color : BLACK,
         transparentBg,
         keepsColor,

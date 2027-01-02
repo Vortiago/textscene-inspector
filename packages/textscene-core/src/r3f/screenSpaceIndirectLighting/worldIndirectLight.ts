@@ -13,7 +13,7 @@ import type { ScreenSpaceDepthBuffers } from '../../shaders/effects/screenSpaceD
 import { withFrameStep } from '../frameProfile/frameProfile.js';
 import { leaveSlot } from '../sharedTexture.js';
 import { FittedBuffers } from '../screenSpaceEffects/fittedBuffers.js';
-import type { PrepassBuffers } from '../screenSpaceEffects/prepassBuffers.js';
+import type { PrepassBuffers } from '../../shaders/pipeline/prepassBuffers.js';
 import type { IndirectLightDraw } from './indirectLightDraw.js';
 import { indirectLightSlot } from './ssilUniforms.js';
 

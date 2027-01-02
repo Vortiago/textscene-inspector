@@ -229,6 +229,149 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual(Array(6).fill('newMathValue'));
   });
 
+  it('finds temporary three.js vectors passed to renderer size and viewport queries', () => {
+    expect(
+      reportedOn(
+        "import * as THREE from 'three';",
+        "import { Vector4 as Bounds } from 'three';",
+        PER_FRAME,
+        'function draw(renderer) {',
+        '  const { x, y } = renderer.getDrawingBufferSize(new THREE.Vector2());',
+        '  const { width } = renderer.getRenderTarget() ?? renderer.getDrawingBufferSize(new THREE.Vector2());',
+        "  const viewport = renderer['getViewport'](new Bounds());",
+        '  const scissor = renderer.getScissor(new Bounds()).z;',
+        '  const { height } = renderer.getCurrentViewport(new Bounds());',
+        '}'
+      )
+    ).toEqual(Array(5).fill('newMathValue'));
+  });
+
+  it('checks renderer size and clear colour targets without flagging returned targets', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function draw(renderer) {',
+        '  const width = renderer.getSize(new T.Vector2()).x;',
+        '  const red = renderer.getClearColor(new T.Color()).r;',
+        '  return { width, red };',
+        '}'
+      )
+    ).toEqual(['newMathValue', 'newMathValue']);
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function draw(renderer) {',
+        '  const size = new T.Vector2();',
+        '  const colour = new T.Color();',
+        '  return { size: renderer.getSize(size), colour: renderer.getClearColor(colour) };',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
+  it('follows a temporary renderer target through optional draws and chained fallbacks', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function draw(renderer, target, spare) {',
+        '  const { width } = target ?? renderer?.getDrawingBufferSize(new T.Vector2()) ?? spare;',
+        '  const { height } = target || renderer?.getDrawingBufferSize(new T.Vector2()) || spare;',
+        '}'
+      )
+    ).toEqual(['newMathValue', 'newMathValue']);
+  });
+
+  it('flags a temporary when only its scalar result reaches the caller', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function draw(renderer, matrix, point, axis) {',
+        '  const length = new T.Vector3().copy(point).length();',
+        '  const depth = new T.Vector3().setFromMatrixPosition(matrix).z;',
+        "  const width = renderer.getDrawingBufferSize(new T.Vector2())['width'];",
+        '  const area = new T.Vector2().cross(axis);',
+        '  return { length: length || 1, depth: depth ?? 0, width, area };',
+        '}'
+      )
+    ).toEqual(Array(4).fill('newMathValue'));
+  });
+
+  it('allows returned vectors after methods that write into them', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function draw(renderer, point, axis) {',
+        '  const normal = new T.Vector3().copy(point).cross(axis).normalize();',
+        '  const dimensions = renderer?.getDrawingBufferSize(new T.Vector2())?.round();',
+        '  return { normal: normal || axis, dimensions: dimensions ?? point };',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
+  it('tracks a named target through renderer queries and chained methods', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function draw(renderer) {',
+        '  const size = new T.Vector2();',
+        '  const viewport = renderer.getViewport(new T.Vector4());',
+        '  return { size: renderer.getDrawingBufferSize(size), viewport: viewport.round() };',
+        '}'
+      )
+    ).toEqual([]);
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function draw(renderer) {',
+        '  const size = new T.Vector2();',
+        '  const viewport = renderer.getViewport(new T.Vector4());',
+        '  return { width: renderer.getDrawingBufferSize(size).x, length: viewport.round().length() };',
+        '}'
+      )
+    ).toEqual(['newMathValue', 'newMathValue']);
+  });
+
+  it('keeps a vector that can reach the caller through a chained fallback', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        PER_FRAME,
+        'function draw(renderer, target, spare) {',
+        '  const { width } = target ?? renderer?.getDrawingBufferSize(spare) ?? spare;',
+        '  const owned = target ?? renderer?.getDrawingBufferSize(new T.Vector2());',
+        '  return owned ?? spare;',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
+  it('allows reused or retained renderer targets and arguments of unrelated calls', () => {
+    expect(
+      reportedOn(
+        "import * as T from 'three';",
+        'const size = new T.Vector2();',
+        PER_FRAME,
+        'function draw(renderer) {',
+        '  const { x, y } = renderer.getDrawingBufferSize(size);',
+        '  const { width } = renderer.getRenderTarget() ?? renderer.getDrawingBufferSize(size);',
+        '  const owned = renderer.getDrawingBufferSize(new T.Vector2());',
+        '  const handle = renderer.register(new T.Vector2());',
+        '  return renderer.getRenderTarget() ?? owned;',
+        '}',
+        PER_FRAME,
+        'function other(renderer, T) { const { width } = renderer.getDrawingBufferSize(new T.Vector2()); }'
+      )
+    ).toEqual([]);
+  });
+
   it('allows owned targets, returned values and constructors outside three.js', () => {
     expect(
       reportedOn(
@@ -417,6 +560,42 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ).toEqual(['recreatedList', 'recreatedList']);
   });
 
+  it('pairs computed set and clear calls only on the same known receiver', () => {
+    expect(
+      reportedOn(
+        "const write = 'set' as const;",
+        "const reset = 'clear' as const;",
+        PER_FRAME,
+        'function collect(items, other, groups, key, current, next) {',
+        '  items.clear();',
+        '  items[write](key, []);',
+        '  other[write](key, []);',
+        '  other[reset]();',
+        '  other.set(key, []);',
+        "  groups['visible'][reset]();",
+        '  groups.visible[write](key, []);',
+        '  groups[current].clear();',
+        '  groups[next][write](key, []);',
+        '}'
+      )
+    ).toEqual(['recreatedList', 'recreatedList', 'recreatedList']);
+  });
+
+  it('pairs statically indexed receivers across type assertions and numeric property spellings', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function collect(groups: Map<string, number[]>[], key: string) {',
+        '  groups[0]!.clear();',
+        "  groups[0]!['set'](key, []);",
+        "  groups['0']!['set'](key, []);",
+        "  groups['1']!['set'](key, []);",
+        '  (groups[0] as Map<string, number[]>).set(key, []);',
+        '}'
+      )
+    ).toEqual(Array(3).fill('recreatedList'));
+  });
+
   it('leaves retained lists alone across receivers, scopes and conditional clears', () => {
     expect(
       reportedOn(
@@ -566,6 +745,120 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
         '}'
       )
     ).toEqual(['newStorage', 'newStorage', 'newStorage', 'newBufferView', ...Array(5).fill('newStorage')]);
+  });
+
+  it('reports temporary storage when a scalar taken from it has a fallback', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(input) {',
+        '  const count = new Float32Array(input).length;',
+        '  const size = new Float32Array(input).length || 1;',
+        '  const byte = Uint8Array.from(input)[0] ?? 0;',
+        '  const capacity = new ArrayBuffer(4).byteLength || 1;',
+        '  return { count: count || 1, size, byte, capacity };',
+        '}'
+      )
+    ).toEqual(Array(4).fill('newStorage'));
+  });
+
+  it('allows arrays and backing storage kept through a fallback', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(input, spare) {',
+        '  const buffer = new Float32Array(input);',
+        '  const backup = spare ?? new Uint8Array(4).fill(1);',
+        '  const bytes = Float32Array.of(1).buffer;',
+        '  return { buffer: buffer ?? spare, backup, bytes: bytes || spare };',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
+  it('keeps a snapshot through valueOf and a constant backing buffer key but flags index reads', () => {
+    expect(
+      reportedOn(
+        "const backing = 'buffer' as const;",
+        'const key = backing;',
+        PER_FRAME,
+        'function draw(input) {',
+        '  const first = new Uint8Array(input).valueOf();',
+        '  return { first, second: new Uint8Array(input)[key] };',
+        '}'
+      )
+    ).toEqual([]);
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(input, index) {',
+        '  const first = new Uint8Array(input).valueOf()[index];',
+        '  return { first, second: new Uint8Array(input)[index] };',
+        '}'
+      )
+    ).toEqual(['newStorage', 'newStorage']);
+  });
+
+  it('follows typed array receivers into an upload but lets a collection keep the result', () => {
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(target, input) {',
+        '  target.set(new Uint8Array(input).valueOf());',
+        '  target.set(Uint8Array.of(1).fill(0).reverse());',
+        '  target.set(input.subarray(1).valueOf());',
+        '}'
+      )
+    ).toEqual(['newStorage', 'newStorage', 'newBufferView']);
+    expect(
+      reportedOn(
+        PER_FRAME,
+        'function draw(items, input) {',
+        '  items.push(new Uint8Array(input).valueOf());',
+        '  items.unshift(Uint8Array.of(1).fill(0));',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
+  it('recognises an upload through a constant method key even in a returned expression', () => {
+    expect(
+      reportedOn(
+        "const write = 'set' as const;",
+        PER_FRAME,
+        'function draw(target: Uint8Array) { return target[write](Uint8Array.of(1).fill(0)); }'
+      )
+    ).toEqual(['newStorage']);
+  });
+
+  it('allows lists, sets and maps to keep a typed array', () => {
+    expect(
+      reportedOn(
+        "const append = 'push' as const;",
+        'const records = new Map<Uint8Array, number>();',
+        'const alias = records;',
+        'const snapshots = new Set<Uint8Array>();',
+        PER_FRAME,
+        'function draw(items: Uint8Array[], cache: WeakMap<Uint8Array, number>) {',
+        '  items[append](Uint8Array.of(1).fill(0));',
+        '  snapshots.add(Uint8Array.of(1).fill(0));',
+        '  records.set(Uint8Array.of(1).fill(0), 0);',
+        '  alias.set(Uint8Array.of(1).fill(0), 0);',
+        '  cache.set(Uint8Array.of(1).fill(0), 1);',
+        '}'
+      )
+    ).toEqual([]);
+  });
+
+  it('does not exempt a typed array constructor named Map by its caller', () => {
+    expect(
+      reportedOn(
+        'const Map = Uint8Array;',
+        'const target = new Map(64);',
+        PER_FRAME,
+        'function draw() { target.set(Uint8Array.of(1).fill(0), 0); }'
+      )
+    ).toEqual(['newStorage']);
   });
 
   it('permits retained views, stored values and unrelated names', () => {
@@ -987,7 +1280,7 @@ describe('direct world draws', () => {
   it('allows the owner, canvas draws, full-screen geometry and the viewport wrapper', async () => {
     for (const file of ['r3f/sceneCull/renderScene3D.ts', 'r3f/world2D/canvasFrame.ts'])
       expect(await reports('gl.render(scene, camera);', file)).toEqual([]);
-    expect(await reports('renderer.render(mesh, quadCamera);', 'r3f/fullScreenPass.ts')).toEqual([]);
+    expect(await reports('renderer.render(mesh, quadCamera);', 'r3f/anotherPass.ts')).toEqual([]);
     expect(await reports('frame.render(gl, scene, camera, transfer);', 'r3f/example.ts')).toEqual([]);
   });
 });

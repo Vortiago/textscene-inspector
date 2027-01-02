@@ -1,4 +1,6 @@
+import { basename } from 'node:path';
 import { SCENE_LOAD_WAIT_MS } from '../visual/preview/appContract.mjs';
+import { writeFailureArtifacts } from '../visual/run/baselines.mjs';
 import {
   afterDraw,
   countsOn,
@@ -46,7 +48,18 @@ async function pixelsChangedByRestore(browser, baseUrl, fixture, thread) {
     const after = await shootCanvas(page, label);
     await page.waitForTimeout(STILL_MS);
     const later = await shootCanvas(page, label);
-    const changed = Math.max(diffMask(before, after).diffPixels, diffMask(before, later).diffPixels);
+    const firstChange = diffMask(before, after).diffPixels;
+    const laterChange = diffMask(before, later).diffPixels;
+    const changed = Math.max(firstChange, laterChange);
+    if (changed > MAX_CHANGED_PIXELS) {
+      const prefix = `restore-${basename(fixture, '.tscn')}-${thread}`;
+      for (const [stage, image] of Object.entries({ before, after, later })) {
+        writeFailureArtifacts({ name: `${prefix}-${stage}` }, image, {});
+      }
+      console.error(
+        `[${label}] changed first=${firstChange} later=${laterChange}. See scripts/visual/output/${prefix}-*.actual.png`
+      );
+    }
     return { changed, diagnostics, lost, restored, drawsAfterRestore: drawn.draws - whileLost.draws };
   } finally {
     await context.close();

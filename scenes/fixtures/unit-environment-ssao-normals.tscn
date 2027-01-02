@@ -1,0 +1,91 @@
+; The variables: SSAO and a spatial shader read the same normals and roughness.
+; sharedPrepass.test.ts checks the readers apart and together.
+; No other golden: the right half shades with SSAO while the left half shows the prepass.
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://unit-mesh-instance-3d-skinned-ribbon.tscn" id="1_skin"]
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.08, 0.12, 0.18, 1)
+ambient_light_source = 2
+ambient_light_color = Color(1, 1, 1, 1)
+ssao_enabled = true
+
+[sub_resource type="StandardMaterial3D" id="Porcelain"]
+albedo_color = Color(0.62, 0.76, 0.9, 1)
+roughness = 0.5
+
+[sub_resource type="BoxMesh" id="Floor"]
+material = SubResource("Porcelain")
+size = Vector3(4, 0.1, 3)
+
+[sub_resource type="StandardMaterial3D" id="Paint"]
+albedo_color = Color(0.14, 0.45, 0.86, 1)
+roughness = 0.0
+
+[sub_resource type="BoxMesh" id="Step"]
+material = SubResource("Paint")
+size = Vector3(0.65, 0.6, 1.2)
+
+[sub_resource type="SphereMesh" id="Ball"]
+radius = 0.45
+height = 0.9
+
+[sub_resource type="Shader" id="Reader"]
+code = "shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled;
+
+uniform sampler2D normals : hint_normal_roughness_texture, filter_nearest;
+
+void vertex() {
+    POSITION = vec4(VERTEX.xy, 1.0, 1.0);
+}
+
+void fragment() {
+    if (SCREEN_UV.x >= 0.5) {
+        discard;
+    }
+    vec4 surface = textureLod(normals, SCREEN_UV, 0.0);
+    ALBEDO = surface.rgb * (1.0 - surface.a * 0.6);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Inspect"]
+shader = SubResource("Reader")
+
+[sub_resource type="QuadMesh" id="Overlay"]
+material = SubResource("Inspect")
+size = Vector2(2, 2)
+
+[node name="Steps" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.8660254, 0, -0.8660254, 0.5, 0, 3, 0)
+light_energy = 0.0
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05, 0)
+mesh = SubResource("Floor")
+
+[node name="Left" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.9, 0.3, -0.4)
+mesh = SubResource("Step")
+
+[node name="Right" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.9, 0.3, -0.4)
+mesh = SubResource("Step")
+
+[node name="Ball" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 0.45, 0.08)
+mesh = SubResource("Ball")
+
+[node name="Ribbon" parent="." instance=ExtResource("1_skin")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45, 0.58, 1.05)
+
+[node name="ReadNormals" type="MeshInstance3D" parent="."]
+extra_cull_margin = 16384.0
+mesh = SubResource("Overlay")

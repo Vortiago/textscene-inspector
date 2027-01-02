@@ -32,3 +32,32 @@ describe('3D scene cull guard', () => {
     expect(await reportedByRule(rule, draw + projection, pass)).toEqual([]);
   });
 });
+
+describe('one normal-roughness prepass per view', () => {
+  const shaders = 'packages/textscene-core/src/shaders';
+
+  it.each([
+    [`${folder}/screenSpaceEffects/normalRoughnessPrepass.ts`, '../../shaders/pipeline/normalRoughnessDraws'],
+    [`${shaders}/spatial/normalRoughnessBuffer.ts`, '../pipeline/normalRoughnessDraws.js'],
+  ])('catches a separate draw in %s', async (source, path) => {
+    const old = `import { normalRoughnessDrawOf } from '${path}';`;
+    const renamed = `import { normalRoughnessDrawOf as normal } from '${path}';`;
+    expect(await reportedByRule(rule, old, source)).toEqual([rule]);
+    expect(await reportedByRule(rule, renamed, source)).toEqual([rule]);
+  });
+
+  it('allows a material to register its draw and the pipeline to read it', async () => {
+    const register = "import { setNormalRoughnessDraw } from '../pipeline/normalRoughnessDraws.js';";
+    const read = "import { normalRoughnessDrawOf } from './normalRoughnessDraws.js';";
+    expect(await reportedByRule(rule, register, `${shaders}/spatial/spatialPrepass.ts`)).toEqual([]);
+    expect(await reportedByRule(rule, read, `${shaders}/pipeline/depthPrepass.ts`)).toEqual([]);
+  });
+
+  it('keeps the pass in the pipeline and lets a reader consume its result', async () => {
+    const pass = `${folder}/screenSpaceEffects/sceneScreenSpaceEffects.ts`;
+    const draw = "import { NormalRoughnessPrepass } from '../../shaders/pipeline/normalRoughnessPrepass.js';";
+    const read = "import { prepassView } from '../../shaders/pipeline/prepassView.js';";
+    expect(await reportedByRule(rule, draw, pass)).toEqual([rule]);
+    expect(await reportedByRule(rule, read, pass)).toEqual([]);
+  });
+});

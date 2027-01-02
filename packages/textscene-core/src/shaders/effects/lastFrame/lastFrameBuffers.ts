@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clearColourToZero } from '../../pipeline/clearToZero.js';
 import {
   lastFrameLevelSize,
   type LastFrameShape,
@@ -27,6 +28,12 @@ export class LastFrameBuffers {
       const { width, height } = lastFrameLevelSize(shape, level);
       return new THREE.WebGLRenderTarget(width, height, OPTIONS);
     });
+  }
+
+  /** Start the level at the same zero as a fresh allocation. The caller restores the target. */
+  clearLevel(renderer: THREE.WebGLRenderer, level: number): void {
+    renderer.setRenderTarget(this.levels[level]!);
+    clearColourToZero(renderer);
   }
 
   dispose(): void {

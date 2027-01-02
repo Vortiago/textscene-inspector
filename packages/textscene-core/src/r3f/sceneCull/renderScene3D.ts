@@ -60,6 +60,12 @@ class Projection extends ProjectedObjects {
 }
 
 const transformsOf = perObject((scene: THREE.Scene) => new WorldTransforms(scene));
+
+/** The latest pose of the scene, shared by all its cameras. @perFrame */
+export function sceneTransformRevision(scene: THREE.Scene): number {
+  return transformsOf(scene).revision;
+}
+
 const projections = perObject((renderer: THREE.WebGLRenderer) =>
   perObject((scene: THREE.Scene) => new Projection(renderer, scene))
 );

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { collectGarbage } from '../../utils/collectGarbage.testkit';
 import { scopeToDraw } from './drawScope';
+import { createLastOpaqueSentinel } from './opaqueSentinel';
+import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered';
 import { drawSurface, drawsOutsideList, OUTSIDE_LIST_SCOPE, visibleSurfaces } from './opaqueSurfaces';
 
 function camera(): THREE.PerspectiveCamera {
@@ -22,6 +24,16 @@ const box = () => new THREE.BoxGeometry();
 const isAny = () => true;
 
 describe('visibleSurfaces', () => {
+  it('keeps the sentinels out of a host pass that accepts every material', () => {
+    const sentinel = createLastOpaqueSentinel('copy', LAST_OPAQUE_STEP.backBufferCopy, () => {});
+    const mesh = new THREE.Mesh(box(), new THREE.MeshBasicMaterial());
+    const surfaces = visibleSurfaces(scene(mesh, sentinel), camera(), isAny);
+    expect(surfaces.map((surface) => surface.object)).toEqual([mesh]);
+    sentinel.dispose();
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+  });
+
   it("gives each surface its nearest Group's render order, as three's list holds it", () => {
     const [outer, inner, holder] = [new THREE.Group(), new THREE.Group(), new THREE.Object3D()];
     outer.renderOrder = 1;

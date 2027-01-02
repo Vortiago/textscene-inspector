@@ -3,19 +3,19 @@ import * as THREE from 'three';
 /** Scratch for the clear colour, overwritten by the next clear. */
 const clearColour = new THREE.Color();
 
-/** Clears the colour to transparent black and the depth, then puts the renderer's clear colour back. */
+/** Clears colour and depth, then restores the clear colour. @perFrame */
 export function clearToZero(renderer: THREE.WebGLRenderer): void {
   // A clear obeys the write masks, which the opaque sentinel's draw leaves off.
   renderer.state.buffers.depth.setMask(true);
   clearAtZero(renderer, true);
 }
 
-/** Clears the colour to transparent black, then puts the renderer's clear colour back. */
+/** Clears the colour to transparent black, then puts the renderer's clear colour back. @perFrame */
 export function clearColourToZero(renderer: THREE.WebGLRenderer): void {
   clearAtZero(renderer, false);
 }
 
-/** `depth` as three's `clear` takes it. */
+/** `depth` as three's `clear` takes it. @perFrame */
 function clearAtZero(renderer: THREE.WebGLRenderer, depth: boolean): void {
   renderer.getClearColor(clearColour);
   const clearAlpha = renderer.getClearAlpha();

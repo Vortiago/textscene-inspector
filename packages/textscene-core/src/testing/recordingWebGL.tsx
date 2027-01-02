@@ -63,6 +63,9 @@ export const withRenderTargets: GLProps = ({ canvas }) => {
   const getContext = element.getContext.bind(element) as (id: string) => WebGL2RenderingContext;
   element.getContext = ((id: string) => {
     const context = getContext(id);
+    // three treats every result but null as an available extension. The test canvas can return undefined.
+    const getExtension = context.getExtension.bind(context);
+    context.getExtension = (name: string) => getExtension(name) ?? null;
     context.createFramebuffer = () => ({}) as WebGLFramebuffer;
     context.createRenderbuffer = () => ({}) as WebGLRenderbuffer;
     return context;

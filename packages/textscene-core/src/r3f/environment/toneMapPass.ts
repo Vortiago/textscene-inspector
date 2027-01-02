@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { glowParamsFor } from '../../resources/environment/godotGlow';
 import { NO_ENVIRONMENT_TONE_MAPPING } from '../../godot/rendering/environment/toneMapping';
+import { projectRenderingMethod } from '../../parser/projectSettingsParser.js';
+import { rendererOf } from '../../shaders/preprocessor/renderingMethod.js';
+import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { useMultisampledTarget } from '../offscreen/multisampledTarget';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen';
 import { createPassTarget } from './passTarget';
@@ -20,7 +23,7 @@ const SCENE_BUFFER_TYPE = THREE.HalfFloatType;
 
 export interface ToneMapPass {
   /** The buffer the world draws into, at the viewport's `msaa_3d` samples. */
-  worldBuffer: THREE.WebGLRenderTarget;
+  prepareWorldBuffer: () => THREE.WebGLRenderTarget;
   /**
    * Renders `scene` into `worldBuffer`, cleared by the render itself, and leaves the renderer as it
    * found it. Three applies the clear colour in the bound target's colour space only inside a
@@ -78,16 +81,25 @@ export function useToneMapPass(options: ToneMapPassOptions): ToneMapPass {
   });
   const worldBuffer = useWorldBuffer(msaaMode, width, height, name, dofBlur !== null);
   const gl = useThree((state) => state.gl);
+  const project = useProjectSettings();
+  const sharesDepth =
+    !worldBuffer.samples && rendererOf(projectRenderingMethod(project.settings)) === 'forward_plus';
   return useMemo(() => {
     let sceneToRender: THREE.Scene;
     let cameraToRender: THREE.Camera;
     let cameraToToneMap: THREE.Camera | null = null;
     /** @perFrame */
-    const renderPending = () => renderWorld(gl, worldBuffer, sceneToRender, cameraToRender);
+    const prepareWorldBuffer = () => {
+      // A SubViewport can keep the last frame's colour. Keep its stencil so a new material cannot discard it.
+      matchDepthToFrame(worldBuffer, sharesDepth, target !== null || isAnyStencilMaterialLive());
+      return worldBuffer;
+    };
+    /** @perFrame */
+    const renderPending = () => renderWorld(gl, prepareWorldBuffer(), sceneToRender, cameraToRender);
     /** @perFrame */
     const toneMapDraw = () => toneMapper?.render(gl, worldBuffer, target, cameraToToneMap);
     return {
-      worldBuffer,
+      prepareWorldBuffer,
       /** @perFrame */
       drawWorld: (scene, camera) => {
         sceneToRender = scene;
@@ -100,7 +112,7 @@ export function useToneMapPass(options: ToneMapPassOptions): ToneMapPass {
         drawOffscreen(gl, toneMapDraw);
       },
     };
-  }, [gl, toneMapper, worldBuffer, target]);
+  }, [gl, toneMapper, worldBuffer, target, sharesDepth]);
 }
 
 /** @perFrame */
@@ -110,13 +122,11 @@ function renderWorld(
   scene: THREE.Scene,
   camera: THREE.Camera
 ): void {
-  matchStencilToMaterials(worldBuffer);
   gl.autoClear = true;
   gl.setRenderTarget(worldBuffer);
   renderScene3D(gl, scene, camera);
 }
 
-/** The world buffer, resized in place as the viewport resizes, with a depth texture where `readsDepth`. */
 function useWorldBuffer(
   msaaMode: number,
   width: number,
@@ -139,31 +149,31 @@ function worldBufferOf(name: string, readsDepth: boolean): THREE.WebGLRenderTarg
   buffer.resolveDepthBuffer = readsDepth;
   // Resolving packed depth without its stencil changes the blur on ANGLE with lavapipe.
   buffer.resolveStencilBuffer = readsDepth;
-  if (readsDepth) buffer.depthTexture = depthTextureOf(true);
   return buffer;
 }
 
-/** three attaches a depth texture by its format, so the format follows the stencil the buffer keeps. */
-function depthTextureOf(hasStencil: boolean): THREE.DepthTexture {
-  const texture = new THREE.DepthTexture(1, 1);
-  if (hasStencil) {
-    texture.format = THREE.DepthStencilFormat;
-    texture.type = THREE.UnsignedInt248Type;
+// render_scene_buffers_rd.cpp:732-744
+function depthTextureOf(buffer: THREE.WebGLRenderTarget, sharesDepth: boolean): THREE.DepthTexture {
+  const depth = new THREE.DepthTexture(buffer.width, buffer.height);
+  if (buffer.stencilBuffer) {
+    depth.format = THREE.DepthStencilFormat;
+    depth.type = THREE.UnsignedInt248Type;
   }
-  return texture;
+  if (sharesDepth) depth.type = THREE.FloatType;
+  return depth;
 }
 
-/**
- * three reads `stencilBuffer` only when it sets a target up, so a change frees it for the next render.
- * @perFrame
- */
-function matchStencilToMaterials(buffer: THREE.WebGLRenderTarget): void {
-  const needsStencil = isAnyStencilMaterialLive();
-  if (buffer.stencilBuffer === needsStencil) return;
-  buffer.stencilBuffer = needsStencil;
-  if (buffer.depthTexture) {
-    buffer.depthTexture.dispose();
-    buffer.depthTexture = depthTextureOf(needsStencil);
-  }
+/** @perFrame */
+function matchDepthToFrame(
+  buffer: THREE.WebGLRenderTarget,
+  sharesDepth: boolean,
+  needsStencil: boolean
+): void {
+  const needsTexture = sharesDepth || buffer.resolveDepthBuffer;
+  const correctType = sharesDepth === (buffer.depthTexture?.type === THREE.FloatType);
+  if (buffer.stencilBuffer === needsStencil && !!buffer.depthTexture === needsTexture && correctType) return;
+  // Three chooses the attachment format when it creates the framebuffer.
   buffer.dispose();
+  buffer.stencilBuffer = needsStencil;
+  buffer.depthTexture = needsTexture ? depthTextureOf(buffer, sharesDepth) : null;
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { LastOpaqueStep } from '../../godot/rendering/forwardClustered.js';
+import type { FirstOpaqueStep, LastOpaqueStep } from '../../godot/rendering/forwardClustered.js';
 import { NO_RAYCAST } from './noRaycast.js';
 import { ENGINE_DRAW_FLAG } from './engineDraw.js';
 
@@ -16,7 +16,6 @@ export const isOpaqueSentinelOrder = (renderOrder: number): boolean =>
 
 type Reach = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => void;
 
-/** A sentinel mesh's user data: the step a last sentinel runs at, zero for a first sentinel. */
 interface SentinelData {
   readonly tscnFrameExcluded: true;
   readonly [ENGINE_DRAW_FLAG]: true;
@@ -38,7 +37,7 @@ class OpaqueSentinel extends THREE.Group {
     new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false })
   );
 
-  constructor(name: string, renderOrder: number, reach: Reach, step = 0) {
+  constructor(name: string, renderOrder: number, reach: Reach, step: number) {
     super();
     this.name = name;
     this.renderOrder = renderOrder;
@@ -71,8 +70,8 @@ export type { OpaqueSentinel };
  * @canonical A sentinel three draws first in the opaque list
  * @perFrame
  */
-export function createFirstOpaqueSentinel(name: string, reach: Reach): OpaqueSentinel {
-  return new OpaqueSentinel(name, FIRST_OPAQUE_RENDER_ORDER, reach);
+export function createFirstOpaqueSentinel(name: string, step: FirstOpaqueStep, reach: Reach): OpaqueSentinel {
+  return new OpaqueSentinel(name, FIRST_OPAQUE_RENDER_ORDER, reach, step);
 }
 
 /**

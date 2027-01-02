@@ -568,6 +568,7 @@ function drawMesh(spec) {
         width,
         height,
         colorSpace: THREE.SRGBColorSpace,
+        sharedDepth: spec.sharedDepth,
         samples: spec.msaa ?? 0,
       });
   for (const spatial of transpiled.values()) spatial.material.dispose();

@@ -208,6 +208,10 @@ export const LIGHTING_SCENES = [
   { name: 'environment-ssr', file: 'unit-environment-ssr.tscn' },
   // Screen-space ambient occlusion: an ambient-lit corner whose every shade is the occlusion.
   { name: 'environment-ssao', file: 'unit-environment-ssao.tscn' },
+  // The variables: SSAO beside a spatial read of the same normals and roughness.
+  { name: 'environment-ssao-normals', file: 'unit-environment-ssao-normals.tscn' },
+  // The variables: SSAO and the resolved roughness at partially covered edges with four samples.
+  { name: 'environment-ssao-coverage', file: 'msaa-3d/unit-environment-ssao-coverage.tscn' },
   // The one variable: the project's SSAO at High, whose gather reads the linear depth's mips.
   { name: 'environment-ssao-high', file: 'ssao-high/unit-environment-ssao-high.tscn' },
   // The one variable: the project's SSAO at Ultra, whose gather adds samples the importance map asks for.

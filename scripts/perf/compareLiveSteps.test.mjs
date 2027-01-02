@@ -28,6 +28,47 @@ function live(...stepsByView) {
 
 const steps = { steps: true };
 
+describe('CPU frame intervals in a live view', () => {
+  function recording(slowInterval = 32) {
+    const run = live([scene]);
+    const startMs = [];
+    const durationMs = [];
+    let start = 2000;
+    for (let i = 0; i < run.frames; i++) {
+      startMs.push(start);
+      durationMs.push(i % 2 === 0 ? 4 : 12);
+      start += i % 2 === 0 ? 16 : slowInterval;
+    }
+    run.views[0].cpuFrames = { startMs, durationMs };
+    return run;
+  }
+
+  it('separates start intervals from the gaps after the preceding CPU draw', () => {
+    const { results } = compareReports([recording(), recording(16)], steps);
+    const metric = (key) => results.find((row) => row.metric === key);
+    expect(metric('frameIntervalMedianMs')).toMatchObject({ before: 16, after: 16 });
+    expect(metric('frameIntervalP90Ms')).toMatchObject({ before: 32, after: 16 });
+    expect(metric('cpuGapMedianMs')).toMatchObject({ before: 12, after: 12 });
+    expect(metric('cpuGapP90Ms')).toMatchObject({ before: 20, after: 12 });
+  });
+
+  it('requires the same CPU timing option on both runs', () => {
+    expect(() => compareReports([live([scene]), recording()])).toThrow(/different/);
+  });
+
+  it.each([
+    ['missing start', (times) => times.startMs.pop()],
+    ['missing duration', (times) => times.durationMs.pop()],
+    ['overlap', ({ startMs, durationMs }) => (durationMs[0] = startMs[1] - startMs[0] + 1)],
+    ['nonfinite start', (times) => (times.startMs[0] = NaN)],
+    ['negative final duration', (times) => (times.durationMs[times.durationMs.length - 1] = -1)],
+  ])('rejects a CPU window with %s', (_, damage) => {
+    const bad = recording();
+    damage(bad.views[0].cpuFrames);
+    expect(() => compareReports([recording(), bad])).toThrow(/CPU/);
+  });
+});
+
 describe('framebuffer copies in the draw window', () => {
   const depth = (width, height, callsPerFrame = 1) => ({
     step: 'Back buffer copy',

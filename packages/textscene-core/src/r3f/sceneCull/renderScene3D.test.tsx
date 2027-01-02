@@ -4,7 +4,7 @@ import { expect, it, onTestFinished } from 'vitest';
 import { ProjectedObjects } from '../../shaders/pipeline/projectedObjects.js';
 import { profiledWindow, timingsOf } from '../frameProfile/frameProfile.testkit.js';
 import { CaptureRenderer } from '../testing/CaptureRenderer.js';
-import { renderProbeFace3D, renderScene3D } from './renderScene3D.js';
+import { renderProbeFace3D, renderScene3D, sceneTransformRevision } from './renderScene3D.js';
 
 async function setup() {
   const captured = { current: null as THREE.WebGLRenderer | null };
@@ -63,9 +63,34 @@ it.each(['onBeforeRender', 'onAfterRender'] as const)(
   }
 );
 
+it('shares one pose revision across cameras and probe faces in the same world', async () => {
+  const { renderer, camera, scene, group } = await setup();
+  renderScene3D(renderer, scene, camera);
+  const before = sceneTransformRevision(scene);
+  const other = new THREE.Scene();
+  const otherPose = sceneTransformRevision(other);
+  group.position.y = 2;
+  renderProbeFace3D(renderer, scene, new THREE.PerspectiveCamera());
+  const moved = sceneTransformRevision(scene);
+  expect(moved).toBeGreaterThan(before);
+  renderScene3D(renderer, scene, camera);
+  expect(sceneTransformRevision(scene)).toBe(moved);
+  expect(sceneTransformRevision(other)).toBe(otherPose);
+});
+
+it('records a removal even when every remaining matrix stays put', async () => {
+  const { renderer, camera, scene, group } = await setup();
+  renderScene3D(renderer, scene, camera);
+  const before = sceneTransformRevision(scene);
+  group.removeFromParent();
+  renderScene3D(renderer, scene, camera);
+  expect(sceneTransformRevision(scene)).toBeGreaterThan(before);
+});
+
 it('restores native updates, projection and view ownership even on a failed draw', async () => {
-  const { renderer, camera, scene } = await setup();
+  const { renderer, camera, scene, group } = await setup();
   const projection = camera.projectionMatrix.clone();
+  const before = scene.onBeforeRender;
   const fail = () => {
     throw new Error('draw failed');
   };
@@ -76,6 +101,12 @@ it('restores native updates, projection and view ownership even on a failed draw
   expect(camera.projectionMatrix).toEqual(projection);
   expect(scene.matrixWorldAutoUpdate).toBe(true);
   expect(ProjectedObjects.forScene(scene)).toBeNull();
+  const failedPose = sceneTransformRevision(scene);
+  scene.onBeforeRender = before;
+  group.position.x = 5;
+  renderScene3D(renderer, scene, camera);
+  expect(sceneTransformRevision(scene)).toBeGreaterThan(failedPose);
+  expect(group.matrixWorld.elements[12]).toBe(5);
 });
 
 it('respects a host that supplies its own world matrices for both draws', async () => {

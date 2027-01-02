@@ -12,6 +12,26 @@ function position(object: THREE.Object3D) {
 }
 
 describe('WorldTransforms', () => {
+  it('distinguishes a new pose and a removal from a forced update of the same matrix', () => {
+    const object = new THREE.Object3D();
+    const transforms = new WorldTransforms(new THREE.Scene().add(object));
+    transforms.update();
+    const original = transforms.revision;
+    object.matrixWorldNeedsUpdate = true;
+    expect(transforms.update()).toBe(1);
+    expect(transforms.revision).toBe(original);
+    object.position.x++;
+    object.updateMatrix();
+    transforms.update();
+    const moved = transforms.revision;
+    expect(moved).toBeGreaterThan(original);
+    expect(transforms.update()).toBe(0);
+    expect(transforms.revision).toBe(moved);
+    object.removeFromParent();
+    transforms.update();
+    expect(transforms.revision).toBeGreaterThan(moved);
+  });
+
   it('lets go of a removed camera branch while its detached light stays alive', async () => {
     const scene = new THREE.Scene();
     const transforms = new WorldTransforms(scene);

@@ -12,25 +12,8 @@ export const bestFitNormalsTable = new THREE.WebGLRenderTarget(BEST_FIT_NORMALS_
 });
 bestFitNormalsTable.texture.name = 'BestFitNormals';
 
-/** Written only by `filledBestFitNormalsTable`: the renderers whose copy of the table holds its values. */
-const filledBy = new WeakSet<THREE.WebGLRenderer>();
-
-/**
- * The table, which `fill` draws for `renderer` on its first call, by whichever path draws first.
- *
- * @canonical Godot's best-fit normal table
- * @perFrame
- */
-export function filledBestFitNormalsTable(
-  renderer: THREE.WebGLRenderer,
-  fill: (table: THREE.WebGLRenderTarget) => void
-): THREE.Texture {
-  if (!filledBy.has(renderer)) {
-    fill(bestFitNormalsTable);
-    filledBy.add(renderer);
-  }
-  return bestFitNormalsTable.texture;
-}
+/** The table is filled once per state. Three replaces that state on a context restore. */
+const filledBy = new WeakSet<THREE.WebGLState>();
 
 type TableFill = (renderer: THREE.WebGLRenderer, table: THREE.WebGLRenderTarget) => void;
 
@@ -43,11 +26,13 @@ export function setBestFitNormalsFill(fill: TableFill): void {
 }
 
 /**
- * Fills `renderer`'s table once; before the translator loads nothing reads it, so nothing fills.
+ * render_forward_clustered.cpp:5050-5085
+ *
+ * @canonical Godot's best-fit normal table
  * @perFrame
  */
 export function fillBestFitNormalsTable(renderer: THREE.WebGLRenderer): void {
-  if (!registeredFill || filledBy.has(renderer)) return;
+  if (!registeredFill || filledBy.has(renderer.state)) return;
   registeredFill(renderer, bestFitNormalsTable);
-  filledBy.add(renderer);
+  filledBy.add(renderer.state);
 }

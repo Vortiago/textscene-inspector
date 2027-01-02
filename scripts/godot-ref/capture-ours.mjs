@@ -123,6 +123,9 @@ export function parseArgs(argv) {
       case '--report':
         args.report = reportPath(args.report, argv[++i]);
         break;
+      case '--opening':
+        args.opening = reportPath(args.opening, argv[++i], '--opening');
+        break;
       case '--probe': {
         const raw = argv[++i];
         const parts = String(raw).split(',').map(Number);
@@ -142,6 +145,9 @@ export function parseArgs(argv) {
   if (args.effectStages && (args.gpuTimeFrames || args.out || args.probes.length))
     throw new Error('Run --effect-stages separately from --gpu-time, --out and --probe');
   if (args.report && !args.gpuTimeFrames) throw new Error('--report needs --gpu-time');
+  if (args.opening && !args.gpuTimeFrames) throw new Error('--opening needs --gpu-time');
+  if (args.opening && args.report && resolve(args.opening) === resolve(args.report))
+    throw new Error('--opening and --report need different paths');
   if (args.lavapipe && !args.gpuTimeFrames) throw new Error('--lavapipe needs --gpu-time');
   if (args.canvas && args.canvas2D) {
     if (!args.gpuTimeFrames) throw new Error('--2d with --canvas needs --gpu-time');
@@ -181,8 +187,17 @@ export function captureOursIn(browser, baseUrl, capture) {
   return withSettledScene(browser, baseUrl, still, (_page, buffer) => buffer);
 }
 
+/** The timed recording and its inputs. Output paths do not identify the view being compared. */
+export async function timedReportIn(browser, baseUrl, { opening, ...capture }) {
+  return {
+    browser: browser.version(),
+    capture,
+    recording: await timeOursIn(browser, baseUrl, capture, capture.gpuTimeFrames, opening),
+  };
+}
+
 /** A `textscene.profile()` recording of `frames` frames after the capture settles, with the GPU timed. */
-export function timeOursIn(browser, baseUrl, capture, frames) {
+export function timeOursIn(browser, baseUrl, capture, frames, openingPath) {
   validateShaderTime({ ...capture, gpuTimeFrames: frames });
   if (capture.inGameFrame) throw new Error('--gpu-time cannot take an In-game view');
   return withSettledScene(browser, baseUrl, timedCapture(capture), async (page, opening) => {
@@ -191,7 +206,14 @@ export function timeOursIn(browser, baseUrl, capture, frames) {
     if (reason) throw new Error(reason);
     const before = hostCounters();
     const recording = await profileCanvas(page, frames, capture, opening);
-    return { ...recording, playShaders: true, host: hostActivity(before, hostCounters()) };
+    const host = hostActivity(before, hostCounters());
+    // Keep the exact bytes behind openingSha256. Disk I/O must stay outside the measured interval.
+    if (openingPath) {
+      const path = resolve(openingPath);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, opening);
+    }
+    return { ...recording, playShaders: true, host };
   });
 }
 
@@ -396,22 +418,18 @@ async function main() {
       '       [--scene-camera [path]] [--settle] [--set path:property=text] [--canvas WIDTHxHEIGHT]'
     );
     console.error(
-      '       [--gpu-time [frames] [--lavapipe] [--saturate [count]] [--draws] [--cpu] [--report file.json]]'
+      '       [--gpu-time [frames] [--lavapipe] [--saturate [count]] [--draws] [--cpu] [--report file.json] [--opening start.png]]'
     );
     console.error(
-      '       [--effect-stages <dir>]   screen, depth, previous frame and reflection targets as raw bytes and PNGs'
+      '       [--effect-stages <dir>]   prepass, screen, depth, SSAO, SSIL, previous frame and reflection targets as raw bytes and PNGs'
     );
     process.exit(2);
   }
 
   if (args.gpuTimeFrames > 0) {
-    const { report, ...capture } = args;
+    const { report, ...measurement } = args;
     const withSession = args.lavapipe ? withParitySession : withHostGpuSession;
-    const result = await withSession(async (browser, baseUrl) => ({
-      browser: browser.version(),
-      capture,
-      recording: await timeOursIn(browser, baseUrl, capture, capture.gpuTimeFrames),
-    }));
+    const result = await withSession((browser, baseUrl) => timedReportIn(browser, baseUrl, measurement));
     // Keep the CPU and upload counts even when the driver never answers the timer query.
     if (report) {
       const path = resolve(report);

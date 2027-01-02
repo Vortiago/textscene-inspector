@@ -288,50 +288,154 @@ const useBoxTransform = {
   },
 };
 
-// Follow chained methods and alternate values to the variable they initialise.
-function localBinding(node) {
+// These renderer queries fill their argument and return the same vector.
+const RENDERER_TARGETS = new Set([
+  'getSize',
+  'getDrawingBufferSize',
+  'getCurrentViewport',
+  'getViewport',
+  'getScissor',
+  'getClearColor',
+]);
+
+// These three.js methods return a separate value. Keeping the result cannot keep the receiver.
+const MATH_READS = new Set([
+  'angle',
+  'angleTo',
+  'clone',
+  'distanceTo',
+  'distanceToSquared',
+  'dot',
+  'equals',
+  'getComponent',
+  'getHex',
+  'getHexString',
+  'getHSL',
+  'getRGB',
+  'getStyle',
+  'length',
+  'lengthSq',
+  'manhattanDistanceTo',
+  'manhattanLength',
+  'toArray',
+  'toJSON',
+]);
+
+// These typed array methods return the array or keep its storage in a view or iterator.
+const KEEPS_STORAGE = new Set([
+  'copyWithin',
+  'entries',
+  'fill',
+  'keys',
+  'reverse',
+  'sort',
+  'subarray',
+  'valueOf',
+  'values',
+]);
+
+function throughConstants(expression, sourceCode) {
+  let value = unwrapped(expression);
+  if (value.type !== 'Identifier') return value;
+  const seen = new Set();
+  while (value.type === 'Identifier' && !seen.has(value)) {
+    seen.add(value);
+    const next = constValue(findVariable(sourceCode, value));
+    if (!next) break;
+    value = unwrapped(next);
+  }
+  return value;
+}
+
+function memberKey(member, sourceCode) {
+  if (!member.computed) return member.property.name;
+  const key = throughConstants(member.property, sourceCode);
+  if (key.type === 'TemplateLiteral' && !key.expressions.length) return key.quasis[0].value.cooked;
+  if (key.type === 'Literal' && (typeof key.value === 'number' || typeof key.value === 'bigint'))
+    return String(key.value);
+  return key.value;
+}
+
+function readsSeparateValue(member, { type, sourceCode }) {
+  const call = member.parent;
+  const method = call.type === 'CallExpression' && call.callee === member;
+  const name = memberKey(member, sourceCode);
+  if (type === 'storage') {
+    if (!method) return name !== 'buffer';
+    return typeof name === 'string' && !KEEPS_STORAGE.has(name);
+  }
+  return !method || MATH_READS.has(name) || (type === 'Vector2' && name === 'cross');
+}
+
+function forwardsValue(parent, value, flow) {
+  if (parent.type === 'ConditionalExpression') return parent.test !== value;
+  if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') return true;
+  if (parent.type === 'TSSatisfiesExpression' || parent.type === 'TSTypeAssertion') return true;
+  if (!flow) return false;
+  if (parent.type === 'ChainExpression') return true;
+  if (parent.type === 'LogicalExpression') return parent.operator !== '&&' || parent.right === value;
+  if (parent.type === 'MemberExpression') return parent.object === value && !readsSeparateValue(parent, flow);
+  if (parent.type !== 'CallExpression') return false;
+  const { callee } = parent;
+  return (
+    callee === value ||
+    (flow.type !== 'storage' &&
+      parent.arguments.length === 1 &&
+      parent.arguments[0] === value &&
+      callee.type === 'MemberExpression' &&
+      RENDERER_TARGETS.has(memberKey(callee, flow.sourceCode)))
+  );
+}
+
+// Stop at a component read, or follow the value to its local binding.
+function localUse(node, flow) {
   for (let value = node; value.parent; value = value.parent) {
     const parent = value.parent;
     if (parent.type === 'VariableDeclarator') return parent.init === value ? parent.id : null;
-    if (parent.type === 'MemberExpression' && parent.object === value) continue;
+    if (forwardsValue(parent, value, flow)) continue;
+    if (parent.type === 'MemberExpression' && parent.object === value) {
+      if (flow) return parent;
+      continue;
+    }
     if (parent.type === 'CallExpression' && parent.callee === value) continue;
-    if (parent.type === 'ConditionalExpression' && parent.test !== value) continue;
-    if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') continue;
-    if (parent.type === 'TSSatisfiesExpression' || parent.type === 'TSTypeAssertion') continue;
     return null;
   }
   return null;
 }
 
 // A caller can keep a returned value across frames, even as a field of a snapshot.
-function retainedValue({ identifier, init }) {
+function retainedValue({ identifier, init }, flow) {
   if (init) return false;
   for (let value = identifier; value.parent; value = value.parent) {
     const parent = value.parent;
     if (parent.type === 'ReturnStatement' || parent.type === 'ArrayExpression') return true;
     if (parent.type === 'Property' && parent.value === value) return true;
     if (parent.type === 'AssignmentExpression' && parent.right === value) return true;
-    if (parent.type === 'ConditionalExpression' && parent.test !== value) continue;
-    if (parent.type === 'TSAsExpression' || parent.type === 'TSNonNullExpression') continue;
+    if (forwardsValue(parent, value, flow)) continue;
     return false;
   }
   return false;
 }
 
-function localTemporary(node, sourceCode) {
-  const binding = localBinding(node);
-  if (!binding) return false;
-  if (binding.type !== 'Identifier') return true;
-  return !findVariable(sourceCode, binding)?.references.some(retainedValue);
+function localTemporary(node, sourceCode, type = 'storage') {
+  const flow = { type, sourceCode };
+  const use = localUse(node, flow);
+  if (!use) return false;
+  if (use.type !== 'Identifier') return true;
+  return !findVariable(sourceCode, use)?.references.some((ref) => retainedValue(ref, flow));
 }
 
-const COLLECTIONS = new Set(['Map', 'Set', 'Array', 'WeakMap', 'WeakSet']);
+const KEY_COLLECTIONS = new Set(['Map', 'Set', 'WeakMap', 'WeakSet']);
+const COLLECTIONS = new Set([...KEY_COLLECTIONS, 'Array']);
 const BUFFER_VIEW =
   /^(?:DataView|(?:Uint8Clamped|(?:Int|Uint)(?:8|16|32)|Big(?:Int|Uint)64|Float(?:16|32|64))Array)$/;
 
-function temporaryView(node, sourceCode, binding = localBinding) {
-  const value = node.parent.type === 'ChainExpression' ? node.parent : node;
-  return binding(value, sourceCode) || argumentGarbage(value, sourceCode) === 'temporaryArray';
+function temporaryView(node, sourceCode, binding) {
+  const flow = { type: 'storage', sourceCode };
+  let value = node;
+  while (value.parent && forwardsValue(value.parent, value, flow)) value = value.parent;
+  const use = binding ? binding(value, sourceCode) : localUse(value);
+  return use || argumentGarbage(value, sourceCode) === 'temporaryArray';
 }
 
 function bufferAllocation(node, sourceCode) {
@@ -362,16 +466,19 @@ function typedArrayFactory(receiver, sourceCode) {
   );
 }
 
-function sameReceiver(a, b, sourceCode) {
+function sameReceiver(left, right, sourceCode) {
+  const a = unwrapped(left);
+  const b = unwrapped(right);
   if (a.type !== b.type) return false;
   if (a.type === 'ThisExpression') return true;
   if (a.type === 'Identifier')
     return a.name === b.name && findVariable(sourceCode, a) === findVariable(sourceCode, b);
+  if (a.type !== 'MemberExpression') return false;
+  const key = memberKey(a, sourceCode);
   return (
-    a.type === 'MemberExpression' &&
-    !a.computed &&
-    !b.computed &&
-    nameOf(a) === nameOf(b) &&
+    typeof key === 'string' &&
+    (a.property.type === 'PrivateIdentifier') === (b.property.type === 'PrivateIdentifier') &&
+    key === memberKey(b, sourceCode) &&
     sameReceiver(a.object, b.object, sourceCode)
   );
 }
@@ -445,7 +552,7 @@ function reinsertedKey(call, sourceCode) {
 
 // Look for an unconditional clear before the write, including one outside its loop.
 function clearedBefore(call, sourceCode) {
-  if (call.callee.type !== 'MemberExpression' || call.callee.computed) return false;
+  if (call.callee.type !== 'MemberExpression') return false;
   for (let child = call; child.parent && !isFunction(child.parent); child = child.parent) {
     if (child.parent.type !== 'BlockStatement') continue;
     for (const statement of child.parent.body) {
@@ -455,8 +562,7 @@ function clearedBefore(call, sourceCode) {
       const { callee } = expression;
       if (
         callee.type === 'MemberExpression' &&
-        !callee.computed &&
-        nameOf(callee) === 'clear' &&
+        memberKey(callee, sourceCode) === 'clear' &&
         sameReceiver(callee.object, call.callee.object, sourceCode)
       )
         return true;
@@ -494,13 +600,37 @@ function arrayGarbage(node, sourceCode) {
   return isLocalList(node, sourceCode) ? 'localList' : argumentGarbage(node, sourceCode);
 }
 
+// A map or set retains a key by identity. A typed array's set copies its input instead.
+function storesKey(callee, sourceCode) {
+  if (callee.type !== 'MemberExpression') return false;
+  const receiver = throughConstants(callee.object, sourceCode);
+  const declaration = receiver.type === 'Identifier' ? receiver : unwrapped(callee.object);
+  const binding = declaration.type === 'Identifier' ? findVariable(sourceCode, declaration)?.defs[0] : null;
+  const type =
+    receiver.type === 'NewExpression'
+      ? throughConstants(receiver.callee, sourceCode)
+      : binding?.name?.typeAnnotation?.typeAnnotation?.typeName;
+  return (
+    type?.type === 'Identifier' &&
+    KEY_COLLECTIONS.has(type.name) &&
+    !findVariable(sourceCode, type)?.defs.length
+  );
+}
+
 // When the call returns a value it may own the array, as in copyInto([], input).
 function argumentGarbage(node, sourceCode) {
   for (let value = node; value.parent; value = value.parent) {
     const parent = value.parent;
     if (parent.type === 'CallExpression') {
       if (!parent.arguments.includes(value)) return null;
-      const name = nameOf(parent.callee);
+      const { callee } = parent;
+      const name = callee.type === 'MemberExpression' ? memberKey(callee, sourceCode) : nameOf(callee);
+      if (
+        (name === 'set' || name === 'add') &&
+        parent.arguments[0] === value &&
+        storesKey(callee, sourceCode)
+      )
+        return null;
       if (name === 'set') {
         if (parent.arguments[0] === value) return 'temporaryArray';
         return parent.arguments[1] === value && clearedBefore(parent, sourceCode) ? 'recreatedList' : null;
@@ -605,10 +735,10 @@ const GARBAGE_SYNTAX = {
     if (COLLECTIONS.has(nameOf(node.callee))) return 'newCollection';
     const name = threeConstructor(node.callee, sourceCode);
     if (BOUNDS.has(name)) return 'newBounds';
-    if ((name === 'Matrix3' || name === 'Matrix4') && localBinding(node)) return 'newMatrix';
+    if ((name === 'Matrix3' || name === 'Matrix4') && localUse(node)) return 'newMatrix';
     if (MATH_VALUES.has(name)) {
       if (bindingValue(node)) return 'bindingVector';
-      if (localTemporary(node, sourceCode)) return 'newMathValue';
+      if (localTemporary(node, sourceCode, name)) return 'newMathValue';
     }
     return bufferAllocation(node, sourceCode);
   },

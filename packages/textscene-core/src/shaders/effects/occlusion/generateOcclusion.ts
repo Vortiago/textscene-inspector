@@ -18,6 +18,7 @@ import {
 import { sumImageName } from '../../template/compute/sumPasses.js';
 import type { StoredImage, TiledDispatch } from '../../template/compute/tiledDispatch.js';
 import { effectDispatch } from '../effectDispatch.js';
+import { effectStageReader } from '../effectStageReader.js';
 import { groupsOf, imageOf } from '../dispatchShapes.js';
 import { arrayLayer, GATHER_ROTATION_MATRICES, paramsValues, sliceValues } from '../deinterleavedGather.js';
 import { readDepthFromLevel } from '../screenSpaceDepth/downsampleDepth.js';
@@ -73,6 +74,7 @@ export function generateOcclusion(
   );
   blur(gl, buffers, inputs);
   interleave(gl, buffers, inputs);
+  effectStageReader()?.(gl, 'ssao', buffers.occlusion);
 }
 
 /** Each slice's gather, adaptive at Ultra after a base gather and its importance (`ss_effects.cpp:1150`). */

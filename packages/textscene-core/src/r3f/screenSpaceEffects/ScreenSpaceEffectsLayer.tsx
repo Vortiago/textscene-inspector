@@ -8,6 +8,10 @@ import {
   projectTracesHalfSizeReflections,
 } from '../../parser/projectSettingsParser.js';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
+import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
+import { useViewWork } from '../../resources/ResourceLoaderContext.js';
+import { useViewQuality } from '../viewShow/ViewShowContext.js';
+import { sceneTransformRevision } from '../sceneCull/renderScene3D.js';
 import { observeSceneCamera, observeSceneRenderEnd } from '../sceneRenderCamera.js';
 import { registerEnvironmentPart, type Environment } from '../environment/sceneEnvironment.js';
 import type {
@@ -36,7 +40,12 @@ interface ScreenSpaceEffectsLayerProps {
 export function ScreenSpaceEffectsLayer({ ssr, ssao, ssil, environment }: ScreenSpaceEffectsLayerProps) {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
+  const hierarchy = useOptionalHierarchy();
+  const host = hierarchy?.scene;
+  const work = useViewWork();
+  const quality = useViewQuality();
   const invalidate = useThree((state) => state.invalidate);
+  const drawsContinuously = useThree((state) => state.frameloop === 'always');
   const { settings: projectSettings } = useProjectSettings();
   const isHalfSizeReflection = useMemo(
     () => projectTracesHalfSizeReflections(projectSettings),
@@ -68,7 +77,19 @@ export function ScreenSpaceEffectsLayer({ ssr, ssao, ssil, environment }: Screen
     occlusion: ssao && occlusionDraw && { ssao, project: ssaoProject, draw: occlusionDraw },
     indirectLight: ssil && lightDraw && { ssil, project: ssilProject, draw: lightDraw },
     depth: depthDraw && { project: ssaoProject, draw: depthDraw },
-    lastFrame: lastFrameDraw && { isSsrHalfSize: isHalfSizeReflection, draw: lastFrameDraw },
+    lastFrame: lastFrameDraw && {
+      drawsContinuously,
+      source: hierarchy?.sceneGraph ?? null,
+      draw: lastFrameDraw,
+      get revision() {
+        return host?.revision() ?? 0;
+      },
+      get transforms() {
+        return sceneTransformRevision(scene);
+      },
+      quality,
+      work,
+    },
     drawsDepthPrepass,
     scattering: scattersInProject(sssProject) ? sssProject : null,
   };

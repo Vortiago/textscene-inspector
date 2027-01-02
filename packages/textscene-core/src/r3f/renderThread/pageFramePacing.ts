@@ -18,23 +18,23 @@ export function pacePageFrames(worker: AnimationFrames, askForFrame: () => void)
   let lastId = 0;
   let hasPageFrame = false;
   let isAsking = false;
-  let isScheduled = false;
+  let scheduled: number | null = null;
 
   function schedule(): void {
     if (waiting.size === 0) return;
-    if (hasPageFrame) {
-      if (isScheduled) return;
-      isScheduled = true;
-      worker.requestAnimationFrame(run);
-    } else if (!isAsking) {
+    if (hasPageFrame && scheduled === null) {
+      hasPageFrame = false;
+      scheduled = worker.requestAnimationFrame(run);
+    }
+    // R3F queues its next frame before drawing and can still cancel it before returning.
+    if (!hasPageFrame && !isAsking && running === null) {
       isAsking = true;
       askForFrame();
     }
   }
 
   function run(time: number): void {
-    isScheduled = false;
-    hasPageFrame = false;
+    scheduled = null;
     const due = waiting;
     waiting = spare;
     running = due;
@@ -45,8 +45,9 @@ export function pacePageFrames(worker: AnimationFrames, askForFrame: () => void)
       // Even after a throw: a `spare` left as `waiting` makes the next run iterate the map it fills.
       due.clear();
       spare = due;
+      if (waiting.size === 0) hasPageFrame = false;
+      else schedule();
     }
-    schedule();
   }
 
   return {
@@ -56,11 +57,15 @@ export function pacePageFrames(worker: AnimationFrames, askForFrame: () => void)
       return lastId;
     },
     cancelAnimationFrame(id) {
-      waiting.delete(id);
       running?.delete(id);
+      if (!waiting.delete(id) || waiting.size > 0) return;
+      hasPageFrame = false;
+      if (scheduled !== null) worker.cancelAnimationFrame(scheduled);
+      scheduled = null;
     },
     pageFrame() {
       isAsking = false;
+      if (waiting.size === 0) return;
       hasPageFrame = true;
       schedule();
     },
