@@ -4,6 +4,7 @@ import { readCasterScreen } from './casterScreen.js';
 import type { DrawScope } from './drawScope.js';
 import { drawsGodotRows } from './godotRows.js';
 import { StatePerRender } from './statePerRender.js';
+import type { UniformBufferBlock } from '../template/uniformBufferBlock.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { nextScenePass } from './scenePass.js';
 import { setNodeObject } from './nodeObject.js';
@@ -25,6 +26,7 @@ export type ShadowCasterOf = (cast: ShadowCast) => THREE.Material;
 interface SurfaceCasters {
   readonly casterOf: ShadowCasterOf;
   readonly drawsOwnDepth: boolean;
+  readonly instances?: UniformBufferBlock;
   readonly animated?: boolean;
   readonly parameters?: readonly TranspiledUniform[];
 }
@@ -188,7 +190,10 @@ export function setShadowCaster(material: THREE.Material, casters: SurfaceCaster
   else shadowCasters.delete(material);
 }
 
-/** The depth draw of a transpiled surface. Only a custom depth draw reads its parameters. */
+/**
+ * The depth draw of a transpiled surface. Only a custom depth draw reads its parameters.
+ * @perFrame
+ */
 export function shadowInputsOf(material: THREE.Material): SurfaceCasters | undefined {
   return shadowCasters.get(material);
 }

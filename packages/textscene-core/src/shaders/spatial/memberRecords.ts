@@ -10,7 +10,7 @@ export class MemberRecords {
 
   constructor(
     private readonly drawn: BlockWords,
-    private readonly instanceOf: (object: THREE.Object3D, frame: NodeFrame) => DrawnInstance
+    private readonly instanceOf: (object: THREE.Object3D, frame?: NodeFrame) => DrawnInstance
   ) {}
 
   /** @perFrame */
@@ -21,7 +21,14 @@ export class MemberRecords {
   /** @perFrame */
   readonly wordsOf = (member: THREE.Object3D): Uint32Array => {
     this.frame.object = member;
-    writeInstanceWords(this.drawn, this.instanceOf(member, this.frame as unknown as NodeFrame));
+    return this.recordOf(member, this.frame as unknown as NodeFrame);
+  };
+
+  /** The secondary list writes the same record ahead of the draw, without a colour frame.
+   * @perFrame
+   */
+  readonly recordOf = (member: THREE.Object3D, frame?: NodeFrame): Uint32Array => {
+    writeInstanceWords(this.drawn, this.instanceOf(member, frame));
     return this.drawn.words;
   };
 

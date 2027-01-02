@@ -163,4 +163,5 @@ function vectorPlacement(lanes: number): Placement {
   return { alignment, stride: size, size };
 }
 
+/** @perFrame */
 export const roundUp = (value: number, alignment: number) => Math.ceil(value / alignment) * alignment;

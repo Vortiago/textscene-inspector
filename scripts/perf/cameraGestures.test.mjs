@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { resolveNavMode } from '../../packages/textscene-core/src/r3f/editorView/godotEditorCursor.ts';
 import { CAMERA_GESTURES, startCameraGesture, zoomStageIn } from './cameraGestures.mjs';
 
 /** A page whose in-page script answers `isStarted`, as the driver does once it finds its element. */
@@ -50,6 +51,26 @@ function stepMoves(events) {
 }
 
 describe('startCameraGesture', () => {
+  it('turns a 3D camera far enough to cross shadow texels and returns to its start', async () => {
+    const { stepsEachWay, step } = CAMERA_GESTURES['orbit-3d-sweep'];
+    const events = await gestureEvents('orbit-3d-sweep', stepsEachWay * 2);
+    expect(events).toHaveLength(2 * stepsEachWay + 1);
+    expect(events[0]).toMatchObject({ type: 'pointerdown', pointerType: 'mouse', isPrimary: true });
+    expect(events[0].pointerId).toBeTypeOf('number');
+    for (const [index, event] of events.entries()) {
+      expect(event.type).toBe(index === 0 ? 'pointerdown' : 'pointermove');
+      expect(event.pointerId).toBe(events[0].pointerId);
+      expect(resolveNavMode(events[0].button, event, 'perspective')).toBe('orbit');
+      expect(event.buttons).toBe(4);
+    }
+    const travel = stepMoves(events);
+    const sum = (moves) => moves.reduce((total, dx) => total + dx, 0);
+    expect(stepsEachWay).toBeGreaterThan(PAGE_FRAMES_EACH_WAY);
+    expect(Math.abs(sum(travel.slice(0, stepsEachWay)))).toBeGreaterThanOrEqual(96);
+    expect(sum(travel.slice(0, stepsEachWay))).toBe(-step * stepsEachWay);
+    expect(sum(travel)).toBe(0);
+  });
+
   it('keeps a 3D drag off the canvas of a 2D stage', async () => {
     const closest = vi.fn(() => ({}));
     vi.stubGlobal('document', { querySelector: () => ({ closest }) });
@@ -94,7 +115,7 @@ describe('startCameraGesture', () => {
 
   it('throws on a gesture it does not know (edge case)', async () => {
     await expect(startCameraGesture(pageAnswering(true), 'spin-2d')).rejects.toThrow(
-      'expected one of pan-2d, pan-2d-cross, zoom-2d, orbit-3d, pan-3d, zoom-3d, freelook-3d, got "spin-2d"'
+      /expected one of .*orbit-3d.*got "spin-2d"/
     );
   });
 });

@@ -16,7 +16,7 @@ export interface WordsPlace {
 
 /** Holds the words of blocks a draw fills in part, in pages that keep their place and size. */
 export class BlockArena {
-  private readonly alignment: number;
+  readonly alignment: number;
   private readonly pages: ArenaPage[] = [];
 
   constructor(private readonly gl: WebGL2RenderingContext) {

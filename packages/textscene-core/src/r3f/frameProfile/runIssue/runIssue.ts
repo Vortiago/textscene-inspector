@@ -5,6 +5,7 @@ import {
   formatCount,
   formatPositionalShadows,
   formatShadowPasses,
+  formatShadowDraws,
   formatSceneWork,
   formatGpuShare,
   formatPendingMs,
@@ -102,6 +103,7 @@ function viewSection(recording: FrameRecording, view: number, drawsShown: number
   const { device, timings } = recording;
   const sceneWork = formatSceneWork(timings);
   const shadows = formatPositionalShadows(timings);
+  const casters = formatShadowDraws(timings);
   const atlases = formatShadowPasses(timings);
   const { width, height, pixelRatio } = device.canvas;
   const lines = [
@@ -119,6 +121,7 @@ function viewSection(recording: FrameRecording, view: number, drawsShown: number
     `- ${formatCount(timings.particleStepsPerFrame)} GPU particle steps, ${formatCount(timings.particleReadbacksPerFrame)} pose readbacks a frame`,
     ...(sceneWork ? ['- ' + sceneWork + ' a frame'] : []),
     ...(shadows ? ['- ' + shadows + ' a frame'] : []),
+    ...(casters ? ['- ' + casters + ' a frame'] : []),
     ...(atlases ? ['- ' + atlases + ' a frame'] : []),
     `- ${recording.programs} programs`,
     '',

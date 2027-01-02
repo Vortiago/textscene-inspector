@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { castsShadowUserData } from '../pipeline/castsShadow';
 import { installDrawnRange } from '../pipeline/drawnRange';
-import { castGodotShadows } from './godotCasters';
+import { castGodotShadows, listedCasterOf, setListedCaster } from './godotCasters';
 
 /** A renderer whose own draw records each call, as three's shadow map makes it after the hook. */
 function recordingRenderer() {
@@ -57,5 +57,39 @@ describe('castGodotShadows', () => {
     castShadowOf(renderer, mesh);
 
     expect(mesh.geometry.drawRange.count).toBe(Infinity);
+  });
+});
+
+describe('listed caster hooks', () => {
+  function boundMesh() {
+    const mesh = new THREE.Mesh();
+    castGodotShadows(mesh);
+    const rule = listedCasterOf(mesh)!;
+    mesh.onBeforeShadow = mesh.onBeforeShadow.bind(mesh);
+    expect(listedCasterOf(mesh)).toBeUndefined();
+    setListedCaster(mesh.onBeforeShadow, rule);
+    return mesh;
+  }
+
+  it('keeps the standalone caster on its translated depth shader', () => {
+    const mesh = boundMesh();
+    const rule = listedCasterOf(mesh)!;
+    expect(rule.usesOwnDepth).toBe(true);
+    expect(rule.draws(mesh, new THREE.Camera())).toBe(true);
+  });
+
+  it('stops listing an object when the host replaces the draw hook', () => {
+    const mesh = boundMesh();
+    mesh.onBeforeShadow = THREE.Object3D.prototype.onBeforeShadow;
+    expect(listedCasterOf(mesh)).toBeUndefined();
+  });
+
+  it('leaves custom after hooks to three and recognises the restored pair', () => {
+    const mesh = boundMesh();
+    const after = mesh.onAfterShadow;
+    mesh.onAfterShadow = after.bind(mesh);
+    expect(listedCasterOf(mesh)).toBeUndefined();
+    mesh.onAfterShadow = after;
+    expect(listedCasterOf(mesh)?.usesOwnDepth).toBe(true);
   });
 });

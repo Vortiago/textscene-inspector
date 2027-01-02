@@ -96,11 +96,21 @@ describe('recordOptions', () => {
     expect(() => recordOptions([...args, 'worker'])).toThrow(/page/);
   });
 
-  it('samples CPU stacks only when requested for an upload recording', () => {
+  it('keeps CPU samples optional for uploads', () => {
     expect(recordOptions(['a.tscn', '--uploads', '--cpu'])).toMatchObject({ uploads: true, cpu: true });
     expect(recordOptions(['a.tscn', '--uploads']).cpu).toBeUndefined();
     expect(() => recordOptions(['a.tscn', '--cpu'])).toThrow(/--uploads/);
     expect(() => recordOptions(['a.tscn', '--allocations', '--cpu'])).toThrow(/--uploads/);
+  });
+
+  it('profiles live frames on the page and keeps per-frame durations optional', () => {
+    const args = ['demo.tscn', '--frames', '60', '--gesture', 'pan-3d'];
+    expect(recordOptions(args)).not.toHaveProperty('renderThread');
+    const sampled = recordOptions([...args, '--cpu']);
+    expect(sampled).toMatchObject({ profile: true, cpu: true, renderThread: 'page' });
+    expect(sampled.cpuFrames).toBeUndefined();
+    expect(recordOptions([...args, '--cpu', '--cpu-frames'])).toMatchObject({ cpuFrames: true, cpu: true });
+    expect(() => recordOptions([...args, '--cpu', '--render-thread', 'worker'])).toThrow(/page/);
   });
 
   it('uses the panel window by default for an allocation sample', () => {

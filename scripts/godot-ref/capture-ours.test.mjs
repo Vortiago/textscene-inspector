@@ -25,6 +25,25 @@ describe('ref:ours --time', () => {
   });
 });
 
+describe('ref:ours --shadow-maps', () => {
+  it('requests shadow maps in the selected view without an effects read', () => {
+    expect(parseArgs(['fixture.tscn', '--shadow-maps', 'maps', '--frame'])).toMatchObject({
+      stageSelection: 'shadows',
+      effectStages: 'maps',
+      frame: true,
+    });
+  });
+
+  it.each([[], ['a', '--effect-stages', 'b'], ['a', '--gpu-time'], ['a', '--out', 'image.png']])(
+    'keeps a readback separate from another capture %s',
+    (...args) => {
+      expect(() => parseArgs(['fixture.tscn', '--shadow-maps', ...args])).toThrow(
+        /--shadow-maps|--effect-stages/
+      );
+    }
+  );
+});
+
 describe('ref:ours --effect-stages', () => {
   it('accepts one directory and the same view as a separate timing run', () => {
     expect(

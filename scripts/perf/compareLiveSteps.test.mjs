@@ -308,3 +308,85 @@ describe('live frame steps in perf:compare', () => {
     }
   );
 });
+
+describe('CPU samples in a live view', () => {
+  function measured(duration = 1) {
+    const report = live([scene]);
+    report.renderThread = 'page';
+    const view = report.views[0];
+    view.cpuMs = duration;
+    view.cpuProfile = {
+      intervalUs: 1000,
+      window: { startTime: 0, endTime: report.frames * 16 },
+      frames: Array.from({ length: report.frames }, (_, i) => ({
+        startTime: i * 16,
+        duration,
+        cpu: { samples: 1, sites: [{ self: 1, total: 1 }] },
+      })),
+    };
+    return report;
+  }
+
+  it('compares the recorded frame durations and reports sample coverage', () => {
+    const { results, coverage } = compareReports([measured(4), measured(2)], steps);
+    expect(results.find(({ metric }) => metric === 'medianMs')).toMatchObject({ before: 4, after: 2 });
+    expect(coverage[0]).toMatchObject({ cpuSamples: 60, sampledFrames: 60 });
+  });
+
+  it('keeps CPU coverage when a run has no host counters and compares all known hosts', () => {
+    const host = { processors: 8, available: 4, wallMs: 2000, busyPercent: 10 };
+    const known = { ...measured(), host };
+    const unknown = measured();
+    for (const pair of [
+      [known, unknown],
+      [unknown, known],
+    ]) {
+      const { coverage } = compareReports(pair, steps);
+      expect(coverage.map((run) => run.cpuSamples)).toEqual([60, 60]);
+      expect(coverage[pair.indexOf(known)].processors).toBe(8);
+      expect(coverage[pair.indexOf(unknown)].processors).toBeUndefined();
+    }
+    const other = { ...known, host: { ...host, available: 3 } };
+    expect(() => compareReports([unknown, known, unknown, other], steps)).toThrow(/workload .*host/);
+  });
+
+  it('rejects truncated profiles, profiles spanning two views and worker samples', () => {
+    const short = measured();
+    short.views[0].cpuProfile.frames.pop();
+    expect(() => compareReports([short, measured()])).toThrow(/every frame/);
+    const two = measured();
+    two.views.push(two.views[0]);
+    expect(() => compareReports([two, measured()])).toThrow(/one page view/);
+    expect(() => compareReports([{ ...measured(), renderThread: undefined }, measured()])).toThrow(
+      /one page view/
+    );
+  });
+
+  it('keeps sampled windows apart from unsampled windows and different intervals', () => {
+    const noSamples = measured();
+    delete noSamples.views[0].cpuProfile;
+    expect(() => compareReports([measured(), noSamples])).toThrow(/different/);
+    const other = measured();
+    other.views[0].cpuProfile.intervalUs *= 2;
+    expect(() => compareReports([measured(), other])).toThrow(/different/);
+  });
+
+  it('compares shadow work that both versions measured', () => {
+    function shadows(calls) {
+      const run = live([scene]);
+      Object.assign(run.views[0].timings, {
+        shadowObjectsPerFrame: 48,
+        shadowDrawCallsPerFrame: calls,
+        shadowRecordUploadsPerFrame: 1,
+        shadowRecordBytesPerFrame: 1024,
+      });
+      return run;
+    }
+    const metric = 'shadowDrawCallsPerFrame';
+    const { results } = compareReports([shadows(48), shadows(16)]);
+    expect(results.find((row) => row.metric === metric)).toMatchObject({ before: 48, after: 16 });
+    expect(compareReports([live([scene]), shadows(16)]).results.some((row) => row.metric === metric)).toBe(
+      false
+    );
+  });
+});

@@ -1,7 +1,10 @@
 import type * as THREE from 'three';
 
 type Targets = THREE.WebGLRenderTarget | readonly THREE.WebGLRenderTarget[];
-export type EffectStageReader = (renderer: THREE.WebGLRenderer, name: string, targets: Targets) => void;
+export interface EffectStageReader {
+  (renderer: THREE.WebGLRenderer, name: string, targets: Targets): void;
+  shadowMaps?(renderer: THREE.WebGLRenderer, directional: boolean, positional: boolean): void;
+}
 
 let active: EffectStageReader | null = null;
 

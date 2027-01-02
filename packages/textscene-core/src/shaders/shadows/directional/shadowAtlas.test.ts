@@ -59,19 +59,75 @@ describe('the directional shadow atlas', () => {
   });
 });
 
-describe('isDirectionalShadowAtlas', () => {
-  it('is true for the atlas a holder draws into', () => {
-    expect(atlasModule.isDirectionalShadowAtlas(atlasModule.holdDirectionalShadowAtlas(aShadow()))).toBe(
-      true
-    );
+describe('directional maps during nested renders', () => {
+  function inside<T>(run: () => T): T {
+    const scope = atlasModule.directionalMaps;
+    scope.leaveDraw();
+    try {
+      return run();
+    } finally {
+      scope.returnToDraw();
+    }
+  }
+
+  it('shares a target until a second view draws its own sun', () => {
+    const outer = aShadow();
+    const inner = aShadow();
+    const main = (outer.map = atlasModule.holdDirectionalShadowAtlas(outer));
+    inner.map = atlasModule.holdDirectionalShadowAtlas(inner);
+    const maps = atlasModule.directionalMaps;
+    expect(maps.forView()).toBe(main);
+    inside(() => {
+      expect(maps.forView()).toBe(main);
+      inside(() => expect(atlasModule.directionalShadowAtlasDepth()).toBe(main.depthTexture));
+      const separate = inside(() => {
+        const target = maps.forView();
+        expect(target).not.toBe(main);
+        expect(inner.map).toBe(target);
+        expect(atlasModule.directionalShadowAtlasDepth()).toBe(target.depthTexture);
+        expect(atlasModule.directionalShadowAtlasColour()).toBe(target.texture);
+        return target;
+      });
+      expect(outer.map).toBe(main);
+      expect(maps.forView()).toBe(main);
+      expect(inside(() => maps.forView())).toBe(separate);
+    });
   });
 
-  it('is false for another target (error case)', () => {
-    expect(atlasModule.isDirectionalShadowAtlas(new THREE.WebGLRenderTarget(8, 8))).toBe(false);
+  it('keeps the atlas size and raw depth format and restores a failed render', () => {
+    const maps = atlasModule.directionalMaps;
+    atlasModule.sizeDirectionalShadowAtlas(512);
+    atlasModule.formatDirectionalShadowColour('float');
+    inside(() => {
+      const main = maps.forView();
+      expect(() =>
+        inside(() => {
+          const nested = maps.forView();
+          expect(nested.width).toBe(512);
+          expect(nested.height).toBe(512);
+          expect(nested.texture.type).toBe(THREE.FloatType);
+          expect(nested.texture.format).toBe(THREE.RedFormat);
+          throw new Error('caster draw failed');
+        })
+      ).toThrow('caster draw failed');
+      expect(atlasModule.directionalShadowAtlasDepth()).toBe(main.depthTexture);
+      expect(atlasModule.directionalShadowAtlasColour()).toBe(main.texture);
+    });
   });
 
-  it('is false for the canvas (edge case)', () => {
-    expect(atlasModule.isDirectionalShadowAtlas(null)).toBe(false);
+  it('releases every level of storage when the last holder lets go', () => {
+    const sun = aShadow();
+    const primary = atlasModule.holdDirectionalShadowAtlas(sun);
+    const nested = inside(() => {
+      atlasModule.directionalMaps.forView();
+      return inside(() => atlasModule.directionalMaps.forView());
+    });
+    const freed: THREE.WebGLRenderTarget[] = [];
+    for (const target of [primary, nested]) target.addEventListener('dispose', () => freed.push(target));
+    atlasModule.releaseDirectionalShadowAtlas(sun);
+    expect(freed).toHaveLength(2);
+    expect(freed.includes(primary)).toBe(true);
+    expect(freed.includes(nested)).toBe(true);
   });
 });
 

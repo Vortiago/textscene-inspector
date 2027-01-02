@@ -132,7 +132,7 @@ describe('surfaceDrawHooks — mesh LOD', () => {
     const mesh = quadWithLod();
     const scene = new THREE.Scene();
     const hooks = surfaceDrawHooks(
-      { drawsColour: true, shadowSide: () => {} },
+      { drawsColour: true, shadowSide: (material) => material.side },
       { ...UNRANGED_INSTANCE, pickColourLod: (lods) => lods[0]! }
     );
     const renderer = {
@@ -171,7 +171,10 @@ describe('surfaceDrawHooks — occlusion culling', () => {
   function occludedMesh(): THREE.Mesh {
     const mesh = surfacesMesh();
     const occluded = { ...UNRANGED_INSTANCE, isOccluded: true };
-    return Object.assign(mesh, surfaceDrawHooks({ drawsColour: true, shadowSide: () => {} }, occluded));
+    return Object.assign(
+      mesh,
+      surfaceDrawHooks({ drawsColour: true, shadowSide: (material) => material.side }, occluded)
+    );
   }
 
   it('draws no colour for an occluded instance (renderer_scene_cull.cpp:2853)', () => {
@@ -217,7 +220,7 @@ function colourPassCounts(mesh: THREE.Mesh): { objects: number; primitives: numb
 describe('surfaceDrawHooks — repeats', () => {
   const repeatOf = (rule: CastRule, instance: DrawnInstance) =>
     repeatInstanceOf(Object.assign(new THREE.Mesh(), surfaceDrawHooks(rule, instance)))!;
-  const DRAWS_COLOUR: CastRule = { drawsColour: true, shadowSide: () => {} };
+  const DRAWS_COLOUR: CastRule = { drawsColour: true, shadowSide: (material) => material.side };
 
   it('tells the repeat rule its colour draws are skipped, as its hooks skip them', () => {
     expect(repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE, isOccluded: true }).isDrawn()).toBe(false);
@@ -287,7 +290,7 @@ describe('an instance with no range', () => {
   it('leaves its box to the drawn object, for the repeat rule and for the shadow cull', () => {
     const mesh = new THREE.Mesh();
     mesh.onBeforeRender = surfaceDrawHooks(
-      { drawsColour: true, shadowSide: () => {} },
+      { drawsColour: true, shadowSide: (material) => material.side },
       UNRANGED_INSTANCE
     ).onBeforeRender;
     const box = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(1, 1, 1));
@@ -314,7 +317,7 @@ describe('a repeated draw whose first member a nested render culled or refitted 
     const mesh = new THREE.Mesh(geometry, material);
     const run = new RepeatedDraw(geometry);
     run.start(mesh, sortedLodIndex);
-    const hooks = surfaceDrawHooks({ drawsColour: true, shadowSide: () => {} }, instance);
+    const hooks = surfaceDrawHooks({ drawsColour: true, shadowSide: (material) => material.side }, instance);
     const scene = new THREE.Scene();
     hooks.onBeforeRender.call(mesh, RENDERER, scene, camera, run.geometry, material, null!);
     const { count } = run.geometry.drawRange;

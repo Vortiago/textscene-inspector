@@ -5,6 +5,7 @@ import { drawRepeatsThroughSources, RepeatedDraw } from './repeatedDraw';
 import { repeatMaterialOf, setRepeatInstance, setRepeatMaterial, type RepeatInstance } from './repeatSources';
 import {
   fillSurfaceRepeat,
+  hasNoOwnBuffers,
   REPEAT_LIGHTMAP,
   REPEAT_PROJECTOR,
   REPEAT_SOFT_SHADOW,
@@ -292,5 +293,22 @@ describe('RepeatView', () => {
 
     expect(view.isOrthogonal).toBe(true);
     expect(view.zMax).toBeCloseTo(10);
+  });
+});
+
+describe('hasNoOwnBuffers', () => {
+  it('permits ordinary geometry shared between meshes', () => {
+    expect(hasNoOwnBuffers(new THREE.Mesh(GEOMETRY), GEOMETRY)).toBe(true);
+  });
+
+  it('leaves an instanced geometry on a regular mesh to its own draw', () => {
+    const mesh = new THREE.Mesh(new THREE.InstancedBufferGeometry());
+    expect(hasNoOwnBuffers(mesh, mesh.geometry)).toBe(false);
+  });
+
+  it('excludes blend shapes that affect only normals', () => {
+    const geometry = new THREE.BoxGeometry();
+    geometry.morphAttributes.normal = [geometry.getAttribute('normal').clone()];
+    expect(hasNoOwnBuffers(new THREE.Mesh(geometry), geometry)).toBe(false);
   });
 });

@@ -419,12 +419,12 @@ function repeatOf({ material, uniformBlocks, repeats }: TranspiledSpatial): Repe
   return {
     capacity: instances ? instances.node.slots / instances.node.rowSlots : 1,
     /** @perFrame */
-    flagsOf(object, scene) {
+    flagsOf(object, scene, shadow) {
       const paired = pairedFlagsOfObject(sortLightPairs(scene), object) ?? 0;
       return (
         (paired & PAIRED_SOFT_SHADOWS ? REPEAT_SOFT_SHADOW : 0) |
         (paired & PAIRED_PROJECTOR ? REPEAT_PROJECTOR : 0) |
-        (drawsGi(scene, object, material) ? REPEAT_LIGHTMAP : 0)
+        (!shadow && drawsGi(scene, object, material) ? REPEAT_LIGHTMAP : 0)
       );
     },
   };

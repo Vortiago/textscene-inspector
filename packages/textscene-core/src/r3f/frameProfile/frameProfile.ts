@@ -149,6 +149,8 @@ export function countCameraBounds(
 type ShadowEvent =
   | 'positionalShadowUpdates'
   | 'positionalShadowReuses'
+  | 'shadowRecordUploads'
+  | 'shadowRecordBytes'
   | 'tightShadowUpdates'
   | 'depthOnlyShadowPasses'
   | 'colourShadowPasses';
@@ -196,13 +198,24 @@ export function openViewDraw(renderer: THREE.WebGLRenderer): void {
 }
 
 /**
- * Runs `draw`, a shadow pass, whose draw calls count as objects while the view's own draw is open.
+ * Counts one object per shadow draw. Each repeated draw also counts its other members.
  * @perFrame
  */
 export function countShadowDraws(renderer: THREE.WebGLRenderer, draw: () => void): void {
   const drawCallsAtStart = renderer.info.render.calls;
   draw();
   profiles.get(renderer)?.countShadowDraws(renderer.info.render.calls - drawCallsAtStart);
+}
+
+/** Count the extra objects of the shadow draws and the bytes uploaded for all lists together. */
+export function countShadowRecords(renderer: THREE.WebGLRenderer, extra: number, bytes: number): void {
+  const profile = profiles.get(renderer);
+  if (!profile) return;
+  if (extra) profile.countShadowDraws(0, extra);
+  if (bytes > 0) {
+    profile.countEvent('shadowRecordUploads');
+    profile.countEvent('shadowRecordBytes', bytes);
+  }
 }
 
 /**
@@ -602,9 +615,17 @@ class Profile implements FrameProfile {
     if (this.isFrameOpen) this.switchTo(outer);
   }
 
-  countShadowDraws(drawCalls: number): void {
-    if (!this.isViewDrawOpen) return;
-    for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i).objects += drawCalls;
+  countShadowDraws(drawCalls: number, extra = 0): void {
+    if (!this.isFrameOpen) return;
+    const objects = drawCalls + extra;
+    for (let i = 0; i <= this.recordings.length; i++) {
+      const sums = this.sumsAt(i);
+      if (this.isViewDrawOpen) sums.objects += objects;
+      if (this.isTimed) {
+        sums.shadowDrawCalls += drawCalls;
+        sums.shadowObjects += objects;
+      }
+    }
   }
 
   countEvent(

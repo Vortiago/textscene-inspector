@@ -41,6 +41,9 @@ export class SurfaceRepeat implements RepeatedSurface {
   canRepeat = false;
   isMirrored = false;
   isDrawn = true;
+  /** The pass's cull, where an instance can override its material for shadow draws. */
+  side: THREE.Side | null = null;
+  ownDepth = false;
   /** The instances one draw of the material reads. A number, as a pooled record outlives its material. */
   capacity = 1;
 }
@@ -99,20 +102,24 @@ export function fillSurfaceRepeat(
   draw: SurfaceDraw,
   geometry: THREE.BufferGeometry,
   view: RepeatView,
-  depth: number
+  depth: number,
+  shadow?: { readonly side: THREE.Side; readonly lodIndex: number; readonly own: boolean }
 ): void {
   const { object, group } = draw;
-  const instance = repeatInstanceOf(object);
+  const instance = shadow ? undefined : repeatInstanceOf(object);
   const { key } = repeat;
   repeat.capacity = rule.capacity;
-  fillFlags(key, rule.flagsOf(object, view.scene!));
-  repeat.canRepeat = instance !== undefined && hasNoOwnBuffers(object, geometry);
+  fillFlags(key, rule.flagsOf(object, view.scene!, !!shadow));
+  repeat.side = shadow?.side ?? null;
+  repeat.ownDepth = shadow?.own ?? false;
+  if (shadow) key.usesLightmap = false;
+  repeat.canRepeat = (shadow !== undefined || instance !== undefined) && hasNoOwnBuffers(object, geometry);
   repeat.isMirrored = isMirrored(object);
   key.geometryId = geometry.id;
   key.surfaceIndex = group ? surfaceIndexOf(geometry.groups, group) : WHOLE_GEOMETRY;
-  repeat.isDrawn = instance?.isDrawn() ?? true;
+  repeat.isDrawn = shadow !== undefined || (instance?.isDrawn() ?? true);
   key.depthLayer = depthLayer(depth, view.zMax);
-  key.lodIndex = instance?.lodIndex(geometry, group, view.width) ?? 0;
+  key.lodIndex = shadow?.lodIndex ?? instance?.lodIndex(geometry, group, view.width) ?? 0;
 }
 
 /** @perFrame */
@@ -126,7 +133,7 @@ function fillFlags(key: SurfaceKey, flags: RepeatFlags): void {
  * Whether `object` draws `geometry` from shared buffers alone (render_forward_clustered.cpp:866).
  * @perFrame
  */
-function hasNoOwnBuffers(object: THREE.Object3D, geometry: THREE.BufferGeometry): boolean {
+export function hasNoOwnBuffers(object: THREE.Object3D, geometry: THREE.BufferGeometry): boolean {
   const { isSkinnedMesh, isInstancedMesh, isBatchedMesh } = object as Partial<
     THREE.SkinnedMesh & THREE.InstancedMesh & THREE.BatchedMesh
   >;

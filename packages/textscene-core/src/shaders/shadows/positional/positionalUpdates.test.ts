@@ -332,6 +332,52 @@ describe('positional shadow slots', () => {
     expect(render().draws).toEqual([]);
   });
 
+  it('reads the camera mask last drawn into the slot even if a nested view wrote it', () => {
+    installMaskHost(onTestFinished);
+    const lamp = spot();
+    const { render, view, settle, updates, scene } = stage(lamp);
+    withMask(view, 3);
+    settle();
+    const nested = new PositionalUpdates(updates);
+    withMask(view, 1);
+    expect(nested.select([lamp], scene, view, 4, false)).toEqual([lamp]);
+    nested.completePass(true);
+    withMask(view, 3);
+    expect(render().draws).toEqual([lamp.id]);
+    expect(render().draws).toEqual([]);
+  });
+
+  it('keeps a settled slot across render depths until the shadow map type changes', () => {
+    const lamp = spot();
+    const { view, updates, scene, render } = stage(lamp);
+    render();
+    const other = new PositionalUpdates(updates);
+    const draws = (pass: PositionalUpdates, frame: number, type: THREE.ShadowMapType) => {
+      const lights = [...pass.select([lamp], scene, view, frame, false, type)];
+      pass.completePass(true);
+      return lights;
+    };
+    expect(draws(updates, 2, THREE.PCFShadowMap)).toEqual([lamp]);
+    expect(draws(other, 3, THREE.PCFShadowMap)).toEqual([]);
+    expect(draws(updates, 4, THREE.BasicShadowMap)).toEqual([lamp]);
+    expect(draws(other, 5, THREE.BasicShadowMap)).toEqual([]);
+  });
+
+  it('never publishes a map while two cameras write the same slot', () => {
+    const lamp = spot();
+    const { view, scene, updates, settle } = stage(lamp);
+    settle();
+    const nested = new PositionalUpdates(updates);
+    expect(updates.select([lamp], scene, view, 4, false, THREE.BasicShadowMap)).toEqual([lamp]);
+    for (let camera = 0; camera < 2; camera++) {
+      expect(nested.select([lamp], scene, view, 4, false, THREE.BasicShadowMap)).toEqual([lamp]);
+      nested.completePass(true);
+    }
+    updates.completePass(true);
+    expect(updates.select([lamp], scene, view, 5, false, THREE.BasicShadowMap)).toEqual([lamp]);
+    updates.completePass(true);
+  });
+
   it('draws a map again for a caster that moves to other layers', () => {
     installMaskHost(onTestFinished);
     const lamp = spot();

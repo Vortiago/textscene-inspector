@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
+import { INSTANCES_PER_DRAW } from '../../shaders/spatial/instanceData.js';
+import { SHADOW_TRANSFORMS } from '../../shaders/shadows/shadowRecords.js';
 import {
   DIRECTIONAL_SHADOW_ATLAS_DEPTH_BITS,
   DIRECTIONAL_SHADOW_PANCAKE_DEPTH,
@@ -144,8 +147,8 @@ const paraboloidBend = (side: ParaboloidSide): ProgramInjection => ({
   },
 });
 
-abstract class InjectedDepthMaterial extends THREE.MeshDepthMaterial {
-  constructor(depthInjection: ProgramInjection) {
+class InjectedDepthMaterial extends THREE.MeshDepthMaterial {
+  constructor(readonly depthInjection: ProgramInjection) {
     super();
     injectProgram(this, depthInjection);
   }
@@ -205,3 +208,45 @@ export const CLASSIC_ATLAS_DEPTHS: Readonly<Record<AtlasDepthKind, THREE.MeshDep
   paraboloid: new ParaboloidDepthMaterial(),
   mirroredParaboloid: new MirroredParaboloidDepthMaterial(),
 };
+
+/** The CPU product used by a single draw, including its rounding. A cube also stores world distance. */
+function shadowTransforms(cube: boolean): ProgramInjection {
+  const world = cube ? 'mat4 world;' : '';
+  const model = cube ? '#define modelMatrix casterTransforms[gl_InstanceID].world' : '';
+  const members = /* glsl */ `struct CasterTransform { mat4 view; ${world} };
+layout(std140) uniform ${SHADOW_TRANSFORMS} { CasterTransform casterTransforms[${INSTANCES_PER_DRAW}]; };
+#define modelViewMatrix casterTransforms[gl_InstanceID].view
+${model}`;
+  return {
+    cacheKey: 'godot-shadow-transforms',
+    onBeforeCompile(shader) {
+      editedProgram(
+        shader,
+        {
+          vertex: [{ three: 'void main() {', godot: `${members}\nvoid main() {` }],
+        },
+        'shadow transforms'
+      );
+    },
+  };
+}
+
+const TRANSFORMS = shadowTransforms(false);
+const CUBE_TRANSFORMS = shadowTransforms(true);
+
+/** A separate program so a skin or a MultiMesh never changes its attributes. */
+export const repeatedDepth = perObject((depth: THREE.Material): THREE.Material => {
+  if (depth instanceof InjectedDepthMaterial)
+    return new InjectedDepthMaterial(composeInjections([depth.depthInjection, TRANSFORMS])!);
+  if ((depth as THREE.MeshDistanceMaterial).isMeshDistanceMaterial) {
+    const distance = new THREE.MeshDistanceMaterial();
+    injectProgram(distance, CUBE_TRANSFORMS);
+    return distance;
+  }
+  // Three can also draw a spot with its own depth before the atlas pass on an explicit update.
+  const plain = new THREE.MeshDepthMaterial({
+    depthPacking: (depth as THREE.MeshDepthMaterial).depthPacking,
+  });
+  injectProgram(plain, TRANSFORMS);
+  return plain;
+});

@@ -23,11 +23,10 @@ const projectRoot = 'demos/perf/shadows';
 const fixture = projectRoot + '/casters.tscn';
 const camera = 'Camera';
 
-/** One surface per generated box makes a WebGL shadow draw comparable to a Godot shadow object. */
-export function compareShadowDraws({ recording, source, expected, actual, objects, canvas }) {
-  const shadows = recording.timings?.steps?.find(({ step }) => step === 'Shadows');
-  const draws = shadows?.drawCallsPerFrame;
-  if (!Number.isFinite(draws)) throw new Error('Missing WebGL shadow draw count');
+export function compareShadowDraws({ recording, source, expected, actual, objects, drawCalls, canvas }) {
+  const { shadowDrawCallsPerFrame: draws, shadowObjectsPerFrame: surfaces } = recording.timings ?? {};
+  if (!Number.isFinite(draws) || !Number.isFinite(drawCalls)) throw new Error('Missing shadow draw count');
+  if (!Number.isFinite(surfaces) || !Number.isFinite(objects)) throw new Error('Missing shadow object count');
   const pixels = compareImages(expected, actual, { overDelta: 2 });
   if (pixels.sizeMismatch || pixels.width !== canvas.width || pixels.height !== canvas.height)
     throw new Error('Expected both shadow captures to have the requested canvas size');
@@ -36,14 +35,21 @@ export function compareShadowDraws({ recording, source, expected, actual, object
     referenceSha256: digest(expected),
     sha256: digest(actual),
     draws,
-    gap: draws - objects,
+    drawGap: draws - drawCalls,
+    objects: surfaces,
+    gap: surfaces - objects,
     pixels,
     recording,
   };
 }
 
 /** A generated project in one page, using the same subscene URLs as an unlisted demo. */
-async function capture(browser, baseUrl, { frames, saturate }, { source, project, out, objects, canvas }) {
+async function capture(
+  browser,
+  baseUrl,
+  { frames, saturate },
+  { source, project, out, objects, drawCalls, canvas }
+) {
   const path = sceneCameraPath(source, camera);
   if (!path) throw new Error('Missing generated shadow camera');
   const context = await createCaptureContext(browser, {
@@ -74,6 +80,7 @@ async function capture(browser, baseUrl, { frames, saturate }, { source, project
       expected: await readFile(out),
       actual: settled.buffer,
       objects,
+      drawCalls,
       canvas,
     });
   } finally {

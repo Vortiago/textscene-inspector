@@ -4,7 +4,9 @@ import { intNode, tsl } from '../language/compositeParts.js';
 import { Node, NodeUpdateType, UniformArrayNode, type NodeBuilder, type NodeFrame } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
 import { deletionOf, restoresOf } from '../contextRestores.js';
-import { allocated } from './uniformBuffer.js';
+import { roundUp } from '../template/blockLayout.js';
+import { sameWordsAt } from '../template/sameWordsAt.js';
+import { allocated, LEAST_UNIFORM_BLOCK_BYTES } from './uniformBuffer.js';
 import { BlockArena, type WordsPlace } from './blockArena.js';
 
 /** A uniform block's words, which a GL buffer holds until they change. */
@@ -112,6 +114,8 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
 
   /** The words each draw binds: none until a caller sets it. */
   wordsOf: BlockWordsOf = () => null;
+  /** An already uploaded range reserved for the material drawing now. */
+  prepared: UniformRanges | null = null;
 
   // Rows as structs: ANGLE clamps each dynamic index, so two per read double the lit cost on lavapipe.
   constructor(
@@ -183,8 +187,12 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
     this.boundFrame = frame;
     this.boundRenderId = frame.renderId;
     this.boundProgram = program;
-    const words = this.wordsOf(frame);
     const points = this.pointsIn(gl, context, program);
+    if (this.prepared && frame.material === this.prepared.material) {
+      if (points) for (let i = 0; i < points.length; i++) this.prepared.bindPoint(points[i]!);
+      return;
+    }
+    const words = this.wordsOf(frame);
     if (!words || !points) return;
     if (words.slots > this.slots)
       throw new Error(`expected at most ${this.slots} slots for the block, got ${words.slots}`);
@@ -517,4 +525,100 @@ function pointOf(
   if (index !== gl.INVALID_INDEX) gl.uniformBlockBinding(program, index, point);
   points.set(name, point);
   return point;
+}
+
+/** One upload with aligned ranges, each long enough to bind even the last draw's whole uniform block. */
+export class UniformRanges {
+  private gl!: WebGL2RenderingContext;
+  private blocks!: ContextBlocks;
+  private buffer: WebGLBuffer | null = null;
+  private previous = new Uint32Array(0);
+  private saved = 0;
+  private storage = new BlockWords(0);
+  private end = 0;
+  material: THREE.Material | null = null;
+  at = 0;
+
+  constructor(private readonly alignment: number) {}
+
+  /** The same context limit aligns the short blocks and the ranges of a shadow pass. */
+  static forContext(gl: WebGL2RenderingContext): UniformRanges {
+    const blocks = contextBlocksOf(gl);
+    return new UniformRanges((blocks.arena ??= new BlockArena(gl)).alignment);
+  }
+
+  /** Reserves a draw's words and returns its byte offset.
+   * @perFrame
+   */
+  reserve(bytes: number): number {
+    if (bytes <= 0 || bytes > LEAST_UNIFORM_BLOCK_BYTES || bytes % SLOT_BYTES !== 0)
+      throw new Error('Expected a whole number of slots that fit in one uniform block');
+    const at = roundUp(this.end, this.alignment);
+    this.end = at + bytes;
+    const size = at + LEAST_UNIFORM_BLOCK_BYTES;
+    if (size > this.storage.words.byteLength) {
+      const next = new BlockWords(2 ** Math.ceil(Math.log2(size)) / SLOT_BYTES);
+      next.words.set(this.storage.words);
+      this.storage = next;
+    }
+    return at;
+  }
+
+  get words(): BlockWords {
+    return this.storage;
+  }
+
+  /** @perFrame */
+  changedBytes(): number {
+    const count = this.end / Uint32Array.BYTES_PER_ELEMENT;
+    const { words } = this.storage;
+    if (
+      !count ||
+      (this.saved >= count &&
+        this.previous.length === words.length &&
+        sameWordsAt(this.previous, 0, words, count))
+    )
+      return 0;
+    return this.end;
+  }
+
+  /** @perFrame */
+  upload(gl: WebGL2RenderingContext): number {
+    if (!this.end) return 0;
+    this.gl = gl;
+    const blocks = contextBlocksOf(gl);
+    const words = this.storage;
+    const bytes = this.blocks === blocks ? this.changedBytes() : this.end;
+    if (!bytes) return 0;
+    words.refill(bytes / Uint32Array.BYTES_PER_ELEMENT);
+    this.buffer = uploaded(gl, blocks, words, words.words.byteLength).buffer;
+    this.blocks = blocks;
+    if (this.previous.length !== words.words.length) this.previous = new Uint32Array(words.words.length);
+    this.previous.set(words.words);
+    this.saved = words.filledWords;
+    return bytes;
+  }
+
+  /** @perFrame */
+  bindPoint(point: number): void {
+    const { gl, blocks, buffer, at } = this;
+    if (blocks.bound[point] === buffer && blocks.boundAt[point] === at) return;
+    gl.bindBufferRange(gl.UNIFORM_BUFFER, point, buffer, at, LEAST_UNIFORM_BLOCK_BYTES);
+    blocks.bound[point] = buffer!;
+    blocks.boundAt[point] = at;
+  }
+
+  /** Called after three selects a classic program (r187 WebGLRenderer.js:1208).
+   * @perFrame
+   */
+  bindNamed(renderer: THREE.WebGLRenderer, material: THREE.Material, name: string): void {
+    const program = currentProgram(renderer, material);
+    if (program) this.bindPoint(pointOf(this.gl, this.blocks, program, name));
+  }
+
+  /** @perFrame */
+  clear(): void {
+    this.end = 0;
+    this.material = null;
+  }
 }

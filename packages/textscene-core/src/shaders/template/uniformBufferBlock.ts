@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import type { StructValue } from '../language/emitValue.js';
 import type { StructNode } from '../language/shaderTree.js';
 import { SLOT_BYTES, UniformBlockNode, type BlockWordsOf } from '../uniforms/uniformBlock.js';
@@ -15,6 +16,8 @@ export class UniformBufferBlock {
   /** The block's instance as the stage reads it: each member by name. */
   readonly value: StructValue;
   readonly node: UniformBlockNode;
+  /** One member's record when a pass packs all its draws before it starts. */
+  recordOf?: (member: THREE.Object3D) => Uint32Array;
 
   constructor(
     members: readonly BlockMember[],

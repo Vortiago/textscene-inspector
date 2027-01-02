@@ -4,6 +4,7 @@ import { setShadowPassHooks, type ShadowPassHooks } from '../shaders/shadows/sha
 import {
   countPositionalShadows,
   countShadowAtlas,
+  countShadowRecords,
   countShadowDraws,
   withFrameStep,
 } from './frameProfile/frameProfile.js';
@@ -14,7 +15,7 @@ import { ALL_VISUAL_LAYERS } from '../godot/scene/visualLayers.js';
 import { cameraCullMask, visualLayersOf } from './visualLayers.js';
 import { renderUnderWay } from './viewportRender/worldRender.js';
 import { surfaceLightCullMask } from './surfaceLight/surfaceLight.js';
-import { CLASSIC_ATLAS_DEPTHS } from './positionalShadow/atlasDepthMaterials.js';
+import { CLASSIC_ATLAS_DEPTHS, repeatedDepth } from './positionalShadow/atlasDepthMaterials.js';
 
 /** The previewer times the pass in its frame profile. */
 const PREVIEWER_HOOKS: ShadowPassHooks = {
@@ -32,8 +33,10 @@ const PREVIEWER_HOOKS: ShadowPassHooks = {
   countDraws: countShadowDraws,
   countMaps: countPositionalShadows,
   countAtlas: countShadowAtlas,
+  countRecords: countShadowRecords,
   /** @perFrame */
   depthMaterial: (kind) => CLASSIC_ATLAS_DEPTHS[kind],
+  repeatedDepth,
 };
 
 /** Wraps `renderer`'s shadow pass, with the previewer's hooks. */

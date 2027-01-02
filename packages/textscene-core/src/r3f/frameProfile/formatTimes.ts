@@ -34,6 +34,36 @@ export function formatBytes(bytes: number | null): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
 }
 
+/** @canonical Shadow objects and calls in the Performance panel and a recorded run */
+export function formatShadowDraws(
+  timings: Pick<
+    FrameTimings,
+    | 'shadowDrawCallsPerFrame'
+    | 'shadowObjectsPerFrame'
+    | 'shadowRecordUploadsPerFrame'
+    | 'shadowRecordBytesPerFrame'
+  >
+): string | null {
+  const {
+    shadowDrawCallsPerFrame: calls,
+    shadowObjectsPerFrame: objects,
+    shadowRecordUploadsPerFrame: uploads,
+    shadowRecordBytesPerFrame: bytes,
+  } = timings;
+  if (!calls && !uploads) return null;
+  const records = uploads
+    ? ', ' + workCount(uploads) + (uploads === 1 ? ' upload (' : ' uploads (') + formatBytes(bytes) + ')'
+    : '';
+  return (
+    'Shadow casters · ' +
+    workCount(objects) +
+    (objects === 1 ? ' object in ' : ' objects in ') +
+    workCount(calls) +
+    (calls === 1 ? ' draw' : ' draws') +
+    records
+  );
+}
+
 /** @canonical Shadow atlas writes in the Performance panel and a recorded run */
 export function formatShadowPasses(
   timings: Pick<FrameTimings, 'depthOnlyShadowPassesPerFrame' | 'colourShadowPassesPerFrame'>
