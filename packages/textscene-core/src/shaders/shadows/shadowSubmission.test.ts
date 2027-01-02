@@ -168,10 +168,11 @@ describe('ShadowSubmission', () => {
       map.enabled = true;
       map.autoUpdate = false;
       let time = 0;
-      for (const type of [THREE.BasicShadowMap, THREE.PCFShadowMap, THREE.BasicShadowMap]) {
+      function redraw(type: THREE.ShadowMapType) {
         map.type = type;
         map.needsUpdate = true;
-        fitScenePositionalShadows(sceneLights(scene, view), view, atlas, (time += 16), false);
+        time += 16;
+        fitScenePositionalShadows(sceneLights(scene, view), view, atlas, time, false);
         copies = 0;
         renderer.render(scene, view);
         expect(copies).toBe(2);
@@ -181,6 +182,26 @@ describe('ShadowSubmission', () => {
             type === THREE.PCFShadowMap ? THREE.LessEqualCompare : null
           );
       }
+      redraw(THREE.BasicShadowMap);
+      redraw(THREE.PCFShadowMap);
+      // Three can have accepted the filter even if none of the cube's six faces finished.
+      const broken = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+      broken.position.z = -4;
+      broken.castShadow = true;
+      const error = new Error('caster interrupted');
+      broken.onBeforeShadow = () => {
+        if (renderer.getRenderTarget() === lamp.shadow.map) throw error;
+      };
+      scene.add(broken);
+      try {
+        expect(() => drawOffscreen(renderer, () => redraw(THREE.BasicShadowMap))).toThrow(error);
+      } finally {
+        scene.remove(broken);
+        broken.geometry.dispose();
+        broken.material.dispose();
+      }
+      redraw(THREE.PCFShadowMap);
+      redraw(THREE.BasicShadowMap);
     },
     WHOLE_FRAME_TIMEOUT
   );
@@ -212,6 +233,8 @@ describe('ShadowSubmission', () => {
       const native = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
       native.castShadow = true;
       native.material.shadowSide = THREE.DoubleSide;
+      native.material.wireframe = true;
+      native.material.alphaTest = 0.45;
       native.position.z = -4;
       scene.add(...boxes(), native);
       const inner = new THREE.Scene().add(...boxes(3));
@@ -239,7 +262,7 @@ describe('ShadowSubmission', () => {
           renderer.setRenderTarget(output);
           return render(inner, other);
         });
-        expect(depth.side).toBe(THREE.DoubleSide);
+        expect(depth).toMatchObject({ side: THREE.DoubleSide, wireframe: true, alphaTest: 0.45 });
         for (const draw of nested) sizes.push(draw.call.at(-1));
         expect(target).toBeTruthy();
         expect(targets).toHaveLength(1);

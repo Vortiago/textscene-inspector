@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import { Object3D } from 'three';
 import { StatePerRender } from '../../pipeline/statePerRender.js';
+import { perObject } from '@textscene/utils/perObject';
 import { truncate } from '@textscene/utils/truncate';
 import type { AreaShadowLight } from './atlasAreaShadow.js';
 import type { AtlasSpotShadow } from './atlasSpotShadow.js';
@@ -63,6 +64,7 @@ const PROJECTED_DEPTHS: readonly AtlasDepthKind[] = [
 
 // A caster hook can draw another lit scene. Each pass keeps its own groups until it returns.
 const groups = new StatePerRender(() => ({
+  materialFor: perObject((source: THREE.Material) => source.clone()),
   lightsWearing: PROJECTED_DEPTHS.map((): ProjectedShadowLight[] => []),
   halfLights: [] as ParaboloidHalfLight[],
   unbiasedLights: [] as AtlasLight[],
@@ -70,6 +72,8 @@ const groups = new StatePerRender(() => ({
   wornCasters: [] as THREE.Object3D[],
   wornMaterials: [] as (THREE.Material | undefined)[],
 }));
+
+const outermost = groups.now();
 
 const empty = (group: ProjectedShadowLight[]) => truncate(group, 0);
 
@@ -133,15 +137,15 @@ function drawWearing(
   if (lights.length === 0) return;
   const previous = passCastNow();
   const material = shadowPassHooks().depthMaterial(depth);
-  // Three sets the side before onBeforeShadow. A render in that hook can wear this same material.
-  const side = material.side;
-  wear(pass, material, CAST_OF_DEPTH[depth].paraboloidSide === -1);
+  // Three writes side, textures and draw modes before onBeforeShadow (WebGLShadowMap.js:480-504).
+  const owner = groups.now();
+  const current = owner === outermost ? material : owner.materialFor(material);
+  wear(pass, current, CAST_OF_DEPTH[depth].paraboloidSide === -1);
   setPassCast(CAST_OF_DEPTH[depth]);
   try {
     drawBiasedApart(pass, lights, scene, camera);
   } finally {
     setPassCast(previous);
-    material.side = side;
     restoreDepth();
   }
 }

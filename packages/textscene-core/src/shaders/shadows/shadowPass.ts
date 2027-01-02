@@ -118,31 +118,42 @@ function wrapShadowPass(renderer: THREE.WebGLRenderer, shadowMap: WrappedShadowM
 function preserveTargets(map: THREE.WebGLShadowMap): THREE.WebGLShadowMap['render'] {
   const draw = map.render.bind(map);
   let filter: THREE.ShadowMapType | undefined;
-  return (lights, scene, camera) => {
-    if (filter === map.type || !lights.length || !passDraws(map)) return draw(lights, scene, camera);
+
+  /** @notPerFrame once on installation or recovery and when the filter changes */
+  function changeFilter(lights: THREE.Light[], scene: THREE.Scene, camera: THREE.Camera) {
     const managed = lights.filter(hasManagedShadow);
-    if (managed.length) {
-      const native = lights.filter(hasNativeShadow);
-      if (native.length) draw(native, scene, camera);
-      else {
-        // Three returns before checking the type on an empty list. One idle light still checks it.
-        const light = managed[0]!;
-        const { shadow } = light;
-        const { autoUpdate, needsUpdate } = shadow;
-        shadow.autoUpdate = shadow.needsUpdate = false;
-        try {
-          draw([light], scene, camera);
-        } finally {
-          shadow.autoUpdate = autoUpdate;
-          shadow.needsUpdate = needsUpdate;
-        }
+    if (!managed.length) return lights;
+    const native = lights.filter(hasNativeShadow);
+    if (native.length) draw(native, scene, camera);
+    else {
+      // Three returns before checking the type on an empty list. One idle light still checks it.
+      const light = managed[0]!;
+      const { shadow } = light;
+      const { autoUpdate, needsUpdate } = shadow;
+      shadow.autoUpdate = shadow.needsUpdate = false;
+      try {
+        draw([light], scene, camera);
+      } finally {
+        shadow.autoUpdate = autoUpdate;
+        shadow.needsUpdate = needsUpdate;
       }
-      map.needsUpdate = true;
-      lights = managed;
     }
-    draw(lights, scene, camera);
-    // Three may have converted PCFSoftShadowMap to PCFShadowMap.
-    filter = map.type;
+    map.needsUpdate = true;
+    return managed;
+  }
+
+  return (lights, scene, camera) => {
+    if (!lights.length || !passDraws(map)) return draw(lights, scene, camera);
+    try {
+      const remaining = filter === map.type ? lights : changeFilter(lights, scene, camera);
+      draw(remaining, scene, camera);
+      // Three records the final type, even if a nested render changed it (WebGLShadowMap.js:376).
+      filter = map.type;
+    } catch (error) {
+      // The first pass may already have changed three's filter before the caster threw.
+      filter = undefined;
+      throw error;
+    }
   };
 }
 
